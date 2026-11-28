@@ -18,22 +18,116 @@ func Ancestors(n int) []string { return ancestors(n) }
 // --amend"` is not an amend. Without NULs (Windows, the `ps` fallback) it is split on
 // spaces outside double quotes. Either way the value of an option that takes one (-m, -F, -c,
 // -C and their long forms) is skipped, and nothing after `--` is an option.
-func GitAmend(cmdlines []string) (amend, found bool) {
+func GitAmend(cmdlines []string) (amend, found bool) { return gitAmend(cmdlines, nil) }
+
+// GitAmendMessage is GitAmend for a commit whose message is known (the file git hands
+// prepare-commit-msg). On a command line without NULs (macOS reads it from `ps`, which joins
+// argv with spaces and drops the quotes), a -m value is the words of one paragraph of that
+// message, so `git commit -m docs: mention --amend` is not an amend. A value that is not a
+// paragraph of the message is one word, as in GitAmend.
+func GitAmendMessage(cmdlines []string, message string) (amend, found bool) {
+	return gitAmend(cmdlines, paragraphs(message))
+}
+
+// paragraphs are the words of each paragraph of a commit message (git joins -m values with a
+// blank line); comment lines are not part of it.
+func paragraphs(message string) [][]string {
+	var out [][]string
+	var cur []string
+	for _, line := range strings.Split(message, "\n") {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		w := strings.Fields(line)
+		if len(w) == 0 {
+			if len(cur) > 0 {
+				out = append(out, cur)
+				cur = nil
+			}
+			continue
+		}
+		cur = append(cur, w...)
+	}
+	if len(cur) > 0 {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// messageWords answers whether the words from f[i] on start with the next paragraph not yet
+// used, and how many of f's words that paragraph covers. glued is the part of the value glued
+// to the option (-mtext, --message=text), or "" when the value starts at f[i].
+func messageWords(f []string, i int, glued string, paras [][]string, next *int) (int, bool) {
+	if *next >= len(paras) {
+		return 0, false
+	}
+	p := paras[*next]
+	words := f[i:]
+	if glued != "" {
+		words = append([]string{glued}, f[i:]...)
+	}
+	if len(words) < len(p) {
+		return 0, false
+	}
+	for k, w := range p {
+		if words[k] != w {
+			return 0, false
+		}
+	}
+	*next++
+	if glued != "" {
+		return len(p) - 1, true
+	}
+	return len(p), true
+}
+
+// gluedMessage is the value glued to -m or --message (-mtext, --message=text).
+func gluedMessage(a string) (string, bool) {
+	if v, ok := strings.CutPrefix(a, "--message="); ok && v != "" {
+		return v, true
+	}
+	if strings.HasPrefix(a, "-m") && len(a) > 2 && !strings.HasPrefix(a, "--") {
+		return a[2:], true
+	}
+	return "", false
+}
+
+func gitAmend(cmdlines []string, paras [][]string) (amend, found bool) {
 	for _, c := range cmdlines {
 		var f []string
+		joined := false
 		if strings.Contains(c, "\x00") {
 			f = strings.Split(strings.TrimRight(c, "\x00"), "\x00")
 		} else {
 			f = fields(c)
+			joined = true
 		}
 		if len(f) == 0 || !isGit(f[0]) {
 			continue
 		}
-		commit, skip := false, false
-		for _, a := range f[1:] {
+		commit, skip, drop, next := false, false, 0, 0
+		for i := 1; i < len(f); i++ {
+			a := f[i]
+			if drop > 0 {
+				drop--
+				continue
+			}
 			if skip {
 				skip = false
 				continue
+			}
+			if commit && joined && len(paras) > 0 {
+				if a == "-m" || a == "--message" {
+					if n, ok := messageWords(f, i+1, "", paras, &next); ok {
+						drop = n
+						continue
+					}
+				} else if v, ok := gluedMessage(a); ok {
+					if n, ok := messageWords(f, i+1, v, paras, &next); ok {
+						drop = n
+						continue
+					}
+				}
 			}
 			if !commit {
 				// git's own options before the subcommand: -c <name=value>, -C <path>, ...

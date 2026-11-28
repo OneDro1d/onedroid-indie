@@ -253,7 +253,9 @@ func PrepareCommitMsg(cwd, msgFile, source, sha string, env Env) {
 		}
 	}
 	if source == "commit" || source == "message" || source == "" || source == "template" {
-		if a, found := proc.GitAmend(proc.Ancestors(8)); found {
+		// The message tells where a -m value ends on a command line read from `ps` (macOS).
+		message, _ := os.ReadFile(msgFile)
+		if a, found := proc.GitAmendMessage(proc.Ancestors(8), string(message)); found {
 			amend = a && head != ""
 		}
 	}
