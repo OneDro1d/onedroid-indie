@@ -6,7 +6,9 @@ OneDroid Indie is one binary, `onedroid`, free under Apache-2.0.
 - It reads what an agent said it did and compares it with what the record shows.
 - It writes the AI token cost of each ticket into your commit messages, if a repository opts in.
 - It watches prompts, tool calls and tool results for credentials, and can refuse them or pause a session.
-- It runs on your machine and sends nothing anywhere unless you run a command that sends it.
+- It runs on your machine and sends nothing anywhere unless you run a command that sends it, or turn on the
+  optional claim witness check (B9), which sends each claim of the claims block, with the files and command outputs
+  it cites, to the witness.
 
 **Who it is for:** developers and small teams who use Claude Code and want to know what their
 agents did, what it cost, and whether the work they claimed holds up.
