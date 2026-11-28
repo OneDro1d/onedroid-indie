@@ -1,6 +1,6 @@
 # Install and use the session recorder
 
-This guide works on any Linux, macOS or Windows machine with Claude Code, including a remote
+This guide works on any Linux or macOS machine (on Windows, inside WSL) with Claude Code, including a remote
 development workspace (such as Coder) or a sandbox ([INSTALL-OPENSHELL.md](INSTALL-OPENSHELL.md)).
 
 The black box records every Claude Code session on the machine it runs on. Each prompt, tool
@@ -26,7 +26,7 @@ call that carries one of **your own registered keys**, and lets a person **pause
 
 ## What you need
 
-- **Go 1.24 or later** (`go version`), or Homebrew, Scoop or a release archive (README, "Install").
+- **Go 1.24 or later** (`go version`), or Homebrew or a release archive (README, "Install").
 - Claude Code installed on the machine.
 - Python 3, only for `onedroid claims snapshot`, which runs the claims standard's `check.py` on the
   folder it writes. There is no built-in checker: you hand in the pinned `check.py` by path

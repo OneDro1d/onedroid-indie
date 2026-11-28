@@ -23,7 +23,8 @@ If you run a built `onedroid` by hand while developing, point `HOME`, `VALOR_HOM
 into your own Claude Code settings or write to your own record.
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `go vet` and `go test` on Linux,
-macOS and Windows for every pull request.
+macOS and Windows for every pull request. Windows is not supported yet, so its job does not fail
+the run; a pull request that makes Windows tests pass is welcome.
 
 ## Pull requests
 

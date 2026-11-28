@@ -23,7 +23,7 @@ reporting.
   checkpoints and restore, the local page (`onedroid ui`), the cost lines, claims, witness, the
   basic pack and pass lists, `record`, `connect`, `sync`, `evidence push` and `runner`.
 - The release workflow and what it publishes (archives, `checksums.txt`, attestations, the
-  Homebrew cask and the Scoop manifest).
+  Homebrew cask).
 
 Out of scope: Claude Code itself, GitHub, `gh`, and a OneDroid Enterprise plane (report those to
 their owners), and the boundaries below, which are deliberate.

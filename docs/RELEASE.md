@@ -1,6 +1,6 @@
 # Releasing OneDroid Indie
 
-No signing keys. `onedroid` ships through `go install`, a Homebrew tap and Scoop (winget later),
+No signing keys. `onedroid` ships for Linux and macOS through `go install`, a Homebrew tap
 and GitHub Releases built by GoReleaser with a `checksums.txt` and GitHub artifact attestations,
 which anyone can check with `gh attestation verify`. A command-line tool installed this way
 triggers neither macOS Gatekeeper nor the Windows download warning, so there is no notarisation or
@@ -11,9 +11,9 @@ decision.
 
 | File | Does |
 |---|---|
-| `.goreleaser.yaml` | builds `onedroid` for linux, darwin and windows on amd64 and arm64 (CGO off, `-trimpath`, version, commit and date set into `internal/cli.version`, `commit`, `date`, which `onedroid version` prints; the `valor` alias is built beside it); archives `onedroid_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) with LICENSE, NOTICE and README; `checksums.txt` (SHA-256); one SPDX JSON SBOM per archive (syft); a changelog from git; a **draft** GitHub Release; the Homebrew cask `onedroid` (`homebrew_casks`; GoReleaser 2.x deprecated formulas) and the Scoop manifest `onedroid`, both written to `dist/` only (`skip_upload`). winget is in the file, commented out. |
-| `.github/workflows/release.yml` | runs **only** on a pushed `v*` tag, and its job runs **only** when the repository is public (`if: github.event.repository.private == false`). It refuses a tag whose commit is not on `main`. Order: GoReleaser builds and uploads to a draft release; `actions/attest-build-provenance` attests the archives, `checksums.txt` and the SBOMs; then the release is published and the cask and manifest are pushed to `OneDro1d/homebrew-tap` (`Casks/onedroid.rb`) and `OneDro1d/scoop-bucket` (`onedroid.json`). Nothing is public before it is attested. Every action is pinned to a commit SHA. `TAP_DEPLOY_KEY` and `BUCKET_DEPLOY_KEY` are read only by the two checkout steps of the package repositories. Permissions: `contents: read` by default; the job has `contents: write`, `id-token: write`, `attestations: write`. |
-| `.github/workflows/ci.yml` | `go vet` and `go test` on Linux, macOS and Windows for every pull request and every push to `dev` and `main`. |
+| `.goreleaser.yaml` | builds `onedroid` for linux and darwin on amd64 and arm64 (CGO off, `-trimpath`, version, commit and date set into `internal/cli.version`, `commit`, `date`, which `onedroid version` prints; the `valor` alias is built beside it); archives `onedroid_<version>_<os>_<arch>.tar.gz` with LICENSE, NOTICE and README; `checksums.txt` (SHA-256); one SPDX JSON SBOM per archive (syft); a changelog from git; a **draft** GitHub Release; the Homebrew cask `onedroid` (`homebrew_casks`; GoReleaser 2.x deprecated formulas), written to `dist/` only (`skip_upload`). No Windows build, so no Scoop manifest and no winget yet (see "Windows, later"). |
+| `.github/workflows/release.yml` | runs **only** on a pushed `v*` tag, and its job runs **only** when the repository is public (`if: github.event.repository.private == false`). It refuses a tag whose commit is not on `main`. Order: GoReleaser builds and uploads to a draft release; `actions/attest-build-provenance` attests the archives, `checksums.txt` and the SBOMs; then the release is published and the cask is pushed to `OneDro1d/homebrew-tap` (`Casks/onedroid.rb`). Nothing is public before it is attested. Every action is pinned to a commit SHA. `TAP_DEPLOY_KEY` is read only by the tap's checkout step. Permissions: `contents: read` by default; the job has `contents: write`, `id-token: write`, `attestations: write`. |
+| `.github/workflows/ci.yml` | `go vet` and `go test` on Linux, macOS and Windows for every pull request and every push to `dev` and `main`; the Windows job does not fail the run until Windows is supported. |
 
 `go install …@vX` builds carry no ldflags; `onedroid version` then takes the version from the
 module version Go embeds (the commit and date stay `unknown` for a module-proxy build).
@@ -32,9 +32,7 @@ credentials in 233 commits. Run it again for any commits added since.
 2. **Create the two package repositories** (public, each with a README; nothing else needed):
    - `OneDro1d/homebrew-tap`: the workflow writes `Casks/onedroid.rb` (a cask, not a formula: see
      below), so users run `brew install --cask OneDro1d/tap/onedroid`;
-   - `OneDro1d/scoop-bucket`: the workflow writes `onedroid.json`, so users run
-     `scoop bucket add OneDro1d https://github.com/OneDro1d/scoop-bucket` and
-     `scoop install onedroid`.
+   - `OneDro1d/scoop-bucket`: kept for Windows support; nothing is written to it yet.
 
    Both must exist **before** the first tag, or the release fails at the publish step.
 3. **Add two deploy keys**, one per package repository, each with write access to that repository
@@ -49,7 +47,7 @@ credentials in 233 commits. Run it again for any commits added since.
    rm tap_key tap_key.pub
    ```
 
-   and the same for `OneDro1d/scoop-bucket` with the secret `BUCKET_DEPLOY_KEY`. Make the key in a
+   (`BUCKET_DEPLOY_KEY` for `OneDro1d/scoop-bucket` is for later, with Windows.) Make the key in a
    folder only you can read (mode 0700), and remove both files once the secret is set.
 4. **Optional dry run** on any machine with Go, from a clean checkout of the commit to tag:
 
@@ -86,11 +84,10 @@ go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean --s
 ```
 
 and copy the cask (`dist/homebrew/Casks/onedroid.rb`) to `Casks/onedroid.rb` in
-`OneDro1d/homebrew-tap`, or the manifest (`dist/scoop/onedroid.json`) to `onedroid.json` in
-`OneDro1d/scoop-bucket`. A snapshot names a snapshot version and computes its own checksums, so
+`OneDro1d/homebrew-tap`. A snapshot names a snapshot version and computes its own checksums, so
 set the `version` and every URL and SHA-256 in the copied file to the published release's (from
 its `checksums.txt`) before you commit. Then check with `brew install --cask OneDro1d/tap/onedroid`
-or `scoop install onedroid` and `onedroid version`. (The exact `dist/` paths can differ between
+and `onedroid version`. (The exact `dist/` paths can differ between
 GoReleaser versions: `find dist -name onedroid.rb -o -name onedroid.json`.)
 
 ## Verifying a release
@@ -115,9 +112,7 @@ go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest
 # Homebrew (macOS, Linux)
 brew install --cask OneDro1d/tap/onedroid
 
-# Scoop (Windows)
-scoop bucket add OneDro1d https://github.com/OneDro1d/scoop-bucket
-scoop install onedroid
+# Windows: not supported natively yet; use WSL and the Linux build
 
 # Or download from GitHub Releases, verify (above), unpack, put onedroid on PATH
 ```
@@ -132,13 +127,15 @@ GoReleaser 2.19 marks `brews` (formulas) deprecated, and `goreleaser check` fail
 tap gets a cask (`homebrew_casks`, macOS and Linux). Unlike a formula, Homebrew quarantines what
 a cask downloads, so on macOS an un-notarised binary would be stopped by Gatekeeper on first run.
 The cask removes the quarantine flag after install (`postflight`, GoReleaser's documented step).
-Package managers do not trigger Gatekeeper for formulas and Scoop; for this cask that holds only
+Package managers do not trigger Gatekeeper for formulas; for this cask that holds only
 because of that step. Check it on a Mac with the first release.
 
-## winget, later
+## Windows, later
 
-The winget block in `.goreleaser.yaml` is commented out. winget needs a fork of
+Native Windows is not supported yet: the first Windows CI run (28 Nov 2026) failed many tests,
+so there is no Windows build. With Windows support, Scoop goes back into `.goreleaser.yaml` (a
+`scoops:` block, pushed to `OneDro1d/scoop-bucket` like the cask) and then winget. winget needs a fork of
 `microsoft/winget-pkgs` that GoReleaser pushes a manifest branch to and opens a PR from, and
 Microsoft reviews the first submission by hand. Turn it on after the first release has shipped
-through Homebrew and Scoop. winget then needs a token (`WINGET_GITHUB_TOKEN`) that can push to that
+through Scoop. winget then needs a token (`WINGET_GITHUB_TOKEN`) that can push to that
 fork and open a PR from it: a deploy key cannot open a PR, so that one does need a person's token.

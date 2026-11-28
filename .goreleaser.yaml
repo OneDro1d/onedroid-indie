@@ -12,12 +12,14 @@ before:
 
 builds:
   # `onedroid`; `valor` is the same code under the old name, an alias for one release.
+  # Linux and macOS only: native Windows is not supported yet (many tests fail there, see
+  # .github/workflows/ci.yml); on Windows, use WSL and the Linux build.
   - id: onedroid
     main: ./cmd/onedroid
     binary: onedroid
     env:
       - CGO_ENABLED=0
-    goos: [linux, darwin, windows]
+    goos: [linux, darwin]
     goarch: [amd64, arm64]
     flags:
       - -trimpath
@@ -30,7 +32,7 @@ builds:
     binary: valor
     env:
       - CGO_ENABLED=0
-    goos: [linux, darwin, windows]
+    goos: [linux, darwin]
     goarch: [amd64, arm64]
     flags:
       - -trimpath
@@ -43,9 +45,6 @@ archives:
     ids: [onedroid, valor]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
     files:
       - LICENSE
       - NOTICE
@@ -106,23 +105,11 @@ homebrew_casks:
             system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/onedroid", "#{staged_path}/valor"]
           end
 
-# Scoop bucket. OneDro1d/scoop-bucket must exist before the first release. Written into
-# dist/ only (skip_upload); the release workflow pushes it, as for the cask.
-scoops:
-  - name: onedroid
-    ids: [onedroid, valor]
-    skip_upload: true
-    repository:
-      owner: OneDro1d
-      name: scoop-bucket
-    homepage: https://github.com/OneDro1d/onedroid-indie
-    description: What each ticket cost in AI tokens (OneDroid Indie)
-    license: Apache-2.0
-    commit_msg_template: "onedroid {{ .Tag }}"
-
-# winget: not yet. A winget manifest goes to a fork of microsoft/winget-pkgs and opens a PR there,
-# which needs that fork and a token for it, and Microsoft reviews the first submission by hand.
-# Turn on after the first release has shipped through Homebrew and Scoop (docs/RELEASE.md).
+# Scoop and winget (Windows): not yet, as there is no Windows build (above). Scoop goes back in
+# with Windows support, as a `scoops:` block written to dist/ only (skip_upload) and pushed to
+# OneDro1d/scoop-bucket by the release workflow, like the cask.
+# winget then goes to a fork of microsoft/winget-pkgs and opens a PR there, which needs that fork
+# and a token for it, and Microsoft reviews the first submission by hand (docs/RELEASE.md).
 # winget:
 #   - name: onedroid
 #     publisher: OneDroid.ai
