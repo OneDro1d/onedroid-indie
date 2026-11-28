@@ -21,6 +21,6 @@ labels: bug
 - `onedroid version`:
 - Operating system and architecture:
 - Claude Code version (if the recorder is involved):
-- Installed with: go install / Homebrew / Scoop / release archive
+- Installed with: go install / Homebrew / release archive
 
 **`onedroid doctor` output** (if the recorder is involved; remove anything private)

@@ -3,13 +3,13 @@
 # job is skipped.
 #
 # Order: build everything into dist/ as a DRAFT release (not visible to the public), check that the
-# cask and the Scoop manifest were written, attest the archives, the checksums and the SBOMs, and
-# only then publish the release and push the cask and the manifest to OneDro1d/homebrew-tap and
-# OneDro1d/scoop-bucket. Nothing reaches a user before it is attested.
+# cask was written, attest the archives, the checksums and the SBOMs, and only then publish the
+# release and push the cask to OneDro1d/homebrew-tap. Nothing reaches a user before it is attested.
+# Linux and macOS only, so no Scoop manifest yet (.goreleaser.yaml).
 #
 # Every action is pinned to a full commit SHA; the comment names the release it was taken from.
-# TAP_DEPLOY_KEY and BUCKET_DEPLOY_KEY (each a deploy key with write access to one package
-# repository, and nothing else) are read only by the checkout steps of those two repositories.
+# TAP_DEPLOY_KEY (a deploy key with write access to the tap, and nothing else) is read only by
+# the tap's checkout step.
 name: release
 
 on:
@@ -58,39 +58,29 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Before anything is published: a release without its cask and manifest must stay a draft.
-      - name: Find the cask and the Scoop manifest
+      # Before anything is published: a release without its cask must stay a draft.
+      - name: Find the cask
         id: pkg
         run: |
           cask=$(find dist -path '*Casks/onedroid.rb' -print -quit)
-          scoop=$(find dist -path '*scoop*' -name 'onedroid.json' -print -quit)
           test -n "$cask" || { echo "::error::no cask in dist"; exit 1; }
-          test -n "$scoop" || { echo "::error::no Scoop manifest in dist"; exit 1; }
           echo "cask=$cask" >> "$GITHUB_OUTPUT"
-          echo "scoop=$scoop" >> "$GITHUB_OUTPUT"
 
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: |
             dist/*.tar.gz
-            dist/*.zip
             dist/checksums.txt
             dist/*.sbom.json
 
-      # Both package repositories are checked out with their own deploy key (write access to
-      # that one repository only) BEFORE the release is published, so a missing or wrong key
-      # stops the run while the release is still a draft. The push steps below use the same key.
+      # The tap is checked out with its own deploy key (write access to that one repository only)
+      # BEFORE the release is published, so a missing or wrong key stops the run while the
+      # release is still a draft. The push step below uses the same key.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: OneDro1d/homebrew-tap
           ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
           path: tap
-
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: OneDro1d/scoop-bucket
-          ssh-key: ${{ secrets.BUCKET_DEPLOY_KEY }}
-          path: bucket
 
       - name: Publish the release
         run: gh release edit "$GITHUB_REF_NAME" --draft=false
@@ -109,15 +99,3 @@ jobs:
           if git -C tap diff --cached --quiet; then echo "cask unchanged"; exit 0; fi
           git -C tap commit -m "onedroid $GITHUB_REF_NAME"
           git -C tap push
-
-      - name: Push the Scoop manifest
-        env:
-          SCOOP: ${{ steps.pkg.outputs.scoop }}
-        run: |
-          cp "$SCOOP" bucket/onedroid.json
-          git -C bucket config user.name "github-actions[bot]"
-          git -C bucket config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C bucket add onedroid.json
-          if git -C bucket diff --cached --quiet; then echo "manifest unchanged"; exit 0; fi
-          git -C bucket commit -m "onedroid $GITHUB_REF_NAME"
-          git -C bucket push

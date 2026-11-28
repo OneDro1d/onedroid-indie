@@ -2,9 +2,19 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.1.0 (28 Nov 2026)
 
-The first public release of OneDroid Indie: one binary, `onedroid`.
+The first public release of OneDroid Indie: one binary, `onedroid`, for Linux and macOS.
+
+### Platforms
+
+- Linux and macOS, amd64 and arm64: release archives, the Homebrew cask and `go install`.
+- Native Windows is not supported yet: the first Windows CI run failed many tests, so there is
+  no Windows build and no Scoop manifest. On Windows, use WSL and the Linux build. CI still runs
+  on Windows, without failing the run.
+- macOS: a commit message that mentions `--amend` is no longer taken for an amend. macOS has no
+  `/proc`, so the git command line comes from `ps`, which drops the quotes; the hook now reads a
+  `-m` value as one paragraph of the message it is committing.
 
 ### Costs and tests, by group and on the local page
 

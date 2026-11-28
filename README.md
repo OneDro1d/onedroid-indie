@@ -7,7 +7,8 @@ records every Claude Code session on your machine in a signed, append-only recor
 AI token cost of each ticket into your commit messages (opt-in per repository); and, once you turn
 claims on (they are off by default, see the quick start), it turns an agent's claims and test runs
 into evidence a person can check. Everything runs locally: nothing leaves your machine unless you
-run a command that sends it.
+run a command that sends it, or turn on the optional claim witness check, which sends each claim
+with the files and command outputs it cites to the witness.
 
 What it does, claim by claim, with the command to check each one: [docs/PRODUCT.md](docs/PRODUCT.md).
 
@@ -16,9 +17,10 @@ What it does, claim by claim, with the command to check each one: [docs/PRODUCT.
 ```sh
 go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest   # Go 1.24 or newer
 brew install --cask OneDro1d/tap/onedroid                            # macOS, Linux
-scoop bucket add OneDro1d https://github.com/OneDro1d/scoop-bucket   # Windows
-scoop install onedroid
 ```
+
+Linux and macOS. Native Windows is not supported yet (many tests still fail there); on Windows,
+use WSL and the Linux build.
 
 Or download an archive from [GitHub Releases](https://github.com/OneDro1d/onedroid-indie/releases)
 and check it. Every release has a `checksums.txt` and a GitHub artifact attestation, so
@@ -305,8 +307,9 @@ go test ./...
 ```
 
 Go 1.24 or newer, standard library only. The `internal/cli` tests are real git scenarios: they
-build the binary, install the hooks and commit. CI runs vet and the tests on Linux, macOS and
-Windows for every pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Releases:
+build the binary, install the hooks and commit. CI runs vet and the tests on Linux and macOS for
+every pull request, and on Windows without failing the run until Windows is supported
+([.github/workflows/ci.yml](.github/workflows/ci.yml)). Releases:
 [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Security
