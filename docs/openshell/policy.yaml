@@ -1,0 +1,76 @@
+# OpenShell sandbox policy for OneDroid Indie + Claude Code (docs/INSTALL-OPENSHELL.md).
+# Loaded and enforced on OpenShell 0.1.8 (vm driver) on 2026-11-16 as sandbox policy version 2
+# (policy_hash 1567ad6e...3e57). Since then /dev/ptmx and /dev/pts were added, as the laptop
+# install of 16 Nov (kit 7fd20c7) loaded them, with the step-9 rule too. Written against the
+# v0.1.8 schema (https://docs.nvidia.com/openshell/v0.1.8/how-it-works/policies/schema.md).
+#
+# Intent: Claude Code may reach the Anthropic API and nothing else. The kit (onedroid) gets no
+# network rule: it reaches only GitHub (`onedroid post`, `onedroid report --pr`) and an Enterprise
+# plane once connected, so with no plane every connection it might open must show as DENIED. Its local page (onedroid ui) listens on loopback
+# inside the sandbox, which network policy does not govern.
+#
+# Connected to an Enterprise plane (`onedroid connect`)? Add the second rule at the end of this file,
+# with your plane's host, so only the onedroid binary can reach it (INSTALL-OPENSHELL.md, step 9).
+version: 1
+
+filesystem_policy:
+  include_workdir: true
+  read_only:
+    - /usr
+    - /lib
+    - /etc
+    - /proc
+    - /dev/urandom
+    - /var/log
+  read_write:
+    - /tmp
+    - /dev/null
+    # A pseudo-terminal for tmux. Without these two, tmux in the sandbox fails with "create window
+    # failed: fork failed: Permission denied". `exec --tty` works without them: the supervisor
+    # allocates that terminal.
+    - /dev/ptmx
+    - /dev/pts
+    # Throwaway home for the run: HOME=/home/sandbox/h, CLAUDE_CONFIG_DIR=/home/sandbox/h/.claude.
+    # The kit writes ~/.valor (the record, verdicts, egress.jsonl, backups of the Claude settings);
+    # Claude Code writes its settings, credentials and transcripts under CLAUDE_CONFIG_DIR;
+    # the test repo lives at /home/sandbox/work (its .git, .git/hooks and .git/valor are written
+    # by `onedroid init` and the checkpoints).
+    - /home/sandbox
+
+landlock:
+  compatibility: hard_requirement
+
+process:
+  run_as_user: "1500"
+  run_as_group: "1500"
+
+network_policies:
+  claude_code_anthropic_api:
+    endpoints:
+      - host: api.anthropic.com
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: full
+      # The /login token exchange (https://platform.claude.com/v1/oauth/token, found in the
+      # binary of 2.1.322). The authorize page opens in the host's browser, not in the sandbox.
+      - host: platform.claude.com
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: full
+    binaries:
+      # The npm package of Claude Code (2.1.322 and 2.1.325) ships a native binary; this is its
+      # real path (readlink -f /usr/local/bin/claude inside the image).
+      - path: /usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+  # Step 9, connected to an Enterprise plane: uncomment and put your plane's host. Tested this way on
+  # a laptop install on 16 Nov.
+  # onedroid_plane:
+  #   endpoints:
+  #     - host: <your-plane-host>
+  #       port: 443
+  #       protocol: rest
+  #       enforcement: enforce
+  #       access: full
+  #   binaries:
+  #     - path: /usr/local/bin/onedroid

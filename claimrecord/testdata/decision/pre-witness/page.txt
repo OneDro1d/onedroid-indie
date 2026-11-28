@@ -1,0 +1,3 @@
+Item clm_0042, in the form with sha256 841c4cc3e9b9, was judged under rule set ortho-plan@v16 (judgement adjudication.json).
+The decision was approve, by person reviewer-7f3a; the judgement recommended reject, so the decision is an override.
+Under ortho-plan@v16 the frequency limit applies, but the coordinator confirmed a second image was taken months later.

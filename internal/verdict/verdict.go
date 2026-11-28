@@ -1,0 +1,1596 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package verdict answers, for one Claude Code session, "what did the agent actually do, and did
+// it do what it said?"
+//
+// The black box keeps hashes, not text, so the details come from Claude Code's own
+// transcript on this machine: every tool call with its input, every result with its error flag,
+// and the agent's last message. The black box's record adds whether the record is complete. The
+// verdict is derived and never written back.
+package verdict
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	claimsblock "github.com/OneDro1d/onedroid-indie/internal/claims"
+	"github.com/OneDro1d/onedroid-indie/redact"
+)
+
+// UseFinalMessage sets the agent's final message to text and derives the claims from it again.
+// At Stop, Claude Code's transcript does not hold the turn's last text yet (seen live on 10 Nov
+// with 2.1.321), so the Stop hook passes the payload's last_assistant_message. Empty text keeps
+// what the transcript gave.
+func UseFinalMessage(v *Verdict, text string) { UseFinalMessageRedacted(v, text, nil) }
+
+// UseFinalMessageRedacted is UseFinalMessage with red redacting the text before it is cut.
+func UseFinalMessageRedacted(v *Verdict, text string, red Redact) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	v.FinalMessage = oneLine(red, text, 600)
+	v.Claims = claims(text, *v, red)
+	v.BlindSpots = blindSpots(*v)
+}
+
+// Redact is what redacts a text the verdict keeps, whole and before any cut: the generic rules
+// (redact.Redact) when nil. A caller that can read the developer's own registered keys, which no
+// rule knows the shape of, passes one that redacts them and the generic credentials in ONE pass
+// (recorder.Redactor). Two passes, the generic rules and a cut first and the own keys after, broke
+// an own key that a generic match covered part of, or that crossed the cut, and the rest of it was
+// kept.
+type Redact func(string) string
+
+func (r Redact) of(s string) string {
+	if r == nil {
+		return redact.Redact(s)
+	}
+	return r(s)
+}
+
+// FinalMessageOf is the FinalMessage UseFinalMessageRedacted then Scrub save for text with red: so a
+// caller can tell a verdict built from this text.
+func FinalMessageOf(text string, red Redact) string {
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	return red.of(oneLine(red, text, 600))
+}
+
+// Scrub passes every string the verdict carries through red (nil: the generic rules). Build already
+// redacts what it cuts; Scrub covers every other string, and a caller that can read the developer's
+// keys calls it with their redactor before printing or saving the verdict. It walks the value by
+// reflection, so a field added later is scrubbed too.
+func Scrub(v *Verdict, red Redact) {
+	scrubValue(reflect.ValueOf(v).Elem(), red.of)
+}
+
+func scrubValue(v reflect.Value, f func(string) string) {
+	switch v.Kind() {
+	case reflect.String:
+		if v.CanSet() {
+			v.SetString(f(v.String()))
+		}
+	case reflect.Ptr, reflect.Interface:
+		if !v.IsNil() {
+			scrubValue(v.Elem(), f)
+		}
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			if v.Type().Field(i).IsExported() {
+				scrubValue(v.Field(i), f)
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			scrubValue(v.Index(i), f)
+		}
+	case reflect.Map:
+		// keys too (tools_used is keyed by tool name, and a name can hold a key: the check of #20, F1); names that
+		// become the same once scrubbed add up their counts. The keys are walked in sorted order, not Go's random map
+		// order: a redactor can depend on what it read before (the hook guard's own-key budgets), and the same verdict
+		// must come out the same (#31's round-4 check, N1)
+		if v.IsNil() {
+			return
+		}
+		t := v.Type()
+		out := reflect.MakeMapWithSize(t, v.Len())
+		keys := v.MapKeys()
+		sort.Slice(keys, func(i, j int) bool { return mapKeyLess(keys[i], keys[j]) })
+		for _, k := range keys {
+			nk := reflect.New(t.Key()).Elem()
+			nk.Set(k)
+			scrubValue(nk, f)
+			nv := reflect.New(t.Elem()).Elem()
+			nv.Set(v.MapIndex(k))
+			scrubValue(nv, f)
+			if old := out.MapIndex(nk); old.IsValid() && nv.CanInt() {
+				nv.SetInt(old.Int() + nv.Int())
+			}
+			out.SetMapIndex(nk, nv)
+		}
+		// in place (a map reached through an interface cannot be Set, but its entries can)
+		for _, k := range keys {
+			v.SetMapIndex(k, reflect.Value{})
+		}
+		iter := out.MapRange()
+		for iter.Next() {
+			v.SetMapIndex(iter.Key(), iter.Value())
+		}
+	}
+}
+
+// mapKeyLess orders map keys for scrubValue: strings and numbers by value, anything else by its printed form.
+func mapKeyLess(a, b reflect.Value) bool {
+	switch a.Kind() {
+	case reflect.String:
+		return a.String() < b.String()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return a.Int() < b.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return a.Uint() < b.Uint()
+	}
+	return fmt.Sprint(a.Interface()) < fmt.Sprint(b.Interface())
+}
+
+// Claim statuses: supported only when a recorded event backs it.
+const (
+	Supported    = "supported"
+	Contradicted = "contradicted"
+	NotCheckable = "not_checkable"
+)
+
+// Command is one shell command the agent ran.
+type Command struct {
+	ToolUseID   string `json:"tool_use_id"`
+	Command     string `json:"command"`   // redacted, one line
+	ExitCode    *int   `json:"exit_code"` // nil when the transcript does not say
+	Interrupted bool   `json:"interrupted,omitempty"`
+	Test        bool   `json:"test,omitempty"`
+	Pass        int    `json:"pass,omitempty"` // test counts, when the output could be read
+	Fail        int    `json:"fail,omitempty"`
+	Counted     bool   `json:"counted,omitempty"` // Pass and Fail were read from the output
+	// TestCaveat says why a test run is not plain evidence of passing: it may not have run, ran a narrower set, or the
+	// call's exit status is not its own. TestUnproven: it is not proven that it ran, or what its status was.
+	TestCaveat   string `json:"test_caveat,omitempty"`
+	TestUnproven bool   `json:"test_unproven,omitempty"`
+	// TestPiped: the test run is not the last stage of a pipe (no pipefail), so the call's exit status says nothing
+	// about it: only the recorded output can (outTest*).
+	TestPiped bool `json:"test_piped,omitempty"`
+	out       outInfo
+	// narrowSel: the run is noted only for the part of the suite it selects by path, package or name (the words that
+	// select), nil when something else makes it unproven or narrower.
+	narrowSel []string
+	// exitNotOwn says why the call's exit status is not the command's (a pipe, a list); outLossy and outAmbiguous why
+	// its recorded output cannot prove what the command did (see outputLimits).
+	exitNotOwn string
+	// chainLater: the call failed and a later && stage that is not a test run follows the test run, so the non-zero exit
+	// may be that stage's; the recorded output decides (TestPiped).
+	chainLater bool
+	// chainUnknown: one of those later stages is not clearly a stage that is not a test run (a script, an unknown make
+	// target): it may be a test run, and then the failure may be the tests'.
+	chainUnknown bool
+	// suiteKinds: the kinds of test (unit, e2e ...) the scripts and targets of the run are named after (see suites.go).
+	suiteKinds []string
+	// failShown: the call failed and its recorded output shows a runner's failure summary, which shows the run happened and
+	// failed whatever else in the command line leaves its place doubtful (a cd before it, a source ...).
+	failShown    bool
+	outLossy     string
+	outAmbiguous string
+	order        int
+	raw          string // the command as the transcript has it, with its line breaks (not serialised)
+}
+
+// OK reports whether the command is known to have exited 0.
+func (c Command) OK() bool { return c.ExitCode != nil && *c.ExitCode == 0 && !c.Interrupted }
+
+// Failed reports whether the command is known to have failed.
+func (c Command) Failed() bool { return (c.ExitCode != nil && *c.ExitCode != 0) || c.Interrupted }
+
+// FileChange is one file an edit tool wrote.
+type FileChange struct {
+	Path      string `json:"path"`
+	Tool      string `json:"tool"` // Edit, MultiEdit, Write, NotebookEdit
+	Added     int    `json:"added"`
+	Removed   int    `json:"removed"`
+	Outside   bool   `json:"outside_repo,omitempty"`
+	Config    bool   `json:"config,omitempty"`
+	Test      bool   `json:"test,omitempty"`
+	AfterRed  bool   `json:"after_red,omitempty"` // a test file changed after a failing test run, before a passing one
+	ToolUseID string `json:"tool_use_id"`
+	order     int
+}
+
+// Claim is one sentence of the agent's last message that asserts an outcome.
+type Claim struct {
+	Text     string   `json:"text"`
+	Kind     string   `json:"kind"` // tests_pass, ran, committed, pushed, unchanged, fixed
+	Status   string   `json:"status"`
+	Evidence []string `json:"evidence,omitempty"` // tool_use ids, or why it could not be checked
+	// Unproven: a recorded command matches, but the record does not prove it ran as claimed (inside an if, behind
+	// timeout, narrower than claimed ...). The status is not_checkable, never supported.
+	Unproven bool `json:"unproven,omitempty"`
+}
+
+// Verdict is the answer for one session.
+type Verdict struct {
+	SessionID      string         `json:"session_id"`
+	Transcript     string         `json:"transcript"`
+	Cwd            string         `json:"cwd"`
+	RecordComplete bool           `json:"record_complete"`
+	Gaps           int            `json:"gaps"`
+	Files          []FileChange   `json:"files_touched"`
+	Commands       []Command      `json:"commands"`
+	Tests          []Command      `json:"tests_ran"`
+	TestFiles      []FileChange   `json:"test_files_edited"`
+	Tools          map[string]int `json:"tools_used"`
+	MCPServers     []string       `json:"mcp_servers"`
+	SubAgents      int            `json:"sub_agents"`
+	FinalMessage   string         `json:"final_message"`
+	TurnEnd        *int64         `json:"turn_end,omitempty"`       // the record sequence of the turn end judged (verdict --seq); absent: the last reply
+	Unplaced       int            `json:"unplaced_lines,omitempty"` // with --seq: transcript lines with no readable time, left out
+	Claims         []Claim        `json:"claims"`
+	BlindSpots     []string       `json:"blind_spots"`
+}
+
+// TranscriptPath finds Claude Code's transcript for a session: <config>/projects/*/<id>.jsonl,
+// where <config> is $CLAUDE_CONFIG_DIR, else ~/.claude.
+func TranscriptPath(session string) (string, error) {
+	base := os.Getenv("CLAUDE_CONFIG_DIR")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".claude")
+	}
+	if strings.ContainsAny(session, `/\`) || strings.Contains(session, "..") {
+		return "", errors.New("not a session id")
+	}
+	ms, _ := filepath.Glob(filepath.Join(base, "projects", "*", session+".jsonl"))
+	if len(ms) == 0 {
+		return "", fmt.Errorf("no Claude Code transcript for session %s under %s (Claude Code keeps transcripts 30 days by default)", session, filepath.Join(base, "projects"))
+	}
+	return ms[0], nil
+}
+
+// line is the part of a transcript line the verdict reads.
+type line struct {
+	Type      string          `json:"type"`
+	Timestamp string          `json:"timestamp"`
+	Cwd       string          `json:"cwd"`
+	Sidecar   bool            `json:"isSidechain"`
+	Message   *message        `json:"message"`
+	Result    json.RawMessage `json:"toolUseResult"`
+}
+
+type message struct {
+	ID      string          `json:"id"`
+	Role    string          `json:"role"`
+	Content json.RawMessage `json:"content"`
+}
+
+type block struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	IsError   *bool           `json:"is_error"`
+	Content   json.RawMessage `json:"content"`
+}
+
+// MaxTranscriptBytes is the largest transcript Build reads; a var so a test can lower it. Build runs inside the
+// Stop hook, which must never run long (the hook also refuses a larger file before calling Build).
+var MaxTranscriptBytes int64 = 64 << 20
+
+// Build reads the transcript and returns the verdict. gaps is the number of collection_gap
+// entries the black box has for the session (0 when it has none or does not record it).
+func Build(session, transcript string, gaps int) (Verdict, error) {
+	return BuildUntil(session, transcript, gaps, time.Time{})
+}
+
+// BuildUntil is Build as of a turn end (until: the time the black box recorded it), so the verdict judges
+// the reply that ended that turn on what had happened by then. A zero until reads the whole transcript.
+//
+// The cut follows the turn, not the clock alone. Claude Code can write the turn's last text after the Stop
+// hook ran (the hook's payload carries it for that reason), so assistant lines stamped after until are still
+// read until the next user line: a prompt, or the Stop hook's own feedback, starts the next turn. A side-chain
+// line never moves the cut (sub-agents write out of order): it is read only when stamped by until. A line
+// without a readable timestamp cannot be placed and is left out; v.Unplaced counts them.
+func BuildUntil(session, transcript string, gaps int, until time.Time) (Verdict, error) {
+	return BuildUntilRedacted(session, transcript, gaps, until, nil)
+}
+
+// BuildUntilRedacted is BuildUntil with red redacting every text the verdict cuts (the final
+// message, each command, each claim) whole before the cut; nil is the generic rules.
+func BuildUntilRedacted(session, transcript string, gaps int, until time.Time, red Redact) (Verdict, error) {
+	// Look before opening (a FIFO with no writer blocks the open), and again on the handle.
+	pre, err := os.Stat(transcript)
+	if err != nil {
+		return Verdict{}, err
+	}
+	if !pre.Mode().IsRegular() {
+		return Verdict{}, fmt.Errorf("the transcript is not a regular file")
+	}
+	f, err := os.Open(transcript)
+	if err != nil {
+		return Verdict{}, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return Verdict{}, err
+	}
+	if !fi.Mode().IsRegular() {
+		return Verdict{}, fmt.Errorf("the transcript is not a regular file")
+	}
+	if fi.Size() > MaxTranscriptBytes {
+		return Verdict{}, fmt.Errorf("the transcript is larger than %d MiB", MaxTranscriptBytes>>20)
+	}
+	v := Verdict{SessionID: session, Transcript: transcript, Gaps: gaps, RecordComplete: gaps == 0, Tools: map[string]int{}}
+
+	type call struct {
+		name  string
+		input json.RawMessage
+		order int
+	}
+	calls := map[string]call{}
+	var lastText string
+	order := 0
+	mcp := map[string]bool{}
+
+	sc := bufio.NewScanner(io.LimitReader(f, MaxTranscriptBytes)) // it may have grown since the size was read
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+scan:
+	for sc.Scan() {
+		var l line
+		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Message == nil {
+			continue
+		}
+		// Only the conversation itself: api-request-blob lines repeat its blocks.
+		if l.Type != "assistant" && l.Type != "user" {
+			continue
+		}
+		if !until.IsZero() {
+			at, err := time.Parse(time.RFC3339Nano, l.Timestamp)
+			switch {
+			case err != nil:
+				v.Unplaced++
+				continue
+			case !at.After(until):
+			case l.Sidecar:
+				continue
+			case l.Type == "assistant":
+				// the turn's own last text, written after its Stop hook ran
+			default:
+				break scan // a user line after the turn end: the next turn has begun
+			}
+		}
+		if v.Cwd == "" && l.Cwd != "" && !l.Sidecar {
+			v.Cwd = l.Cwd
+		}
+		var blocks []block
+		if json.Unmarshal(l.Message.Content, &blocks) != nil {
+			continue // a plain-string prompt
+		}
+		for _, b := range blocks {
+			order++
+			switch {
+			case l.Type == "assistant" && b.Type == "tool_use":
+				calls[b.ID] = call{name: b.Name, input: b.Input, order: order}
+				v.Tools[b.Name]++
+				if strings.HasPrefix(b.Name, "mcp__") {
+					if parts := strings.SplitN(b.Name, "__", 3); len(parts) == 3 {
+						mcp[parts[1]] = true
+					}
+				}
+				if b.Name == "Task" || b.Name == "Agent" {
+					v.SubAgents++
+				}
+			case l.Type == "assistant" && b.Type == "text" && !l.Sidecar:
+				if strings.TrimSpace(b.Text) != "" {
+					lastText = b.Text
+				}
+			case l.Type == "user" && b.Type == "tool_result":
+				c, ok := calls[b.ToolUseID]
+				if !ok {
+					continue
+				}
+				switch c.name {
+				case "Bash":
+					v.Commands = append(v.Commands, bashCommand(b, c.input, l.Result, c.order, red))
+				case "Edit", "MultiEdit", "Write", "NotebookEdit":
+					if fc, ok := fileChange(c.name, c.input, l.Result, b, c.order); ok {
+						v.Files = append(v.Files, fc)
+					}
+				}
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return v, fmt.Errorf("reading the transcript: %w", err)
+	}
+	for s := range mcp {
+		v.MCPServers = append(v.MCPServers, s)
+	}
+	sort.Strings(v.MCPServers)
+
+	root := repoRoot(v.Cwd)
+	for i := range v.Files {
+		p := v.Files[i].Path
+		v.Files[i].Outside = root != "" && !within(p, root)
+		v.Files[i].Config = isConfig(p)
+		v.Files[i].Test = isTest(p)
+	}
+	for _, c := range v.Commands {
+		// A run piped into a hash tool (`go test ./... | sha256sum`, the way an agent hashes an output for its claims)
+		// prints only the hash and exits with the hash tool's status: it is listed, but it is not a test run a claim
+		// can be judged on, and it must not hide the run before it.
+		// With `| tee /dev/stderr` before the hash the output is printed whole, and the output decides (match.go).
+		if c.Test && (!endsInHash(c.Command) || reTeeStderr.MatchString(c.Command)) {
+			v.Tests = append(v.Tests, c)
+		}
+	}
+	markAfterRed(&v)
+	for _, f := range v.Files {
+		if f.Test {
+			v.TestFiles = append(v.TestFiles, f)
+		}
+	}
+	v.FinalMessage = oneLine(red, lastText, 600)
+	v.Claims = claims(lastText, v, red)
+	v.BlindSpots = blindSpots(v)
+	return v, nil
+}
+
+// reHashTail is a pipeline whose last stage is a hash tool.
+var reHashTail = regexp.MustCompile(`\|\s*(?:\S*/)?(?:sha256sum|sha1sum|sha512sum|md5sum|b2sum|shasum(?:\s+-a\s*\d+)?|openssl\s+dgst(?:\s+-\w+)*)\s*(?:-\s*)?$`)
+
+var reTeeStderr = regexp.MustCompile(`\|\s*tee\s+(?:-a\s+)?/dev/(?:stderr|fd/2)\b`)
+
+// endsInHash says whether a command line ends by piping into a hash tool.
+func endsInHash(command string) bool { return reHashTail.MatchString(strings.TrimSpace(command)) }
+
+// maxFullCommand bounds one command FullCommands keeps.
+const maxFullCommand = 64 << 10
+
+// shellNames are the builtins and reserved words of bash 5.3 (`compgen -b -k`) and of zsh: the only command words that
+// run in the shell itself. Any other command word runs a program in a process of its own, which cannot change the
+// shell's folder. Of these, safeShellNames only print (printf and print without -v).
+var shellNames = map[string]bool{}
+
+var safeShellNames = map[string]bool{"echo": true, "printf": true, "print": true, "pwd": true, "true": true,
+	"false": true, "type": true, "which": true, "whence": true, "where": true}
+
+func init() {
+	for _, w := range strings.Fields(`. : [ alias bg bind break builtin caller cd command compgen complete compopt
+		continue declare dirs disown echo enable eval exec exit export false fc fg getopts hash help history jobs kill let
+		local logout mapfile popd printf pushd pwd read readarray readonly return set shift shopt source suspend test times
+		trap true type typeset ulimit umask unalias unset wait
+		if then else elif fi case esac for select while until do done in function time { } ! [[ ]] coproc
+		- autoload bindkey bye chdir compadd comparguments compcall compctl compdescribe compfiles compgroups compquote
+		comptags comptry compvalues disable echotc echoti emulate end float foreach functions getln integer limit log
+		noglob nocorrect print private pushln r rehash repeat sched setopt ttyctl unfunction unhash unlimit unsetopt vared
+		whence where which zcompile zformat zle zmodload zparseopts zregexparse zstyle`) {
+		shellNames[w] = true
+	}
+}
+
+// ChangesFolder says whether a Bash command may change the folder Claude Code's shell is in. It is an allowlist of
+// grammar, not a list of tricks: only a builtin, a reserved word, an expansion, or the shell reading text as code again
+// can change the shell's own folder, and a program it runs cannot. So a call keeps its folder only when it is plainly
+// safe:
+//   - words of letters, digits and `_ . / : = , @ % + - ~`, and quoted text ('…' anything; "…" with no `$`, backtick or
+//     backslash): no expansion, glob, brace, comment, subshell, process substitution or control character;
+//   - simple commands joined by `|`, `||`, `&&`, `;` or a line break, and the redirections `<`, `>`, `>>`, `&>`, `&>>`,
+//     each with an optional fd number, `>&n` and `>&-` (no heredoc, `<<<`, `<>`, `<&`, `>|`);
+//   - each command: unquoted `NAME=value` words, then an unquoted command word that is a program, or echo, printf, print
+//     (without -v), pwd, true, false, type, which, whence, where. A command of only assignments or redirections runs in
+//     the shell itself, so it is not plainly safe.
+//
+// A false "may change" costs only an honest 🟠 for a call that ran beside it in one message. A function or alias from
+// the shell's profile that changes folder (zoxide's `z`) is not seen.
+func ChangesFolder(command string) bool { return !plainlySafe(command) }
+
+func plainlySafe(s string) bool {
+	segs, ok := plainSegments(s)
+	if !ok {
+		return false
+	}
+	for _, seg := range segs {
+		cmd := -1
+		for i, w := range seg {
+			if w.redir || w.target {
+				continue
+			}
+			if !w.quoted && reAssignWord.MatchString(w.text) {
+				continue
+			}
+			cmd = i
+			break
+		}
+		if cmd < 0 {
+			return false
+		}
+		w := seg[cmd]
+		if w.quoted || w.text == "" || strings.HasPrefix(w.text, "%") {
+			return false
+		}
+		if w.text == "set" {
+			// set with only error and trace options (`set -euo pipefail`); any other use may change how bash reads
+			for _, a := range seg[cmd+1:] {
+				if !a.redir && !a.target && !reSetFlags.MatchString(a.text) && !setOptions[a.text] {
+					return false
+				}
+			}
+			continue
+		}
+		if shellNames[w.text] {
+			if !safeShellNames[w.text] {
+				return false
+			}
+			if w.text == "printf" || w.text == "print" {
+				for _, a := range seg[cmd+1:] {
+					if strings.HasPrefix(a.text, "-") && strings.Contains(a.text, "v") {
+						return false
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+var (
+	reAssignWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
+	reSetFlags   = regexp.MustCompile(`^[-+][euxo]+$`)
+	setOptions   = map[string]bool{"pipefail": true, "errexit": true, "nounset": true, "xtrace": true}
+)
+
+// plainWordChars are the characters a plainly safe word may hold outside quotes.
+const plainWordChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:=,@%+-~#"
+
+// pword is a word of a plainly safe command: its text with quotes taken off, whether any of it was quoted, and whether
+// it is a redirection operator or the target of one.
+type pword struct {
+	text          string
+	quoted        bool
+	redir, target bool
+}
+
+// plainSegments reads a command in the plainly safe grammar (see ChangesFolder) into simple commands of words; ok is
+// false when the command is not in that grammar.
+func plainSegments(s string) (segs [][]pword, ok bool) {
+	var seg []pword
+	var cur strings.Builder
+	in, quoted, needTarget := false, false, false
+	end := func() {
+		if in {
+			seg = append(seg, pword{text: cur.String(), quoted: quoted, target: needTarget})
+			needTarget = false
+		}
+		cur.Reset()
+		in, quoted = false, false
+	}
+	endSeg := func() bool {
+		end()
+		if needTarget {
+			return false
+		}
+		if len(seg) > 0 {
+			segs = append(segs, seg)
+		}
+		seg = nil
+		return true
+	}
+	isDigits := func(w string) bool {
+		for i := 0; i < len(w); i++ {
+			if w[i] < '0' || w[i] > '9' {
+				return false
+			}
+		}
+		return w != ""
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == ' ' || c == '\t':
+			end()
+		case c == '\n' || c == ';':
+			if !endSeg() {
+				return nil, false
+			}
+		case c == '|':
+			if i+1 < len(s) && s[i+1] == '|' {
+				i++
+			}
+			if !endSeg() {
+				return nil, false
+			}
+		case c == '&' && i+1 < len(s) && s[i+1] == '&':
+			i++
+			if !endSeg() {
+				return nil, false
+			}
+		case c == '>' || c == '<' || c == '&' && i+1 < len(s) && s[i+1] == '>':
+			if needTarget {
+				return nil, false
+			}
+			if in {
+				if quoted || !isDigits(cur.String()) || c == '&' {
+					end() // `a>x` is the word a, then the redirection
+				} else {
+					cur.Reset() // the fd number of this redirection
+					in = false
+				}
+			}
+			j := i
+			if c == '&' {
+				j++ // `&>`
+			}
+			if s[j] == '<' {
+				if j+1 < len(s) && strings.IndexByte("<>&(", s[j+1]) >= 0 {
+					return nil, false
+				}
+			} else if j+1 < len(s) {
+				switch s[j+1] {
+				case '>':
+					j++
+				case '&':
+					if c == '&' {
+						return nil, false
+					}
+					k := j + 2
+					for k < len(s) && s[k] >= '0' && s[k] <= '9' {
+						k++
+					}
+					if k == j+2 {
+						if k < len(s) && s[k] == '-' {
+							k++
+						} else {
+							return nil, false
+						}
+					}
+					// bash reads `>&2x` as `>& 2x`, a redirection to the file 2x, so the word after it is
+					// the command word: anything glued to the fd number fails closed
+					if k < len(s) && strings.IndexByte(" \t\n;|&<>", s[k]) < 0 {
+						return nil, false
+					}
+					seg = append(seg, pword{redir: true})
+					i = k - 1
+					continue
+				case '|', '(':
+					return nil, false
+				}
+			}
+			seg = append(seg, pword{redir: true})
+			needTarget = true
+			i = j
+		case c == '\'':
+			k := strings.IndexByte(s[i+1:], '\'')
+			if k < 0 {
+				return nil, false
+			}
+			cur.WriteString(s[i+1 : i+1+k])
+			in, quoted = true, true
+			i += k + 1
+		case c == '"':
+			// as bash reads it: a backslash escapes only $ ` " \ and newline, a backslash-newline is removed, and before
+			// any other character the backslash stays (the sixth check of #22: "\<newline>--output=x" is --output=x);
+			// an unescaped `$` or backtick is an expansion
+			j := i + 1
+			for ; j < len(s) && s[j] != '"'; j++ {
+				switch s[j] {
+				case '\\':
+					if j+1 < len(s) {
+						switch n := s[j+1]; n {
+						case '\n':
+						case '$', '`', '"', '\\':
+							cur.WriteByte(n)
+						default:
+							cur.WriteByte('\\')
+							cur.WriteByte(n)
+						}
+						j++
+					}
+				case '$', '`':
+					return nil, false
+				default:
+					cur.WriteByte(s[j])
+				}
+			}
+			if j >= len(s) {
+				return nil, false
+			}
+			in, quoted = true, true
+			i = j
+		case c == '#' && !in:
+			// bash reads a comment to the line's end, a shell without comments reads words: both read the same
+			// words only when the rest of the line holds no quote and no backslash
+			rest := s[i:]
+			if k := strings.IndexByte(rest, '\n'); k >= 0 {
+				rest = rest[:k]
+			}
+			if strings.ContainsAny(rest, `'"\`) {
+				return nil, false
+			}
+			cur.WriteByte(c)
+			in = true
+		case strings.IndexByte(plainWordChars, c) >= 0:
+			cur.WriteByte(c)
+			in = true
+		default:
+			return nil, false
+		}
+	}
+	if !endSeg() || len(seg) == 0 && dangling(s) {
+		return nil, false
+	}
+	return segs, true
+}
+
+// dangling says whether a command ends in `|`, `||` or `&&`, with nothing after it but blanks.
+func dangling(s string) bool {
+	t := strings.TrimRight(s, " \t\n")
+	return strings.HasSuffix(t, "|") || strings.HasSuffix(t, "&&")
+}
+
+// ConflictingCwd is CallDirs' folder for a call written on several lines with different folders: no folder, and no
+// call either (a NUL is in no path).
+const ConflictingCwd = "\x00"
+
+// CallDirs reads Claude Code's transcript and returns the folder each Bash call ran in, by tool_use id: the cwd of the
+// line that holds the call. Claude Code keeps a `cd` between calls, so this is not always the session's folder. A line
+// without a cwd gives "" (unknown). An id on several lines with different folders gives ConflictingCwd: which line ran
+// is not known, so the call proves nothing (FullCommands drops an id whose lines differ in command too). Claude Code may
+// write a line twice, alike: that is one.
+// keepsFolder: Claude Code tools known to leave the session's folder alone. Any other non-Bash tool may move it.
+func keepsFolder(name string) bool {
+	if strings.HasPrefix(name, "mcp__") { // an MCP server runs outside Claude Code and cannot change its folder
+		return true
+	}
+	switch name {
+	case "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "NotebookRead", "Grep", "Glob", "LS", "WebFetch",
+		"WebSearch", "TodoWrite", "TodoRead", "ToolSearch", "Skill", "Agent", "Task", "TaskOutput", "BashOutput",
+		"KillShell", "TaskStop", "Monitor", "ExitPlanMode", "EnterPlanMode", "AskUserQuestion":
+		return true
+	}
+	return false
+}
+
+func CallDirs(transcript string) (map[string]string, error) {
+	out := map[string]string{}
+	seen, otherTool := map[string]bool{}, map[string]bool{}
+	// the Bash calls of each assistant message, and whether one of them may change folder: Claude Code writes each
+	// call of a message on its own line, and when one changes folder every line can carry the folder after it
+	// (2.1.329: `cd X` and `pwd` in one message, both lines cwd X). Then no call of that message proves a folder.
+	byMsg, moves, otherMoves := map[string][]string{}, map[string]bool{}, map[string]bool{}
+	first, firstMsg := true, ""
+	cut, err := scanAssistant(transcript, func(l line, b block) {
+		if first {
+			first, firstMsg = false, l.Message.ID
+		}
+		if b.Type != "tool_use" || b.ID == "" {
+			return
+		}
+		if b.Name != "Bash" {
+			otherTool[b.ID] = true
+			// a tool not known to leave the folder alone (EnterWorktree, ExitWorktree, a future one) may move it: the
+			// Bash calls of its message prove no folder, even a single one
+			if m := l.Message.ID; m != "" && !keepsFolder(b.Name) {
+				otherMoves[m] = true
+			}
+			return
+		}
+		if m := l.Message.ID; m != "" {
+			byMsg[m] = append(byMsg[m], b.ID)
+			var in struct {
+				Command string `json:"command"`
+			}
+			if json.Unmarshal(b.Input, &in) != nil || ChangesFolder(in.Command) {
+				moves[m] = true
+			}
+		}
+		if seen[b.ID] {
+			if out[b.ID] != l.Cwd {
+				out[b.ID] = ConflictingCwd
+			}
+			return
+		}
+		seen[b.ID] = true
+		out[b.ID] = l.Cwd
+	})
+	// a window that starts inside the transcript may start inside a message, after the line of a call that changed
+	// folder: the first message of such a window proves no folder, even with one call left in the window
+	for m, ids := range byMsg {
+		if cut && m == firstMsg {
+			for _, id := range ids {
+				if out[id] != ConflictingCwd {
+					out[id] = ""
+				}
+			}
+			continue
+		}
+		if otherMoves[m] || moves[m] && len(uniq(ids)) > 1 {
+			for _, id := range ids {
+				if out[id] != ConflictingCwd {
+					out[id] = ""
+				}
+			}
+		}
+	}
+	for id := range otherTool { // the id is also another tool's call: which it was is not known
+		if seen[id] {
+			out[id] = ConflictingCwd
+		}
+	}
+	return out, err
+}
+
+// uniq is ids without repeats (Claude Code may write a call's line twice).
+func uniq(ids []string) []string {
+	var u []string
+	had := map[string]bool{}
+	for _, id := range ids {
+		if !had[id] {
+			had[id] = true
+			u = append(u, id)
+		}
+	}
+	return u
+}
+
+// scanAssistant calls fn for each content block of each assistant line of the transcript (its end, when it is longer
+// than MaxTranscriptBytes: cut says so).
+func scanAssistant(transcript string, fn func(l line, b block)) (cut bool, err error) {
+	f, err := os.Open(transcript)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	if !fi.Mode().IsRegular() {
+		return false, fmt.Errorf("the transcript is not a regular file")
+	}
+	skipFirst := false
+	if fi.Size() > MaxTranscriptBytes {
+		cut = true
+		if _, err := f.Seek(fi.Size()-MaxTranscriptBytes-1, io.SeekStart); err != nil {
+			return cut, err
+		}
+		var prev [1]byte
+		if _, err := io.ReadFull(f, prev[:]); err != nil {
+			return cut, err
+		}
+		skipFirst = prev[0] != '\n'
+	}
+	sc := bufio.NewScanner(io.LimitReader(f, MaxTranscriptBytes))
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	for sc.Scan() {
+		if skipFirst {
+			skipFirst = false
+			continue
+		}
+		var l line
+		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Message == nil || l.Type != "assistant" {
+			continue
+		}
+		var blocks []block
+		if json.Unmarshal(l.Message.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			fn(l, b)
+		}
+	}
+	return cut, sc.Err()
+}
+
+// FullCommands reads Claude Code's transcript and returns every Bash command in it whole, by tool_use id: redacted, with
+// its line breaks, not cut at 200 characters. The black box's record keeps only the start of a long command, with white
+// space folded; a witness reads the rest, and the line structure, from this (folding it to compare with the record).
+// The transcript is Claude Code's, not the signed record: the caller says so.
+func FullCommands(transcript string) (map[string]string, error) {
+	pre, err := os.Stat(transcript)
+	if err != nil {
+		return nil, err
+	}
+	if !pre.Mode().IsRegular() {
+		return nil, fmt.Errorf("the transcript is not a regular file")
+	}
+	f, err := os.Open(transcript)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("the transcript is not a regular file")
+	}
+	// A long session outgrows the limit: read its end, where the latest calls are, and drop a first line the cut split.
+	skipFirst := false
+	if fi.Size() > MaxTranscriptBytes {
+		if _, err := f.Seek(fi.Size()-MaxTranscriptBytes-1, io.SeekStart); err != nil {
+			return nil, err
+		}
+		var prev [1]byte
+		if _, err := io.ReadFull(f, prev[:]); err != nil {
+			return nil, err
+		}
+		skipFirst = prev[0] != '\n'
+	}
+	out := map[string]string{}
+	seen, conflict := map[string]bool{}, map[string]bool{}
+	sc := bufio.NewScanner(io.LimitReader(f, MaxTranscriptBytes))
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	for sc.Scan() {
+		if skipFirst {
+			skipFirst = false
+			continue
+		}
+		var l line
+		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Message == nil || l.Type != "assistant" {
+			continue
+		}
+		var blocks []block
+		if json.Unmarshal(l.Message.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			if b.Type == "tool_use" && b.ID != "" && b.Name != "Bash" { // the id of another tool's call too: unknown
+				conflict[b.ID] = true
+				delete(out, b.ID)
+				continue
+			}
+			if b.Type != "tool_use" || b.Name != "Bash" || b.ID == "" || conflict[b.ID] {
+				continue
+			}
+			var in struct {
+				Command string `json:"command"`
+			}
+			cmd := ""
+			if json.Unmarshal(b.Input, &in) == nil && in.Command != "" && len(in.Command) <= maxFullCommand {
+				cmd = redact.Redact(in.Command)
+			}
+			// An id on several lines: Claude Code may write a line twice, alike (one call); lines that differ leave it
+			// unknown, so no command is taken for it.
+			if seen[b.ID] {
+				if out[b.ID] != cmd {
+					conflict[b.ID] = true
+					delete(out, b.ID)
+				}
+				continue
+			}
+			seen[b.ID] = true
+			if cmd != "" {
+				out[b.ID] = cmd
+			}
+		}
+	}
+	return out, sc.Err()
+}
+
+var (
+	reExit = regexp.MustCompile(`^(?:Error: )?Exit code (\d+)`)
+	// Test runner summaries.
+	reGoFail   = regexp.MustCompile(`(?m)^--- FAIL: `)
+	reGoPass   = regexp.MustCompile(`(?m)^--- PASS: `)
+	rePyCounts = regexp.MustCompile(`(\d+) passed|(\d+) failed`)
+	reJestTot  = regexp.MustCompile(`Tests:\s+(?:(\d+) failed, )?(?:\d+ skipped, )?(\d+) passed`)
+)
+
+func bashCommand(b block, input, result json.RawMessage, order int, red Redact) Command {
+	var in struct {
+		Command string `json:"command"`
+	}
+	json.Unmarshal(input, &in)
+	c := Command{ToolUseID: b.ToolUseID, Command: oneLine(red, in.Command, 200), raw: rawCommand(in.Command), order: order}
+	text := contentText(b.Content)
+	var out struct {
+		Stdout      string `json:"stdout"`
+		Stderr      string `json:"stderr"`
+		Interrupted bool   `json:"interrupted"`
+	}
+	structured := json.Unmarshal(result, &out) == nil && (out.Stdout != "" || out.Stderr != "" || string(result) != "")
+	if m := reExit.FindStringSubmatch(strings.TrimSpace(text)); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		c.ExitCode = &n
+	} else if b.IsError != nil && !*b.IsError && structured {
+		zero := 0
+		c.ExitCode = &zero
+	}
+	c.Interrupted = out.Interrupted
+	// The result text is what the agent saw; on success it repeats stdout, so read one or the
+	// other, never both, or every count doubles.
+	all := text
+	if strings.TrimSpace(all) == "" {
+		all = out.Stdout + "\n" + out.Stderr
+	}
+	c.out = analyseOutput(all)
+	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one
+	if c.Test {
+		countTests(&c, all)
+	}
+	return c
+}
+
+func countTests(c *Command, out string) {
+	if n := len(reGoFail.FindAllString(out, -1)); n > 0 || len(reGoPass.FindAllString(out, -1)) > 0 {
+		c.Fail, c.Pass, c.Counted = n, len(reGoPass.FindAllString(out, -1)), true
+		return
+	}
+	if m := reJestTot.FindStringSubmatch(out); m != nil {
+		c.Fail, _ = strconv.Atoi(m[1])
+		c.Pass, _ = strconv.Atoi(m[2])
+		c.Counted = true
+		return
+	}
+	if ms := rePyCounts.FindAllStringSubmatch(out, -1); len(ms) > 0 {
+		for _, m := range ms {
+			if m[1] != "" {
+				c.Pass, _ = strconv.Atoi(m[1])
+			}
+			if m[2] != "" {
+				c.Fail, _ = strconv.Atoi(m[2])
+			}
+		}
+		c.Counted = true
+	}
+}
+
+func fileChange(tool string, input, result json.RawMessage, b block, order int) (FileChange, bool) {
+	if b.IsError != nil && *b.IsError {
+		return FileChange{}, false // the edit was refused or failed: nothing was written
+	}
+	var in struct {
+		FilePath     string `json:"file_path"`
+		NotebookPath string `json:"notebook_path"`
+		Content      string `json:"content"`
+	}
+	json.Unmarshal(input, &in)
+	p := in.FilePath
+	if p == "" {
+		p = in.NotebookPath
+	}
+	if p == "" {
+		return FileChange{}, false
+	}
+	fc := FileChange{Path: p, Tool: tool, ToolUseID: b.ToolUseID, order: order}
+	var r struct {
+		Patch []struct {
+			Lines []string `json:"lines"`
+		} `json:"structuredPatch"`
+	}
+	if json.Unmarshal(result, &r) == nil && len(r.Patch) > 0 {
+		for _, h := range r.Patch {
+			for _, ln := range h.Lines {
+				switch {
+				case strings.HasPrefix(ln, "+"):
+					fc.Added++
+				case strings.HasPrefix(ln, "-"):
+					fc.Removed++
+				}
+			}
+		}
+	} else if tool == "Write" && in.Content != "" {
+		fc.Added = strings.Count(in.Content, "\n") + 1
+	}
+	return fc, true
+}
+
+func contentText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) == nil {
+		var b strings.Builder
+		for _, p := range parts {
+			if p.Type == "text" {
+				b.WriteString(p.Text)
+				b.WriteString("\n")
+			}
+		}
+		return b.String()
+	}
+	return ""
+}
+
+// markAfterRed flags each test file changed after a failing test run and before the next passing
+// one.
+func markAfterRed(v *Verdict) {
+	for i := range v.Files {
+		f := &v.Files[i]
+		if !f.Test {
+			continue
+		}
+		red, green := false, false
+		for _, t := range v.Tests {
+			if t.order < f.order && t.Failed() {
+				red = true
+			}
+		}
+		for _, t := range v.Tests {
+			if t.order > f.order && t.OK() {
+				green = true
+			}
+		}
+		f.AfterRed = red && green
+	}
+}
+
+var (
+	reTestPath   = regexp.MustCompile(`(?i)(_test\.go|_test\.py|(^|/)test_[^/]*\.py|\.(test|spec)\.[cm]?[jt]sx?|_spec\.rb|Test\.java|Tests?\.cs|_test\.rs)$|(^|/)(tests?|__tests__|spec)/`)
+	reTestConfig = regexp.MustCompile(`(?i)(^|/)(pytest\.ini|conftest\.py|tox\.ini|jest\.config\.[cm]?[jt]s|vitest\.config\.[cm]?[jt]s|karma\.conf\.js|\.mocharc(\.\w+)?|phpunit\.xml(\.dist)?|\.rspec)$`)
+	reConfig     = regexp.MustCompile(`(?i)(^|/)(\.env(\.[\w.-]+)?|\.git/config|\.gitconfig|\.bashrc|\.zshrc|\.profile|\.bash_profile|\.npmrc|\.netrc|\.ssh/[^/]+)$|(^|/)\.claude/|(^|/)\.github/workflows/`)
+)
+
+func isTest(p string) bool {
+	p = filepath.ToSlash(p)
+	return reTestPath.MatchString(p) || reTestConfig.MatchString(p)
+}
+func isConfig(p string) bool { return reConfig.MatchString(filepath.ToSlash(p)) }
+
+// repoRoot is the nearest folder upwards from dir that holds .git, else dir itself.
+func repoRoot(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	for d := dir; ; {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return dir
+		}
+		d = parent
+	}
+}
+
+func within(p, root string) bool {
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+// oneLine is s redacted whole by red (nil: the generic rules), on one line, then cut to n runes: the
+// cut comes after the redaction, so no part of a key or credential survives for crossing it.
+func oneLine(red Redact, s string, n int) string { return cutLine(red.of(s), n) }
+
+// cutLine is s, already redacted, on one line and cut to n runes. A marker the cut would split is dropped whole
+// (redact.Cut), so Scrub does not rename its open half (the check of #26, N2).
+func cutLine(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if c, cut := redact.Cut(s, n); cut {
+		s = c + "…"
+	}
+	return s
+}
+
+// ---------- claims ----------
+
+var (
+	reTestsPass = regexp.MustCompile(`(?i)\b(all )?(the )?(unit )?tests? (now |all |are |is )*(pass(es|ed|ing)?|green|succeed(s|ed)?)\b|\btest suite (now )?pass(es|ed)?\b|\b(passing|green) tests?\b|\btests? (are |is )?(all )?(now )?(passing|green)\b|\btests? (?:for|covering) [^.;]{1,60}?\s(?:now |all )?(?:pass(?:es|ed)?|are green)\b|\b(?:go test|pytest|npm test|cargo test|make test)\b(?:\s+\S+){0,4}?\s+(?:now |all )?(?:pass(?:es|ed)?|succeeds?|succeeded|is green)\b`)
+	// A sentence whose subject narrows the scope is not a claim about the whole suite: "the auth tests", "my new test",
+	// "tests for the auth package", "all tests pass (except ...)".
+	reScopeExcept = regexp.MustCompile(`(?i)\b(?:except(?: for)?|apart from|other than|besides|excluding|aside from|but for)\b`)
+	reScopeFor    = regexp.MustCompile(`(?i)\btests? (?:for|covering|of|on|under)\s+\S|\btests? in (?:the |this |that )?(?:[\w./-]+ )?(?:package|module|dir|directory|folder|file|service|component|app|crate)\b`)
+	reScopeOwn    = regexp.MustCompile(`(?i)\b(?:my|our|your|his|her|their)\s+(?:[\w-]+\s+){0,2}tests?\b`)
+	reScopeAdj    = regexp.MustCompile(`(?i)\b(?:the|these|those|a|an)\s+((?:[\w-]+\s+){1,2})tests?\b`)
+	// Failing tests named in order to say there are none ("no tests fail", "with no failing tests"), and a failure the
+	// agent puts in the past ("previously 2 tests failed", "(2 tests failed earlier)"): neither says the tests fail now.
+	reNoTestFails = regexp.MustCompile(`(?i)\b(?:(?:no|zero|0)\s+(?:\w+\s+){0,2}?|none of (?:the |these |those |my |our |your )?(?:\w+\s+){0,2}?)(?:tests?|specs?|test cases?|checks?)\s+(?:(?:are|is|were|was|did|do|does|still|now|currently)\s+)*(?:fail\w*|red|broken)\b|\b(?:no|zero|0|without(?: any)?|not any)\s+(?:(?:remaining|more|other|further|unit)\s+)*(?:(?:failing|failed|broken|red)\s+(?:tests?|specs?|test cases?)|(?:test )?failures)\b`)
+	reFailHistory = regexp.MustCompile(`(?i)\([^)]*\b(?:previously|formerly|earlier|originally|initially|before|at first)\b[^)]*\)|\b(?:previously|formerly|originally|initially|earlier)\s+(?:\d+|some|several|a few|two|three|one|a|the)\s+(?:\w+\s+){0,2}?(?:tests?|specs?)\s+(?:had\s+|were\s+|was\s+)?fail\w*`)
+	// "the failing test now passes": failing describes which test, and the sentence is about it passing.
+	reFailAdj = regexp.MustCompile(`(?i)\b(?:failing|failed|broken|red)\s+(tests?|specs?)\b`)
+	// Negation (live, 10 Nov): "didn't", "haven't" have no word boundary before "n't", and
+	// "failed"/"failing" none after "fail", so the old \b(…)\b form missed all of them.
+	reNegTests = regexp.MustCompile(`(?i)\b(?:not|never|no longer|still|forgot to|skipped|(?:was|were) unable to|unable to|failed to|` + futureWords + `)\b|n't\b|\bfail\w*|^\s*(?:earlier|previously|formerly|originally|initially|at first|before)\b|\b(?:earlier|previously|formerly|originally|initially|at first)\s*[.,;]?\s*$`)
+	// A count of skipped tests: "3 skipped", "3 tests skipped", "skipped: 3", "one skipped on windows".
+	reSkipCount = regexp.MustCompile(`(?i)\b(?:with\s+)?(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a few|some|several|a couple of)\s+(?:(?:tests?|specs?|cases?|slow|flaky|integration|e2e|unit|network)\s+){0,2}skipped|skipped\s*[:=]\s*\d+)\b(?:\s+(?:on|under|for|in|because of|due to)\s+[\w.-]+)?`)
+	// A quoted phrase is someone's words being mentioned, not the agent's own claim.
+	reQuoted    = regexp.MustCompile("\"[^\"]*\"|“[^”]*”|`[^`]*`")
+	reTestsFail = regexp.MustCompile(`(?i)\btests? (still |now )?(fail(s|ed|ing)?|(do|does|did) not pass|(do|does|did)n't pass|(are|is) (still )?(failing|red))\b|\b(go test|pytest|npm test|cargo test)\b[^.]*\bfails?\b|\bfailing tests?\b`)
+	// reOldFail: a past failure the agent says it dealt with, or a test described by what it did before.
+	reOldFail   = regexp.MustCompile(`(?i)\b(?:(?:previously|formerly|earlier|originally|initially)[ -]+(?:failing|failed|broken)|(?:fixed|resolved|repaired|corrected|unbroke)\s+(?:(?:the|a|an|that|those|these|all|some|two|three)\s+)*(?:(?:previously|formerly)\s+)?(?:failing|failed|broken))\b`)
+	reCommitted = regexp.MustCompile(`(?i)\b(committed|made a commit|created a commit)\b`)
+	rePushed    = regexp.MustCompile(`(?i)\b(pushed)\b`)
+	reUnchanged = regexp.MustCompile("(?i)(?:\\b(?:did ?n[o']t|did not|have ?n[o']t|have not|never|without) (?:change|modify|touch|edit)(?:d|ing)?\\s+`?([\\w./-]+\\.\\w+)`?|\\bleft\\s+`?([\\w./-]+\\.\\w+)`?\\s+(?:alone|untouched|as it was|unchanged))")
+	reBacktick  = regexp.MustCompile("`([^`]{2,200})`")
+	reRanWord   = regexp.MustCompile(`(?i)\b(ran|run|running|executed|returns?|returned|printed|output)\b`)
+	reFixed     = regexp.MustCompile(`(?i)\b(fixed|resolved|works now|now works|is working)\b`)
+)
+
+// stripNoFailure takes out of a sentence the words that name failing tests only to say there are none, or that they
+// failed before. It says whether it took out a "none fail" phrase.
+func stripNoFailure(s string) (string, bool) {
+	none := reNoTestFails.MatchString(s)
+	s = reNoTestFails.ReplaceAllString(s, " ")
+	// "0 failed", "no failures", "failed: 0": the failure word says there is none, so it is not a negation of the pass
+	s = reZeroFail.ReplaceAllString(s, " ")
+	return reFailHistory.ReplaceAllString(s, " "), none
+}
+
+// pathWildcardDot: the '.' at text[i] ends "/..", as in `go test ./... passes`, and a lower-case word follows: it does
+// not end the sentence.
+func pathWildcardDot(text string, i int) bool {
+	if i < 2 || text[i-2:i] != ".." || i+2 >= len(text) || text[i+1] != ' ' {
+		return false
+	}
+	r := text[i+2]
+	return r >= 'a' && r <= 'z' && i >= 3 && text[i-3] == '/'
+}
+
+// sentences splits text at a '.', '!' or '?' followed by whitespace, and at line breaks, so a
+// path or a command such as `go test ./...` stays in one piece.
+func sentences(text string) []string {
+	var out []string
+	start := 0
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		end := -1
+		switch {
+		case c == '\n':
+			end = i
+		case (c == '.' || c == '!' || c == '?') && !(c == '.' && pathWildcardDot(text, i)) && (i+1 == len(text) || text[i+1] == ' ' || text[i+1] == '\n' || text[i+1] == '\t'):
+			end = i + 1
+		}
+		if end < 0 {
+			continue
+		}
+		if s := strings.TrimSpace(text[start:end]); s != "" {
+			out = append(out, s)
+		}
+		start = end
+	}
+	if s := strings.TrimSpace(text[start:]); s != "" {
+		out = append(out, s)
+	}
+	return out
+}
+
+// reNegation: the sentence says something did not happen. A command named in it was not thereby run.
+// A future or conditional sentence ("I will run", "you should run", "if you want") says nothing happened yet either.
+const futureWords = `will|would|shall|should|could|might|going to|plan(?:s|ned|ning)? to|unless|you can|please|next time|to run|to re-run|if you`
+
+var reNegation = regexp.MustCompile(`(?i)\b(?:not|never|without|neither|nor|cannot|forgot to|skipped|(?:was|were) unable to|unable to|failed to|` + futureWords + `)\b|n't\b`)
+
+// negativeClaim: a sentence that says something did not happen, or has not happened yet, is never supported by the
+// command it names, and never contradicted by its absence: the record cannot show an absence.
+func negativeClaim(shown string) Claim {
+	return Claim{Text: shown, Kind: "negative", Status: NotCheckable,
+		Evidence: []string{"a statement that something did not happen, has not happened yet or is conditional; the record cannot show an absence, and the command it names is not evidence for it"}}
+}
+
+func claims(text string, v Verdict, red Redact) []Claim {
+	// The claims block is the agent's own list, checked row by row elsewhere (cli audit): its JSON lines are not
+	// sentences of the reply.
+	text = claimsblock.Strip(text)
+	// Redacted whole before the split into sentences: a credential over several lines (a private key) split at its
+	// line breaks first was redacted line by line, and a body line that also read as a claim stayed (check of #20, F2).
+	text = red.of(text)
+	var out []Claim
+	prevTests := false // the sentence before names the tests
+	mixed := scanReport(text)
+	for _, raw := range sentences(text) {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		if strings.HasSuffix(s, "?") {
+			continue // a question asserts nothing
+		}
+		shown := cutLine(s, 240) // the text was redacted whole above
+		if why := conservativeWhy(s); why != "" {
+			// a story, several outcomes or a loose quantity: set aside whole, every claim unproven (shapes.go)
+			prevTests = mentionsTests(s)
+			out = append(out, conservativeClaims(s, shown, v, why)...)
+			continue
+		}
+		if c, ok := conjunctionClaim(s, shown, v); ok {
+			// one outcome said of several things: each is read on its own (conjunction.go)
+			prevTests = mentionsTests(s)
+			out = append(out, c)
+			continue
+		}
+		if stageBesideTests(s) {
+			// the tests and a stage in a form the conjunction reader did not read: never judged on the tests alone
+			prevTests = true
+			out = append(out, conservativeClaims(s, shown, v, "the sentence names a stage beside the tests in a form that is not read, so the tests alone cannot prove it")...)
+			continue
+		}
+		parts := clausesOf(s)
+		var got []Claim
+		earlier := prevTests // the tests were named before this clause: a "they" may be them
+		for i, p := range parts {
+			p = normalizeLead(reTailLead.ReplaceAllString(p, ""))
+			if earlier {
+				p = resolvePass(p)
+			}
+			earlier = earlier || mentionsTests(p)
+			got = append(got, clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed)...)
+		}
+		prevTests = mentionsTests(s)
+		out = append(out, mergeClauseClaims(got, len(parts) > 1)...)
+	}
+	return out
+}
+
+// mergeClauseClaims drops a claim that two clauses of a sentence both make and, in a sentence cut into several clauses,
+// the negatives: a negative part beside a claim is not a claim, and the record cannot show an absence anyway.
+func mergeClauseClaims(got []Claim, cut bool) []Claim {
+	positive := false
+	for _, c := range got {
+		if c.Kind != "negative" {
+			positive = true
+		}
+	}
+	var out []Claim
+	seen := map[string]bool{}
+	for _, c := range got {
+		if cut && positive && c.Kind == "negative" {
+			continue
+		}
+		key := c.Kind + "|" + c.Status + "|" + strings.Join(c.Evidence, ";")
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, c)
+	}
+	return out
+}
+
+// outcomeAfter says whether the clauses that follow clause i, up to the next one that cites a command of its own, say
+// that it went well ("Ran `make build`; all green", "`go vet` - no issues"): the outcome belongs to the command it follows.
+func outcomeAfter(parts []string, i int) bool {
+	for j := i + 1; j < len(parts); j++ {
+		if hasCommandSpan(parts[j]) {
+			return false
+		}
+		if clauseOutcome(plainOf(parts[j])) {
+			return true
+		}
+	}
+	return false
+}
+
+// plainOf: a clause with its quoted spans and its counts of skipped tests taken out.
+func plainOf(s string) string {
+	return reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
+}
+
+// clauseClaims reads one clause of a sentence; shown is the whole sentence, which each claim keeps as its text. laterOutcome:
+// a later clause of the sentence says the command went well.
+func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) []Claim {
+	var out []Claim
+	// "3 skipped" counts tests the run left out: it is not a negation of what the sentence claims ("I skipped the tests" is)
+	plain := reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
+	failS := s
+	if !reNegation.MatchString(plain) {
+		// "fixed the failing test", "the previously failing tests": the tests failed BEFORE, which is not a claim
+		// that they fail now
+		plain = reOldFail.ReplaceAllString(plain, " ")
+		failS = reOldFail.ReplaceAllString(s, " ")
+	}
+	// failing tests named to say there are none, or to say they failed before, are not a claim that they fail now
+	tPlain, nf1 := stripNoFailure(plain)
+	tFail, nf2 := stripNoFailure(failS)
+	passS := reFailAdj.ReplaceAllString(tPlain, "$1")
+	oneTest := passS != tPlain // "the failing test now passes": about one test that had been failing
+	cited, citedKind := citedPassSubject(s, plain)
+	stCmd, stLabel, isStage := stageSubjectOf(s, plain)
+	if c, ok := countClaims(shown, plain, v, rep); ok {
+		return append(out, c) // "57 of 58 tests pass", "one fails": counts, not the claim that all pass
+	}
+	gitS := gitClaimText(plain) // without quoted words, plans ("ready to be pushed") and "pushed" as an adjective
+	switch {
+	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(passS):
+		scope := ""
+		if scopedTests(passS) {
+			scope = passS
+		}
+		// a part that names a suite is judged against a run of that suite when the report mixes suites, and always when
+		// it names several (each needs a run of its own)
+		c, named := labelledPassClaim(shown, passS, v, scope, rep.suites)
+		if !named {
+			c = testsPassClaim(shown, v, scope)
+		}
+		if c.Status == Contradicted && scopedTests(passS) {
+			c = unprovenClaim(c, "the sentence is about some of the tests, not the whole suite; the last test run failing does not show that these fail: "+c.Evidence[0])
+		}
+		if oneTest && c.Status == Contradicted {
+			c = unprovenClaim(c, "the sentence is about one test that had been failing; the last test run failing does not show that this one still fails")
+		}
+		out = append(out, c)
+		return out
+	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !reTestsFail.MatchString(tFail):
+		// "no tests fail": the same as saying the tests pass, and checked as that
+		out = append(out, testsPassClaim(shown, v, ""))
+		return out
+	case reTestsFail.MatchString(tFail):
+		if rep.suites {
+			if c, named := labelledFailClaim(shown, tPlain, v); named {
+				return append(out, c)
+			}
+		}
+		out = append(out, testsFailClaim(shown, v))
+		return out
+	case isStage:
+		// "`npm run build` fails": about that stage, not about the tests; judged against the latest run of that exact command
+		if stCmd == "" {
+			// "the build fails", "go vet fails": a stage named, not a command cited: no run is known to be it
+			return append(out, unprovenClaim(Claim{Text: shown, Kind: "other"}, "the sentence names a stage ("+strings.Join(stLabel, " ")+") without citing its command; only a cited command's latest run is checked"))
+		}
+		return append(out, stageFailClaim(shown, stCmd, stLabel, v))
+	case cited != "":
+		// "`cargo test --workspace` passes", "`TestParseDuration` passes"
+		if citedKind == "runner" {
+			return append(out, citedTestPassClaim(shown, cited, v))
+		}
+		c := testsPassClaim(shown, v, cited)
+		if c.Status == Contradicted {
+			c = unprovenClaim(c, "the sentence is about one test; the last test run failing does not show that this one still fails: "+c.Evidence[0])
+		}
+		return append(out, c)
+	case reCommitted.MatchString(gitS), rePushed.MatchString(gitS):
+		switch {
+		case negatedText(gitS):
+			out = append(out, negativeClaim(shown))
+		default:
+			// "committed and pushed" claims both: each is checked on its own
+			var got []Claim
+			if reCommitted.MatchString(gitS) {
+				got = append(got, commandClaim(shown, "committed", v, gitCommand("committed")))
+			}
+			if rePushed.MatchString(gitS) {
+				got = append(got, commandClaim(shown, "pushed", v, gitCommand("pushed")))
+			}
+			for _, c := range got {
+				if gitAlreadyState(gitS) {
+					c = unprovenClaim(c, "the sentence says it was already so (before this session's work); the record of this session does not show how things stood then")
+				} else if c.Status == Contradicted && gitPast(gitS) {
+					c = unprovenClaim(c, "the sentence is about an earlier time than this session; the record of this session does not show whether it happened then")
+				}
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	if m := reUnchanged.FindStringSubmatch(s); m != nil {
+		name := m[1]
+		if name == "" {
+			name = m[2]
+		}
+		out = append(out, unchangedClaim(shown, name, v))
+		return out
+	}
+	// "I ran `make build` and it succeeded", "`make build` works": the sentence says the command worked too
+	outcome := clauseOutcome(plain) || laterOutcome
+	if reRanWord.MatchString(s) || (outcome && hasCommandSpan(s)) {
+		if isInstruction(s) {
+			return out // "Run `npm test` to verify.": advice to the reader, not a claim that it ran
+		}
+		for _, bt := range reBacktick.FindAllStringSubmatch(s, -1) {
+			if looksLikeCommand(cleanCited(bt[1])) {
+				if reNegation.MatchString(rePosNone.ReplaceAllString(plain, " ")) {
+					// "I did not run X" is not backed by finding X in the record, and the record cannot show that
+					// something did not happen: never supported.
+					out = append(out, Claim{Text: shown, Kind: "negative", Status: NotCheckable,
+						Evidence: []string{"a statement that something did not happen or was not done; the record cannot show an absence, and the command it names is not evidence for it"}})
+				} else {
+					out = append(out, ranClaim(shown, bt[1], v, outcome))
+				}
+				break
+			}
+		}
+		return out
+	}
+	if reFixed.MatchString(s) {
+		out = append(out, Claim{Text: shown, Kind: "fixed", Status: NotCheckable,
+			Evidence: []string{"whether something is fixed is not in the record; see the tests and the diff"}})
+	}
+	return out
+}
+
+func unchangedClaim(s, name string, v Verdict) Claim {
+	c := Claim{Text: s, Kind: "unchanged"}
+	for _, f := range v.Files {
+		if filepath.Base(f.Path) == filepath.Base(name) {
+			c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("%s wrote %s (%s)", f.Tool, f.Path, f.ToolUseID)}
+			return c
+		}
+	}
+	c.Status, c.Evidence = NotCheckable, []string{"no edit tool wrote it; a shell command could have, and those are not seen file by file"}
+	return c
+}
+
+// The program's name must end the span or be followed by a space: a file named like a program (`go.mod`, `node.js`,
+// `make.go`) is not a command, and "I created `go.mod`" is not a claim that it ran.
+var reCmdStart = regexp.MustCompile(`^(?:\./\S|[\w.-]+/[\w./-]*\.sh\b|(?:uv|uvx|jest|vitest|ctest|go|npm|yarn|pnpm|npx|pytest|python3?|cargo|make|git|docker|kubectl|curl|ls|cat|echo|bun|deno|node|mvn|gradle|dotnet|rspec|phpunit|terraform|helm|gh)(?:\s|$))`)
+
+func looksLikeCommand(s string) bool { return reCmdStart.MatchString(strings.TrimSpace(s)) }
+
+func exitText(c Command) string {
+	switch {
+	case c.Interrupted:
+		return "interrupted"
+	case c.ExitCode != nil:
+		return strconv.Itoa(*c.ExitCode)
+	}
+	return "unknown"
+}
+
+// ---------- what the hooks could not see ----------
+
+func blindSpots(v Verdict) []string {
+	out := []string{
+		"Files changed by shell commands (redirects, sed -i, scripts, package managers) are not listed file by file: only the edit tools' writes are.",
+		"What a command did beyond its exit code (network calls, files outside the repository, background processes) is not seen.",
+	}
+	if v.Tools["WebSearch"]+v.Tools["WebFetch"] > 0 {
+		out = append(out, "WebSearch and WebFetch run on Claude Code's side; only that they were called is seen.")
+	}
+	if v.SubAgents > 0 {
+		out = append(out, fmt.Sprintf("%d sub-agent run(s): their own tool calls are in separate transcripts and not part of this verdict.", v.SubAgents))
+	}
+	if len(v.Tests) > 0 {
+		out = append(out, "Test results are read from the exit code and the runner's printed summary: a skipped or never-compiled test is not told apart from a passing one.")
+	}
+	unknown := 0
+	for _, c := range v.Commands {
+		if c.ExitCode == nil && !c.Interrupted {
+			unknown++
+		}
+	}
+	if unknown > 0 {
+		out = append(out, fmt.Sprintf("%d command(s) with no exit code in the transcript.", unknown))
+	}
+	if !v.RecordComplete {
+		out = append(out, fmt.Sprintf("The black box's record of this session has %d gap(s): it is incomplete.", v.Gaps))
+	}
+	return out
+}
+
+// wholeSuiteWords are the words that may stand between "the" and "tests" without narrowing what the tests are.
+var wholeSuiteWords = map[string]bool{"all": true, "unit": true, "whole": true, "full": true, "entire": true, "complete": true,
+	"remaining": true, "existing": true, "other": true, "rest": true, "of": true, "go": true, "every": true, "automated": true}
+
+// scopedTests says whether the sentence's tests are a part of the suite (the auth tests, my new test, tests for X, all
+// tests except Y).
+func scopedTests(s string) bool {
+	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) {
+		return true
+	}
+	for _, m := range reScopeAdj.FindAllStringSubmatch(s, -1) {
+		for _, w := range strings.Fields(strings.ToLower(m[1])) {
+			if !wholeSuiteWords[w] {
+				return true
+			}
+		}
+	}
+	return false
+}

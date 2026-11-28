@@ -1,0 +1,4 @@
+{"witness":"ledger-reader","model":"human","method":"read","over":{"file":"audit.jsonl","sha256":"4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640"},"started_at":"2026-11-16T14:05:00Z","finished_at":"2026-11-16T14:06:00Z"}
+{"id":"C-001","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0],"counter":[]},"note":"checked against the ledger","graded_at":"2026-11-16T14:06:00Z"}
+{"id":"C-002","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0],"counter":[]},"note":"checked against the ledger","graded_at":"2026-11-16T14:06:00Z"}
+{"id":"C-003","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0],"counter":[]},"note":"checked against the ledger","graded_at":"2026-11-16T14:06:00Z"}

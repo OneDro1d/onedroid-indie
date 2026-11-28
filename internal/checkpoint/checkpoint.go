@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package checkpoint is the worktree checkpoint. At a Claude
+// Code session's start the kit snapshots the worktree, untracked files included, as git objects
+// in the repository's own object store under the kit's own ref, so `onedroid restore` can bring back
+// any file the agent then changed. Claude Code's /rewind does not track files that only Bash
+// changed, and untracked files are nobody's.
+//
+// How: a copy of the repository's index takes the changed, deleted and untracked (not ignored)
+// files with `git add -A`; `git write-tree` and `git commit-tree` turn it into a commit;
+// refs/valor/checkpoints/<session>/<n> keeps it alive through gc. The developer's own index,
+// HEAD, branches and stash are never touched. Unchanged files are already objects, so they cost
+// nothing (git deduplicates by content).
+//
+// What it does not do: take ignored files (build output, .env files listed in .gitignore),
+// nested repositories or submodules, or files over the caps (listed in Skipped). The ref is not
+// pushed by a plain `git push`, but `git push --mirror` would push it.
+package checkpoint
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/gitx"
+)
+
+// ErrNotRepo: the folder is not inside a git worktree, so there is nothing to checkpoint.
+var ErrNotRepo = errors.New("not inside a git worktree")
+
+// Limits caps what one checkpoint takes and how long it may run.
+type Limits struct {
+	MaxFile  int64         // a changed or untracked file larger than this is skipped
+	MaxTotal int64         // changed and untracked files are taken until their sizes reach this
+	Budget   time.Duration // the whole checkpoint, every git call included
+}
+
+// Default: 5 MiB a file, 100 MiB in all, 20 s (the SessionStart hook waits for it).
+var Default = Limits{MaxFile: 5 << 20, MaxTotal: 100 << 20, Budget: 20 * time.Second}
+
+// Skipped is a file the checkpoint did not take, and why.
+type Skipped struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size,omitempty"`
+	Reason string `json:"reason"`
+}
+
+// Checkpoint is one snapshot, as kept in the kit's store (checkpoints.jsonl).
+type Checkpoint struct {
+	SessionID string    `json:"session_id"`
+	N         int       `json:"n"` // 0 for the session's first start, 1 for its first resume, …
+	Ref       string    `json:"ref"`
+	Commit    string    `json:"commit"`
+	Tree      string    `json:"tree"`
+	Head      string    `json:"head,omitempty"` // the HEAD it was taken on; empty in a repository with no commit
+	Worktree  string    `json:"worktree"`
+	GitDir    string    `json:"git_dir"`
+	At        time.Time `json:"at"`
+	Files     int       `json:"files"`     // files in the snapshot
+	Changed   int       `json:"changed"`   // changed, deleted and untracked files taken on top of the index
+	NewBytes  int64     `json:"new_bytes"` // file content the object store did not hold yet, before compression
+	Skipped   []Skipped `json:"skipped,omitempty"`
+	TookMS    int64     `json:"took_ms"`
+}
+
+// Take snapshots the worktree that dir is in. It returns ErrNotRepo outside a git worktree.
+func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
+	start := time.Now()
+	deadline := start.Add(lim.Budget)
+	left := func() time.Duration {
+		if d := time.Until(deadline); d > 100*time.Millisecond {
+			return d
+		}
+		return 100 * time.Millisecond
+	}
+	top, err := gitx.RunTimeout(left(), dir, "rev-parse", "--show-toplevel")
+	if err != nil || top == "" {
+		return nil, ErrNotRepo
+	}
+	top = filepath.Clean(filepath.FromSlash(top))
+	g := func(env []string, stdin []byte, args ...string) ([]byte, error) {
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("checkpoint took longer than %s", lim.Budget)
+		}
+		return gitx.RunRaw(gitx.Opts{Dir: top, Env: env, Stdin: stdin, Timeout: left()}, args...)
+	}
+	str := func(env []string, stdin []byte, args ...string) (string, error) {
+		b, err := g(env, stdin, args...)
+		return strings.TrimRight(string(b), "\r\n"), err
+	}
+	abs := func(p string) string {
+		p = filepath.FromSlash(p)
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(top, p)
+		}
+		return filepath.Clean(p)
+	}
+	common, err := str(nil, nil, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return nil, err
+	}
+	index, err := str(nil, nil, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return nil, err
+	}
+	head, _ := str(nil, nil, "rev-parse", "--verify", "-q", "HEAD^{commit}") // empty before the first commit
+
+	// A copy of the developer's index: its stat cache makes the scan fast, and the copy is the
+	// only index this package ever writes.
+	tmp, err := os.CreateTemp("", "valor-index-*")
+	if err != nil {
+		return nil, err
+	}
+	tmpPath := tmp.Name()
+	tmp.Close()
+	defer os.Remove(tmpPath)
+	if b, rerr := os.ReadFile(abs(index)); rerr == nil {
+		if err := os.WriteFile(tmpPath, b, 0o600); err != nil {
+			return nil, err
+		}
+	} else {
+		os.Remove(tmpPath) // no index yet: git starts from an empty one
+	}
+	env := []string{"GIT_INDEX_FILE=" + tmpPath, "GIT_LITERAL_PATHSPECS=1"}
+
+	out, err := g(env, nil, "ls-files", "-z", "--modified", "--others", "--deleted", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	cp := &Checkpoint{SessionID: session, Head: head, Worktree: top, GitDir: abs(common), At: now.UTC()}
+	var take, regular []string
+	size := map[string]int64{}
+	var total int64
+	for _, p := range uniq(splitNul(out)) {
+		fi, err := os.Lstat(filepath.Join(top, filepath.FromSlash(strings.TrimSuffix(p, "/"))))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			take = append(take, p) // deleted since the index: the snapshot records it as gone
+		case err != nil:
+			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Reason: "could not be read"})
+		case fi.IsDir():
+			cp.Skipped = append(cp.Skipped, Skipped{Path: strings.TrimSuffix(p, "/"), Reason: "a nested repository, not taken"})
+		case fi.Mode()&fs.ModeSymlink != 0:
+			take = append(take, p)
+		case !fi.Mode().IsRegular():
+			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Reason: "not a regular file"})
+		case fi.Size() > lim.MaxFile:
+			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Size: fi.Size(),
+				Reason: "larger than the per-file cap of " + Human(lim.MaxFile)})
+		case total+fi.Size() > lim.MaxTotal:
+			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Size: fi.Size(),
+				Reason: "the total cap of " + Human(lim.MaxTotal) + " was reached"})
+		default:
+			total += fi.Size()
+			take = append(take, p)
+			regular = append(regular, p)
+			size[p] = fi.Size()
+		}
+	}
+	cp.Changed = len(take)
+
+	if len(take) > 0 {
+		cp.NewBytes, err = newBytes(g, env, regular, size)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := g(env, []byte(strings.Join(take, "\x00")+"\x00"),
+			"add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+			return nil, err
+		}
+	}
+	tree, err := str(env, nil, "write-tree")
+	if err != nil {
+		return nil, err
+	}
+	files, err := g(env, nil, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+	cp.Tree, cp.Files = tree, bytes.Count(files, []byte{0})
+
+	key := refKey(session)
+	existing, err := str(nil, nil, "for-each-ref", "--format=%(refname)", "refs/valor/checkpoints/"+key+"/")
+	if err != nil {
+		return nil, err
+	}
+	cp.N = len(gitx.Lines(existing))
+	cp.Ref = fmt.Sprintf("refs/valor/checkpoints/%s/%d", key, cp.N)
+
+	date := now.UTC().Format(time.RFC3339)
+	who := []string{"GIT_AUTHOR_NAME=OneDroid Valor", "GIT_AUTHOR_EMAIL=valor@localhost", "GIT_AUTHOR_DATE=" + date,
+		"GIT_COMMITTER_NAME=OneDroid Valor", "GIT_COMMITTER_EMAIL=valor@localhost", "GIT_COMMITTER_DATE=" + date}
+	args := []string{"commit-tree", "--no-gpg-sign", tree}
+	if head != "" {
+		args = append(args, "-p", head)
+	}
+	msg := fmt.Sprintf("valor checkpoint: session %s, start %d\n\nThe worktree when the session started, untracked files included.\nBring a file back with: onedroid restore %s <path>\n", session, cp.N, session)
+	args = append(args, "-m", msg)
+	if cp.Commit, err = str(append(env, who...), nil, args...); err != nil {
+		return nil, err
+	}
+	// An empty old value: the ref must not exist yet, so a checkpoint never replaces another.
+	if _, err := g(nil, nil, "update-ref", "-m", "valor checkpoint", cp.Ref, cp.Commit, ""); err != nil {
+		return nil, err
+	}
+	cp.TookMS = time.Since(start).Milliseconds()
+	return cp, nil
+}
+
+// newBytes: the content of the files about to be taken that the object store does not hold yet.
+// The files are hashed without writing (the same filters as git add), then looked up.
+func newBytes(g func([]string, []byte, ...string) ([]byte, error), env []string, regular []string, size map[string]int64) (int64, error) {
+	var paths []string
+	var n int64
+	for _, p := range regular {
+		if strings.ContainsAny(p, "\n\r") {
+			n += size[p] // a name --stdin-paths cannot carry: counted as new
+			continue
+		}
+		paths = append(paths, p)
+	}
+	if len(paths) == 0 {
+		return n, nil
+	}
+	out, err := g(env, []byte(strings.Join(paths, "\n")+"\n"), "hash-object", "--stdin-paths")
+	if err != nil {
+		return 0, err
+	}
+	shas := gitx.Lines(string(out))
+	if len(shas) != len(paths) {
+		return 0, fmt.Errorf("hash-object returned %d hashes for %d files", len(shas), len(paths))
+	}
+	check, err := g(nil, []byte(strings.Join(shas, "\n")+"\n"), "cat-file", "--batch-check")
+	if err != nil {
+		return 0, err
+	}
+	seen := map[string]bool{}
+	for i, line := range gitx.Lines(string(check)) {
+		if i < len(paths) && strings.HasSuffix(line, " missing") && !seen[shas[i]] {
+			seen[shas[i]] = true
+			n += size[paths[i]]
+		}
+	}
+	return n, nil
+}
+
+// Restored is one file restore wrote, or left alone.
+type Restored struct {
+	Path      string `json:"path"`             // relative to the worktree
+	Backup    string `json:"backup,omitempty"` // where the file that was there is now
+	Unchanged bool   `json:"unchanged,omitempty"`
+	Skipped   string `json:"skipped,omitempty"` // why this file was not written
+}
+
+// Restore brings target (a file or a folder) back to how it was in cp. A file that is there and
+// differs is kept beside it as <name>.valor-bak-<time>. It never writes outside cp's worktree.
+func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
+	root := realPath(cp.Worktree)
+	full, err := filepath.Abs(target)
+	if err != nil {
+		return nil, err
+	}
+	rel, ok := inside(root, realPath(full))
+	if !ok {
+		return nil, fmt.Errorf("%s is outside the worktree this checkpoint was taken in (%s)", target, cp.Worktree)
+	}
+	skipped := map[string]string{}
+	for _, s := range cp.Skipped {
+		skipped[s.Path] = s.Reason
+	}
+	if why, ok := skipped[rel]; ok {
+		return nil, fmt.Errorf("%s was not captured at session start: %s", rel, why)
+	}
+	args := []string{"ls-tree", "-r", "-z", "--full-tree", cp.Commit}
+	if rel != "." {
+		args = append(args, "--", rel)
+	}
+	o := gitx.Opts{Dir: root, Env: []string{"GIT_LITERAL_PATHSPECS=1"}, Timeout: time.Minute}
+	out, err := gitx.RunRaw(o, args...)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct{ mode, typ, sha, path string }
+	var es []entry
+	for _, rec := range splitNul(out) {
+		meta, path, ok := strings.Cut(rec, "\t")
+		f := strings.Fields(meta)
+		if !ok || len(f) != 3 {
+			continue
+		}
+		if rel == "." || path == rel || strings.HasPrefix(path, rel+"/") {
+			es = append(es, entry{f[0], f[1], f[2], path})
+		}
+	}
+	if len(es) == 0 {
+		return nil, fmt.Errorf("%s is not in the checkpoint of session %s: it was ignored by .gitignore, deleted before the session started, or never there", rel, cp.SessionID)
+	}
+	stamp := now.Local().Format("20060102T150405")
+	var res []Restored
+	for _, e := range es {
+		r := Restored{Path: e.path}
+		if why, ok := skipped[e.path]; ok {
+			r.Skipped = "not captured at session start: " + why
+			res = append(res, r)
+			continue
+		}
+		if e.typ != "blob" {
+			r.Skipped = "a submodule, not restored"
+			res = append(res, r)
+			continue
+		}
+		dest := filepath.Join(root, filepath.FromSlash(e.path))
+		if _, ok := inside(root, realPath(filepath.Dir(dest))); !ok {
+			r.Skipped = "its folder now leads outside the worktree"
+			res = append(res, r)
+			continue
+		}
+		body, err := gitx.RunRaw(o, "cat-file", "blob", e.sha)
+		if err != nil {
+			return res, err
+		}
+		link, exec := e.mode == "120000", e.mode == "100755"
+		if fi, err := os.Lstat(dest); err == nil {
+			if same(dest, fi, body, link, exec) {
+				r.Unchanged = true
+				res = append(res, r)
+				continue
+			}
+			if fi.IsDir() {
+				r.Skipped = "a folder is there now"
+				res = append(res, r)
+				continue
+			}
+			r.Backup = dest + ".valor-bak-" + stamp
+			if err := os.Rename(dest, r.Backup); err != nil {
+				return res, err
+			}
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return res, err
+		}
+		if link {
+			err = os.Symlink(string(body), dest)
+		} else {
+			perm := os.FileMode(0o644)
+			if exec {
+				perm = 0o755
+			}
+			if err = os.WriteFile(dest, body, perm); err == nil {
+				err = os.Chmod(dest, perm)
+			}
+		}
+		if err != nil {
+			return res, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func same(path string, fi fs.FileInfo, body []byte, link, exec bool) bool {
+	if link {
+		t, err := os.Readlink(path)
+		return err == nil && fi.Mode()&fs.ModeSymlink != 0 && t == string(body)
+	}
+	if !fi.Mode().IsRegular() || (fi.Mode().Perm()&0o100 != 0) != exec {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	return err == nil && bytes.Equal(b, body)
+}
+
+// inside reports p's path relative to root (slash-separated) when p is root or below it.
+func inside(root, p string) (string, bool) {
+	rel, err := filepath.Rel(root, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// realPath resolves symbolic links in the longest part of p that exists (/tmp on macOS is a link).
+func realPath(p string) string {
+	p = filepath.Clean(p)
+	var tail []string
+	for {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(append([]string{r}, tail...)...)
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return filepath.Join(append([]string{p}, tail...)...)
+		}
+		tail = append([]string{filepath.Base(p)}, tail...)
+		p = parent
+	}
+}
+
+var reKey = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+
+// refKey is the ref component for a session id: the id when it is a plain name (Claude Code's are
+// UUIDs), else a hash, so no id can name a ref outside refs/valor/checkpoints/.
+func refKey(session string) string {
+	if reKey.MatchString(session) {
+		return session
+	}
+	sum := sha256.Sum256([]byte(session))
+	return "h-" + hex.EncodeToString(sum[:12])
+}
+
+func splitNul(b []byte) []string {
+	var out []string
+	for _, s := range strings.Split(string(b), "\x00") {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func uniq(ss []string) []string {
+	sort.Strings(ss)
+	out := ss[:0]
+	for i, s := range ss {
+		if i == 0 || s != ss[i-1] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Human is a byte count for people: 0 B, 812 B, 4.0 KiB, 12.3 MiB.
+func Human(n int64) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1<<20:
+		return fmt.Sprintf("%.1f KiB", float64(n)/1024)
+	case n < 1<<30:
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	}
+	return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
+}
+
+// The store: one JSON line per checkpoint in <store>/checkpoints.jsonl, 0600.
+
+const storeFile = "checkpoints.jsonl"
+
+// Append adds cp to the store's list.
+func Append(store string, cp *Checkpoint) error {
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		return err
+	}
+	line, err := json.Marshal(cp)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(store, storeFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(append(line, '\n'))
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
+}
+
+// List returns every checkpoint in the store, oldest first. A line that cannot be read is skipped.
+func List(store string) ([]Checkpoint, error) {
+	f, err := os.Open(filepath.Join(store, storeFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out []Checkpoint
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for sc.Scan() {
+		var c Checkpoint
+		if json.Unmarshal(sc.Bytes(), &c) == nil && c.Commit != "" {
+			out = append(out, c)
+		}
+	}
+	return out, sc.Err()
+}
+
+// Find returns the session's checkpoint number n, or its first (the session's start) when n < 0.
+// session may be the start of an id, as long as it names one session.
+func Find(store, session string, n int) (*Checkpoint, error) {
+	all, err := List(store)
+	if err != nil {
+		return nil, err
+	}
+	ids := map[string]bool{}
+	for _, c := range all {
+		if strings.HasPrefix(c.SessionID, session) {
+			ids[c.SessionID] = true
+		}
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("no checkpoint for a session starting %q (onedroid checkpoints lists them)", session)
+	}
+	if len(ids) > 1 {
+		return nil, fmt.Errorf("%q names %d sessions; give more of the id", session, len(ids))
+	}
+	var best *Checkpoint
+	for i := range all {
+		c := &all[i]
+		if !ids[c.SessionID] {
+			continue
+		}
+		if n >= 0 && c.N == n {
+			return c, nil
+		}
+		if n < 0 && (best == nil || c.N < best.N) {
+			best = c
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("session has no checkpoint number %d", n)
+	}
+	return best, nil
+}

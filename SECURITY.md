@@ -1,0 +1,55 @@
+# Security
+
+## Reporting a vulnerability
+
+Please report a vulnerability **privately**, through GitHub's private vulnerability reporting:
+open the repository's **Security** tab and choose **Report a vulnerability**
+(<https://github.com/OneDro1d/onedroid-indie/security/advisories/new>). Do not open a public
+issue, pull request or discussion for it.
+
+Include what you found, how to reproduce it, the `onedroid version` output and your operating
+system. We will acknowledge the report, keep you informed while we work on a fix, and credit you
+in the advisory unless you ask us not to.
+
+## Supported versions
+
+Only the latest release is supported. Fixes are released as a new version; please upgrade before
+reporting.
+
+## In scope
+
+- The `onedroid` binary and its `valor` alias, built from this repository: the Claude Code and git
+  hooks, the session record and its signatures, credential detection and redaction, the pause,
+  checkpoints and restore, the local page (`onedroid ui`), the cost lines, claims, witness, the
+  basic pack and pass lists, `record`, `connect`, `sync`, `evidence push` and `runner`.
+- The release workflow and what it publishes (archives, `checksums.txt`, attestations, the
+  Homebrew cask and the Scoop manifest).
+
+Out of scope: Claude Code itself, GitHub, `gh`, and a OneDroid Enterprise plane (report those to
+their owners), and the boundaries below, which are deliberate.
+
+## Security model: three boundaries
+
+**1. The Claude Code hooks fail closed.** `onedroid init --claude` installs the prompt and
+tool-call hooks (UserPromptSubmit and PreToolUse) to block on failure, so a pause or a refused
+credential cannot be bypassed by breaking the hook. The other side of that: if the binary the
+hooks name is missing or moved, Claude Code refuses every prompt and tool call until you run
+`onedroid uninstall --claude` (or reinstall the binary at the same path, or remove the
+`onedroid hook claude` entries from the settings file by hand). Run `onedroid uninstall --claude`
+before you delete or move the binary. `onedroid doctor` reports a missing binary.
+
+**2. `onedroid runner` runs what the connected plane sends, as you.** Once this machine is
+connected to a plane (`onedroid connect`), `onedroid runner` takes work from that plane, including
+scenarios that run shell commands, and runs it with your user's rights on this machine. Requests
+must be signed by the plane's pinned key and addressed to this machine, but whoever controls the
+plane controls what runs. Only connect a plane you trust, and only run `onedroid runner` on a
+machine where that is acceptable.
+
+**3. `onedroid ui` has no login.** The page serves your session record on a loopback address
+(127.0.0.1, ::1 or localhost only) with no authentication. Requests naming another host are
+refused, and the Pause and Resume button needs a token made fresh for each run, but anyone who can
+open a connection to that port on this machine can read the page while it runs. On a shared
+machine, other local users can reach it: run it only while you need it, and stop it with Ctrl-C.
+
+What the record keeps and what can leave the machine is listed in the README, "What stays on your
+machine".

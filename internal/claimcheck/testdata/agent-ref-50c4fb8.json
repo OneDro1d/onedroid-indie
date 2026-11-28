@@ -1,0 +1,94 @@
+{
+ "jcs": [
+  {
+   "canonical_b64": "eyJhIjpbdHJ1ZSxmYWxzZSxudWxsXSwiYiI6MSwiYyI6e319",
+   "value": {
+    "a": [
+     true,
+     false,
+     null
+    ],
+    "b": 1,
+    "c": {}
+   }
+  },
+  {
+   "canonical_b64": "eyIiOjcsIloiOjYsImEiOjQsIsOpIjo1LCLigqwiOjEsIvCfmIAiOjIsIu+9oSI6M30=",
+   "value": {
+    "": 7,
+    "Z": 6,
+    "a": 4,
+    "\u00e9": 5,
+    "\u20ac": 1,
+    "\uff61": 3,
+    "\ud83d\ude00": 2
+   }
+  },
+  {
+   "canonical_b64": "eyJzIjoicXVvdGVcIiBiYWNrXFwgY3RsXGJcdFxuXGZcclx1MDAwMFx1MDAwMVx1MDAxZiBkZWx/IGxz4oCoIHBz4oCpIGx0PGd0PmFtcCYgw6kg8J+YgCAvIn0=",
+   "value": {
+    "s": "quote\" back\\ ctl\b\t\n\f\r\u0000\u0001\u001f del\u007f ls\u2028 ps\u2029 lt<gt>amp& \u00e9 \ud83d\ude00 /"
+   }
+  },
+  {
+   "canonical_b64": "eyJuIjpbMCwtMSw5MDA3MTk5MjU0NzQwOTkxLC05MDA3MTk5MjU0NzQwOTkxLDQyXX0=",
+   "value": {
+    "n": [
+     0,
+     -1,
+     9007199254740991,
+     -9007199254740991,
+     42
+    ]
+   }
+  },
+  {
+   "canonical_b64": "eyJuZXN0Ijp7ImEiOiIiLCJ6IjpbeyJ4IjpbW11dLCJ5IjoiMSJ9XX19",
+   "value": {
+    "nest": {
+     "a": "",
+     "z": [
+      {
+       "x": [
+        []
+       ],
+       "y": "1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "canonical_b64": "Imp1c3QgYSBzdHJpbmci",
+   "value": "just a string"
+  },
+  {
+   "canonical_b64": "W10=",
+   "value": []
+  }
+ ],
+ "v1": {
+  "agent_sig": "8YauVStrQLtuyCxpej0lKOEYHwUVW0jdZluWif3ShPjImWszQYjHD9NHRAD/RGWCidDZUwdxb+my8TqcJwDTDQ==",
+  "agent_time": "2026-11-28T12:00:00Z",
+  "claim": {
+   "assertion": true,
+   "method": "tests.pass",
+   "method_major": 1,
+   "params": {
+    "expect": "pass",
+    "runner": "go test -json"
+   },
+   "statement": null
+  },
+  "claim_id": "2d3e440c0a1ffd39955be238b770682d9712d12bd9f814b96ba4ace0ae53cd1a",
+  "message_b64": "eyJhZ2VudF90aW1lIjoiMjAyNi0xMS0yOFQxMjowMDowMFoiLCJjbGFpbV9pZCI6IjJkM2U0NDBjMGExZmZkMzk5NTViZTIzOGI3NzA2ODJkOTcxMmQxMmJkOWY4MTRiOTZiYTRhY2UwYWU1M2NkMWEiLCJldmlkZW5jZSI6WyJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiJdLCJub25jZSI6ImluZGllLXRlc3Qtbm9uY2UtMDAwMSIsIndpdG5lc3NfaWQiOiJ3aXRuZXNzOm9uZWRyb2lkLWRldiJ9",
+  "nonce": "indie-test-nonce-0001",
+  "public_key_b64": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+  "refs": [
+   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "witness_id": "witness:onedroid-dev"
+ }
+}

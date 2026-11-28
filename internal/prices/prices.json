@@ -1,0 +1,250 @@
+{
+  "kind": "valor list prices",
+  "format": 2,
+  "currency": "USD",
+  "per": "1M tokens",
+  "source": "Each entry names its source page; the vendor published pricing page is the source of truth",
+  "seeded_from": "the default price list of the PWW cost dashboard this logic was first written for (list read on 2026-10-15)",
+  "notes": [
+    "List prices, not a bill. On a subscription an extra token costs nothing until the limit is hit.",
+    "Each model holds one or more entries; an entry is in force from effective_from (a UTC date) until the next one. A commit is priced at the entry in force on its own date, so a price change never rewrites history. A date before a model's first entry is priced at that first entry and labelled backdated (the seed entries are dated the day the list was read, not the day the price began).",
+    "cache_write_5m is a five-minute cache write (1.25 x input), cache_write_1h a one-hour cache write (2 x input).",
+    "<model>:fast is fast mode, a price key of its own: its input and output are the published fast prices and its cache prices are the standard ones scaled by fast input / input, the published rule.",
+    "claude-sonnet-5-5 cache_read is 0.10, the published price; Claude Code's built-in table says 0.20 (decided 2026-10-22: the published page wins; see README, Known differences).",
+    "claude-fable-5-2 and claude-mythos-5-2 were added on 2026-11-23 (a live run showed Fable as unpriced): 8 / 40, cache read 0.20, cache writes by the 1.25 x and 2 x rule; fast mode 16 / 80, cache prices scaled by 2, the published rule.",
+    "Claude Haiku 5.5 costs 0.50 / 2.50 (cache 0.625 / 1 / 0.05) for a prompt over 100,000 tokens: a turn is priced at the first tier, since a turn's tokens do not say each request's size."
+  ],
+  "models": {
+    "claude-fable-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 10,
+        "output": 50,
+        "cache_read": 1,
+        "cache_write_5m": 12.5,
+        "cache_write_1h": 20,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-fable-5-1": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 10,
+        "output": 50,
+        "cache_read": 0.25,
+        "cache_write_5m": 12.5,
+        "cache_write_1h": 20,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-fable-5-2": [
+      {
+        "effective_from": "2026-11-23",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_write_5m": 10,
+        "cache_write_1h": 16,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-fable-5-2:fast": [
+      {
+        "effective_from": "2026-11-23",
+        "input": 16,
+        "output": 80,
+        "cache_read": 0.4,
+        "cache_write_5m": 20,
+        "cache_write_1h": 32,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-haiku-4-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 1,
+        "output": 5,
+        "cache_read": 0.1,
+        "cache_write_5m": 1.25,
+        "cache_write_1h": 2,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-haiku-5-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 0.1,
+        "output": 0.5,
+        "cache_read": 0.01,
+        "cache_write_5m": 0.125,
+        "cache_write_1h": 0.2,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-mythos-5-2": [
+      {
+        "effective_from": "2026-11-23",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_write_5m": 10,
+        "cache_write_1h": 16,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-mythos-5-2:fast": [
+      {
+        "effective_from": "2026-11-23",
+        "input": 16,
+        "output": 80,
+        "cache_read": 0.4,
+        "cache_write_5m": 20,
+        "cache_write_1h": 32,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-4-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-4-6": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-4-7": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-4-8": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-4-8:fast": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 10,
+        "output": 50,
+        "cache_read": 1,
+        "cache_write_5m": 12.5,
+        "cache_write_1h": 20,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_write_5m": 6.25,
+        "cache_write_1h": 10,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-5-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_write_5m": 5,
+        "cache_write_1h": 8,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-5-5:fast": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.4,
+        "cache_write_5m": 10,
+        "cache_write_1h": 16,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-opus-5:fast": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 10,
+        "output": 50,
+        "cache_read": 1,
+        "cache_write_5m": 12.5,
+        "cache_write_1h": 20,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-sonnet-4-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.3,
+        "cache_write_5m": 3.75,
+        "cache_write_1h": 6,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-sonnet-4-6": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 3,
+        "output": 15,
+        "cache_read": 0.3,
+        "cache_write_5m": 3.75,
+        "cache_write_1h": 6,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-sonnet-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.2,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ],
+    "claude-sonnet-5-5": [
+      {
+        "effective_from": "2026-10-15",
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4,
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+      }
+    ]
+  }
+}

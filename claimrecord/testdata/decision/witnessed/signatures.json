@@ -1,0 +1,30 @@
+[
+ {
+  "commit": null,
+  "file": "audit.jsonl",
+  "line": "claims-snapshot/0.4 auditor audit.jsonl sha256:4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640",
+  "role": "auditor",
+  "sha256": "4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640",
+  "signature": "audit.jsonl.sig",
+  "signed_at": "2026-11-16T14:00:00Z",
+  "signer": {
+   "key_id": "SHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8",
+   "kind": "ssh-ed25519",
+   "name": "docket-app"
+  }
+ },
+ {
+  "commit": null,
+  "file": "witness/ledger-reader.jsonl",
+  "line": "claims-snapshot/0.4 witness witness/ledger-reader.jsonl sha256:bb31e2e15f868f101ce8d83e84032b676466b21e7b7bc295899b29c0b7383449 over audit.jsonl sha256:4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640",
+  "role": "witness",
+  "sha256": "bb31e2e15f868f101ce8d83e84032b676466b21e7b7bc295899b29c0b7383449",
+  "signature": "witness/ledger-reader.jsonl.sig",
+  "signed_at": "2026-11-16T14:06:00Z",
+  "signer": {
+   "key_id": "SHA256:4A9jyZBOhnKZvcGQ6TRFbf5Gymb41AfYvYaVmWHD+G4",
+   "kind": "ssh-ed25519",
+   "name": "ledger-reader"
+  }
+ }
+]

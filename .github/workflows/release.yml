@@ -1,0 +1,123 @@
+# Release OneDroid Indie. Steps: docs/RELEASE.md.
+# Runs ONLY on a pushed v* tag, and ONLY when the repository is public: while it is private the
+# job is skipped.
+#
+# Order: build everything into dist/ as a DRAFT release (not visible to the public), check that the
+# cask and the Scoop manifest were written, attest the archives, the checksums and the SBOMs, and
+# only then publish the release and push the cask and the manifest to OneDro1d/homebrew-tap and
+# OneDro1d/scoop-bucket. Nothing reaches a user before it is attested.
+#
+# Every action is pinned to a full commit SHA; the comment names the release it was taken from.
+# TAP_DEPLOY_KEY and BUCKET_DEPLOY_KEY (each a deploy key with write access to one package
+# repository, and nothing else) are read only by the checkout steps of those two repositories.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Refuse a tag that is not on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main"
+            exit 1
+          fi
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+
+      # syft, which GoReleaser's `sboms:` runs for each archive.
+      - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+
+      # Builds, writes dist/ and uploads the assets to a DRAFT release. The cask and the Scoop
+      # manifest are only written to dist/ (skip_upload in .goreleaser.yaml).
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Before anything is published: a release without its cask and manifest must stay a draft.
+      - name: Find the cask and the Scoop manifest
+        id: pkg
+        run: |
+          cask=$(find dist -path '*Casks/onedroid.rb' -print -quit)
+          scoop=$(find dist -path '*scoop*' -name 'onedroid.json' -print -quit)
+          test -n "$cask" || { echo "::error::no cask in dist"; exit 1; }
+          test -n "$scoop" || { echo "::error::no Scoop manifest in dist"; exit 1; }
+          echo "cask=$cask" >> "$GITHUB_OUTPUT"
+          echo "scoop=$scoop" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+            dist/*.sbom.json
+
+      # Both package repositories are checked out with their own deploy key (write access to
+      # that one repository only) BEFORE the release is published, so a missing or wrong key
+      # stops the run while the release is still a draft. The push steps below use the same key.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: OneDro1d/homebrew-tap
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: tap
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: OneDro1d/scoop-bucket
+          ssh-key: ${{ secrets.BUCKET_DEPLOY_KEY }}
+          path: bucket
+
+      - name: Publish the release
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the cask
+        env:
+          CASK: ${{ steps.pkg.outputs.cask }}
+        run: |
+          mkdir -p tap/Casks
+          cp "$CASK" tap/Casks/onedroid.rb
+          git -C tap config user.name "github-actions[bot]"
+          git -C tap config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C tap add Casks/onedroid.rb
+          if git -C tap diff --cached --quiet; then echo "cask unchanged"; exit 0; fi
+          git -C tap commit -m "onedroid $GITHUB_REF_NAME"
+          git -C tap push
+
+      - name: Push the Scoop manifest
+        env:
+          SCOOP: ${{ steps.pkg.outputs.scoop }}
+        run: |
+          cp "$SCOOP" bucket/onedroid.json
+          git -C bucket config user.name "github-actions[bot]"
+          git -C bucket config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C bucket add onedroid.json
+          if git -C bucket diff --cached --quiet; then echo "manifest unchanged"; exit 0; fi
+          git -C bucket commit -m "onedroid $GITHUB_REF_NAME"
+          git -C bucket push

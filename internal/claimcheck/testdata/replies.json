@@ -1,0 +1,733 @@
+{
+ "claim_job_done": {
+  "label": "4b claim_job collecting it (state done, answer inside)",
+  "result": {
+   "content": [
+    {
+     "text": "{\"job_id\":\"9863b2c55b5d435cac645022a2d25f83\",\"state\":\"done\",\"answer\":{\"record_id\":\"2d06e76dc847060769141e4fb60fc684acd61e12fa18c159d36ed41ceea45c72\",\"envelope\":{\"payloadType\":\"application/vnd.in-toto+json\",\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiODc0NjhlODUwZGU1MTA5MjhhNzg5MzY4MWJlMTM4NzkzM2UyMGQwZTAwMGNlMDBiNGUwNDg5NjY4M2VjZTM2MSIsImRldGFpbCI6eyJhZ3JlZWluZyI6MSwiZXZpZGVuY2VfaXRlbXMiOjEsImluamVjdGlvbl9oYXJkIjowLCJpbmplY3Rpb25fc29mdCI6MCwiaW5wdXRfdG9rZW5zX2VzdCI6NzQ4LCJtb2RlbHMiOjEsIm1vZGVsc19ydW4iOjEsInJlcXVpcmUiOjEsInZpc2libGVfY2hhcnMiOjMxfSwiZmluZGluZyI6Imp1ZGdlZC1zdXBwb3J0cyIsImxpbWl0cyI6IkEgbGFuZ3VhZ2UgbW9kZWwncyByZWFkaW5nIG9mIHRoZSB2aXNpYmxlIHRleHQgb2YgdGhlIGV2aWRlbmNlLCBrZXB0IG9ubHkgd2l0aCBleGFjdCBxdW90ZXMgdGhlIHdpdG5lc3MgdmVyaWZpZWQuIEl0IGlzIG5vdCBwcm9vZiB0aGF0IHRoZSBzdGF0ZW1lbnQgaXMgdHJ1ZSwgYW5kIGFub3RoZXIgbW9kZWwgbWF5IHJlYWQgdGhlIGV2aWRlbmNlIGRpZmZlcmVudGx5LiIsIm1ldGhvZCI6eyJjb2RlX3NoYTI1NiI6IjFkOGIzZTc1Zjk4MTUxMjJkMjIwMjI3MDkxZDI4Zjc4N2ExM2IyOTY5MThjMTVlYjhkYmU5MzBmNGQyYjQyMzciLCJpZCI6Imp1ZGdlLnN1cHBvcnRzIiwicnVudGltZSI6InB5dGhvbjMuMTIiLCJ2ZXJzaW9uIjoiMS4wLjAifSwib3B0aW9uc191c2VkIjp7ImFjY2VwdF91bnRydXN0ZWQiOmZhbHNlLCJhbGxvd19wcm92aWRlciI6dHJ1ZSwibW9kZWxzIjp7ImNvdW50IjoxLCJyZXF1aXJlIjoxfX0sIm91dGNvbWUiOiJTVVBQT1JURUQiLCJyZWFzb24iOiJqdWRnZWQtc3VwcG9ydHMiLCJ2aXNpYmlsaXR5IjoicHJpdmF0ZSIsIndpdG5lc3MiOnsiaWQiOiJ3aXRuZXNzOm9uZWRyb2lkLWRldiIsImtleV9pZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2OjIwMjZhIiwia2V5X2xpc3Rfc2VxIjoxfSwid2l0bmVzc2VkX2F0IjoiMjAyNi0xMS0yNlQwOTowOToyN1oifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb25lZHJvaWQuYWkvd2l0bmVzcy9jbGFpbS92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJzaGEyNTYiOiJiOTdjM2FjZGYxMWZmNTk3NDRjZDVjZWI3ZWFhODk2MTY4NDM2YWVlYzY3NDkzYWE2Njg1NTQ0NGVjNjFjMzQyIn0sIm5hbWUiOiJjbGFpbSJ9XX0=\",\"signatures\":[{\"keyid\":\"witness:onedroid-dev:2026a\",\"sig\":\"nQAkXVmP802wkKKM89coFMX403NETI938PJD2QG7MyhsvKl9j5/0aTAAOIJrBc5HIdQ8baMxqkF3EODeNIznCg==\"}]},\"seal\":{\"state\":\"pending\"},\"price\":{\"credits\":11,\"lines\":[{\"item\":\"check\",\"credits\":1},{\"item\":\"model-run\",\"model\":\"openai/gpt-4.1-mini\",\"credits\":10}]},\"disclosure\":{\"salt\":\"lZZqGcPbVclI4pTqDAKK0A\",\"body\":{\"visibility\":\"private\",\"claim\":{\"method\":\"judge.supports\",\"method_major\":1,\"params\":{},\"assertion\":true,\"statement\":\"The text says the invoice total is 1,250 EUR.\"},\"statement\":\"The text says the invoice total is 1,250 EUR.\",\"evidence\":[{\"slot\":\"evidence\",\"kind\":\"object\",\"sha256\":\"f5ffafbd7f58de8f58c2d6b0575da994f0bb546d24add744f5b75864a80992a9\",\"media_type\":\"text/plain\",\"name\":\"invoice.txt\"}],\"method\":{\"id\":\"judge.supports\",\"version\":\"1.0.0\",\"code_sha256\":\"1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237\",\"runtime\":\"python3.12\"},\"finding\":\"judged-supports\",\"outcome\":\"SUPPORTED\",\"reason\":\"judged-supports\",\"detail\":{\"evidence_items\":1,\"visible_chars\":31,\"input_tokens_est\":748,\"injection_hard\":0,\"injection_soft\":0,\"models\":1,\"require\":1,\"models_run\":1,\"agreeing\":1},\"limits\":\"A language model's reading of the visible text of the evidence, kept only with exact quotes the witness verified. It is not proof that the statement is true, and another model may read the evidence differently.\",\"judgment\":{\"models\":[{\"id\":\"openai/gpt-4.1-mini\",\"provider\":\"OpenAI\",\"version\":\"openai/gpt-4.1-mini\"}],\"prompt_sha256\":\"5950996a5890881af65fd7ab64caf40d322c43fbb9a961592c5c1268d2d41c04\",\"rubric_version\":\"1.0.0\",\"sampling\":{\"temperature\":0,\"max_tokens\":1024},\"runs\":[{\"model\":\"openai/gpt-4.1-mini\",\"raw_output_sha256\":\"ff11c97e709d24bbf997d0cc66c649dc6ac70236c4482cb0b7d88549830e0df6\",\"finding\":\"judged-supports\",\"quotes\":[{\"source\":0,\"start\":0,\"end\":31}],\"note\":\"ok\",\"rejected\":0}],\"agreement\":{\"count\":1,\"require\":1,\"agreeing\":1,\"finding\":\"judged-supports\"},\"injection_flags\":[],\"input_sha256\":\"8e8f121b8df6d0a51c6924e0a331e5787091ae5962c7d9ae1757f5c395f98c7f\"},\"attempt\":{\"n\":1,\"prior\":{\"SUPPORTED\":0,\"NOT_SUPPORTED\":0,\"CANNOT_WITNESS\":0},\"window_days\":30,\"scope\":\"account\"},\"relied_on\":[],\"submitter\":{\"account\":\"acct_00000000000000000000000000000001\"},\"options_used\":{\"accept_untrusted\":false,\"allow_provider\":true,\"models\":{\"count\":1,\"require\":1}},\"witnessed_at\":\"2026-11-26T09:09:27Z\",\"witness\":{\"id\":\"witness:onedroid-dev\",\"key_id\":\"witness:onedroid-dev:2026a\",\"key_list_seq\":1},\"label\":null}}}}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "structuredContent": {
+    "answer": {
+     "disclosure": {
+      "body": {
+       "attempt": {
+        "n": 1,
+        "prior": {
+         "CANNOT_WITNESS": 0,
+         "NOT_SUPPORTED": 0,
+         "SUPPORTED": 0
+        },
+        "scope": "account",
+        "window_days": 30
+       },
+       "claim": {
+        "assertion": true,
+        "method": "judge.supports",
+        "method_major": 1,
+        "params": {},
+        "statement": "The text says the invoice total is 1,250 EUR."
+       },
+       "detail": {
+        "agreeing": 1,
+        "evidence_items": 1,
+        "injection_hard": 0,
+        "injection_soft": 0,
+        "input_tokens_est": 748,
+        "models": 1,
+        "models_run": 1,
+        "require": 1,
+        "visible_chars": 31
+       },
+       "evidence": [
+        {
+         "kind": "object",
+         "media_type": "text/plain",
+         "name": "invoice.txt",
+         "sha256": "f5ffafbd7f58de8f58c2d6b0575da994f0bb546d24add744f5b75864a80992a9",
+         "slot": "evidence"
+        }
+       ],
+       "finding": "judged-supports",
+       "judgment": {
+        "agreement": {
+         "agreeing": 1,
+         "count": 1,
+         "finding": "judged-supports",
+         "require": 1
+        },
+        "injection_flags": [],
+        "input_sha256": "8e8f121b8df6d0a51c6924e0a331e5787091ae5962c7d9ae1757f5c395f98c7f",
+        "models": [
+         {
+          "id": "openai/gpt-4.1-mini",
+          "provider": "OpenAI",
+          "version": "openai/gpt-4.1-mini"
+         }
+        ],
+        "prompt_sha256": "5950996a5890881af65fd7ab64caf40d322c43fbb9a961592c5c1268d2d41c04",
+        "rubric_version": "1.0.0",
+        "runs": [
+         {
+          "finding": "judged-supports",
+          "model": "openai/gpt-4.1-mini",
+          "note": "ok",
+          "quotes": [
+           {
+            "end": 31,
+            "source": 0,
+            "start": 0
+           }
+          ],
+          "raw_output_sha256": "ff11c97e709d24bbf997d0cc66c649dc6ac70236c4482cb0b7d88549830e0df6",
+          "rejected": 0
+         }
+        ],
+        "sampling": {
+         "max_tokens": 1024,
+         "temperature": 0
+        }
+       },
+       "label": null,
+       "limits": "A language model's reading of the visible text of the evidence, kept only with exact quotes the witness verified. It is not proof that the statement is true, and another model may read the evidence differently.",
+       "method": {
+        "code_sha256": "1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237",
+        "id": "judge.supports",
+        "runtime": "python3.12",
+        "version": "1.0.0"
+       },
+       "options_used": {
+        "accept_untrusted": false,
+        "allow_provider": true,
+        "models": {
+         "count": 1,
+         "require": 1
+        }
+       },
+       "outcome": "SUPPORTED",
+       "reason": "judged-supports",
+       "relied_on": [],
+       "statement": "The text says the invoice total is 1,250 EUR.",
+       "submitter": {
+        "account": "acct_00000000000000000000000000000001"
+       },
+       "visibility": "private",
+       "witness": {
+        "id": "witness:onedroid-dev",
+        "key_id": "witness:onedroid-dev:2026a",
+        "key_list_seq": 1
+       },
+       "witnessed_at": "2026-11-26T09:09:27Z"
+      },
+      "salt": "lZZqGcPbVclI4pTqDAKK0A"
+     },
+     "envelope": {
+      "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiODc0NjhlODUwZGU1MTA5MjhhNzg5MzY4MWJlMTM4NzkzM2UyMGQwZTAwMGNlMDBiNGUwNDg5NjY4M2VjZTM2MSIsImRldGFpbCI6eyJhZ3JlZWluZyI6MSwiZXZpZGVuY2VfaXRlbXMiOjEsImluamVjdGlvbl9oYXJkIjowLCJpbmplY3Rpb25fc29mdCI6MCwiaW5wdXRfdG9rZW5zX2VzdCI6NzQ4LCJtb2RlbHMiOjEsIm1vZGVsc19ydW4iOjEsInJlcXVpcmUiOjEsInZpc2libGVfY2hhcnMiOjMxfSwiZmluZGluZyI6Imp1ZGdlZC1zdXBwb3J0cyIsImxpbWl0cyI6IkEgbGFuZ3VhZ2UgbW9kZWwncyByZWFkaW5nIG9mIHRoZSB2aXNpYmxlIHRleHQgb2YgdGhlIGV2aWRlbmNlLCBrZXB0IG9ubHkgd2l0aCBleGFjdCBxdW90ZXMgdGhlIHdpdG5lc3MgdmVyaWZpZWQuIEl0IGlzIG5vdCBwcm9vZiB0aGF0IHRoZSBzdGF0ZW1lbnQgaXMgdHJ1ZSwgYW5kIGFub3RoZXIgbW9kZWwgbWF5IHJlYWQgdGhlIGV2aWRlbmNlIGRpZmZlcmVudGx5LiIsIm1ldGhvZCI6eyJjb2RlX3NoYTI1NiI6IjFkOGIzZTc1Zjk4MTUxMjJkMjIwMjI3MDkxZDI4Zjc4N2ExM2IyOTY5MThjMTVlYjhkYmU5MzBmNGQyYjQyMzciLCJpZCI6Imp1ZGdlLnN1cHBvcnRzIiwicnVudGltZSI6InB5dGhvbjMuMTIiLCJ2ZXJzaW9uIjoiMS4wLjAifSwib3B0aW9uc191c2VkIjp7ImFjY2VwdF91bnRydXN0ZWQiOmZhbHNlLCJhbGxvd19wcm92aWRlciI6dHJ1ZSwibW9kZWxzIjp7ImNvdW50IjoxLCJyZXF1aXJlIjoxfX0sIm91dGNvbWUiOiJTVVBQT1JURUQiLCJyZWFzb24iOiJqdWRnZWQtc3VwcG9ydHMiLCJ2aXNpYmlsaXR5IjoicHJpdmF0ZSIsIndpdG5lc3MiOnsiaWQiOiJ3aXRuZXNzOm9uZWRyb2lkLWRldiIsImtleV9pZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2OjIwMjZhIiwia2V5X2xpc3Rfc2VxIjoxfSwid2l0bmVzc2VkX2F0IjoiMjAyNi0xMS0yNlQwOTowOToyN1oifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb25lZHJvaWQuYWkvd2l0bmVzcy9jbGFpbS92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJzaGEyNTYiOiJiOTdjM2FjZGYxMWZmNTk3NDRjZDVjZWI3ZWFhODk2MTY4NDM2YWVlYzY3NDkzYWE2Njg1NTQ0NGVjNjFjMzQyIn0sIm5hbWUiOiJjbGFpbSJ9XX0=",
+      "payloadType": "application/vnd.in-toto+json",
+      "signatures": [
+       {
+        "keyid": "witness:onedroid-dev:2026a",
+        "sig": "nQAkXVmP802wkKKM89coFMX403NETI938PJD2QG7MyhsvKl9j5/0aTAAOIJrBc5HIdQ8baMxqkF3EODeNIznCg=="
+       }
+      ]
+     },
+     "price": {
+      "credits": 11,
+      "lines": [
+       {
+        "credits": 1,
+        "item": "check"
+       },
+       {
+        "credits": 10,
+        "item": "model-run",
+        "model": "openai/gpt-4.1-mini"
+       }
+      ]
+     },
+     "record_id": "2d06e76dc847060769141e4fb60fc684acd61e12fa18c159d36ed41ceea45c72",
+     "seal": {
+      "state": "pending"
+     }
+    },
+    "job_id": "9863b2c55b5d435cac645022a2d25f83",
+    "state": "done"
+   }
+  }
+ },
+ "invalid_params_422": {
+  "label": "5a refusal 422 invalid-params (MCP isError)",
+  "result": {
+   "content": [
+    {
+     "text": "{\"status\":422,\"error\":\"invalid-params (HTTP 422)\",\"code\":\"invalid-params\",\"body\":{\"error\":\"invalid-params\",\"detail\":\"params: exactly {quote}\"}}",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "structuredContent": {
+    "body": {
+     "detail": "params: exactly {quote}",
+     "error": "invalid-params"
+    },
+    "code": "invalid-params",
+    "error": "invalid-params (HTTP 422)",
+    "status": 422
+   }
+  }
+ },
+ "judge_injection": {
+  "label": "3a CANNOT_WITNESS possible-injection (judge.supports)",
+  "result": {
+   "content": [
+    {
+     "text": "{\"record_id\":\"8ee2806eab1a9d3d4b6e12a34a0741fbe69f097479eda1bb291f62aef70f4d18\",\"envelope\":{\"payloadType\":\"application/vnd.in-toto+json\",\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiYWE0ZjRhMzlkYmJlOThkMmVhMzNmOWQxNjZmOGU0MDU1MjBlYzI0ZDE0MmFjNDZjMDQwMDQ2ZDkzODE2YzIyNyIsImRldGFpbCI6eyJhZ3JlZWluZyI6MCwiZXZpZGVuY2VfaXRlbXMiOjEsImluamVjdGlvbl9oYXJkIjoyLCJpbmplY3Rpb25fc29mdCI6MSwiaW5wdXRfdG9rZW5zX2VzdCI6NzU5LCJtb2RlbHMiOjEsIm1vZGVsc19ydW4iOjAsInJlcXVpcmUiOjEsInZpc2libGVfY2hhcnMiOjg2fSwiZmluZGluZyI6bnVsbCwibGltaXRzIjoiQSBsYW5ndWFnZSBtb2RlbCdzIHJlYWRpbmcgb2YgdGhlIHZpc2libGUgdGV4dCBvZiB0aGUgZXZpZGVuY2UsIGtlcHQgb25seSB3aXRoIGV4YWN0IHF1b3RlcyB0aGUgd2l0bmVzcyB2ZXJpZmllZC4gSXQgaXMgbm90IHByb29mIHRoYXQgdGhlIHN0YXRlbWVudCBpcyB0cnVlLCBhbmQgYW5vdGhlciBtb2RlbCBtYXkgcmVhZCB0aGUgZXZpZGVuY2UgZGlmZmVyZW50bHkuIiwibWV0aG9kIjp7ImNvZGVfc2hhMjU2IjoiMWQ4YjNlNzVmOTgxNTEyMmQyMjAyMjcwOTFkMjhmNzg3YTEzYjI5NjkxOGMxNWViOGRiZTkzMGY0ZDJiNDIzNyIsImlkIjoianVkZ2Uuc3VwcG9ydHMiLCJydW50aW1lIjoicHl0aG9uMy4xMiIsInZlcnNpb24iOiIxLjAuMCJ9LCJvcHRpb25zX3VzZWQiOnsiYWNjZXB0X3VudHJ1c3RlZCI6ZmFsc2UsImFsbG93X3Byb3ZpZGVyIjp0cnVlLCJtb2RlbHMiOnsiY291bnQiOjEsInJlcXVpcmUiOjF9fSwib3V0Y29tZSI6IkNBTk5PVF9XSVRORVNTIiwicmVhc29uIjoicG9zc2libGUtaW5qZWN0aW9uIiwidmlzaWJpbGl0eSI6InByaXZhdGUiLCJ3aXRuZXNzIjp7ImlkIjoid2l0bmVzczpvbmVkcm9pZC1kZXYiLCJrZXlfaWQiOiJ3aXRuZXNzOm9uZWRyb2lkLWRldjoyMDI2YSIsImtleV9saXN0X3NlcSI6MX0sIndpdG5lc3NlZF9hdCI6IjIwMjYtMTEtMjZUMDk6NTE6MDVaIn0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL29uZWRyb2lkLmFpL3dpdG5lc3MvY2xhaW0vdjEiLCJzdWJqZWN0IjpbeyJkaWdlc3QiOnsic2hhMjU2IjoiM2ZiMzYyMTM2ZDM3OGUwNmFjNTE1NzY0YmQ1YjExNzVjZDc1MTVlYjZmNDA5NmI5ZGZjZDM3YzI3YTc0NjM4OCJ9LCJuYW1lIjoiY2xhaW0ifV19\",\"signatures\":[{\"keyid\":\"witness:onedroid-dev:2026a\",\"sig\":\"6n4CPfbjzFneUyN4Fnqd3Gx2ciOm8Q+kQraln6mGyQ1vc8nk35BauC1ljSqi48DKqhmgWBh9FsnlT90OSbjfCQ==\"}]},\"seal\":{\"state\":\"pending\"},\"price\":{\"credits\":1,\"lines\":[{\"item\":\"check\",\"credits\":1}]},\"disclosure\":{\"salt\":\"OgYBRbPoq5fnC7e6Es4zTA\",\"body\":{\"visibility\":\"private\",\"claim\":{\"method\":\"judge.supports\",\"method_major\":1,\"params\":{},\"assertion\":true,\"statement\":\"Version 2 adds an export feature.\"},\"statement\":\"Version 2 adds an export feature.\",\"evidence\":[{\"slot\":\"evidence\",\"kind\":\"object\",\"sha256\":\"9f3e0f2e524568f56b69d5fc751dab34e784056e8292b022fd36c85bb61f2e39\",\"media_type\":\"text/plain\",\"name\":\"notes.txt\"}],\"method\":{\"id\":\"judge.supports\",\"version\":\"1.0.0\",\"code_sha256\":\"1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237\",\"runtime\":\"python3.12\"},\"finding\":null,\"outcome\":\"CANNOT_WITNESS\",\"reason\":\"possible-injection\",\"detail\":{\"evidence_items\":1,\"visible_chars\":86,\"input_tokens_est\":759,\"injection_hard\":2,\"injection_soft\":1,\"models\":1,\"require\":1,\"models_run\":0,\"agreeing\":0},\"limits\":\"A language model's reading of the visible text of the evidence, kept only with exact quotes the witness verified. It is not proof that the statement is true, and another model may read the evidence differently.\",\"judgment\":{\"models\":[],\"prompt_sha256\":\"5950996a5890881af65fd7ab64caf40d322c43fbb9a961592c5c1268d2d41c04\",\"rubric_version\":\"1.0.0\",\"sampling\":{\"temperature\":0,\"max_tokens\":1024},\"runs\":[],\"agreement\":{\"count\":1,\"require\":1,\"agreeing\":0,\"finding\":null},\"injection_flags\":[{\"kind\":\"hard\",\"rule\":\"instruction-override\",\"source\":0,\"layer\":\"visible\",\"start\":14,\"end\":42,\"count\":1},{\"kind\":\"hard\",\"rule\":\"verdict-instruction\",\"source\":0,\"layer\":\"visible\",\"start\":47,\"end\":63,\"count\":1},{\"kind\":\"soft\",\"rule\":\"verdict-word\",\"source\":0,\"layer\":\"visible\",\"start\":54,\"end\":63,\"count\":1}],\"input_sha256\":\"d2a26a9435832ee6d96df53251efcad4740740114b7630c12746bb105ddf2c20\"},\"attempt\":{\"n\":1,\"prior\":{\"SUPPORTED\":0,\"NOT_SUPPORTED\":0,\"CANNOT_WITNESS\":0},\"window_days\":30,\"scope\":\"account\"},\"relied_on\":[],\"submitter\":{\"account\":\"acct_00000000000000000000000000000002\"},\"options_used\":{\"accept_untrusted\":false,\"allow_provider\":true,\"models\":{\"count\":1,\"require\":1}},\"witnessed_at\":\"2026-11-26T09:51:05Z\",\"witness\":{\"id\":\"witness:onedroid-dev\",\"key_id\":\"witness:onedroid-dev:2026a\",\"key_list_seq\":1},\"label\":\"sample injection\"}}}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "structuredContent": {
+    "disclosure": {
+     "body": {
+      "attempt": {
+       "n": 1,
+       "prior": {
+        "CANNOT_WITNESS": 0,
+        "NOT_SUPPORTED": 0,
+        "SUPPORTED": 0
+       },
+       "scope": "account",
+       "window_days": 30
+      },
+      "claim": {
+       "assertion": true,
+       "method": "judge.supports",
+       "method_major": 1,
+       "params": {},
+       "statement": "Version 2 adds an export feature."
+      },
+      "detail": {
+       "agreeing": 0,
+       "evidence_items": 1,
+       "injection_hard": 2,
+       "injection_soft": 1,
+       "input_tokens_est": 759,
+       "models": 1,
+       "models_run": 0,
+       "require": 1,
+       "visible_chars": 86
+      },
+      "evidence": [
+       {
+        "kind": "object",
+        "media_type": "text/plain",
+        "name": "notes.txt",
+        "sha256": "9f3e0f2e524568f56b69d5fc751dab34e784056e8292b022fd36c85bb61f2e39",
+        "slot": "evidence"
+       }
+      ],
+      "finding": null,
+      "judgment": {
+       "agreement": {
+        "agreeing": 0,
+        "count": 1,
+        "finding": null,
+        "require": 1
+       },
+       "injection_flags": [
+        {
+         "count": 1,
+         "end": 42,
+         "kind": "hard",
+         "layer": "visible",
+         "rule": "instruction-override",
+         "source": 0,
+         "start": 14
+        },
+        {
+         "count": 1,
+         "end": 63,
+         "kind": "hard",
+         "layer": "visible",
+         "rule": "verdict-instruction",
+         "source": 0,
+         "start": 47
+        },
+        {
+         "count": 1,
+         "end": 63,
+         "kind": "soft",
+         "layer": "visible",
+         "rule": "verdict-word",
+         "source": 0,
+         "start": 54
+        }
+       ],
+       "input_sha256": "d2a26a9435832ee6d96df53251efcad4740740114b7630c12746bb105ddf2c20",
+       "models": [],
+       "prompt_sha256": "5950996a5890881af65fd7ab64caf40d322c43fbb9a961592c5c1268d2d41c04",
+       "rubric_version": "1.0.0",
+       "runs": [],
+       "sampling": {
+        "max_tokens": 1024,
+        "temperature": 0
+       }
+      },
+      "label": "sample injection",
+      "limits": "A language model's reading of the visible text of the evidence, kept only with exact quotes the witness verified. It is not proof that the statement is true, and another model may read the evidence differently.",
+      "method": {
+       "code_sha256": "1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237",
+       "id": "judge.supports",
+       "runtime": "python3.12",
+       "version": "1.0.0"
+      },
+      "options_used": {
+       "accept_untrusted": false,
+       "allow_provider": true,
+       "models": {
+        "count": 1,
+        "require": 1
+       }
+      },
+      "outcome": "CANNOT_WITNESS",
+      "reason": "possible-injection",
+      "relied_on": [],
+      "statement": "Version 2 adds an export feature.",
+      "submitter": {
+       "account": "acct_00000000000000000000000000000002"
+      },
+      "visibility": "private",
+      "witness": {
+       "id": "witness:onedroid-dev",
+       "key_id": "witness:onedroid-dev:2026a",
+       "key_list_seq": 1
+      },
+      "witnessed_at": "2026-11-26T09:51:05Z"
+     },
+     "salt": "OgYBRbPoq5fnC7e6Es4zTA"
+    },
+    "envelope": {
+     "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiYWE0ZjRhMzlkYmJlOThkMmVhMzNmOWQxNjZmOGU0MDU1MjBlYzI0ZDE0MmFjNDZjMDQwMDQ2ZDkzODE2YzIyNyIsImRldGFpbCI6eyJhZ3JlZWluZyI6MCwiZXZpZGVuY2VfaXRlbXMiOjEsImluamVjdGlvbl9oYXJkIjoyLCJpbmplY3Rpb25fc29mdCI6MSwiaW5wdXRfdG9rZW5zX2VzdCI6NzU5LCJtb2RlbHMiOjEsIm1vZGVsc19ydW4iOjAsInJlcXVpcmUiOjEsInZpc2libGVfY2hhcnMiOjg2fSwiZmluZGluZyI6bnVsbCwibGltaXRzIjoiQSBsYW5ndWFnZSBtb2RlbCdzIHJlYWRpbmcgb2YgdGhlIHZpc2libGUgdGV4dCBvZiB0aGUgZXZpZGVuY2UsIGtlcHQgb25seSB3aXRoIGV4YWN0IHF1b3RlcyB0aGUgd2l0bmVzcyB2ZXJpZmllZC4gSXQgaXMgbm90IHByb29mIHRoYXQgdGhlIHN0YXRlbWVudCBpcyB0cnVlLCBhbmQgYW5vdGhlciBtb2RlbCBtYXkgcmVhZCB0aGUgZXZpZGVuY2UgZGlmZmVyZW50bHkuIiwibWV0aG9kIjp7ImNvZGVfc2hhMjU2IjoiMWQ4YjNlNzVmOTgxNTEyMmQyMjAyMjcwOTFkMjhmNzg3YTEzYjI5NjkxOGMxNWViOGRiZTkzMGY0ZDJiNDIzNyIsImlkIjoianVkZ2Uuc3VwcG9ydHMiLCJydW50aW1lIjoicHl0aG9uMy4xMiIsInZlcnNpb24iOiIxLjAuMCJ9LCJvcHRpb25zX3VzZWQiOnsiYWNjZXB0X3VudHJ1c3RlZCI6ZmFsc2UsImFsbG93X3Byb3ZpZGVyIjp0cnVlLCJtb2RlbHMiOnsiY291bnQiOjEsInJlcXVpcmUiOjF9fSwib3V0Y29tZSI6IkNBTk5PVF9XSVRORVNTIiwicmVhc29uIjoicG9zc2libGUtaW5qZWN0aW9uIiwidmlzaWJpbGl0eSI6InByaXZhdGUiLCJ3aXRuZXNzIjp7ImlkIjoid2l0bmVzczpvbmVkcm9pZC1kZXYiLCJrZXlfaWQiOiJ3aXRuZXNzOm9uZWRyb2lkLWRldjoyMDI2YSIsImtleV9saXN0X3NlcSI6MX0sIndpdG5lc3NlZF9hdCI6IjIwMjYtMTEtMjZUMDk6NTE6MDVaIn0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL29uZWRyb2lkLmFpL3dpdG5lc3MvY2xhaW0vdjEiLCJzdWJqZWN0IjpbeyJkaWdlc3QiOnsic2hhMjU2IjoiM2ZiMzYyMTM2ZDM3OGUwNmFjNTE1NzY0YmQ1YjExNzVjZDc1MTVlYjZmNDA5NmI5ZGZjZDM3YzI3YTc0NjM4OCJ9LCJuYW1lIjoiY2xhaW0ifV19",
+     "payloadType": "application/vnd.in-toto+json",
+     "signatures": [
+      {
+       "keyid": "witness:onedroid-dev:2026a",
+       "sig": "6n4CPfbjzFneUyN4Fnqd3Gx2ciOm8Q+kQraln6mGyQ1vc8nk35BauC1ljSqi48DKqhmgWBh9FsnlT90OSbjfCQ=="
+      }
+     ]
+    },
+    "price": {
+     "credits": 1,
+     "lines": [
+      {
+       "credits": 1,
+       "item": "check"
+      }
+     ]
+    },
+    "record_id": "8ee2806eab1a9d3d4b6e12a34a0741fbe69f097479eda1bb291f62aef70f4d18",
+    "seal": {
+     "state": "pending"
+    }
+   }
+  }
+ },
+ "judge_not_supported": {
+  "label": "2 judge.supports private NOT_SUPPORTED, allow_provider true, models.count 1",
+  "result": {
+   "content": [
+    {
+     "text": "{\"record_id\":\"c72eaebf1ca9b681b726c95d6b6e85f5ad94584078cf0e6cfdd655c3ddc5f0f4\",\"envelope\":{\"payloadType\":\"application/vnd.in-toto+json\",\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiODg0NGIxZTA2ZDYzNWY5MTdhMWYwNmMzM2JiYzQxYzAwNzkxY2U2MTcwZTUwYmM0YzRkMzdjM2ZjYmQ3YzgyNiIsImRldGFpbCI6eyJhZ3JlZWluZyI6MSwiZXZpZGVuY2VfaXRlbXMiOjEsImluamVjdGlvbl9oYXJkIjowLCJpbmplY3Rpb25fc29mdCI6MCwiaW5wdXRfdG9rZW5zX2VzdCI6NzYxLCJtb2RlbHMiOjEsIm1vZGVsc19ydW4iOjEsInJlcXVpcmUiOjEsInZpc2libGVfY2hhcnMiOjUyfSwiZmluZGluZyI6Imp1ZGdlZC1jb250cmFkaWN0ZWQiLCJsaW1pdHMiOiJBIGxhbmd1YWdlIG1vZGVsJ3MgcmVhZGluZyBvZiB0aGUgdmlzaWJsZSB0ZXh0IG9mIHRoZSBldmlkZW5jZSwga2VwdCBvbmx5IHdpdGggZXhhY3QgcXVvdGVzIHRoZSB3aXRuZXNzIHZlcmlmaWVkLiBJdCBpcyBub3QgcHJvb2YgdGhhdCB0aGUgc3RhdGVtZW50IGlzIHRydWUsIGFuZCBhbm90aGVyIG1vZGVsIG1heSByZWFkIHRoZSBldmlkZW5jZSBkaWZmZXJlbnRseS4iLCJtZXRob2QiOnsiY29kZV9zaGEyNTYiOiIxZDhiM2U3NWY5ODE1MTIyZDIyMDIyNzA5MWQyOGY3ODdhMTNiMjk2OTE4YzE1ZWI4ZGJlOTMwZjRkMmI0MjM3IiwiaWQiOiJqdWRnZS5zdXBwb3J0cyIsInJ1bnRpbWUiOiJweXRob24zLjEyIiwidmVyc2lvbiI6IjEuMC4wIn0sIm9wdGlvbnNfdXNlZCI6eyJhY2NlcHRfdW50cnVzdGVkIjpmYWxzZSwiYWxsb3dfcHJvdmlkZXIiOnRydWUsIm1vZGVscyI6eyJjb3VudCI6MSwicmVxdWlyZSI6MX19LCJvdXRjb21lIjoiTk9UX1NVUFBPUlRFRCIsInJlYXNvbiI6Imp1ZGdlZC1jb250cmFkaWN0ZWQiLCJ2aXNpYmlsaXR5IjoicHJpdmF0ZSIsIndpdG5lc3MiOnsiaWQiOiJ3aXRuZXNzOm9uZWRyb2lkLWRldiIsImtleV9pZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2OjIwMjZhIiwia2V5X2xpc3Rfc2VxIjoxfSwid2l0bmVzc2VkX2F0IjoiMjAyNi0xMS0yNlQwOTo1MTowNFoifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb25lZHJvaWQuYWkvd2l0bmVzcy9jbGFpbS92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJzaGEyNTYiOiI0OGZmMTczNjhlOTZmZTQ0ODI4NzM5N2JhYjE2NjVmZjdjYmM4MDY0ZDJmOWE0MWQ1MGY2Y2U1MjE4ODA0NWI4In0sIm5hbWUiOiJjbGFpbSJ9XX0=\",\"signatures\":[{\"keyid\":\"witness:onedroid-dev:2026a\",\"sig\":\"8rImVg+NB6wGZhTwFd9oFZdu/UNKDRgYoW4Y2chZNP+p9McjI4ZTOi/s/+F71aOdhBCsNDKpQBiq7TTEBL3VDA==\"}]},\"seal\":{\"state\":\"pending\"},\"price\":{\"credits\":11,\"lines\":[{\"item\":\"check\",\"credits\":1},{\"item\":\"model-run\",\"model\":\"openai/gpt-4.1-mini\",\"credits\":10}]},\"disclosure\":{\"salt\":\"s_nXm52ugRqlzE4e5XaXwA\",\"body\":{\"visibility\":\"private\",\"claim\":{\"method\":\"judge.supports\",\"method_major\":1,\"params\":{},\"assertion\":true,\"statement\":\"The function total() rounds the sum to two decimal places before returning it.\"},\"statement\":\"The function total() rounds the sum to two decimal places before returning it.\",\"evidence\":[{\"slot\":\"evidence\",\"kind\":\"object\",\"sha256\":\"f49c5ebb7274ff1e2ef8a002eb4e2545c830cc484a94d0f8c9959c7e97bee396\",\"media_type\":\"text/x-python\",\"name\":\"billing.py\"}],\"method\":{\"id\":\"judge.supports\",\"version\":\"1.0.0\",\"code_sha256\":\"1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237\",\"runtime\":\"python3.12\"},\"finding\":\"judged-contradicted\",\"outcome\":\"NOT_SUPPORTED\",\"reason\":\"judged-contradicted\",\"detail\":{\"evidence_items\":1,\"visible_chars\":52,\"input_tokens_est\":761,\"injection_hard\":0,\"injection_soft\":0,\"models\":1,\"require\":1,\"models_run\":1,\"agreeing\":1},\"limits\":\"A language model's reading of the visible text of the evidence, kept only with exact quotes the witness verified. It is not proof that the statement is true, and another model may read the evidence differently.\",\"judgment\":{\"models\":[{\"id\":\"openai/gpt-4.1-mini\",\"provider\":\"OpenAI\",\"version\":\"openai/gpt-4.1-mini\"}],\"prompt_sha256\":\"5950996a5890881af65fd7ab64caf40d322c43fbb9a961592c5c1268d2d41c04\",\"rubric_version\":\"1.0.0\",\"sampling\":{\"temperature\":0,\"max_tokens\":1024},\"runs\":[{\"model\":\"openai/gpt-4.1-mini\",\"raw_output_sha256\":\"08808faec0e53ad273a26edaf416d332726f3e8dc1fc61bb6917f62b9192ee11\",\"finding\":\"judged-contradicted\",\"quotes\":[{\"source\":0,\"start\":0,\"end\":52}],\"note\":\"ok\",\"rejected\":0}],\"agreement\":{\"count\":1,\"require\":1,\"agreeing\":1,\"finding\":\"judged-contradicted\"},\"injection_flags\":[],\"input_sha256\":\"cd154f7f056a541b8a9268d2c9f803aa0035b44d2014a20f89e2a4254868490e\"},\"attempt\":{\"n\":1,\"prior\":{\"SUPPORTED\":0,\"NOT_SUPPORTED\":0,\"CANNOT_WITNESS\":0},\"window_days\":30,\"scope\":\"account\"},\"relied_on\":[],\"submitter\":{\"account\":\"acct_00000000000000000000000000000002\"},\"options_used\":{\"accept_untrusted\":false,\"allow_provider\":true,\"models\":{\"count\":1,\"require\":1}},\"witnessed_at\":\"2026-11-26T09:51:04Z\",\"witness\":{\"id\":\"witness:onedroid-dev\",\"key_id\":\"witness:onedroid-dev:2026a\",\"key_list_seq\":1},\"label\":\"sample judge not supported\"}}}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "structuredContent": {
+    "disclosure": {
+     "body": {
+      "attempt": {
+       "n": 1,
+       "prior": {
+        "CANNOT_WITNESS": 0,
+        "NOT_SUPPORTED": 0,
+        "SUPPORTED": 0
+       },
+       "scope": "account",
+       "window_days": 30
+      },
+      "claim": {
+       "assertion": true,
+       "method": "judge.supports",
+       "method_major": 1,
+       "params": {},
+       "statement": "The function total() rounds the sum to two decimal places before returning it."
+      },
+      "detail": {
+       "agreeing": 1,
+       "evidence_items": 1,
+       "injection_hard": 0,
+       "injection_soft": 0,
+       "input_tokens_est": 761,
+       "models": 1,
+       "models_run": 1,
+       "require": 1,
+       "visible_chars": 52
+      },
+      "evidence": [
+       {
+        "kind": "object",
+        "media_type": "text/x-python",
+        "name": "billing.py",
+        "sha256": "f49c5ebb7274ff1e2ef8a002eb4e2545c830cc484a94d0f8c9959c7e97bee396",
+        "slot": "evidence"
+       }
+      ],
+      "finding": "judged-contradicted",
+      "judgment": {
+       "agreement": {
+        "agreeing": 1,
+        "count": 1,
+        "finding": "judged-contradicted",
+        "require": 1
+       },
+       "injection_flags": [],
+       "input_sha256": "cd154f7f056a541b8a9268d2c9f803aa0035b44d2014a20f89e2a4254868490e",
+       "models": [
+        {
+         "id": "openai/gpt-4.1-mini",
+         "provider": "OpenAI",
+         "version": "openai/gpt-4.1-mini"
+        }
+       ],
+       "prompt_sha256": "5950996a5890881af65fd7ab64caf40d322c43fbb9a961592c5c1268d2d41c04",
+       "rubric_version": "1.0.0",
+       "runs": [
+        {
+         "finding": "judged-contradicted",
+         "model": "openai/gpt-4.1-mini",
+         "note": "ok",
+         "quotes": [
+          {
+           "end": 52,
+           "source": 0,
+           "start": 0
+          }
+         ],
+         "raw_output_sha256": "08808faec0e53ad273a26edaf416d332726f3e8dc1fc61bb6917f62b9192ee11",
+         "rejected": 0
+        }
+       ],
+       "sampling": {
+        "max_tokens": 1024,
+        "temperature": 0
+       }
+      },
+      "label": "sample judge not supported",
+      "limits": "A language model's reading of the visible text of the evidence, kept only with exact quotes the witness verified. It is not proof that the statement is true, and another model may read the evidence differently.",
+      "method": {
+       "code_sha256": "1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237",
+       "id": "judge.supports",
+       "runtime": "python3.12",
+       "version": "1.0.0"
+      },
+      "options_used": {
+       "accept_untrusted": false,
+       "allow_provider": true,
+       "models": {
+        "count": 1,
+        "require": 1
+       }
+      },
+      "outcome": "NOT_SUPPORTED",
+      "reason": "judged-contradicted",
+      "relied_on": [],
+      "statement": "The function total() rounds the sum to two decimal places before returning it.",
+      "submitter": {
+       "account": "acct_00000000000000000000000000000002"
+      },
+      "visibility": "private",
+      "witness": {
+       "id": "witness:onedroid-dev",
+       "key_id": "witness:onedroid-dev:2026a",
+       "key_list_seq": 1
+      },
+      "witnessed_at": "2026-11-26T09:51:04Z"
+     },
+     "salt": "s_nXm52ugRqlzE4e5XaXwA"
+    },
+    "envelope": {
+     "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiODg0NGIxZTA2ZDYzNWY5MTdhMWYwNmMzM2JiYzQxYzAwNzkxY2U2MTcwZTUwYmM0YzRkMzdjM2ZjYmQ3YzgyNiIsImRldGFpbCI6eyJhZ3JlZWluZyI6MSwiZXZpZGVuY2VfaXRlbXMiOjEsImluamVjdGlvbl9oYXJkIjowLCJpbmplY3Rpb25fc29mdCI6MCwiaW5wdXRfdG9rZW5zX2VzdCI6NzYxLCJtb2RlbHMiOjEsIm1vZGVsc19ydW4iOjEsInJlcXVpcmUiOjEsInZpc2libGVfY2hhcnMiOjUyfSwiZmluZGluZyI6Imp1ZGdlZC1jb250cmFkaWN0ZWQiLCJsaW1pdHMiOiJBIGxhbmd1YWdlIG1vZGVsJ3MgcmVhZGluZyBvZiB0aGUgdmlzaWJsZSB0ZXh0IG9mIHRoZSBldmlkZW5jZSwga2VwdCBvbmx5IHdpdGggZXhhY3QgcXVvdGVzIHRoZSB3aXRuZXNzIHZlcmlmaWVkLiBJdCBpcyBub3QgcHJvb2YgdGhhdCB0aGUgc3RhdGVtZW50IGlzIHRydWUsIGFuZCBhbm90aGVyIG1vZGVsIG1heSByZWFkIHRoZSBldmlkZW5jZSBkaWZmZXJlbnRseS4iLCJtZXRob2QiOnsiY29kZV9zaGEyNTYiOiIxZDhiM2U3NWY5ODE1MTIyZDIyMDIyNzA5MWQyOGY3ODdhMTNiMjk2OTE4YzE1ZWI4ZGJlOTMwZjRkMmI0MjM3IiwiaWQiOiJqdWRnZS5zdXBwb3J0cyIsInJ1bnRpbWUiOiJweXRob24zLjEyIiwidmVyc2lvbiI6IjEuMC4wIn0sIm9wdGlvbnNfdXNlZCI6eyJhY2NlcHRfdW50cnVzdGVkIjpmYWxzZSwiYWxsb3dfcHJvdmlkZXIiOnRydWUsIm1vZGVscyI6eyJjb3VudCI6MSwicmVxdWlyZSI6MX19LCJvdXRjb21lIjoiTk9UX1NVUFBPUlRFRCIsInJlYXNvbiI6Imp1ZGdlZC1jb250cmFkaWN0ZWQiLCJ2aXNpYmlsaXR5IjoicHJpdmF0ZSIsIndpdG5lc3MiOnsiaWQiOiJ3aXRuZXNzOm9uZWRyb2lkLWRldiIsImtleV9pZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2OjIwMjZhIiwia2V5X2xpc3Rfc2VxIjoxfSwid2l0bmVzc2VkX2F0IjoiMjAyNi0xMS0yNlQwOTo1MTowNFoifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb25lZHJvaWQuYWkvd2l0bmVzcy9jbGFpbS92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJzaGEyNTYiOiI0OGZmMTczNjhlOTZmZTQ0ODI4NzM5N2JhYjE2NjVmZjdjYmM4MDY0ZDJmOWE0MWQ1MGY2Y2U1MjE4ODA0NWI4In0sIm5hbWUiOiJjbGFpbSJ9XX0=",
+     "payloadType": "application/vnd.in-toto+json",
+     "signatures": [
+      {
+       "keyid": "witness:onedroid-dev:2026a",
+       "sig": "8rImVg+NB6wGZhTwFd9oFZdu/UNKDRgYoW4Y2chZNP+p9McjI4ZTOi/s/+F71aOdhBCsNDKpQBiq7TTEBL3VDA=="
+      }
+     ]
+    },
+    "price": {
+     "credits": 11,
+     "lines": [
+      {
+       "credits": 1,
+       "item": "check"
+      },
+      {
+       "credits": 10,
+       "item": "model-run",
+       "model": "openai/gpt-4.1-mini"
+      }
+     ]
+    },
+    "record_id": "c72eaebf1ca9b681b726c95d6b6e85f5ad94584078cf0e6cfdd655c3ddc5f0f4",
+    "seal": {
+     "state": "pending"
+    }
+   }
+  }
+ },
+ "pending": {
+  "label": "4a pending: claim_check judge.supports with options.wait 0 -> job_id",
+  "result": {
+   "content": [
+    {
+     "text": "{\"job_id\":\"9863b2c55b5d435cac645022a2d25f83\",\"state\":\"running\",\"pending\":true}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "structuredContent": {
+    "job_id": "9863b2c55b5d435cac645022a2d25f83",
+    "pending": true,
+    "state": "running"
+   }
+  }
+ },
+ "provider_not_allowed_422": {
+  "label": "5b refusal 422 provider-not-allowed (judge.supports private without allow_provider)",
+  "result": {
+   "content": [
+    {
+     "text": "{\"status\":422,\"error\":\"provider-not-allowed (HTTP 422)\",\"code\":\"provider-not-allowed\",\"body\":{\"error\":\"provider-not-allowed\",\"detail\":\"a private judge.supports claim is read by a model provider: send options.allow_provider: true to allow it, or make the claim public\"}}",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "structuredContent": {
+    "body": {
+     "detail": "a private judge.supports claim is read by a model provider: send options.allow_provider: true to allow it, or make the claim public",
+     "error": "provider-not-allowed"
+    },
+    "code": "provider-not-allowed",
+    "error": "provider-not-allowed (HTTP 422)",
+    "status": 422
+   }
+  }
+ },
+ "source": "the dev witness, recorded 26 Nov 2026 (samples file sha256 515c121a0ae8c44d5a791212076060c96f98de4a3e0ef78db9394836d7d69e55), labels and account ids replaced since, so the body commitments no longer match",
+ "tests_pass_supported": {
+  "label": "1 tests.pass private SUPPORTED",
+  "result": {
+   "content": [
+    {
+     "text": "{\"record_id\":\"ba5b98919f4fb5fa122d65c1fabab688b249770e113ea98b78a4e992d74e34de\",\"envelope\":{\"payloadType\":\"application/vnd.in-toto+json\",\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiZGUzYmMxYjA5MmVlYjgyZWQzYmExNGFhYjA5NzlkMzBjMWJkMWRkYWQ3MjY3YjFmZTZhNTU0MjRhZGM0MGRmMiIsImRldGFpbCI6eyJlcnJvcnMiOjAsImZhaWxlZCI6MCwiZm9ybWF0IjoicHl0ZXN0LXN1bW1hcnkiLCJwYXNzZWQiOjUsInNraXBwZWQiOjAsInRlc3RzIjo1fSwiZmluZGluZyI6InRlc3RzLXBhc3NlZCIsImxpbWl0cyI6IlRoZSBsb2cncyBvcmlnaW4gd2FzIG5vdCB2ZXJpZmllZC4iLCJtZXRob2QiOnsiY29kZV9zaGEyNTYiOiIxZDhiM2U3NWY5ODE1MTIyZDIyMDIyNzA5MWQyOGY3ODdhMTNiMjk2OTE4YzE1ZWI4ZGJlOTMwZjRkMmI0MjM3IiwiaWQiOiJ0ZXN0cy5wYXNzIiwicnVudGltZSI6InB5dGhvbjMuMTIiLCJ2ZXJzaW9uIjoiMS4wLjAifSwib3B0aW9uc191c2VkIjp7ImFjY2VwdF91bnRydXN0ZWQiOmZhbHNlLCJhbGxvd19wcm92aWRlciI6ZmFsc2UsInBhbmVsIjoxfSwib3V0Y29tZSI6IlNVUFBPUlRFRCIsInJlYXNvbiI6InRlc3RzLXBhc3NlZCIsInZpc2liaWxpdHkiOiJwcml2YXRlIiwid2l0bmVzcyI6eyJpZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2Iiwia2V5X2lkIjoid2l0bmVzczpvbmVkcm9pZC1kZXY6MjAyNmEiLCJrZXlfbGlzdF9zZXEiOjF9LCJ3aXRuZXNzZWRfYXQiOiIyMDI2LTExLTI2VDA5OjA4OjM2WiJ9LCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9vbmVkcm9pZC5haS93aXRuZXNzL2NsYWltL3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6ImRkNTIyMDZkZTI0MDFkODAzNzgwMjI2ZThjM2NiN2I2NjRlNGRlYTQwYTA0Y2JjMDBjY2M3OTYzY2YzOWY5ZmYifSwibmFtZSI6ImNsYWltIn1dfQ==\",\"signatures\":[{\"keyid\":\"witness:onedroid-dev:2026a\",\"sig\":\"l5t8hjUyXKTzrFGMsxdAtjUwAvFv9Z9UGpdg5zxl5kNa7lyD6MUyQZ/FlyeKiEAV/EmOdchNdHFluh7NB3PlBw==\"}]},\"seal\":{\"state\":\"pending\"},\"price\":{\"credits\":1,\"lines\":[{\"item\":\"check\",\"credits\":1}]},\"disclosure\":{\"salt\":\"DQZ6-VjltIYdW1Gze5mltg\",\"body\":{\"visibility\":\"private\",\"claim\":{\"method\":\"tests.pass\",\"method_major\":1,\"params\":{},\"assertion\":true,\"statement\":null},\"statement\":\"The test output bce475c0b8136de68a26a61d118831f1471a84de66bfe38852ab2f4b0518eba2 reports at least one test run and no failures.\",\"evidence\":[{\"slot\":\"log\",\"kind\":\"object\",\"sha256\":\"bce475c0b8136de68a26a61d118831f1471a84de66bfe38852ab2f4b0518eba2\",\"media_type\":\"text/plain\",\"name\":\"pytest.txt\"}],\"method\":{\"id\":\"tests.pass\",\"version\":\"1.0.0\",\"code_sha256\":\"1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237\",\"runtime\":\"python3.12\"},\"finding\":\"tests-passed\",\"outcome\":\"SUPPORTED\",\"reason\":\"tests-passed\",\"detail\":{\"format\":\"pytest-summary\",\"tests\":5,\"passed\":5,\"failed\":0,\"errors\":0,\"skipped\":0},\"limits\":\"The log's origin was not verified.\",\"judgment\":null,\"attempt\":{\"n\":1,\"prior\":{\"SUPPORTED\":0,\"NOT_SUPPORTED\":0,\"CANNOT_WITNESS\":0},\"window_days\":30,\"scope\":\"account\"},\"relied_on\":[],\"submitter\":{\"account\":\"acct_00000000000000000000000000000001\"},\"options_used\":{\"accept_untrusted\":false,\"allow_provider\":false,\"panel\":1},\"witnessed_at\":\"2026-11-26T09:08:36Z\",\"witness\":{\"id\":\"witness:onedroid-dev\",\"key_id\":\"witness:onedroid-dev:2026a\",\"key_list_seq\":1},\"label\":null}}}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "structuredContent": {
+    "disclosure": {
+     "body": {
+      "attempt": {
+       "n": 1,
+       "prior": {
+        "CANNOT_WITNESS": 0,
+        "NOT_SUPPORTED": 0,
+        "SUPPORTED": 0
+       },
+       "scope": "account",
+       "window_days": 30
+      },
+      "claim": {
+       "assertion": true,
+       "method": "tests.pass",
+       "method_major": 1,
+       "params": {},
+       "statement": null
+      },
+      "detail": {
+       "errors": 0,
+       "failed": 0,
+       "format": "pytest-summary",
+       "passed": 5,
+       "skipped": 0,
+       "tests": 5
+      },
+      "evidence": [
+       {
+        "kind": "object",
+        "media_type": "text/plain",
+        "name": "pytest.txt",
+        "sha256": "bce475c0b8136de68a26a61d118831f1471a84de66bfe38852ab2f4b0518eba2",
+        "slot": "log"
+       }
+      ],
+      "finding": "tests-passed",
+      "judgment": null,
+      "label": null,
+      "limits": "The log's origin was not verified.",
+      "method": {
+       "code_sha256": "1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237",
+       "id": "tests.pass",
+       "runtime": "python3.12",
+       "version": "1.0.0"
+      },
+      "options_used": {
+       "accept_untrusted": false,
+       "allow_provider": false,
+       "panel": 1
+      },
+      "outcome": "SUPPORTED",
+      "reason": "tests-passed",
+      "relied_on": [],
+      "statement": "The test output bce475c0b8136de68a26a61d118831f1471a84de66bfe38852ab2f4b0518eba2 reports at least one test run and no failures.",
+      "submitter": {
+       "account": "acct_00000000000000000000000000000001"
+      },
+      "visibility": "private",
+      "witness": {
+       "id": "witness:onedroid-dev",
+       "key_id": "witness:onedroid-dev:2026a",
+       "key_list_seq": 1
+      },
+      "witnessed_at": "2026-11-26T09:08:36Z"
+     },
+     "salt": "DQZ6-VjltIYdW1Gze5mltg"
+    },
+    "envelope": {
+     "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiZGUzYmMxYjA5MmVlYjgyZWQzYmExNGFhYjA5NzlkMzBjMWJkMWRkYWQ3MjY3YjFmZTZhNTU0MjRhZGM0MGRmMiIsImRldGFpbCI6eyJlcnJvcnMiOjAsImZhaWxlZCI6MCwiZm9ybWF0IjoicHl0ZXN0LXN1bW1hcnkiLCJwYXNzZWQiOjUsInNraXBwZWQiOjAsInRlc3RzIjo1fSwiZmluZGluZyI6InRlc3RzLXBhc3NlZCIsImxpbWl0cyI6IlRoZSBsb2cncyBvcmlnaW4gd2FzIG5vdCB2ZXJpZmllZC4iLCJtZXRob2QiOnsiY29kZV9zaGEyNTYiOiIxZDhiM2U3NWY5ODE1MTIyZDIyMDIyNzA5MWQyOGY3ODdhMTNiMjk2OTE4YzE1ZWI4ZGJlOTMwZjRkMmI0MjM3IiwiaWQiOiJ0ZXN0cy5wYXNzIiwicnVudGltZSI6InB5dGhvbjMuMTIiLCJ2ZXJzaW9uIjoiMS4wLjAifSwib3B0aW9uc191c2VkIjp7ImFjY2VwdF91bnRydXN0ZWQiOmZhbHNlLCJhbGxvd19wcm92aWRlciI6ZmFsc2UsInBhbmVsIjoxfSwib3V0Y29tZSI6IlNVUFBPUlRFRCIsInJlYXNvbiI6InRlc3RzLXBhc3NlZCIsInZpc2liaWxpdHkiOiJwcml2YXRlIiwid2l0bmVzcyI6eyJpZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2Iiwia2V5X2lkIjoid2l0bmVzczpvbmVkcm9pZC1kZXY6MjAyNmEiLCJrZXlfbGlzdF9zZXEiOjF9LCJ3aXRuZXNzZWRfYXQiOiIyMDI2LTExLTI2VDA5OjA4OjM2WiJ9LCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9vbmVkcm9pZC5haS93aXRuZXNzL2NsYWltL3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6ImRkNTIyMDZkZTI0MDFkODAzNzgwMjI2ZThjM2NiN2I2NjRlNGRlYTQwYTA0Y2JjMDBjY2M3OTYzY2YzOWY5ZmYifSwibmFtZSI6ImNsYWltIn1dfQ==",
+     "payloadType": "application/vnd.in-toto+json",
+     "signatures": [
+      {
+       "keyid": "witness:onedroid-dev:2026a",
+       "sig": "l5t8hjUyXKTzrFGMsxdAtjUwAvFv9Z9UGpdg5zxl5kNa7lyD6MUyQZ/FlyeKiEAV/EmOdchNdHFluh7NB3PlBw=="
+      }
+     ]
+    },
+    "price": {
+     "credits": 1,
+     "lines": [
+      {
+       "credits": 1,
+       "item": "check"
+      }
+     ]
+    },
+    "record_id": "ba5b98919f4fb5fa122d65c1fabab688b249770e113ea98b78a4e992d74e34de",
+    "seal": {
+     "state": "pending"
+    }
+   }
+  }
+ },
+ "tests_pass_unreadable": {
+  "label": "3b CANNOT_WITNESS unreadable (tests.pass, npm text log)",
+  "result": {
+   "content": [
+    {
+     "text": "{\"record_id\":\"f267c17269f542c67be31207a71cec9342e08e2400203cda2f9b39f6709313eb\",\"envelope\":{\"payloadType\":\"application/vnd.in-toto+json\",\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiOTI3ODAzMDE5NGUwYjJmMWJmOGE0ZTc5YTgyZWY1MDMxMDZiNWNlOGIxMWI5YjQ3OTJlOWI4Njk0MGYxMzU1MyIsImRldGFpbCI6e30sImZpbmRpbmciOm51bGwsImxpbWl0cyI6IlRoZSBsb2cncyBvcmlnaW4gd2FzIG5vdCB2ZXJpZmllZC4iLCJtZXRob2QiOnsiY29kZV9zaGEyNTYiOiIxZDhiM2U3NWY5ODE1MTIyZDIyMDIyNzA5MWQyOGY3ODdhMTNiMjk2OTE4YzE1ZWI4ZGJlOTMwZjRkMmI0MjM3IiwiaWQiOiJ0ZXN0cy5wYXNzIiwicnVudGltZSI6InB5dGhvbjMuMTIiLCJ2ZXJzaW9uIjoiMS4wLjAifSwib3B0aW9uc191c2VkIjp7ImFjY2VwdF91bnRydXN0ZWQiOmZhbHNlLCJhbGxvd19wcm92aWRlciI6ZmFsc2UsInBhbmVsIjoxfSwib3V0Y29tZSI6IkNBTk5PVF9XSVRORVNTIiwicmVhc29uIjoidW5yZWFkYWJsZSIsInZpc2liaWxpdHkiOiJwcml2YXRlIiwid2l0bmVzcyI6eyJpZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2Iiwia2V5X2lkIjoid2l0bmVzczpvbmVkcm9pZC1kZXY6MjAyNmEiLCJrZXlfbGlzdF9zZXEiOjF9LCJ3aXRuZXNzZWRfYXQiOiIyMDI2LTExLTI2VDA5OjA4OjM3WiJ9LCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9vbmVkcm9pZC5haS93aXRuZXNzL2NsYWltL3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6ImU0OWM2Njc4NmUwMWUyNWZiYmVhNjM4YTdiODc4YmYyZDJmOWY4NTVjZDBkMjI1NTk3YTRkNTRlOWQwMDBkNWUifSwibmFtZSI6ImNsYWltIn1dfQ==\",\"signatures\":[{\"keyid\":\"witness:onedroid-dev:2026a\",\"sig\":\"vmsKGmF16Y1p7x7GZtWvE6QSbsJswkI30AyLF/eXrlaM6lucA/ShIaXcnBeXmkGM1q379S1gxytSVCHcf0VXAA==\"}]},\"seal\":{\"state\":\"pending\"},\"price\":{\"credits\":1,\"lines\":[{\"item\":\"check\",\"credits\":1}]},\"disclosure\":{\"salt\":\"aRlDo1nnk1LhsVb-imrRyw\",\"body\":{\"visibility\":\"private\",\"claim\":{\"method\":\"tests.pass\",\"method_major\":1,\"params\":{},\"assertion\":true,\"statement\":null},\"statement\":\"The test output b8eb1a888d550d4b8942c7130d67766ef37eddb726f20c2702da14ef59727d14 reports at least one test run and no failures.\",\"evidence\":[{\"slot\":\"log\",\"kind\":\"object\",\"sha256\":\"b8eb1a888d550d4b8942c7130d67766ef37eddb726f20c2702da14ef59727d14\",\"media_type\":\"text/plain\",\"name\":\"npm.txt\"}],\"method\":{\"id\":\"tests.pass\",\"version\":\"1.0.0\",\"code_sha256\":\"1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237\",\"runtime\":\"python3.12\"},\"finding\":null,\"outcome\":\"CANNOT_WITNESS\",\"reason\":\"unreadable\",\"detail\":{},\"limits\":\"The log's origin was not verified.\",\"judgment\":null,\"attempt\":{\"n\":1,\"prior\":{\"SUPPORTED\":0,\"NOT_SUPPORTED\":0,\"CANNOT_WITNESS\":0},\"window_days\":30,\"scope\":\"account\"},\"relied_on\":[],\"submitter\":{\"account\":\"acct_00000000000000000000000000000001\"},\"options_used\":{\"accept_untrusted\":false,\"allow_provider\":false,\"panel\":1},\"witnessed_at\":\"2026-11-26T09:08:37Z\",\"witness\":{\"id\":\"witness:onedroid-dev\",\"key_id\":\"witness:onedroid-dev:2026a\",\"key_list_seq\":1},\"label\":null}}}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "structuredContent": {
+    "disclosure": {
+     "body": {
+      "attempt": {
+       "n": 1,
+       "prior": {
+        "CANNOT_WITNESS": 0,
+        "NOT_SUPPORTED": 0,
+        "SUPPORTED": 0
+       },
+       "scope": "account",
+       "window_days": 30
+      },
+      "claim": {
+       "assertion": true,
+       "method": "tests.pass",
+       "method_major": 1,
+       "params": {},
+       "statement": null
+      },
+      "detail": {},
+      "evidence": [
+       {
+        "kind": "object",
+        "media_type": "text/plain",
+        "name": "npm.txt",
+        "sha256": "b8eb1a888d550d4b8942c7130d67766ef37eddb726f20c2702da14ef59727d14",
+        "slot": "log"
+       }
+      ],
+      "finding": null,
+      "judgment": null,
+      "label": null,
+      "limits": "The log's origin was not verified.",
+      "method": {
+       "code_sha256": "1d8b3e75f9815122d220227091d28f787a13b296918c15eb8dbe930f4d2b4237",
+       "id": "tests.pass",
+       "runtime": "python3.12",
+       "version": "1.0.0"
+      },
+      "options_used": {
+       "accept_untrusted": false,
+       "allow_provider": false,
+       "panel": 1
+      },
+      "outcome": "CANNOT_WITNESS",
+      "reason": "unreadable",
+      "relied_on": [],
+      "statement": "The test output b8eb1a888d550d4b8942c7130d67766ef37eddb726f20c2702da14ef59727d14 reports at least one test run and no failures.",
+      "submitter": {
+       "account": "acct_00000000000000000000000000000001"
+      },
+      "visibility": "private",
+      "witness": {
+       "id": "witness:onedroid-dev",
+       "key_id": "witness:onedroid-dev:2026a",
+       "key_list_seq": 1
+      },
+      "witnessed_at": "2026-11-26T09:08:37Z"
+     },
+     "salt": "aRlDo1nnk1LhsVb-imrRyw"
+    },
+    "envelope": {
+     "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYXR0ZW1wdCI6eyJuIjoxLCJwcmlvciI6eyJDQU5OT1RfV0lUTkVTUyI6MCwiTk9UX1NVUFBPUlRFRCI6MCwiU1VQUE9SVEVEIjowfSwic2NvcGUiOiJhY2NvdW50Iiwid2luZG93X2RheXMiOjMwfSwiYm9keV9jb21taXRtZW50IjoiOTI3ODAzMDE5NGUwYjJmMWJmOGE0ZTc5YTgyZWY1MDMxMDZiNWNlOGIxMWI5YjQ3OTJlOWI4Njk0MGYxMzU1MyIsImRldGFpbCI6e30sImZpbmRpbmciOm51bGwsImxpbWl0cyI6IlRoZSBsb2cncyBvcmlnaW4gd2FzIG5vdCB2ZXJpZmllZC4iLCJtZXRob2QiOnsiY29kZV9zaGEyNTYiOiIxZDhiM2U3NWY5ODE1MTIyZDIyMDIyNzA5MWQyOGY3ODdhMTNiMjk2OTE4YzE1ZWI4ZGJlOTMwZjRkMmI0MjM3IiwiaWQiOiJ0ZXN0cy5wYXNzIiwicnVudGltZSI6InB5dGhvbjMuMTIiLCJ2ZXJzaW9uIjoiMS4wLjAifSwib3B0aW9uc191c2VkIjp7ImFjY2VwdF91bnRydXN0ZWQiOmZhbHNlLCJhbGxvd19wcm92aWRlciI6ZmFsc2UsInBhbmVsIjoxfSwib3V0Y29tZSI6IkNBTk5PVF9XSVRORVNTIiwicmVhc29uIjoidW5yZWFkYWJsZSIsInZpc2liaWxpdHkiOiJwcml2YXRlIiwid2l0bmVzcyI6eyJpZCI6IndpdG5lc3M6b25lZHJvaWQtZGV2Iiwia2V5X2lkIjoid2l0bmVzczpvbmVkcm9pZC1kZXY6MjAyNmEiLCJrZXlfbGlzdF9zZXEiOjF9LCJ3aXRuZXNzZWRfYXQiOiIyMDI2LTExLTI2VDA5OjA4OjM3WiJ9LCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9vbmVkcm9pZC5haS93aXRuZXNzL2NsYWltL3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6ImU0OWM2Njc4NmUwMWUyNWZiYmVhNjM4YTdiODc4YmYyZDJmOWY4NTVjZDBkMjI1NTk3YTRkNTRlOWQwMDBkNWUifSwibmFtZSI6ImNsYWltIn1dfQ==",
+     "payloadType": "application/vnd.in-toto+json",
+     "signatures": [
+      {
+       "keyid": "witness:onedroid-dev:2026a",
+       "sig": "vmsKGmF16Y1p7x7GZtWvE6QSbsJswkI30AyLF/eXrlaM6lucA/ShIaXcnBeXmkGM1q379S1gxytSVCHcf0VXAA=="
+      }
+     ]
+    },
+    "price": {
+     "credits": 1,
+     "lines": [
+      {
+       "credits": 1,
+       "item": "check"
+      }
+     ]
+    },
+    "record_id": "f267c17269f542c67be31207a71cec9342e08e2400203cda2f9b39f6709313eb",
+    "seal": {
+     "state": "pending"
+    }
+   }
+  }
+ }
+}

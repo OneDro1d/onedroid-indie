@@ -1,0 +1,83 @@
+---
+name: onedroid-claims
+description: End a turn of work with your OneDroid claims - each claim you make about what you did, with evidence pointers the session record can check. Use whenever you changed files or ran commands in a turn, or when the OneDroid Indie Stop hook asks for claims or sends claims back to fix.
+---
+
+# Your claims (OneDroid Indie)
+
+This machine records your sessions with OneDroid Indie. When a turn changed something, hand over your claims
+about it, then end your reply with one line saying what you did. When the turn ends, Indie checks each claim
+against the session record and shows the person one line per claim: 🟢 proven, 🔴 disproven, 🟠 unproven,
+⚪ not checkable. Make claims the record can prove.
+
+## How to hand them over
+
+Two calls. First, the Write tool writes the rows to `onedroid-claims.jsonl` in the folder you work in (the name
+must start `onedroid-claims` and end `.jsonl`). Then one Bash call that is only the submit, naming that file:
+
+```sh
+onedroid claims submit onedroid-claims.jsonl
+```
+
+Indie keeps the rows as the Write put them, so change nothing in the file between the two calls (run what you
+cite and get its hash in earlier calls, then paste it into the rows). A received file is removed. The person
+sees both calls folded, so your reply stays readable.
+
+The rows can also go in a quoted heredoc, the call starting with the command, the rows written out literally
+(no `$variables` or `$(…)`). Claude Code may refuse this form, so use the file:
+
+```sh
+onedroid claims submit <<'EOF'
+{"id":"C-001","text":"the parser tests pass","kind":"process","evidence":[{"command":"go test ./internal/claims/","output_sha256":"<sha256 of its output>"}]}
+{"id":"C-002","text":"Find never edits the block","kind":"rule","evidence":[{"file":"internal/claims/claims.go","line":40}]}
+EOF
+```
+
+It answers in one line whether the rows are valid and received; fix and submit again if not (on "NOT
+received", do as it says). (A fenced block with info
+string `onedroid-claims` at the end of the reply still works, and wins over a submitted one.)
+
+## Rows
+
+One JSON object per line. Never break an object over several lines (a broken object is one invalid row).
+
+- `id`: C-001, C-002, … in order.
+- `text`: the claim in your words, about this turn's work only.
+- `kind`: figure, arithmetic, quote, citation, negative, comparison, process, rule, promise,
+  page-internal or other. A promise (something you will do) needs no evidence.
+- `evidence`, one or more of:
+  - `{"file":"path","line":N}`: the line that shows it, the path relative to the repository's top folder.
+  - `{"command":"…","output_sha256":"…"}`: a command you RAN in this session as its own call (nothing
+    else in the call, no pipe after it), exactly as you ran it (the same text, space for space), and the
+    sha256 of what it printed. If you ran it after a `cd` in an earlier call, cite it as
+    `cd <that folder> && <command>`. Get the
+    hash in a later call with `onedroid claims hash '<command>'` (a command with a `'` in it: on standard
+    input, `onedroid claims hash <<'EOF'`, the command, `EOF`): Indie computes it from what Claude Code
+    recorded the call printing. A hash you compute yourself (`<command> | shasum -a 256`, echoed, from a file,
+    by a script) is only text the shell printed, and proves nothing.
+- `expect` (optional): `"pass"` or `"fail"`, for a claim that tests pass or fail. Set it, and cite the run
+  (a `command` or `test` pointer), and Indie's remote check, when it is on, has the claim witness read the test
+  log mechanically instead of judging your sentence: cheaper, and it names the failing tests. Run the tests so the
+  log is machine-readable (`go test -json ./...`, `jest --json`, `pytest -rA`, or `pytest --junitxml=FILE` then
+  cite the command that prints that file), and cite that exact run: the log must be the whole output of the call,
+  at most 100 KB, with nothing else in it (a stray line makes `go test -json` unreadable). Any other output is
+  judged from your sentence as before. `expect` needs a `command` or `test` pointer, and any other value is a row
+  problem. Never write it for a claim that is not about a test run; it is only what you say the log shows, and
+  the witness checks that.
+- Never write a placeholder hash ("not-computed", "TBD"): a row that is not valid is unproven.
+- Do not write record pointers (`{"record":…}`): you cannot know the sequence of a row of the session
+  record, and a guessed pointer is worse than none. Point to the file or the command instead.
+
+## When Indie sends claims back
+
+If a claim is 🔴 or 🟠 when the turn ends, the turn comes back to you with each such claim and what would
+prove it. Fix it yourself: rerun what proves it (and hash it), correct the claim, or withdraw it. Then
+submit the claims again and end with one line. It comes back at most twice per prompt.
+
+## Rules
+
+- Claim only what you did and can point to. "No credential is in the file" is an absence: it is shown
+  as not checkable, so say how you checked in the reply instead.
+- If you did not check something, do not claim it; say so in the line you end with.
+- The kit stores the rows exactly as written and never fixes them: a malformed row stays malformed.
+- Never put a credential in a claim: rows holding one are kept as a hash only.

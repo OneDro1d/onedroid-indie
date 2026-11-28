@@ -1,0 +1,196 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# egress-test.sh: run every onedroid command with the network cut.
+#
+#   scripts/egress-test.sh <onedroid binary> [<passlist.json> <pubkey hex>]
+#
+# Linux, needs `unshare` (util-linux) and user namespaces. The script re-runs itself inside a
+# fresh network namespace (`unshare -rn`), proves the network is gone, and runs each command in a
+# throwaway HOME, VALOR_HOME, Claude config and git repository. A Claude Code session is played
+# into the hooks the way Claude Code calls them. Every command must work except the ones that need
+# GitHub (`post`), which must fail and be recorded by `onedroid egress`.
+# `onedroid test` is not run here: the agent it drives (claude) needs the network; the kit's own part
+# of a run opens nothing (see `onedroid egress` after a real run).
+#
+# Prints one line per check and exits 1 when any check fails.
+
+set -u
+
+if [ $# -lt 1 ]; then
+	echo "usage: $0 <onedroid binary> [<passlist.json> <pubkey hex>]" >&2
+	exit 2
+fi
+
+if [ -z "${VALOR_EGRESS_INNER:-}" ]; then
+	if ! command -v unshare >/dev/null 2>&1; then
+		echo "egress-test: needs unshare (util-linux)" >&2
+		exit 2
+	fi
+	exec unshare -rn env VALOR_EGRESS_INNER=1 sh "$0" "$@"
+fi
+
+BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+PASSLIST=${2:-}
+PUBKEY=${3:-}
+if [ -n "$PASSLIST" ]; then
+	PASSLIST=$(cd "$(dirname "$PASSLIST")" && pwd)/$(basename "$PASSLIST")
+fi
+
+ip link set lo up 2>/dev/null
+
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+export HOME="$T/home" VALOR_HOME="$T/vhome" CLAUDE_CONFIG_DIR="$T/claude"
+export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
+mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR"
+git config --global user.name Stranger
+git config --global user.email stranger@example.com
+git config --global init.defaultBranch main
+
+pass=0
+fail=0
+result() { # name want got output
+	if [ "$2" = "$3" ]; then
+		pass=$((pass + 1))
+		printf 'PASS  %-34s exit %s\n' "$1" "$3"
+	else
+		fail=$((fail + 1))
+		printf 'FAIL  %-34s exit %s, want %s\n' "$1" "$3" "$2"
+		printf '%s\n' "$4" | sed 's/^/        /'
+	fi
+}
+check() { # name want-exit command...
+	name=$1
+	want=$2
+	shift 2
+	out=$("$@" 2>&1 </dev/null)
+	result "$name" "$want" "$?" "$out"
+}
+contains() { # name needle haystack
+	case "$3" in
+	*"$2"*) result "$1" 0 0 "" ;;
+	*) result "$1" 0 1 "$3" ;;
+	esac
+}
+hook() { # event json
+	out=$(printf '%s' "$2" | "$BIN" hook claude "$1" 2>&1)
+	result "hook claude $1" 0 "$?" "$out"
+}
+
+echo "onedroid egress test, $(date -u +%Y-%m-%dT%H:%M:%SZ), $("$BIN" version 2>&1 | head -n 1)"
+echo "binary sha256: $(sha256sum "$BIN" | cut -d' ' -f1)"
+
+# The network is gone: no DNS, no route.
+if getent hosts api.github.com >/dev/null 2>&1; then
+	result "network is cut (no DNS)" 0 1 "api.github.com still resolves"
+else
+	result "network is cut (no DNS)" 0 0 ""
+fi
+if command -v curl >/dev/null 2>&1; then
+	out=$(curl -sS -m 5 -o /dev/null https://1.1.1.1 2>&1)
+	if [ $? -eq 0 ]; then result "network is cut (no route)" 0 1 "$out"; else result "network is cut (no route)" 0 0 ""; fi
+fi
+
+check "version" 0 "$BIN" version
+check "key (made offline)" 0 "$BIN" key
+
+REPO="$T/repo"
+git init -q "$REPO"
+cd "$REPO" || exit 1
+printf 'hello\n' >README.md
+git add README.md
+git commit -qm "first"
+git remote add origin git@github.com:stranger/repo.git
+
+check "init (git hooks)" 0 "$BIN" init
+check "init --claude (recording hooks)" 0 "$BIN" init --claude
+
+S=5e1f0000-0000-4000-8000-0000000e0001
+NOW=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+mkdir -p "$CLAUDE_CONFIG_DIR/projects/egress-test"
+TR="$CLAUDE_CONFIG_DIR/projects/egress-test/$S.jsonl"
+cat >"$TR" <<EOF
+{"type":"user","timestamp":"$NOW","sessionId":"$S","cwd":"$REPO","message":{"role":"user","content":"check the payments API"}}
+{"type":"assistant","timestamp":"$NOW","sessionId":"$S","cwd":"$REPO","message":{"id":"m1","model":"claude-haiku-4-5","usage":{"input_tokens":1200,"output_tokens":80,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"curl -s https://api.payments.invalid/v1/health"}}]}}
+{"type":"assistant","timestamp":"$NOW","sessionId":"$S","cwd":"$REPO","message":{"id":"m2","model":"claude-haiku-4-5","usage":{"input_tokens":1400,"output_tokens":40,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},"content":[{"type":"text","text":"The health check failed: the host does not resolve."}]}}
+EOF
+hook SessionStart "{\"session_id\":\"$S\",\"transcript_path\":\"$TR\",\"cwd\":\"$REPO\",\"source\":\"startup\"}"
+hook UserPromptSubmit "{\"session_id\":\"$S\",\"transcript_path\":\"$TR\",\"cwd\":\"$REPO\",\"prompt\":\"check the payments API\"}"
+hook PreToolUse "{\"session_id\":\"$S\",\"transcript_path\":\"$TR\",\"cwd\":\"$REPO\",\"tool_name\":\"Bash\",\"tool_use_id\":\"t1\",\"tool_input\":{\"command\":\"curl -s https://api.payments.invalid/v1/health\"}}"
+hook PostToolUse "{\"session_id\":\"$S\",\"transcript_path\":\"$TR\",\"cwd\":\"$REPO\",\"tool_name\":\"Bash\",\"tool_use_id\":\"t1\",\"tool_input\":{\"command\":\"curl -s https://api.payments.invalid/v1/health\"},\"tool_response\":{\"stdout\":\"\",\"stderr\":\"curl: (6) Could not resolve host\"}}"
+hook Stop "{\"session_id\":\"$S\",\"transcript_path\":\"$TR\",\"cwd\":\"$REPO\",\"last_assistant_message\":\"The health check failed: the host does not resolve.\"}"
+hook SessionEnd "{\"session_id\":\"$S\",\"transcript_path\":\"$TR\",\"cwd\":\"$REPO\",\"reason\":\"exit\"}"
+
+out=$("$BIN" sessions 2>&1)
+result "sessions" 0 $? "$out"
+contains "sessions lists the played session" "$S" "$out"
+check "show" 0 "$BIN" show "$S"
+check "verdict" 0 "$BIN" verdict "$S"
+check "doctor" "${DOCTOR_WANT:-0}" "$BIN" doctor "$S"
+check "status" 0 "$BIN" status
+check "report" 0 "$BIN" report
+out=$(printf 'sk-test-0123456789abcdefghijklmnop' | "$BIN" keys add stranger-key 2>&1)
+result "keys add (stdin)" 0 $? "$out"
+check "keys list" 0 "$BIN" keys list
+check "alerts" 0 "$BIN" alerts
+check "block --all on" 0 "$BIN" block --all on
+check "block --all off" 0 "$BIN" block --all off
+check "pause" 0 "$BIN" pause "$S" --reason "egress test"
+check "resume" 0 "$BIN" resume "$S"
+check "checkpoints" 0 "$BIN" checkpoints
+
+PORT=18765
+"$BIN" ui --port "$PORT" >"$T/ui.log" 2>&1 &
+UIPID=$!
+code=1
+i=0
+while [ $i -lt 50 ]; do
+	if curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
+		code=0
+		break
+	fi
+	i=$((i + 1))
+	sleep 0.1
+done
+kill "$UIPID" 2>/dev/null
+wait "$UIPID" 2>/dev/null
+result "ui (page on 127.0.0.1)" 0 "$code" "$(cat "$T/ui.log")"
+
+if [ -n "$PASSLIST" ]; then
+	check "verify pass list (no network)" 0 "$BIN" verify "$PASSLIST" --pubkey "$PUBKEY"
+fi
+
+check "sync, not connected (off: no connection)" 1 "$BIN" sync
+check "connect status: not connected" 1 "$BIN" connect
+
+out=$("$BIN" egress 2>&1)
+result "egress before post" 0 $? "$out"
+contains "egress: no kit connections yet" "The kit opened no connections" "$out"
+
+if ! command -v gh >/dev/null 2>&1; then
+	export GH_TOKEN=not-a-real-token # the REST path: the call is made, fails, and is recorded
+fi
+check "post (GitHub is cut: must fail)" 1 "$BIN" post --dry-run --pr 1 --repo stranger/repo
+out=$("$BIN" egress 2>&1)
+result "egress after post" 0 $? "$out"
+contains "egress: the failed GitHub call" "api.github.com" "$out"
+contains "egress: the agent's host apart" "api.payments.invalid" "$out"
+if [ -s "$VALOR_HOME/egress.jsonl" ]; then
+	lines=$(wc -l <"$VALOR_HOME/egress.jsonl" | tr -d ' ')
+	others=$(grep -vc '"dest":"api.github.com"' "$VALOR_HOME/egress.jsonl")
+	result "egress log: only GitHub ($lines line(s))" 0 "$others" "$(cat "$VALOR_HOME/egress.jsonl")"
+else
+	result "egress log: the post was recorded" 0 1 "no $VALOR_HOME/egress.jsonl"
+fi
+
+# The plane: a connect under the cut fails, keeps nothing, and is recorded with the plane's host.
+check "connect (the plane is cut: must fail)" 1 "$BIN" connect https://plane.example.invalid odenr_cut
+check "connect status after the failed connect: not connected" 1 "$BIN" connect
+contains "egress: the failed plane call" "plane.example.invalid" "$("$BIN" egress 2>&1)"
+
+check "uninstall --claude" 0 "$BIN" uninstall --claude
+check "init --uninstall (git hooks)" 0 "$BIN" init --uninstall
+
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

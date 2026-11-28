@@ -1,0 +1,19 @@
+# OneDroid Indie: this repository opts in to AI-cost lines on commits.
+#
+# WARNING: committing this file makes AI spend PER AUTHOR readable by anyone who
+# can read this repository. Each commit gets "Valor:" lines with token counts per
+# model, the ticket key and an id, on the author's own commit, so `git log`
+# shows who spent what. "Admins only" on the hosted page is a view, not a secret.
+# Prompts, code and logs are never written. Delete this file (or set
+# enabled: false) to opt out. https://github.com/OneDro1d/onedroid-indie
+enabled: true
+ticket:
+  # Extra key patterns, tried beside the default [A-Z][A-Z0-9]+-\d+ (which keeps
+  # its deny list, so SHA-256 is not a ticket). Examples:
+  # PROJ-B[0-9]+ for keys like PROJ-B28; [0-9]{7,} for bare numeric ids.
+  patterns: []
+  # A pattern of your own that REPLACES the default and its deny list.
+  pattern: ""
+  # Also take GitHub issue numbers (#123) as ticket keys (off: GitHub appends
+  # "(#145)", the PR number, to squash commits).
+  hash_numbers: false

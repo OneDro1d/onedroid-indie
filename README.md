@@ -1,0 +1,324 @@
+# OneDroid Indie
+
+OneDroid Indie is the free, open-source (Apache-2.0) edition of OneDroid, for testing agentic
+systems. It is one binary, `onedroid`, for developers and small teams who use Claude Code and want
+to know what their agents did, what that cost, and whether the work they claimed holds up. It
+records every Claude Code session on your machine in a signed, append-only record; it writes the
+AI token cost of each ticket into your commit messages (opt-in per repository); and, once you turn
+claims on (they are off by default, see the quick start), it turns an agent's claims and test runs
+into evidence a person can check. Everything runs locally: nothing leaves your machine unless you
+run a command that sends it.
+
+What it does, claim by claim, with the command to check each one: [docs/PRODUCT.md](docs/PRODUCT.md).
+
+## Install
+
+```sh
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest   # Go 1.24 or newer
+brew install --cask OneDro1d/tap/onedroid                            # macOS, Linux
+scoop bucket add OneDro1d https://github.com/OneDro1d/scoop-bucket   # Windows
+scoop install onedroid
+```
+
+Or download an archive from [GitHub Releases](https://github.com/OneDro1d/onedroid-indie/releases)
+and check it. Every release has a `checksums.txt` and a GitHub artifact attestation, so
+
+```sh
+gh attestation verify <file> --repo OneDro1d/onedroid-indie
+```
+
+proves the file was built by this repository's release workflow. `go install` puts `onedroid` in
+`$(go env GOPATH)/bin`, usually `~/go/bin`: add it to your `PATH` if needed.
+
+## See it work first: three scenarios
+
+`sh demo/run-all.sh` runs three scenarios in throwaway folders: an agent that says the tests pass
+when they failed, a credential in a prompt and a tool call, and the token cost of two commits. Each
+check prints PASS or FAIL. No Claude Code login is needed and your own setup is not touched; see
+[demo/README.md](demo/README.md), which also shows how to try the same with a real session.
+
+## Quick start: record your Claude Code sessions
+
+```sh
+onedroid init --claude --claims-ask   # the recording hooks, and the agent's claims checked at every turn end
+onedroid ui                           # one link to the dashboard; it runs in the background and refreshes itself
+# start a new Claude Code session and work as usual
+```
+
+That is the whole day-to-day loop: you work in Claude Code, and keep the dashboard open beside it.
+
+- **At the end of every turn that changed something**, the agent hands over its claims about it (a folded
+  `onedroid claims submit` call of a file it Wrote, so its reply stays readable) and Indie checks each claim against the
+  session record. You see one line per claim at the end of the turn: 🟢 proven, 🔴 disproven, 🟠 unproven,
+  ⚪ not checkable, with the reason and a link to the session's page.
+- **A 🔴 or 🟠 claim goes back to the agent** before you see the turn end: it reruns what proves it,
+  corrects the claim or withdraws it, by itself, at most twice per prompt. Claims nobody can check (an
+  absence, a judgement) are shown, never sent back. `onedroid claims fix off` only reports.
+- **Optionally, the OneDroid claim witness** (experimental, off by default; `onedroid claims remote`): with your key
+  (made at https://evidence.onedroid.ai/account/api-keys) and your consent, each claim of the block, with the files and outputs it cites, goes to the witness at the turn
+  end, which answers SUPPORTED, NOT_SUPPORTED or CANNOT_WITNESS. `show` prints its answers beside Indie's marks;
+  `fix` also sends a claim it does not support back to the agent. A claim about a test run with a readable log costs
+  1 credit (no AI model); any other claim goes through OpenRouter to AI models the witness selects and costs 1 credit
+  plus each model run's listed price ([price list](https://evidence.onedroid.ai/api/witness/price)). Optionally,
+  `onedroid claims remote agent-key init` makes the agent's own Ed25519 key; once you add its public line in your
+  account, each claim is signed with it, so a record names the agent, not only your account.
+- **The dashboard** (`onedroid ui`; run it again for the same link, `onedroid ui stop` to stop it) shows
+  your sessions with their last turn's marks, each turn's claims, the credential alerts, and the token
+  cost per day, session, repo and commit.
+
+```sh
+onedroid sessions           # the same from the terminal: every recorded session
+onedroid show <session>     # one session's timeline
+onedroid verdict <session> [--seq N]   # what the agent said against what it did (the last reply, or turn N's)
+onedroid doctor             # is it recording? exit 1 when something is wrong
+```
+
+The page is read-only (its one write is the Pause button) and answers only on a loopback address.
+**Costs** shows the token burn at list price per UTC day and per session (from the recorded
+sessions' transcripts: estimates), and per repo and per commit (from the commits' `Valor:` lines,
+for the repository you start `onedroid ui` in, or each `--repo PATH`). **Tests** lists your signed
+pass lists from `onedroid test` (per scenario pass, fail or harness error, k of N, and whether the
+signature verifies) and the run records the runner keeps.
+
+**Without `--claims-ask`, claims are not asked for.** Recording needs nothing more, but nothing makes the agent
+hand over claims: it may on its own (the installed claims skill suggests it), or not; what it hands over is
+still checked at the turn end.
+A session without one leaves `onedroid claims` and `onedroid witness` nothing to show: `onedroid
+witness` then exits 1 with "holds no kept claims block" and says how to turn claims on. To have the agent end a
+turn that changed something with a claims block, run `onedroid claims ask on` (every session; or
+`onedroid init --claude --claims-ask`), or `onedroid claims ask on --session` inside one Claude
+Code session. `onedroid claims ask off` turns it off again. A block the agent writes on its own is
+kept either way. A turn "changed something" when it edited a file, ran a Bash command that can change
+a file (`ls`, `cat`, `grep`, `git log` and `git status` do not count), or called an MCP tool whose name
+says it writes (`engram_update` counts; `slack_send_message` and `engram_search` do not).
+`onedroid claims tools` shows the words and changes them.
+
+> **Before you delete or move the binary, run `onedroid uninstall --claude`.** The prompt and
+> tool-call hooks fail closed: with the binary gone, Claude Code refuses every prompt and tool
+> call. See [SECURITY.md](SECURITY.md).
+
+The full guide, with credentials, pause, checkpoints and the plane:
+[docs/INSTALL-CODER.md](docs/INSTALL-CODER.md). In an NVIDIA OpenShell sandbox:
+[docs/INSTALL-OPENSHELL.md](docs/INSTALL-OPENSHELL.md).
+
+## What stays on your machine
+
+- **Commit lines** (`onedroid init --opt-in`): token counts, model, ticket key and an id, in the
+  commit message. Numbers only.
+- **Session recorder** (`onedroid init --claude`) keeps, under `~/.valor/` (readable by your user
+  only: files 0600, folders 0700):
+  - `sessions/<session>.jsonl`: one line per Claude Code event, with its time, the tool's name, a
+    SHA-256 hash and size of each prompt, tool input and tool result, and a one-line summary with
+    secrets redacted. **The summary keeps text, as much as you choose** (`onedroid text`, per
+    home, three modes). `short`, the default: the first 200 characters of each prompt,
+    assistant message, error and permission-denial reason, and of the main field of each tool
+    input (the command, file path, URL, pattern, query or description; with none of those, the
+    input's key names). `full`: all of that text, not only the first 200 characters, so **whole
+    prompts, which can contain anything you typed, are kept on disk** in this home (secrets are
+    still redacted, wherever they sit in the text; a single text past 262,144 characters is cut).
+    `hash`: only the SHA-256 of that text. It always keeps tool names, hosts named in tool inputs, settings file paths
+    and Claude Code's short labels (start source, end reason, sub-agent type and id). A tool result
+    is kept as a hash and size.
+  - Beside each `sessions/<session>.jsonl`, no text of its own: `<session>.manifests.jsonl` (one
+    hash-only line per prompt, tool input or result: kind, size and SHA-256), `<session>.sigs` (one
+    signed line per append: offsets and hashes, integrity only), `<session>.seq` (the next sequence
+    number), `<session>.ended` (an empty marker once the session ended) and, while a person has
+    paused the session, `<session>.paused`.
+  - `alerts.jsonl`: when a prompt, tool input or **tool result** carries a credential, a short
+    redacted excerpt around it.
+  - `claims/` and `verdicts/`: the claims block the agent writes at the end of a turn, kept whole,
+    and the verdict on it, which holds the agent's last message (up to 600 characters), commands
+    and edited file paths taken from Claude Code's transcript, the working folder and the
+    transcript's path. `claims/<session>.submitted` holds the rows a turn handed to `onedroid claims
+    submit` until that turn ends.
+  - `audits/`: `<session>.jsonl` holds each turn end's claim audit (each claim's text, mark and reason,
+    as shown at the end of the turn and on the dashboard); `<session>.rounds.json` counts how often the
+    current prompt's turn was sent back to fix its claims.
+  - `claims-remote/`: only once you turn on the remote claims check (`onedroid claims remote`, experimental). `key`
+    is your claim witness key, one line, mode 0600, never printed or logged; `records/<id>.json` the signed
+    records the witness returned; `cache/` its answers by claim and evidence, so an identical check is not sent
+    again. Nothing is sent, and none of it is written, while the check is off.
+  - `ui.json` and `ui.log`: the address and process of the dashboard `onedroid ui` runs in the
+    background, and what it printed; `ui.lock` and `ui.start.lock` keep two starts from racing. No
+    text of yours.
+  - `usage/`: `<session>.jsonl` holds model, token counts, time and price per message, and the
+    commit; `<session>.state.json` holds where each transcript was read to (the transcript's path,
+    message ids and token counts). No text.
+  - `passlists/`: a copy of each signed pass list `onedroid test` writes (scenario ids, pass or
+    fail counts, token counts and cost; no text), so `onedroid ui` can list your test results
+    whatever `--out` was.
+  - `witness/<session>-<sequence>/<name>.jsonl` (made by `onedroid witness`): the decisions you or
+    another witness record on a claims block, one line per claim. **It holds text the witness
+    wrote**: a note per claim, and the text of a claim the agent should have made. With `--key`,
+    `<name>.jsonl.sig`, `signatures.json` and `allowed_signers` sit beside it (a signature, hashes and
+    the signer's public key). `claims-ask/<session>` (an empty file) marks a session that asked for
+    claims blocks for itself.
+  - `claude-skills.json`: the paths and hashes of the two skills `init --claude` installed, so
+    uninstall removes only those. `claude-install.json`: what `init --claude` changed in Claude
+    Code's settings, so `uninstall --claude` undoes exactly that. Neither holds your text.
+  - `passlist.key` and `machine-id`: **`passlist.key` is a private signing key. Keep it secret**
+    (it is made on first use, readable by your user only). It signs the session record, pass
+    lists and claim records made on this machine, so whoever holds it can sign as this machine:
+    never copy it into a repository, a chat or a shared backup. Only `onedroid` itself (your
+    commands and its hooks) reads it, to sign, and the key is never sent anywhere. What you give to someone who checks your
+    records is the public half (`onedroid key`), which `onedroid connect` also sends to the plane
+    you name. `machine-id` is a random id for this machine (`m-` and hex), not a secret.
+  - `config.json`: your settings (`block_all`, `claims_ask`, `claims_fix_off`, `text_mode`, and `hash_text`, which an older version of `onedroid`
+    reads; it is true only in hash mode). `keys.json`: the
+    labels, lengths and salted hashes of the keys you registered with `onedroid keys add`, never
+    a key's value.
+  - `errors.log`: anything that could not be recorded even as a gap, as short messages.
+    `egress.jsonl`: one line per connection `onedroid` opened (time, command, host), failed ones
+    included. `alerts.lock`: an empty lock file for `alerts.jsonl`.
+  - `plane/`, only once you ran `onedroid connect`: the plane's address and ids, **its credential
+    for this machine** (`credential`, sent only to that plane), what was delivered, the batch in
+    flight, batches the plane refused, lines never sent, the plane's public key and the signed
+    pass lists of runs it asked for. `onedroid disconnect` stops the sending and
+    `onedroid uninstall --purge` deletes the folder.
+  - `checkpoints.jsonl`: the folders and git directories of the snapshots below.
+  - `claude-settings.backup-<time>.json`: **a full, unredacted copy of your Claude Code settings
+    file** as it was before `onedroid init --claude` changed it, so uninstall can restore it. If
+    that file holds secrets (an `env` block with a token, say), so does the copy. Delete it once you
+    no longer need to restore; `onedroid uninstall --purge` deletes it.
+  - In each repository you work in: at session start, a snapshot of the working tree, untracked
+    files included, under `refs/valor/checkpoints/` in that repository's own `.git`
+    (`onedroid restore` uses it).
+- **`onedroid text short|full|hash`** (per home; with no argument it prints the current mode)
+  sets how much text summaries keep, from the next event on: `short` is the default (the first 200
+  characters), `full` keeps all of the text (whole prompts on disk), `hash` replaces the text with
+  its SHA-256 and drops alert excerpts. Events already recorded keep what they hold. No mode changes
+  claims, verdicts, checkpoints, tool names, hosts, file paths or labels. `onedroid hash-text on|off`
+  still works: it means `text hash` and `text short`. Syncing to a connected plane sends at most the
+  first 511 characters of a summary in every mode. The one exception: a claims folder made with
+  `--with-record` holds a copy of the session record as it is, so in `full` mode
+  `onedroid evidence push <folder>` sends whole texts.
+- **What leaves the machine:** nothing on its own, and there is no telemetry.
+  - `git push` carries the commit lines.
+  - `onedroid post` and `onedroid report --pr` call GitHub, through `gh`, or with `GH_TOKEN` /
+    `GITHUB_TOKEN` when `gh` is not installed.
+  - `onedroid connect` enrols this machine with a plane you name. From then on, until
+    `onedroid disconnect`, the session record (summaries included) and usage rows are sent there
+    after each turn, as are `onedroid sync` and `onedroid evidence push`. `onedroid runner` takes
+    work from that plane: see its help before you run it.
+
+## What it does
+
+### 1. Session recorder for Claude Code
+
+Claude Code's hooks write one line per event (prompt, tool call, tool result, sub-agent, settings
+change, session start and end) to a record under `~/.valor`, and every append is signed by a key
+made for this home.
+
+```sh
+onedroid sessions verify <session>      # every byte of the record signed, in one chain (integrity only)
+onedroid verdict [session] [--seq N]    # what the agent did against what it said (last reply, or turn N's)
+onedroid claims [session]               # the claims blocks the agent wrote at its turn ends
+onedroid claims hash '<command>'        # (the agent's) sha256 of what that command printed, from the record
+printenv MY_KEY | onedroid keys add work-token   # your own key: refused in prompts and tool calls
+onedroid alerts                         # every credential seen; ack | fp | reopen <id>
+onedroid pause <session>                # refuse every tool call until a person resumes it
+onedroid checkpoints                    # worktree snapshots taken at session start
+onedroid restore <session> <path>       # bring a file or folder back
+```
+
+Details: [docs/INSTALL-CODER.md](docs/INSTALL-CODER.md); the signature format:
+[docs/SIGNING.md](docs/SIGNING.md).
+
+### 2. AI token cost per ticket
+
+In a repository that opts in, each commit gets `Valor:` lines with the tokens per model and the
+ticket key, read from the Claude Code transcripts already on your machine. No daemon, no proxy;
+`git push` is the only transport, and a hook never blocks a commit.
+
+```sh
+onedroid init --opt-in                  # in a clone: the git hooks and .github/valor.yml
+onedroid status                         # spend not in a commit yet (after init)
+onedroid report                         # per ticket and per model, at list price, from the commits
+onedroid report --by commit             # the same cost per commit (or --by repo), from the 'Valor:' lines
+onedroid report --by repo --repo ../api --repo ../web   # several repositories at once (--repo repeats)
+onedroid report --by day                # per UTC day, from the recorded sessions' transcripts: an ESTIMATE
+onedroid report --by session --csv -    # per recorded session; --json and --csv work with every --by
+onedroid post --dry-run                 # the PR comment for this branch (a GitHub origin remote)
+```
+
+`--by commit` and `--by repo` count the same lines as the default report (a line copied into
+several commits is counted once, on the oldest), so they add up to its total; spend in no commit
+is not counted. `--by day` and `--by session` read the transcripts of the sessions the recorder
+holds and price every assistant message at the list price of its own UTC day. They say they are
+**estimates**: list prices as if billed per token, not a bill, and not tied to a commit. A recorded
+session whose transcript is no longer on this machine is named, not counted. `--by day` and
+`--by session` read no repository, so they refuse `--repo` and `--pr`.
+
+> **⚠ Opting in shows spend per author.** On an opted-in repository, **`git log` shows AI spend per
+> author**: every commit carries its author's token counts, readable by anyone who can read the
+> repository. An "admins only" view on a hosted page is a view, not a secret. The opt-in file
+> `.github/valor.yml` and `onedroid init` say so too. The repository decides.
+
+How a commit is counted, the ticket key, prices and the hook details:
+[docs/COST-LINES.md](docs/COST-LINES.md).
+
+### 3. Proof of work
+
+With claims turned on (`onedroid claims ask on`, see the quick start; they are off by default), an
+agent ends a turn that changed something with a claims block, and a person (or a service) checks
+each claim against the evidence and signs a decision. Test runs become signed records too.
+
+```sh
+onedroid witness [session]              # each claim with what its evidence pointers lead to
+onedroid claims snapshot --check-py ./check.py   # the agent's part as a folder in the OneDroid Evidence format
+onedroid test --model haiku             # the open basic pack (B1 … B10), signed pass list
+onedroid verify passlist.json --pubkey <key>     # check a pass list anywhere, offline
+onedroid record run …                   # a test run as a signed claim record
+```
+
+A pass list is a smoke test, not a certificate: its signature proves it was not changed after
+signing, not that the checks ran as written. Details: [docs/INSTALL-CODER.md](docs/INSTALL-CODER.md).
+
+Claim records follow the open [OneDroid claims standard](https://github.com/OneDro1d/onedroid-claims),
+whose `check.py` checks them. When a message names `SPEC 13`, `SPEC 16`, a check such as `K13`, or a
+rule such as `VR-I11`, it means that section, check or rule of the standard's
+[SPEC.md](https://github.com/OneDro1d/onedroid-claims/blob/main/SPEC.md).
+
+## Connecting to an Enterprise plane (optional)
+
+OneDroid Enterprise is a control plane that collects records from several machines and teams.
+Indie works without it. `onedroid connect https://<plane> <code>` enrols this machine with a
+one-time code from the plane's operator; from then on the session record is sent to that plane
+after each turn, until `onedroid disconnect`. `onedroid runner` runs the work that plane sends,
+as you, so connect only a plane you trust. What is sent, when, and what happens on each answer:
+[docs/INSTALL-CODER.md](docs/INSTALL-CODER.md), "Connecting to OneDroid Enterprise".
+
+## Moving from `valor`
+
+The command was called `valor`; it is now `onedroid`, and `valor` stays as an alias for one
+release. The data keeps its names (`~/.valor`, `.github/valor.yml`, the `Valor:` lines). Install
+`onedroid`, then run `onedroid init --claude` and, in each opted-in clone, `onedroid init`: they
+move the installed hooks in place. Keep the old binary until both have run. Steps:
+[docs/INSTALL-CODER.md](docs/INSTALL-CODER.md), "Moving from `valor`".
+
+## Build and test
+
+```sh
+go build -o onedroid ./cmd/onedroid
+go vet ./...
+go test ./...
+```
+
+Go 1.24 or newer, standard library only. The `internal/cli` tests are real git scenarios: they
+build the binary, install the hooks and commit. CI runs vet and the tests on Linux, macOS and
+Windows for every pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Releases:
+[docs/RELEASE.md](docs/RELEASE.md).
+
+## Security
+
+Report a vulnerability privately, and read the security model (what the hooks, the runner and the
+local page can do): [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are
+listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

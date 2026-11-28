@@ -1,0 +1,142 @@
+# GoReleaser configuration for OneDroid Indie (no signing keys; a checksums file,
+# SBOMs and GitHub artifact attestations instead). Release steps: docs/RELEASE.md.
+# Runs only from .github/workflows/release.yml, on a v* tag, once the repository is public.
+# Local dry run: goreleaser release --snapshot --clean --skip=publish
+version: 2
+
+project_name: onedroid
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  # `onedroid`; `valor` is the same code under the old name, an alias for one release.
+  - id: onedroid
+    main: ./cmd/onedroid
+    binary: onedroid
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # internal/cli/main.go: var version, commit, date (read by `onedroid version`).
+    ldflags:
+      - -s -w -X github.com/OneDro1d/onedroid-indie/internal/cli.version={{ .Version }} -X github.com/OneDro1d/onedroid-indie/internal/cli.commit={{ .ShortCommit }} -X github.com/OneDro1d/onedroid-indie/internal/cli.date={{ .Date }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: valor
+    main: ./cmd/valor
+    binary: valor
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/OneDro1d/onedroid-indie/internal/cli.version={{ .Version }} -X github.com/OneDro1d/onedroid-indie/internal/cli.commit={{ .ShortCommit }} -X github.com/OneDro1d/onedroid-indie/internal/cli.date={{ .Date }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: onedroid
+    ids: [onedroid, valor]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# One SPDX JSON SBOM per archive (dist/<archive>.sbom.json), made by syft, which the release
+# workflow installs. The workflow attests them with the archives.
+sboms:
+  - artifacts: archive
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
+
+changelog:
+  sort: asc
+  use: git
+  filters:
+    exclude:
+      - "^Merge "
+
+release:
+  github:
+    owner: OneDro1d
+    name: onedroid-indie
+  # A draft until the workflow has attested the artefacts; the workflow then publishes it.
+  draft: true
+  prerelease: auto
+
+# Homebrew tap. OneDro1d/homebrew-tap must exist before the first release (docs/RELEASE.md).
+# GoReleaser only writes the cask into dist/ (skip_upload): the release workflow pushes it, with
+# the tap's deploy key (TAP_DEPLOY_KEY), after the release is attested and published. GoReleaser
+# never sees that key.
+# GoReleaser 2.x deprecated `brews` (formulas; `goreleaser check` fails on it) in favour of
+# `homebrew_casks`, so the package is a cask named onedroid (macOS and Linux), written to Casks/onedroid.rb.
+# Homebrew quarantines what a cask downloads, and onedroid is not notarised, so the
+# cask removes the quarantine flag after install (GoReleaser's documented step); without it,
+# macOS Gatekeeper would block the first run.
+homebrew_casks:
+  - name: onedroid
+    ids: [onedroid, valor]
+    binaries: [onedroid, valor]
+    skip_upload: true
+    repository:
+      owner: OneDro1d
+      name: homebrew-tap
+    directory: Casks
+    homepage: https://github.com/OneDro1d/onedroid-indie
+    description: What each ticket cost in AI tokens (OneDroid Indie)
+    commit_msg_template: "onedroid {{ .Tag }}"
+    hooks:
+      post:
+        install_steps: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/onedroid", "#{staged_path}/valor"]
+          end
+
+# Scoop bucket. OneDro1d/scoop-bucket must exist before the first release. Written into
+# dist/ only (skip_upload); the release workflow pushes it, as for the cask.
+scoops:
+  - name: onedroid
+    ids: [onedroid, valor]
+    skip_upload: true
+    repository:
+      owner: OneDro1d
+      name: scoop-bucket
+    homepage: https://github.com/OneDro1d/onedroid-indie
+    description: What each ticket cost in AI tokens (OneDroid Indie)
+    license: Apache-2.0
+    commit_msg_template: "onedroid {{ .Tag }}"
+
+# winget: not yet. A winget manifest goes to a fork of microsoft/winget-pkgs and opens a PR there,
+# which needs that fork and a token for it, and Microsoft reviews the first submission by hand.
+# Turn on after the first release has shipped through Homebrew and Scoop (docs/RELEASE.md).
+# winget:
+#   - name: onedroid
+#     publisher: OneDroid.ai
+#     short_description: What each ticket cost in AI tokens (OneDroid Indie)
+#     license: Apache-2.0
+#     ids: [onedroid]
+#     repository:
+#       owner: OneDro1d
+#       name: winget-pkgs
+#       branch: "onedroid-{{ .Version }}"
+#       token: "{{ .Env.WINGET_GITHUB_TOKEN }}"
+#       pull_request:
+#         enabled: true
+#         base:
+#           owner: microsoft
+#           name: winget-pkgs
+#           branch: master

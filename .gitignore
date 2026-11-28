@@ -1,0 +1,14 @@
+# Build output
+/onedroid
+/onedroid.exe
+/valor
+/valor.exe
+/dist/
+
+# Never commit real transcripts or local state
+*.jsonl
+!testdata/**/*.jsonl
+.valor/
+.mcp.json
+.env
+.env.*

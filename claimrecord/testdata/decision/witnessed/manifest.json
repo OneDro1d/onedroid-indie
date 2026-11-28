@@ -1,0 +1,155 @@
+{
+  "format": "claims-snapshot/0.8",
+  "subject": {
+    "basis": {
+      "on": {
+        "artefact": "adjudication.json",
+        "sha256": "e469e1163f4196db1dfff45ac6d29fbea6b0a805f918acc57fba9415279a73e6"
+      },
+      "recommendation": "reject",
+      "ruleset": {
+        "digest": "sha256:abababababababababababababababababababababababababababababababab",
+        "id": "ortho-plan",
+        "version": "v16"
+      }
+    },
+    "decision": {
+      "at": "2026-11-16T14:00:00Z",
+      "by": {
+        "kind": "person",
+        "principal": "reviewer-7f3a"
+      },
+      "override": true,
+      "value": "approve"
+    },
+    "item": {
+      "ref": "clm_0042",
+      "sha256": "841c4cc3e9b96b7e11c26ff18212072956672d5b77ca66b54fde80cc91273d61"
+    },
+    "kind": "decision",
+    "ledger": {
+      "event": {
+        "artefact": "event-17.json",
+        "sha256": "e40a77d4f2cd5e90a2b91197a65685d8c53505d54bb5255786e4a031f6ad30d4"
+      },
+      "n": 17,
+      "stream": "docket-claims"
+    },
+    "publisher": "docket-app",
+    "title": "decision on clm_0042",
+    "url": null
+  },
+  "taken_at": "2026-11-16T14:00:00Z",
+  "evidence_locator": {
+    "held_by": "folder",
+    "where": null,
+    "expires_at": null,
+    "note": "every artefact is in this folder, under sources/artefacts/: publish it only inside the deciding organisation's own store (SPEC 16)"
+  },
+  "pages": [
+    {
+      "file": "page.txt",
+      "lines": 3,
+      "note": "the three claims' text as the deciding system wrote them (audit.jsonl), one per line",
+      "sha256": "445ed7de80608b97a2b9534d9045b12ee70ec416cc7df048db1a927b2c349fc4"
+    }
+  ],
+  "sources": [
+    {
+      "artefact_role": "item",
+      "copy": "text",
+      "file": "sources/artefacts/item.json",
+      "n": 1,
+      "name": "item.json",
+      "role": "artefact",
+      "sha256": "841c4cc3e9b96b7e11c26ff18212072956672d5b77ca66b54fde80cc91273d61",
+      "url": null
+    },
+    {
+      "artefact_role": "judgement",
+      "copy": "text",
+      "file": "sources/artefacts/adjudication.json",
+      "n": 2,
+      "name": "adjudication.json",
+      "role": "artefact",
+      "sha256": "e469e1163f4196db1dfff45ac6d29fbea6b0a805f918acc57fba9415279a73e6",
+      "url": null
+    },
+    {
+      "artefact_role": "ledger-event",
+      "copy": "text",
+      "file": "sources/artefacts/event-17.json",
+      "n": 3,
+      "name": "event-17.json",
+      "role": "artefact",
+      "sha256": "e40a77d4f2cd5e90a2b91197a65685d8c53505d54bb5255786e4a031f6ad30d4",
+      "url": null
+    }
+  ],
+  "grading": {
+    "auditor": {
+      "file": "audit.jsonl",
+      "model": "onedroid-indie test",
+      "name": "deciding-system",
+      "note": "the system that recorded the decision wrote these three claims: the item was judged under the rule set, the decision and whether it overrides the recommendation, the reason",
+      "sha256": "4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640",
+      "signer": "docket-app \u003cSHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8\u003e"
+    },
+    "gates": [],
+    "graded_at": "2026-11-16T14:06:00Z",
+    "grader": "ledger-reader",
+    "kind": "split",
+    "method": "read",
+    "model": "human",
+    "profile": "decision",
+    "rounds": [],
+    "sessions": [],
+    "witnesses": [
+      {
+        "file": "witness/ledger-reader.jsonl",
+        "method": "read",
+        "missing_claims": 0,
+        "model": "human",
+        "name": "ledger-reader",
+        "primary": true,
+        "score": {
+          "band": "A",
+          "contradiction_pct": 0,
+          "coverage_pct": 100
+        },
+        "sha256": "bb31e2e15f868f101ce8d83e84032b676466b21e7b7bc295899b29c0b7383449",
+        "signer": "ledger-reader"
+      }
+    ]
+  },
+  "counts": {
+    "author_read": 0,
+    "checkable": 3,
+    "claims": 3,
+    "contradicted": 0,
+    "contradicted_high": 0,
+    "evidenced": 3,
+    "no_evidence": 0,
+    "on_request": 0,
+    "withdrawn": 0
+  },
+  "score": {
+    "band": "A",
+    "contradiction_pct": 0,
+    "coverage_pct": 100,
+    "formula": "evidence-score/1"
+  },
+  "claims_sha256": "dd418ba2c0de9fa26a744707a577c154adf2bb654a5550cc1f6d7d19cc12b398",
+  "files": {
+    "audit.jsonl": "4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640",
+    "audit.jsonl.sig": "99a141c2d830313ce00b57007c831e9fe5936d290030440e9d51e59c5ae72de4",
+    "claims.jsonl": "dd418ba2c0de9fa26a744707a577c154adf2bb654a5550cc1f6d7d19cc12b398",
+    "page.txt": "445ed7de80608b97a2b9534d9045b12ee70ec416cc7df048db1a927b2c349fc4",
+    "sources/artefacts/adjudication.json": "e469e1163f4196db1dfff45ac6d29fbea6b0a805f918acc57fba9415279a73e6",
+    "sources/artefacts/event-17.json": "e40a77d4f2cd5e90a2b91197a65685d8c53505d54bb5255786e4a031f6ad30d4",
+    "sources/artefacts/item.json": "841c4cc3e9b96b7e11c26ff18212072956672d5b77ca66b54fde80cc91273d61",
+    "witness/ledger-reader.jsonl": "bb31e2e15f868f101ce8d83e84032b676466b21e7b7bc295899b29c0b7383449",
+    "witness/ledger-reader.jsonl.sig": "ce622fa96f9d8e80cccf647dcc94d4d9e1dd72b154d4b1fd9107b1fb24e88374"
+  },
+  "bundled_with": "onedroid-indie test"
+}

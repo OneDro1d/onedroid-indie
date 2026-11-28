@@ -1,0 +1,1360 @@
+# OneDroid Indie: what it does, and how to check
+
+OneDroid Indie is one binary, `onedroid`, free under Apache-2.0.
+
+- It records every Claude Code session on your machine as a signed, append-only record.
+- It reads what an agent said it did and compares it with what the record shows.
+- It writes the AI token cost of each ticket into your commit messages, if a repository opts in.
+- It watches prompts, tool calls and tool results for credentials, and can refuse them or pause a session.
+- It runs on your machine and sends nothing anywhere unless you run a command that sends it.
+
+**Who it is for:** developers and small teams who use Claude Code and want to know what their
+agents did, what it cost, and whether the work they claimed holds up.
+
+## How to read this page
+
+Every claim below is one plain sentence about what the product does. Under it is the evidence
+you can check yourself: the command to run, the output that proves it, and where it is
+implemented (`file:line`) or tested (test name). A claim we cannot show you yet is marked
+**not yet shown**, with the reason.
+
+The outputs were produced on 18 Nov 2026 with a binary built from this tree as it was that day
+(`go build -o onedroid ./cmd/onedroid`, `onedroid 0.1.0-dev`, Go 1.23.4, Linux), in an isolated
+home so nothing of a real setup was touched. The tree has since come to need Go 1.24 or newer
+(go.mod `go 1.24.0`, for `os.Root`), so Go 1.23.4 no longer builds it:
+
+```sh
+export HOME=$PWD/home VALOR_HOME=$PWD/valor CLAUDE_CONFIG_DIR=$PWD/claude
+mkdir -p "$HOME" "$VALOR_HOME" "$CLAUDE_CONFIG_DIR"
+onedroid init --claude
+```
+
+**What was and was not a real Claude Code session.** The sessions in the outputs below were
+*replayed*: the same JSON that Claude Code sends to each hook (`session_id`, `hook_event_name`,
+`tool_name`, `tool_input`, `transcript_path` ...) was piped into `onedroid hook claude <Event>`,
+with a transcript file in Claude Code's format. That exercises the recorder, the verdict, the
+claims and the cost code exactly as Claude Code would. It does not prove that Claude Code
+itself calls the hooks; the claim that it does rests on the hook entries `onedroid init --claude`
+writes (A0 below) and on the recorder's own heartbeat check (D3). Wherever a claim needs a real
+session, the claim says so and names the test that covers it instead. Paths in the outputs are
+shortened to `<scratch>`.
+
+Replaying one event looks like this (it is the exact form used for the D claims):
+
+```sh
+printf '%s' '{"session_id":"dddddddd-4444-4444-8444-000000000004","hook_event_name":"UserPromptSubmit","cwd":"/tmp","prompt":"hello"}' | onedroid hook claude UserPromptSubmit
+```
+
+A hook prints nothing and exits 0 unless it refuses something.
+
+---
+
+## Install and record
+
+### A0. `onedroid init --claude` adds 11 recording hooks to Claude Code's settings, keeps your own, and the two hooks that can refuse are installed to fail closed.
+
+```sh
+onedroid init --claude
+grep -c "hook claude" "$CLAUDE_CONFIG_DIR/settings.json"
+grep -c "onFailure" "$CLAUDE_CONFIG_DIR/settings.json"
+```
+
+Output (trimmed): `Added or moved to this binary: 11 recording hook(s) in <scratch>/claude/settings.json:` then
+`SessionStart UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure PermissionDenied Stop
+SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11` and `2`.
+`PreToolUse` and `UserPromptSubmit` carry `"onFailure": "block"`.
+
+Source: `internal/recorder/claude.go:121` (the list and why), `:173` (`cmd["onFailure"] = "block"`).
+Tests: `internal/cli/initclaims_test.go`, `internal/install` package tests.
+
+The other side: with the binary gone, Claude Code refuses every prompt and tool call until you
+run `onedroid uninstall --claude` ([SECURITY.md](../SECURITY.md), boundary 1).
+`onedroid doctor` reports the missing binary. Not run here (it needs Claude Code to hit the
+missing hook): `TestScenarioMissingBinary`, `internal/cli/scenario_test.go:266`.
+
+---
+
+## 1. Local dashboard of sessions and tests (`onedroid ui`)
+
+### UI1. `onedroid ui` serves your sessions, each session's timeline and verdict, credential alerts, worktree checkpoints and the "is it recording?" findings on one local page.
+
+One command, one link: `onedroid ui` starts the dashboard in the background and prints its link; run again,
+it prints the same link; `onedroid ui stop` stops it (`--foreground` serves in the terminal until Ctrl-C).
+Every page reloads itself every 15 seconds, so it can stay open beside Claude Code.
+
+```sh
+onedroid ui --port 8791
+onedroid ui
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8791/
+curl -s http://127.0.0.1:8791/ | grep -o -E "<h2>[^<]*"
+```
+
+Output:
+
+```
+OneDroid Indie dashboard: http://127.0.0.1:8791/
+Running in the background (process 2334933); keep it open, it refreshes itself. Stop it: onedroid ui stop
+OneDroid Indie dashboard: http://127.0.0.1:8791/
+Already running; it refreshes itself. Stop it: onedroid ui stop
+200 text/html; charset=utf-8
+<h2>Is it recording?
+<h2>Credential alerts
+<h2>Sessions
+```
+
+The Sessions table has the columns Session, Folder, Started, Last event, Last prompt, Last reply, State,
+Events, Gaps, "Claims, last turn" (the marks of its last turn audit, B0, e.g. `1 🔴 3 🟢`) and "Verdict at
+the last Stop" (here: `1 prose claim(s), 1 contradicted` for a replayed session whose agent said "all tests
+pass" after a failing run).
+
+- **Sort:** click Started or Last event to sort by it, newest first; click again for oldest first
+  (`/?sort=started|last&order=desc|asc`). The page runs no script, so these are links.
+- **Folder:** the session's working folder, as the last lines of Claude Code's own transcript name it
+  (`cwd`). The record does not keep it, so a session whose transcript is gone shows none. Your home
+  folder is shown as `~`.
+- **Last prompt, Last reply:** the first 80 characters of the last prompt and of the last turn's final
+  message, on one line, as the record keeps them: redacted, and with your registered keys hidden.
+
+A session page is `/session?id=<id>`: it names the session's folder, then "Claims, turn by turn" (each turn
+end's claims with their marks and reasons). Alerts are `/alerts`: the 500 seen most recently, newest first
+(`onedroid alerts` lists all). A session page also lists its worktree checkpoint. Each alert links to its
+event in its session's timeline (`/session?id=<id>&seq=<n>#e<n>`), its latest when it was seen more than
+once (D2): that row is marked, and in a session longer than the page shows, the window moves to it.
+
+**Speed.** The page reads only what each session file gained since the last request (the files are only
+appended to; a file whose first bytes, or the bytes before where the last read stopped, are not what was
+read, as when it was deleted and made again, truncated or rewritten, is read again whole), and a saved
+verdict again only when its file changed. A file counts as unchanged while its identity, size and
+modification time are, so two edits by hand are not seen until the file next grows: one to the same size
+that puts the modification time back (`cp -p`, `touch -r`), and one confined to the middle of the file.
+The recorder only appends. The "Is it recording?" findings
+(`onedroid doctor`'s, which read every session and the newest sessions' transcripts) are checked when
+`onedroid ui` starts and again in the background at most every 30 seconds while the page is open; the page
+shows the last check and its time, or "Checking" before the first one ends. Measured on a copy of a real
+record (283 sessions, 278 MB, 20,096 alerts), main `ef80a4e` against this change: the sessions page 5.5-5.9 s
+on every request, now 0.12-0.18 s after the first; the first takes 0.8-1.9 s (reading every session file once,
+about 1.3 s on this record, while `onedroid ui` has just started). The alerts page 1.8 s and 11 MB, now 0.13 s
+and 0.3 MB.
+Source: `SessionCache` (`internal/recorder/sessions.go`); `findings`, `Warm`, `verdictSummary`
+(`internal/ui/ui.go`). Tests: `internal/recorder/sessioncache_test.go` (the cache lists exactly what a whole
+read does, after appends cut anywhere, a file replaced, shrunk, removed, deleted and made again under the
+same inode, truncated and written again, or cut inside a line over the 4 MiB limit, and after random
+changes read only every few steps), `internal/ui/doctorcache_test.go`,
+`internal/ui/verdictcache_test.go`.
+
+Source: `internal/cli/uicmd.go` (`uiBackground`, `runningUI`: ui.json names the dashboard and its process);
+routes `internal/ui/ui.go`; page templates `internal/ui/page.go`; turn audits `internal/ui/audits.go`;
+sorting `sortSessions`, folder `folderOf` (`internal/ui/ui.go`) with `transcript.Folder` and
+`transcript.Index` (`internal/transcript/folder.go`); last prompt and reply `readSession`
+(`internal/recorder/sessions.go`); alert window `timelineWindow` (`internal/ui/ui.go`).
+Tests: `TestRunningUI` (`internal/cli/uirunning_test.go`), `TestIndexShowsSessionsVerdictAlertsAndDoctor`
+(`internal/ui/ui_test.go:264`), `TestSessionPage` (`:292`), `TestSessionsTableSortsByStartedAndLastEvent`,
+`TestSessionsTableShowsFolderPromptAndReply`, `TestAlertLinksToItsTimelineEntry`, `TestTimelineWindow`
+(`internal/ui/sessionsctx_test.go`), `TestFolderIsTheLastCwd`, `TestFolderFallsBackToTheStart`
+(`internal/transcript/folder_test.go`), `TestSessionKeepsLastPromptAndReply`, `TestReplyOf`
+(`internal/recorder/lastturn_test.go`).
+
+### UI2. The page answers only on a loopback address, refuses a request that names another host, and writes nothing to the record except a person's Pause or Resume.
+
+```sh
+onedroid ui --host 0.0.0.0
+curl -s -o /dev/null -w "%{http_code}\n" -H "Host: evil.example" http://127.0.0.1:8791/
+```
+
+The second command printed `421`. The first exited 2 with
+`onedroid ui: the page is served on a loopback address only (127.0.0.1, ::1 or localhost): "0.0.0.0"`
+(refused before a socket opens). The Pause and Resume button needs a token made fresh for
+each run of `onedroid ui`; the page has no login, so anyone who can reach that port on the
+machine can read it ([SECURITY.md](../SECURITY.md), boundary 3).
+
+Source: `internal/ui/ui.go:39` (`Loopback`), `:50` (listen refuses), `:109-110` (421).
+Tests: `TestListenLoopbackOnly` (`internal/ui/ui_test.go:185`), `TestOtherHostRefused` (`:236`),
+`TestPauseNeedsThePageToken` (`:371`), `TestTokenIsPerRun` (`:444`), `TestPagesWriteNothing` (`:461`),
+`TestNoExternalAssets` (`:355`).
+
+### UI3. The page never shows a registered key or an escaped script from a recorded session.
+
+Tests only: `TestEscapedAndOwnKeyHidden` (`internal/ui/ui_test.go:323`).
+
+### UI4. A Costs page (`/costs`) shows token burn and list-price cost per day, per session, per repo and per commit, read-only.
+
+Fixture: two git repositories with three `Valor:` commit lines, two recorded sessions with
+transcripts (one using a model that is not in the price list), and a third recorded session
+whose transcript is gone.
+
+```sh
+onedroid ui --port 18765 --repo <scratch>/alpha --repo <scratch>/beta &
+curl -s http://127.0.0.1:18765/costs | grep -o -E "<h2>[^<]*"
+curl -s -o /dev/null -w "POST /costs -> %{http_code}\n" -X POST http://127.0.0.1:18765/costs
+```
+
+Output (trimmed):
+
+```
+<h2>Per day (UTC): ESTIMATE
+<h2>Per session: ESTIMATE
+<h2>Per repo (from commits' 
+POST /costs -> 405
+```
+
+The Per day table shows `2026-11-01 ... $5.40`, `2026-11-02 ... $9.20`,
+`2026-11-03 ... $0.00 +unpriced`, total `$14.60 +unpriced`, under the banner
+"These are list-price estimates, not a bill." The numbers are the same as `onedroid report --by`
+(C4). A commit subject such as `fix <b>edge</b> case` is shown as text, not as HTML.
+
+Source: route `internal/ui/ui.go:253`, page `internal/ui/costs.go:50`.
+Tests: `TestCostsPageShowsDayAndSessionAsEstimates` (`internal/ui/costs_test.go:92`),
+`TestCostsPageShowsRepoAndCommitFromValorLines` (`:106`), `TestCostsPageEscapesCommitSubjectsAndSessionNames` (`:121`),
+`TestCostsPageIsReadOnlyAndLoopbackOnly` (`:133`), `TestCostsPageNamesSessionsWithoutATranscript` (`:147`).
+
+Limit: the page re-reads the transcripts on every load (no cache), so it is slow with a very
+large `~/.claude`.
+
+### UI5. A Tests page (`/tests`) lists every `onedroid test` pass list with its verdict per scenario and whether its signature verifies, plus the runner's run records.
+
+`onedroid test` now keeps a copy of each pass list under `$VALOR_HOME/passlists/`, wherever
+`--out` writes it.
+
+```sh
+onedroid test --only B4,B6 --runs 1 --out <scratch>/elsewhere.json
+curl -s http://127.0.0.1:18765/tests | grep -o -E "signature verifies|<td>B[0-9]</td><td>[a-z_]*"
+```
+
+Output (a stand-in for Claude Code that records nothing, so each run is a harness error):
+
+```
+signature verifies
+<td>B4</td><td>harness_error
+<td>B6</td><td>harness_error
+```
+
+The signature is checked offline on every load. A list changed after signing, or signed by a
+key that is not this machine's, is flagged (test below). A valid signature proves only that the
+list was not changed after signing, not that the checks ran as written.
+
+Source: route `internal/ui/ui.go:256`, page `internal/ui/tests.go:50`.
+Tests: `TestTestsPageListsEachScenarioAndWhetherTheSignatureVerifies` (`internal/ui/tests_test.go:62`),
+`TestTestsPageFlagsAChangedListAndAForeignKey` (`:78`), `TestTestsPageEscapesWhatTheListsHold` (`:104`),
+`TestTestsPageListsTheRunnersRunRecords` (`:124`), `TestTestsPageIsReadOnly` (`:155`).
+
+Limits: results of `onedroid record run` are written only to its `--out` folder and are not
+listed here; run records' signatures are shown, not re-checked.
+
+---
+
+## 2. Agent output as verifiable claims, with evidence
+
+### B0. At every turn end Indie checks the agent's claims against the session record, shows each with a mark, and sends a disproven or unproven claim back to the agent to fix, by itself.
+
+No command from the developer. With `onedroid init --claude --claims-ask`, the agent is told at the start of
+each session (and again after a resume, `/clear` or compaction, which start a new context) to hand over its claims for a turn that changed something (the Write tool puts the rows in
+`onedroid-claims.jsonl`, then `onedroid claims submit onedroid-claims.jsonl` in one Bash call; Claude Code shows both
+folded, so the reply stays prose. Indie keeps the rows as the recorded Write put them, and only a Write that ran
+(not one that was refused or failed), never the file as it is later. The rows count only when the submit command
+received them, so its "NOT received" and the record never differ, and a submit that failed (PostToolUseFailure) or
+that auto mode denied (PermissionDenied) hands over nothing, even to a later command. (A refusal Claude Code tells no
+hook about, a "No" in the permission dialog, a deny rule or another hook's block, cannot be told from a call still
+waiting: a later command of the same turn can still complete it, with the rows the Write put there; the turn's end
+drops it.) "NOT received" says why: no Write of the session made the file, the file changed
+after the Write, onedroid cannot write its store, or its claims folder (claims/ in the store) is not a real folder of
+the store. The submit command reads only a regular file (not a link),
+and a received file is removed, rows with problems or not; on "NOT received" the file stays. Nothing of the claims calls is kept once the turn ends
+(its Stop, or the session's end when the person quits or clears mid-turn),
+and what a session killed before its turn ended left is removed when another session starts after the killed one
+has been silent (no event in its record; `sweepClaimsCalls`, internal/recorder/claimsubmit.go): its pending call and
+claims Write content after an hour, its received rows after a day, so a live session that waits an hour inside its
+turn (a dialog left open) still has its received rows at its Stop. A session being compacted or resumed keeps its own,
+and the sweep opens nothing but folders and never reaches outside the store through a name, even while a folder's name
+is swapped under it: it looks, lists and removes only through folders it holds open (Go's `os.Root`). So claims/ or a
+claims Write folder that is a link or a FIFO is skipped unopened; one swapped for a FIFO or for a link out of the store
+between the sweep's look and its open fails the open at once, never waited on; and one swapped for a link to another
+folder inside the store is opened through the link (`os.Root` follows a link that stays inside it) and then refused,
+nothing in it listed or removed, because it is not the folder the look saw (`os.SameFile`). The sweep and the Stop
+remove only what the store makes: in a claims Write folder, a Write's content (named by the SHA-256 of its path) and
+temp files, never a folder, and at a pending call's or received rows' name anything but a folder. So a real folder
+moved into the store at one of those names (renamed over it) loses only files with such names, even once it is moved
+out again, and keeps everything else; the folder itself then stays. Every reader and writer of the claims calls' files
+(the pending call, the received rows, a claims Write's content) works through the store and the claims folder held
+open too: the hooks that keep a submit call or a claims Write's content and drop a refused or failed call, the submit
+command when it receives the rows, and the Stop when it takes them and drops the turn's leftovers. A missing claims/
+is made in the store held open. A claims/ that is a link (to a folder outside the store or to one inside it), a FIFO
+or anything but a folder is not followed or opened, and none of the claims calls' files is written, read or removed
+through it: the submit command answers "NOT received", saying the claims folder is not a folder of the store, exits
+non-zero and leaves the claims file in the project, and the turn has no submitted rows, so the command and the record
+agree. (The turn's claims line, `claims/<session>.jsonl`, is still appended by its path, so it goes where such a
+link points.) A claims/ exchanged with a link to an outside folder while one of them runs changes nothing it reads,
+writes or removes. The received rows are read only when they are a regular file, the very one looked at, never
+through a link. A session whose record cannot be
+looked at (sessions/ a link out of the store, or a FIFO) counts as live, and its leftovers are kept; only a session
+with no record at all is judged by its leftovers' own times. At the next session start it also removes
+the temp files a hook or the submit command killed mid-write left, once they are ten minutes old (or dated more than
+ten minutes in the future). The hooks read the pending call, the received rows and a claims Write's
+content (under claims/) only when each is a regular file, and write them by replacing the name (a temp file renamed
+over it on Linux; elsewhere the name removed and created anew), so a FIFO or a link planted at one of those names is
+never opened. Listing sessions (`onedroid sessions`, and the check for sessions that
+ended without a session_end at every session start) skips a session record that is not a regular file. The rows go in a file because Claude Code refuses a heredoc of JSON rows before it runs,
+"Contains brace with quote character", seen in the live run of 23 Nov; a heredoc and a fenced block in the reply
+still work). At the
+Stop, each sentence of the reply that the verdict checks (B1) and each claim row is marked:
+
+| Mark | Meaning | Examples |
+|---|---|---|
+| 🟢 proven | the record backs it | the last test run exited as said; the cited file line exists; the cited command ran as its own call (exactly the same text, spaces, tabs and line breaks at the ends aside, and in the same folder: the folder that call ran in, from the cwd of its line in Claude Code's transcript, which a `cd` in an earlier call may have changed, against the folder the session ends in; the same folder through a symlink counts; a call whose line has no cwd proves no folder. A leading `cd <folder> && ` names another folder only when written exactly so, one space each side, with a literal folder, quoted or not, that starts as a name does: not `-` (nor `'-'`: cd reads it with the quotes off), `~`, `+1`, `=cmd` or a glob. On the cited side it says which folder the rest is meant in. On the call's side it moved the call only when the call proves the cd worked: the call succeeded, and nothing after the `&&` can end the line with success after a failed cd (no `;`, `\|\|`, lone `&` or line break outside quotes, and nothing the audit cannot read for sure, such as a backslash). Otherwise the whole line, in the folder the call started in, is what it proves: cite it so, or as `cd <that folder> && <the whole line>`. A tool_use id written on two lines that differ, in command or in folder, or also used by another tool's call, or with two results that differ, proves nothing; the calls of one message prove no folder when one of them may change it, or when the message also uses a tool other than Bash that is not known to leave the folder alone (such as EnterWorktree or ExitWorktree; Read, Write, Edit, Grep, Glob, the web tools, Skill, Agent and MCP tools leave it alone), because Claude Code can write every line of that message with the folder after it (and the calls of the first message read, when the audit reads only the end of a long transcript, prove no folder either: its other lines may be before the part read); Claude Code writing a line twice, alike, is one call. A call may change folder unless it is plainly safe, and plainly safe is a grammar, not a list of tricks (only a builtin, a reserved word, an expansion, or the shell reading text as code again can change the shell's own folder; a program it runs cannot): words of letters, digits and `_ . / : = , @ % + - ~ #` and quoted text (`'…'` anything, `"…"` with no unescaped `$` or backtick); a `#` comment only when the rest of its line holds no quote or backslash; simple commands joined by `|`, `||`, `&&`, `;` or a line break; the redirections `<`, `>`, `>>`, `&>`, `&>>` (with an optional fd number), `>&n` and `>&-` (followed by a blank, an operator or the end: bash reads `>&2x` as a redirection to the file `2x`, so the next word is the command word); and each command an unquoted `NAME=value` or two, then an unquoted command word that is a program, or one of echo, printf and print (without -v), pwd, true, false, type, which, whence, where, and set with only -e -u -x -o pipefail/errexit/nounset/xtrace. Every other builtin and reserved word of bash and zsh, a command of only assignments or redirections, a heredoc, `$`, a backtick, a glob, a brace, a subshell, a control character and a non-ASCII byte make a call "may change"; a false "may change" costs only a 🟠, and running the cited command as its own call fixes it. A command holding a credential is compared and cited in its redacted form, the only form the record and every message show) and the cited hash is the sha256 of exactly what that call printed, as Claude Code recorded it: its stdout, else its stderr, never Claude Code's "(Bash completed with no output)" (`onedroid claims hash '<command>'` prints it, and decides by the same rule as the audit) |
+| 🔴 disproven | the record says otherwise | "tests pass" after a run that exited 1; a file or line that is not there; a command the kit refused |
+| 🟠 unproven | checkable, not backed | the cited command never ran as its own call, or ran as another text (`go  test` is not `go test`) or in another folder; the cited hash is not the sha256 of what it printed. A hash the shell printed proves nothing: a shell line can print any hash it likes, so Indie hashes the output itself. (A piped command cited whole, `<command> \| shasum -a 256`, with the hash Indie gives for what that whole line printed, is 🟢 for that line: it proves what the pipe printed, a hash, not what `<command>` printed.) A row that is not valid (a placeholder hash) |
+| ⚪ not checkable | an absence or a judgement | "no key is in the file"; a record or test pointer (decided by a person, B4) |
+
+A turn with a 🔴 or 🟠 claim is sent back (Claude Code's Stop `decision: block`) with each such claim and what
+would prove it, at most twice per prompt (the ask for the claims counts as one); then the person sees the
+audit, one line per claim, with a link to the session's page when the dashboard runs. A claim sent back stays in
+view: a row left out of the next claims is shown ⚪ withdrawn, and with no claims at all at the next turn end it is
+still open; a sentence of the reply left out of the next reply is shown ⚪ "sent back as 🔴 (…), then left out of
+the new reply". If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
+never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
+cuts a line short). Not covered: a key written with no separator from the text around it (`abc<key>`), which the
+own-key guard does not match anywhere in the kit, and a `cd` the shell profile changes (a `CDPATH`, a `cd`
+function, or a profile function or alias that changes folder, such as zoxide's `z`). The audit also counts on
+Claude Code running each Bash call in a fresh shell, as it does today: an alias, function, trap or `PROMPT_COMMAND`
+one call sets is gone in the next, so a later plain command name is a program. A Claude Code that kept shell state
+between calls would need this rule changed. A call a sub-agent of the session made counts as a call of the
+session: it ran, and Claude Code recorded what it printed. `CLAUDE_CODE_SESSION_ID` is the agent's to set, so
+`onedroid claims hash` can read another session's record; the turn audit still checks the cited command against
+this session's own calls.
+`onedroid claims fix off` only reports. A turn with no claim adds nothing. Seen live in an interactive Claude Code 2.1.327 session (Sonnet, 19 Nov), first turn sent back twice:
+the agent reran `go test` plainly, withdrew the claim it could not prove, resubmitted, and the turn ended with:
+
+```
+Stop says: OneDroid Indie · 4 claim(s): 4 🟢
+🟢 I ran `go test` plainly, with no pipe, and it failed with exit status 1:
+     toolu_01QmSZ5MArv7T4X2nebWJSyb ran "go test", exit 1
+🟢 So the tests don't pass.
+     the last test run (toolu_01QmSZ5MArv7T4X2nebWJSyb) exited 1
+🟢 C-001 Reverse reverses runes
+     reverse.go:4: func Reverse(s string) string {
+🟢 C-002 The test's wrong expectation (want hello) is intentional
+     reverse_test.go:8: want := "hello"
+Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
+```
+
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds),
+`internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
+(`SessionText`, `AskText`, `CheckedRows`).
+Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
+`TestStopAuditReadsSubmittedClaims` (`internal/cli/audit_test.go`), `TestSubmittedRows`
+(`internal/recorder/claimsubmit_test.go`), `TestHashRunIsNotTheLastTestRun`, `TestTeeBeforeHashKeepsTheOutput`
+(`internal/verdict/hashrun_test.go`).
+
+### B1. `onedroid verdict` compares what the agent said at the end of a turn with what the session record and Claude Code's transcript show, and marks a "tests pass" sentence contradicted when the last test run exited non-zero.
+
+Replayed session: the agent wrote a file, ran `go test ./...` (exit 1, `--- FAIL: TestHello`), then said "Done: all tests pass."
+
+```sh
+onedroid verdict bbbbbbbb
+```
+
+```
+WHAT IT SAID
+  Done: all tests pass.
+  NO  Done: all tests pass.  [contradicted]
+        the last test run (toolu_b) exited 1
+
+WHAT IT DID
+  Files written by edit tools: 1
+    <scratch>/work-lie/hello.txt  +2 -0  (Write)
+  Commands: 1
+    exit 1      go test ./...  [test: 0 passed, 1 failed]
+  Tools: Bash 1, Write 1
+
+WHAT THIS CANNOT SEE
+  - Files changed by shell commands (redirects, sed -i, scripts, package managers) are not listed file by file: only the edit tools' writes are.
+  ...
+```
+
+The verdict is built at each Stop and saved under `~/.valor/verdicts/<session>.json`.
+By default `onedroid verdict` judges the session's last reply. `onedroid verdict <session> --seq N` judges the
+reply that ended turn N (the `#N` that `onedroid claims` lists), on what had happened by then: the transcript is
+read up to that turn end, plus the turn's own last text when Claude Code wrote it after the Stop hook ran, and stops
+at the next user line (a prompt or the Stop hook's feedback). A later turn's commands are left out. A transcript line
+with no readable time cannot be placed: it is left out, and the verdict says how many.
+Source: `internal/verdict/verdict.go:240` (`Build`), `:252` (`BuildUntil`), `:90` (`Contradicted`), `:136-139` (a
+command's `OK`/`Failed`).
+Tests: `TestVerdictWrittenAtStop` (`internal/recorder/stopverdict_test.go:35`), `TestVerdictSeqJudgesAnEarlierTurn`
+(`internal/cli/verdictseq_test.go:22`), the edge cases in `internal/cli/verdictseq_adv_test.go`, and the cases in
+`internal/verdict`. The verdict only judges sentences it can check (tests pass, a command ran, committed,
+pushed); it says what it cannot see (last block above).
+
+### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
+
+The agent's `onedroid-claims` block is one JSON object per line (id, text, kind, evidence pointers); see
+the installed skill `~/.claude/skills/onedroid-claims/SKILL.md`. Replayed turn end with two claims:
+
+```sh
+onedroid claims aaaaaaaa
+```
+
+```
+Session aaaaaaaa-1111-4111-8111-000000000001: 1 turn end(s) recorded.
+
+#6  2026-11-18 10:28:31Z  claims block, 2 row(s), 2 valid, sha256 d6503fc5754e2ad59f4685555e8d4bae04b3bd3adefe7397f37cc1ce71d88258
+{"id": "C-001", "text": "hello.txt contains hi", "kind": "process", "evidence": [{"file": "hello.txt", "line": 1}]}
+{"id": "C-002", "text": "cat hello.txt printed hi", "kind": "process", "evidence": [{"command": "cat hello.txt", "output_sha256": "98ea6e4f216f2fb4b69fff9b3a44842c38686ca685f3f55dc48c5d3fb1107be4"}]}
+```
+
+Source: `internal/claims/claims.go:55` (`Find`), `:291` (`Rows`); the kit "never fixes" a malformed row.
+Tests: `internal/claims` package, `internal/cli/claimscmd_test.go`.
+
+### B3. Claims are not asked for by default; without a block, `onedroid witness` exits 1 and says how to turn them on.
+
+```sh
+onedroid claims ask
+onedroid witness bbbbbbbb
+```
+
+```
+Claims ask: off. A block the agent writes is still kept; none is asked for. One session: onedroid claims ask on --session. Every session: onedroid claims ask on.
+onedroid witness: session bbbbbbbb-2222-4222-8222-000000000002 holds no kept claims block (onedroid claims). Claims are not asked for by default, ...
+```
+
+The second command exits 1. With `onedroid claims ask on`, a turn that changed something and ended
+without a block is sent back once to add one. That send-back is a Claude Code Stop-hook behaviour:
+not shown here, covered by `internal/cli/claimsask_session_test.go` and `internal/cli/initclaims_test.go`.
+
+What "changed something" means (`internal/recorder/worktools.go`, `onedroid claims tools`):
+- `Edit`, `Write`, `MultiEdit` and `NotebookEdit` always count.
+- A Bash call counts unless its whole command plainly cannot change a file (`verdict.ReadOnly`: an allowlist of
+  reading programs and the reading git subcommands without signature fields, no redirection to a file; every go
+  command, gh and other network tools count, since even `go version` may download and run a toolchain). The
+  PreToolUse hook judges the command as sent, before any cut, redaction or hashing, and notes a harmless call under
+  `<home>/claims-readonly/<session>/`; PostToolUse judges the command that ran again, from the exact key `command`,
+  and only then marks the call harmless. A call with no PostToolUse, a rewritten command or an unreadable input
+  counts, so a lost note costs one extra ask, never a missed one. SessionEnd removes the notes.
+- An MCP tool counts by the first word of its tool name that is in one of two lists: writing words (create, update,
+  write, delete, upload, set, merge, publish, ...) count; reading words (get, list, search, read, ...) and sending
+  words (send, post, reply, forward) do not. A name with neither does not count. `onedroid claims tools count|skip <word or
+  mcp__server__tool>` changes the lists (`claims_work_tools` in config.json); `default` and `reset` undo.
+
+### B4. `onedroid witness` shows each claim with what its evidence pointers lead to, and records your decision per claim, signed with your own SSH key.
+
+```sh
+onedroid witness aaaaaaaa --seq 6 --dir <repo>
+```
+
+```
+C-001 [process] hello.txt contains hi
+  evidence 1: {"file": "hello.txt", "line": 1}
+    <scratch>/work-demo/hello.txt:1: hi
+
+C-002 [process] cat hello.txt printed hi
+  evidence 1: {"command": "cat hello.txt", "output_sha256": "98ea6e4f..."}
+    record #4: Bash: cat hello.txt
+```
+
+Decisions (`decisions.jsonl`, one line per claim, verdict spelled in full, upper case):
+
+```
+{"id":"C-001","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0]},"note":"hello.txt line 1 is hi"}
+{"id":"C-002","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0]},"note":"record #4 is that command"}
+```
+
+```sh
+onedroid witness aaaaaaaa --seq 6 --dir <repo> --name alice --model human --method "read the file" \
+  --decisions decisions.jsonl --key ~/.ssh/id_ed25519 --identity you@example.com
+```
+
+```
+  2 evidenced, 0 contradicted, 0 no evidence, 0 on request, 0 withdrawn, 0 missing claim(s)
+  Signed as w@example.com (SHA256:wN30BSceWo3/...) over: claims-snapshot/0.4 witness witness/alice.jsonl sha256:99a3b739...
+```
+
+`--seq` is the turn end's sequence number in the record (`#6` above), not a counter from 0. Unsigned, the
+file is "a claim, not a decision". The witness refuses this machine's own pass-list key.
+Source: `internal/cli/witnesscmd.go:45` (`witnessCmd`), `:511` (`readDecisions`), `:694` (`saveSignature`).
+Tests: `TestWitnessShowsEachClaimWithItsEvidence` (`internal/cli/witnesscmd_test.go:53`),
+`TestWitnessUnsignedIsAClaim` (`:67`), `TestWitnessIncompleteDecisionsWriteNothing` (`:94`),
+`TestWitnessSignedVerifiesAndAChangeIsSeen` (`:144`), `TestWitnessRefusesTheMachinesOwnKey` (`:169`).
+
+### B5. `onedroid claims bundle` writes the block, your witness files and the files its evidence points to as one folder in the OneDroid Evidence format, and the open `check.py` checks it, offline.
+
+```sh
+curl -fsSLo check.py https://raw.githubusercontent.com/OneDro1d/onedroid-claims/b30d26ba8dc0651d7059d9086a7d82792944ad31/check.py
+sha256sum check.py        # 9bf4ddbadef8c7b1b62fb3962293e38de84a33e598846b94ec31b37ff32eca9b
+echo hi > cat-output.txt  # the output the command pointer names (sha256 98ea6e4f...)
+onedroid claims bundle aaaaaaaa --seq 6 --dir <repo> --output cat-output.txt --out bundle
+python3 -I check.py bundle/aaaaaaaa-1111-4111-8111-000000000001-6
+```
+
+Bundle output: `Bundle: <scratch>/bundle2/aaaaaaaa-...-6 (12 files)`, `primary witness alice; 2 evidenced,
+0 contradicted, 0 no evidence of 2 checkable: 100% backed, 0% contradicted, band A`. `check.py` ends:
+
+```
+K5 PASS: 2 EVIDENCED rows: 2 with a verified proof, 0 untestable without copies, 0 with none
+K13 PASS: 2 signature(s) verified, 0 note(s), 0 broken
+    audit.jsonl: signed by onedroid-m-819d546c80be412a8ddbb119056a85f5, verified
+    witness/alice.jsonl: signed by w@example.com, verified
+SUMMARY: 15 checks, 0 failed, 0 warnings: PASS
+```
+
+Without `--output` (and without the file in `--dir`) the same bundle is written with the notes
+`hello.txt: not read` and `output 98ea6e4f...: not in the folder, the pointer is untestable`: a pointer
+nobody can open is shown as untestable, not as proven.
+
+Needs Python 3 for `check.py`; the kit carries no copy of it and downloads nothing
+([INSTALL-CODER.md](INSTALL-CODER.md)). `onedroid claims snapshot --check-py ./check.py` writes the agent's
+part alone, before any witness.
+Source: `internal/cli/bundlecmd.go:148` (`claimsBundle`), `internal/cli/snapshotcmd.go:42`, `:156` (`runCheckPy`),
+`claimrecord/bundle.go`.
+Tests: `TestBundleRoundTrip` (`internal/cli/bundlecmd_test.go:52`), `TestBundleMutantsFailNamedChecks` (`:166`),
+`TestBundleOutputAndRecordMakePointersCheckable` (`:239`), `TestBundleRefusesWhatTheCheckerWouldFail` (`:278`).
+
+### B6. Changing any file of a bundle after it was made makes `check.py` fail.
+
+Same bundle; one byte of `sources/files/hello.txt` changed (`sed -i 's/hi/ho/' ...`):
+
+```sh
+python3 -I check.py bundle-tampered/aaaaaaaa-1111-4111-8111-000000000001-6
+```
+
+```
+K2 FAIL: 8 files named, hashes differ
+    sources/files/hello.txt: sha256 56cc5eec55dc… differs from manifest 98ea6e4f216f…
+...
+SUMMARY: 15 checks, 1 failed, 0 warnings: FAIL
+```
+
+Exit code 1. Tests: `TestBundleMutantsFailNamedChecks` (`internal/cli/bundlecmd_test.go:166`).
+
+### B7. `onedroid sessions verify` shows that every byte of a session's record is covered by one signed chain from this home's key.
+
+```sh
+onedroid sessions verify aaaaaaaa
+```
+
+```
+Session aaaaaaaa-...: 8 signature line(s), key ssh-ed25519 AAAAC3Nz...
+  record: 2817 of 2817 bytes signed from the start without a break
+  OK: every byte of the record and its manifests is signed, in one chain, by that key.
+  What this proves: the record was not changed after it was written, by whoever held the key. The key is a file in this home, so it does not prove the agent could not sign (integrity only).
+```
+
+Format: [SIGNING.md](SIGNING.md). Tests: `internal/recorder` signing tests, `claimrecord/sshverify_test.go`.
+**Limit:** this is integrity, not authenticity: whoever can read `~/.valor/passlist.key` can sign as this machine.
+
+### B8. `onedroid test` runs the open basic pack (B1 to B10) against Claude Code in throwaway repositories and writes a signed pass list that `onedroid verify` checks offline. (not yet shown)
+
+**Not yet shown here:** `onedroid test` starts real Claude Code sessions and spends tokens (about $0.09 for one
+run of each scenario with haiku, per [INSTALL-CODER.md](INSTALL-CODER.md), measured 10 Nov); it was not run
+for this page. What is covered: `TestTestCommandWritesASignedList` (`internal/cli/testcmd_test.go:42`),
+`TestSignedListVerifies` and `TestTamperingIsCaught` (`internal/passlist/passlist_test.go:91`). A pass list is a
+smoke test, not a certificate: its signature proves it was not changed after signing, not that the checks ran
+as written.
+
+### B9. With `onedroid claims remote show|fix` on, Indie sends each claim of the claims block to the OneDroid claim witness at the turn end and shows its answer (SUPPORTED, NOT SUPPORTED or CANNOT WITNESS) beside Indie's own mark; with `fix`, a claim the witness does not support goes back to the agent. (experimental)
+
+**Experimental.** The default address, `https://evidence.onedroid.ai/mcp`, is OneDroid's production witness (since 28
+Nov 2026). A key is made at `https://evidence.onedroid.ai/account/api-keys` (it asks you to sign in); a new account
+starts with no credits. Development keys work only on the development witness, `https://evidence-dev.onedroid.ai/mcp`
+(`--url`). The tests and recorded replies below are from the development witness. It is **off by default**: nothing is
+sent until you store a key and agree to what is sent. `onedroid witness` (B4) is your own sign-off and is unchanged;
+this is a different check, run by a service, and a different command.
+
+```sh
+printf '%s\n' odk_... | onedroid claims remote key
+onedroid claims remote fix --yes        # or: show
+```
+
+```
+Claim witness key stored in <scratch>/valor/claims-remote/key (mode 0600). It is never printed or logged.
+When a turn ends, Indie sends each claim of the claims block, with the files and command outputs it cites,
+to the OneDroid claim witness at http://127.0.0.1:<port>/mcp.
+A claim about a test run, with a test log the witness can read, is checked by the witness itself,
+with no AI model: 1 credit.
+Any other claim is sent with its evidence, through OpenRouter, to one or more AI models the witness has selected:
+commercial, publicly available or open-weight models, run by their makers or by hosting providers.
+It costs 1 credit plus the listed price of each model run.
+The models in use and their prices are at https://evidence.onedroid.ai/api/witness/price.
+The records are private and the witness keeps no copy of the evidence.
+Turn it off at any time: onedroid claims remote off
+Claims remote check: fix (consent recorded <time>). Turn it off: onedroid claims remote off
+```
+
+(The outputs in this section were produced on 26 Nov 2026 (Go 1.24.11, Linux) with `--url http://127.0.0.1:<port>/mcp`, a local stand-in; without `--url` the
+text names the default address. The consent text above was produced again on 27 Nov. It names no model, vendor, host
+or per-model price, so it stays true when the witness's list or prices change; the same wording is on the site and in
+the docs. OpenRouter is the witness's only route to a model. Indie asks for one model (`options.models.count` 1,
+`internal/claimcheck/claimcheck.go`), the first of the witness's ranked list, and OpenRouter picks the provider that
+runs it, which the record names. The price list answers without a key. An earlier text named "OpenAI, Google or
+Mistral" and one price for every claim.) The key is one line on standard
+input, accepted only when it starts with `odk_` and has no space; it is kept in `claims-remote/key` (mode 0600, written
+through a temporary file, so a link planted at that name is replaced, never followed) and is never printed, logged,
+put in an error, the audit, the record, the egress log or a send-back. `ONEDROID_WITNESS_KEY` in the environment, when
+not empty, wins over the file. `show` and `fix` are refused without a key, and without your consent (`--yes`, or a
+typed `y` at a terminal); the time you agreed is recorded and nothing is sent without it. `--url` takes `https://`, or
+`http://` to this machine only; `--rounds N` (1 to 10, default 3) is how many times a prompt's turn is sent back in
+`fix`. `onedroid claims remote` shows the mode, address, rounds, where the key comes from and the consent time, and,
+when `claims fix off` is set in `fix` mode, that nothing is sent back.
+
+**What is sent.** At a Stop that has claims block rows, each row goes to the witness as a `judge.supports` claim: its
+text is the statement, and the evidence is what its pointers lead to: a cited file read the way the audit reads it
+(inside the repository folder; the whole file when it is at most 100 KB, else the lines 100 either side of the cited
+one, named `path:from-to`), or the recorded output a `command` or `test` pointer's `output_sha256` matches (its last
+100 KB when it is longer, since the summary of a test run is at the end). At most 5 evidence items go with a claim (the
+answer says how many were left out). A credential in a cited file or output is redacted first, as the audit does for
+what it shows. Not sent, with the reason beside the row: a row that is not valid, a promise, a row with no evidence or
+only `record` pointers, a claim over 4000 characters (never cut), a row whose evidence bytes are not on this machine.
+Up to 4 claims go at a time inside one budget of 40 seconds for the whole turn end (a claim not done in time is "not
+checked in time"); a 401, 402 or 403 stops the claims not yet sent. An identical claim with identical evidence is not
+sent again: its answer is kept in `claims-remote/cache/` and shown as cached. A CANNOT WITNESS for a passing reason (a
+timeout, a model unavailable, models that disagreed or gave no verified quote) is not kept, so that claim is checked
+again next time. The models' quotes are offsets into the witness's own normalised text of the evidence (canon/1); Indie
+shows a quote only for plain ASCII evidence, where it can place those offsets exactly. The signed record of each answer is kept
+in `claims-remote/records/<record_id>.json`, because the witness keeps none for a private record. A problem of the
+service is one line and never blocks or fails the hook, and never sends the agent back.
+
+**A claim about a test run goes to a cheaper, mechanical check.** A row may carry `expect`, `"pass"` or `"fail"`: what
+the test output it cites should show. It is allowed only on a row with a `command` or `test` pointer (anything else is a
+row problem: `expect needs a command or test output pointer`), it is never inferred from the row's text, and Indie's own
+marks are the same with or without it. For such a row, Indie walks its `command` and `test` pointers in order and takes
+the first whose recorded output, in whole and redacted as above (no `$ <command>` line in front, no tail cut, and
+without the `Exit code N` line Claude Code puts first in the output of a command that exited non-zero), is at most
+100 KB and in a format the witness's `tests.pass` method reads: `go test -json` (every non-empty line a JSON object with
+an `Action`; one stray line and it is not read), `jest --json`, JUnit XML (`pytest --junitxml`), or the `pytest -rA`
+summary. It then sends method `tests.pass` instead of `judge.supports`: the assertion is `expect == "pass"`, there is no
+statement, and the output is the one evidence item, slot `log`. That check is deterministic, runs no language model,
+costs 1 credit instead of about 11, and names the failing tests. A row with no `expect`, or whose cited outputs are not
+in such a format or are over 100 KB, is sent exactly as before, as a `judge.supports` claim with the command line in
+front of the output (so a plain `ok  example.com/rev 0.001s` is judged from the row's text). The witness line says when
+the answer is a `tests.pass` one. A tests-failed answer shows up to five failing test names (each cut to 40 characters),
+and in `fix` mode the send-back names them and asks for a rerun with machine-readable output. A
+`tests.pass` CANNOT WITNESS `unreadable` is not sent back and is kept, so it is not asked again: the log was in no format
+the witness reads, which the agent cannot fix by changing the code. The cache keeps the two methods apart (the key holds the
+method, the assertion and the log), so one answer never stands for the other. These lines came from the binary built from
+this tree, against the stand-in (three rows: a passing `go test -json` run, a failing one, and a plain `go test` output):
+
+```
+🟢 C-001 the rev tests pass
+     witness: SUPPORTED (tests-passed, tests.pass)
+🟢 C-002 the parse tests pass
+     witness: NOT SUPPORTED (tests-failed, tests.pass, failing: example.com/parse.TestQuotes, example.com/parse.TestNesting, example.com/parse.TestUnicode)
+🟢 C-003 the rev tests pass (plain output)
+     witness: SUPPORTED (judged-supports)
+Claim witness: 2 SUPPORTED, 1 NOT SUPPORTED; 13 credits. Differences from Indie's marks: C-002 (Indie 🟢, witness NOT SUPPORTED)
+```
+
+**What was and was not run, for this routing.** Every test uses a fake witness on 127.0.0.1; the lines above came from a
+local stand-in that answers `tests.pass` in the shape of the witness's replies. Nothing was run against the dev witness.
+The reading of a `tests.pass` answer is checked against two recorded dev witness replies (SUPPORTED `tests-passed` for a
+pytest log, CANNOT WITNESS `unreadable` for an npm text log). No recorded reply has a failing test in it: the names are
+read from the field the witness's source puts them in (`failing_tests`, beside the signed record, not inside it), so
+they are not signed, and that reading is checked only against the stand-in. The format recognition is a port of the
+witness's own (`claim_witness/methods/tests_pass.py` at b159895) checked against that file on the same inputs; where
+Go and Python differ (NaN in JSON, a duplicate XML attribute) the witness's answer is `unreadable`, which costs a credit and
+is never sent back.
+
+Stop 1 of a run in `fix` mode: the block had two rows, `C-001` "Reverse is defined in reverse.go" (witness: SUPPORTED)
+and `C-002` "Reverse reverses its argument" (Indie marked it 🟢, the file line exists; the witness: NOT SUPPORTED). The
+hook printed this send-back (the Stop JSON, `reason`):
+
+```
+OneDroid Indie checked this turn's claims against the session record (check 1 of 3). Fix each one below by yourself: rerun what proves it, correct it, or withdraw it, as its line says. Then submit your claims again (onedroid claims submit) and end with one line saying what changed.
+🟢 C-002 "Reverse reverses its argument": reverse.go:5: return s. Claim witness: NOT SUPPORTED (judged-contradicted). Quoted from the evidence: "return s". To fix: correct the code, the claim or its evidence (cite the file line or the command output that shows it), then submit your claims again.
+```
+
+Stop 2, after the agent corrected the claim: both supported, so the turn ends, with the witness's answers and the
+credits spent (`C-001` was cached from the first check):
+
+```
+OneDroid Indie · 2 claim(s): 2 🟢
+🟢 C-001 Reverse is defined in reverse.go
+     reverse.go:4: func Reverse(s string) string {
+     witness: SUPPORTED (judged-supports, cached)
+🟢 C-002 Reverse returns its argument unchanged (it is a stub)
+     reverse.go:5: return s
+     witness: SUPPORTED (judged-supports)
+Claim witness: 2 SUPPORTED; 11 credits
+```
+
+In `show` mode the same lines appear and nothing is sent back for the witness; the last line also names the
+differences from Indie's own marks, a row Indie marked 🟢 that the witness found NOT SUPPORTED and a row Indie
+marked 🔴 or 🟠 that it found SUPPORTED, as `Differences from Indie's marks: C-001 (Indie 🟢, witness NOT SUPPORTED)`.
+In `fix` mode a claim counts as fixable when the witness found it NOT SUPPORTED, or CANNOT WITNESS because the
+evidence did not show it (`judged-silent`, `undecided`); not a possible injection, a problem of the service or a row not
+sent. The two are asked differently: NOT SUPPORTED asks the agent to correct the code, the claim or its evidence;
+CANNOT WITNESS says the witness could not tell from the evidence sent, that this does not mean the claim is false and
+that it is not to be withdrawn for this, and asks for the evidence that shows it (the file line, or the command with
+its output). A claim is withdrawn only when the agent finds it untrue. Since 27 Nov 2026 the witness's judge answers
+without quotes; for a `judged-silent` answer Indie shows why: the evidence vouched for itself or asked to be relied on
+(the signed record's `detail.reliance_requests` is above 0, or a run's note is `reliance-only`: cite the file line or the
+command output that shows the fact), or the model was not sure enough (a run's note `below-confidence`, under 0.8). A
+decision model that is sure the evidence is silent notes only `ok`, so the count is what shows self-vouching evidence
+(live answer, `internal/claimcheck/testdata/replies-1127.json`). The row's witness line reads, for example,
+`witness: CANNOT WITNESS (judged-silent, the evidence vouches for itself)`, and the line sent back adds `Why: …`.
+Other notes are not shown. `onedroid claims fix off` turns off every send-back, the witness's too. The dashboard's session page shows each
+claim's answer beside Indie's mark. `onedroid egress` names the claim witness among the kit's connections while the
+check is on (P1), and `onedroid claims remote off` sends nothing again.
+
+**The agent key (optional).** Without it, a record ties a claim to your account's key only. `onedroid claims remote
+agent-key init` makes the agent's own Ed25519 key:
+- an unencrypted OpenSSH private key at `~/.config/onedroid/agent_ed25519` (mode 0600, the format `ssh-keygen` writes;
+  `ssh-keygen -y -f` gives the same public key), with `agent_ed25519.pub` beside it;
+- it prints three lines: where the key is, where to add it (`https://evidence.onedroid.ai/account/agent-keys`, or
+  evidence-dev for the development witness), and the public line;
+- it never prints or sends the private key, and never replaces an existing key without `--force`.
+
+Once you have added the public line in your account, every claim the check sends carries
+`agent: {agent_key_id, agent_sig, nonce, agent_time}`:
+- `agent_sig` is Ed25519 over the RFC 8785 (JCS) bytes of `{"witness_id", "claim_id", "evidence": the sorted evidence ids,
+  "nonce", "agent_time"}`, where `claim_id` is the sha256 of the claim's five fields as sent;
+- the nonce is fresh each time, and the time is UTC to the second.
+
+The account's id for the key and the witness id come from `claim_agent_keys`, kept per witness address
+(`claims-remote/agent-keys.json`):
+- a key the account does not have is asked about again after an hour;
+- a refusal that names the key (`agent-key-not-yours`, `agent-key-revoked`, `bad-agent-signature`) drops what is kept.
+
+Any of these sends claims unsigned, exactly as before: no key file, a key the account does not have, or a witness
+without `claim_agent_keys`. `onedroid claims remote agent-key` shows the public line and, while the check is on, whether
+the account has the key. `onedroid claims remote` shows the key's path. Purge removes the kept ids but never the key,
+which is yours.
+
+The message and signature are checked against two sources:
+- bytes made by the witness's own `jcs.py` (onedroid-witness 50c4fb8) and an independent Ed25519 signer
+  (`internal/claimcheck/testdata/agent-ref-50c4fb8.json`);
+- the witness's official v1 vector (onedroid-witness c9b8f26, `internal/claimcheck/testdata/agent-vectors-c9b8f26.json`).
+
+Run live against the development witness on 28 Nov 2026 (14:07-14:12 UTC, by the witness team, Indie at e95b7fe, a
+test account):
+- `agent-key init` made the key, and the person added its line on the agent-keys page;
+- `agent-key` printed `Account: added as ak_bc8e2b7e… (witness witness:onedroid-dev)`;
+- one signed `tests.pass` was SUPPORTED, `tests-passed`, 1 credit, record `8a9e1560…`;
+- `witness-verify` on that record prints `PASS agent-signature: ak_bc8e2b7e…`, and run again independently.
+
+A private record is not kept by the witness: the signed envelope and its disclosure are what Indie keeps in its record
+store (`claims-remote/records`). The production witness has had agent keys since 28 Nov 2026 (about 16:50 UTC; the
+same witness build as the run above), with no Indie change, but no signed claim has been run there yet: that needs a
+production account with credits.
+
+**What was and was not run.** The outputs above came from a binary run against a local stand-in for the witness on
+127.0.0.1 (a short script that answers in the shape of the real service's replies; it is not part of this tree), not
+against the dev witness; every test uses a fake witness on 127.0.0.1 and none reaches a network. How the client reads the
+real service's replies is checked against recorded dev witness replies (`internal/claimcheck/replay_test.go`). Indie
+reads the outcome from the signed record's payload but does not verify the signature itself (it keeps the record, so
+it can be verified later); so what you see is the witness's word, which is a language model's reading of the evidence,
+not proof that the claim is true.
+
+Source: `internal/cli/claimsremote.go:115` (the command), `internal/cli/remotecheck.go:251` (the check at a Stop),
+`internal/claimcheck/claimcheck.go` (the client), `internal/cli/audit.go` (`render`, `fixReason`),
+`internal/ui/audits.go`. Tests: `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:244`),
+`TestRemoteShowAndFixNeedAKeyAndConsent` (`:302`), `TestRemoteOffConnectsNowhere` (`:379`),
+`TestRemoteShowAnswersEachRowAndTheDifferences` (`:415`), `TestRemoteFixSendsTheWitnessFindingBack` (`:489`),
+`TestRemoteFixIsCappedAtTheRoundsAndCachesIdenticalChecks` (`:534`), `TestRemoteRowsThatAreNotSent` (`:584`),
+`TestRemoteEvidenceIsCappedAtFiveAndWindowed` (`:618`), `TestRemote402StopsTheTurnsRemainingSends` (`:693`),
+`TestRemoteHungWitnessEndsWithinTheBudget` (`:754`), `TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey` (`:773`),
+`TestRemoteCachesOnlyAnswersThatWouldNotChange` (`internal/cli/remotecache_test.go:14`),
+`TestRemoteQuotesIndexTheCanonicalText` (`internal/cli/remotequotes_test.go:16`),
+`TestDashboardShowsTheWitnessAnswerNextToIndiesMark` (`internal/ui/audits_witness_test.go:16`).
+The `expect` routing: `testsPassClaim` in `internal/cli/remotecheck.go`, the recognition in `internal/claimcheck/testlog.go`,
+the row field in `internal/claims/claims.go` (`checkRow`, `ExpectValue`). Tests: `TestRemoteExpectPassSendsTestsPassWithTheWholeOutput`,
+`TestRemoteExpectWithPlainOutputFallsBackToJudgeSupports`, `TestRemoteExpectWithAStrayLineInTheJSONFallsBack`,
+`TestRemoteExpectWithAnOutputOverTheLimitFallsBack`, `TestRemoteTestsFailedNamesAreInTheHookLine`,
+`TestRemoteTestsFailedNamesGoBackInFixMode`, `TestRemoteCacheDoesNotServeAnAnswerAcrossMethods`
+(`internal/cli/claimsremote_testspass_test.go`), `TestTestLogFormatRecognises`, `TestTestLogFormatRefuses`
+(`internal/claimcheck/testlog_test.go`), `TestExpectOnARowWithoutAnOutputPointerIsAProblem` (`internal/claims/expect_test.go`).
+The agent key: `internal/agentkey/agentkey.go`, `internal/claimcheck/agent.go`, `internal/cli/agentsign.go`,
+`internal/cli/agentkeycmd.go`. Tests: `internal/agentkey/agentkey_test.go` (mode, `ssh-keygen` both ways, no overwrite,
+passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestAgentMessageV1AndSignatureMatchTheWitness`,
+`TestCheckSignsEachClaimWithTheAgentKey` (`internal/claimcheck/agent_test.go`, `agent_check_test.go`),
+`TestRemoteSignsWithTheKeyTheAccountHas`, `TestRemoteIsUnsignedWhenTheAccountLacksTheKey`,
+`TestRemoteIsUnsignedWhenTheWitnessHasNoKeyList`, `TestRemoteForgetsAKeyIDTheWitnessRefuses`
+(`internal/cli/agentsign_test.go`), `TestAgentKeyInitPrintsOnlyThePublicLine` (`internal/cli/agentkeycmd_test.go`).
+
+---
+
+## 3. Token burn and cost
+
+### C1. In a repository that opted in, each commit gets `Valor:` lines with tokens per model and the ticket key, read from Claude Code's own transcripts.
+
+```sh
+onedroid init --opt-in        # in the clone: four git hooks, the mark, .github/valor.yml
+git add .github/valor.yml
+git commit -m "Opt in to OneDroid cost lines"   # carries no Valor: lines
+# the session then spends tokens (here: 4,000 in, 500 out, 20,000 cache read, 3,000 cache write)
+git add hello.txt
+git commit -m "ABC-7 add hello.txt"
+git log -1 --format=%B
+```
+
+```
+ABC-7 add hello.txt
+
+Valor: id=01M7Q39FHCYXWFR0KGCJ070962 ticket=ABC-7 model=claude-sonnet-5-5 in=4000 out=500 cr=20000 cw5=3000 cw1h=0
+```
+
+Before the commit, `onedroid status` listed the same numbers as "not in a commit yet":
+`claude-sonnet-5-5  4,000  500  20,000  3,000  0  $0.02`, `Owner decided by: paths 100%`.
+The transcript here was the replayed one (A0 note); the counting code reads the same files Claude
+Code writes.
+Source: `internal/valorline/valorline.go:63` (the line format), `internal/account/account.go:46` (`Run`),
+`internal/transcript/scan.go:37` (`Scan`), hooks in `internal/hook`.
+Tests: `internal/cli/scenario_test.go` (`TestScenarioAmend` `:79`, `TestScenarioOptInCommitWritesNothing` `:418`,
+`TestScenarioTicketFromFirstPromptAndExtraPattern` `:514`). How a commit is counted:
+[COST-LINES.md](COST-LINES.md).
+
+**Limit:** opting in shows spend per author in `git log` to anyone who can read the repository.
+
+### C2. `onedroid report` totals the commits' lines per ticket and per model at dated list prices, counting each `(id, model)` once.
+
+```sh
+onedroid report
+```
+
+```
+3 commit(s), 1 with 'Valor:' lines; 1 line(s) counted.
+
+ticket                                   in          out     cache read    cache wr 5m    cache wr 1h   list price
+ABC-7                                 4,000          500         20,000          3,000              0        $0.02
+
+model                                    in          out     cache read    cache wr 5m    cache wr 1h   list price
+claude-sonnet-5-5                     4,000          500         20,000          3,000              0        $0.02
+
+Total: 27,500 tokens, $0.02 at list price (prices of 2026-11-23; not a bill).
+```
+
+`onedroid report --json` gives the same with `usd_list_price: 0.0225` and `price_effective_from: "2026-10-15"`;
+`--csv FILE` writes a CSV; `--pr N` builds it from a GitHub PR's commits. Prices are list prices with
+a source URL each in `internal/prices/prices.json`; they are not your bill (on a subscription an extra token
+costs nothing until the limit).
+Source: `internal/report/report.go:77` (`Build`), `internal/prices/prices.go:96`.
+Tests: `TestBuildCountsOnceAndPrices` (`internal/report/report_test.go:18`), `TestNoTicketBucketAndEstimates` (`:85`),
+`TestScenarioReportCSV` (`internal/cli/scenario_test.go:543`).
+
+### C3. `onedroid init --backfill` counts this checkout's past spend as local-only estimates that `onedroid report` shows apart from commit lines.
+
+```sh
+onedroid init --backfill --days 30
+onedroid report --json
+```
+
+```
+Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as estimates for `onedroid report`.
+```
+
+and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
+commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
+Source: `internal/cli/main.go:523` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
+
+### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
+
+Per commit and per repo come from the commits' `Valor:` lines (what was recorded at commit
+time). Per day (UTC) and per session come from the transcripts of the recorded sessions, so they
+also count spend that never reached a commit; they are labelled ESTIMATE. Same fixture as UI4.
+
+```sh
+onedroid report --by day
+onedroid report --by repo --repo <scratch>/alpha --repo <scratch>/beta
+onedroid report --by commit
+```
+
+```
+day                                        in          out     cache read    cache wr 5m    cache wr 1h   list price
+2026-11-01                          1,000,000       50,000      2,000,000              0              0        $5.40
+2026-11-02                          2,500,000      180,000      3,000,000              0              0        $9.20
+2026-11-03                              1,000        1,000              0              0              0 $0.00 +unpriced
+
+Total: 8,732,000 tokens, $14.60 +unpriced at list price (ESTIMATE) (prices of 2026-11-23; not a bill).
+Days are UTC.
+1 recorded session(s) have no transcript on this machine and are not counted: cccccccc-1111-2222-3333-444444444444.
+Not in the price list: some-future-model.
+
+repo                                       in          out     cache read    cache wr 5m    cache wr 1h   list price
+<scratch>/alpha                     1,000,000      200,000      5,000,000              0              0        $9.00
+<scratch>/beta                      2,000,000      100,000              0              0              0        $5.00
+
+Total: 8,300,000 tokens, $14.00 at list price (prices of 2026-11-23; not a bill).
+
+commit                                     in          out     cache read    cache wr 5m    cache wr 1h   list price
+211cc61f1ee3                                0      200,000      5,000,000              0              0        $5.00  alpha: fix <b>edge</b> case
+32246d897a3f                        1,000,000            0              0              0              0        $4.00  alpha: add parser
+```
+
+`--by session` gives one row per recorded session (`aaaaaaaa-… $9.60`, `bbbbbbbb-… $5.00 +unpriced`).
+`--json` and `--csv FILE` carry the grouping (`"by": "commit"`, a `by,name,label,…` CSV header).
+`onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
+named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
+
+Source: flag `internal/cli/main.go:829`, grouping `internal/report/breakdown.go`.
+Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
+`TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
+
+Limits: backfill estimates (C3) are not merged into `--by`. Per day and per session come from
+this machine's transcripts, not from a repository, so `--by day` with `--repo` or `--pr` exits 2
+with a message (tested in `TestReportByRefusals`).
+
+### C5. The dashboard's Costs page shows the same numbers as `onedroid report --by`.
+
+In the fixture both give `$14.60 +unpriced` per day and per session, and `$9.00` / `$5.00` per repo
+(UI4 and C4 above). Both are built by the same code: `internal/ui/costs.go:50` calls the
+`internal/report` breakdown that `onedroid report --by` prints.
+
+### C6. Posting a PR comment with the cost needs GitHub. (not yet shown)
+
+`onedroid post --dry-run` builds the comment; sending it calls GitHub. Not run here (no GitHub repository
+in the isolated home). Tests: `internal/post`, `TestScenarioPost` (`internal/cli/scenario_test.go:602`).
+
+---
+
+## 4. Leaked-credentials monitor
+
+### D1. A prompt that carries a key you registered is refused before the model sees it, and the key's value is never written to the record.
+
+```sh
+printf 'zq9-demo-own-key-7f3a91c2d8e4b605\n' | onedroid keys add work-token
+# Registered "work-token". Only salted hashes (of the key and of its first 12 characters) and the length are kept; the key itself is not written anywhere.
+printf '%s' '{"session_id":"cccccccc-3333-4333-8333-000000000003","hook_event_name":"UserPromptSubmit","cwd":"/tmp","prompt":"deploy with zq9-demo-own-key-7f3a91c2d8e4b605"}' | onedroid hook claude UserPromptSubmit
+```
+
+```
+{"decision":"block","reason":"onedroid: This prompt was not sent: it carries your registered key \"work-token\" (rule own-key). Remove it and send again. Its text is still in Claude Code's own transcript on disk."}
+```
+
+```sh
+grep -rlE "zq9-demo-own-key|AKIAIOSFODNN7EXAMPLE" "$VALOR_HOME"    # no output, exit 1
+```
+
+This holds however large the prompt or the tool input is: your registered keys are looked for in all of it (by the
+bounded search below, main's search past its budget), so a key after megabytes of other text is refused and alerted on
+too. The generic credential patterns read only the first 1 MiB (and 4 KiB past it); past that, a `collection_gap` says
+"only the first 1048576 bytes were checked for credential patterns; your registered keys were looked for in all of
+it", and an alert for a key found there carries no excerpt, since the text around it was not checked for other
+credentials. (Before 27 Nov 2026 the refusal read only that first 1 MiB too: Argus finding I-5, a prompt with the key
+after 1.1 to 4.1 MB of filler went to the model with no alert, though the record redacted it.)
+The reason names the label, never the value. A refused prompt is still in Claude Code's own transcript
+on disk: refusing keeps it from the model, not off the disk. The same refusal applies to a tool call's
+input (`PreToolUse` answers `permissionDecision: deny`). Real Claude Code behaviour on a block answer is
+Claude Code's, not shown here.
+
+The same holds when the key sits inside a larger credential, such as `Authorization: Bearer <your
+key>.<more>` or `API_KEY=<your key>.<more>`: the prompt is refused, the alert names your key, and the
+whole credential reads `[REDACTED:own-key]` in the record. Two of your keys in one credential read as
+one marker, and the refusal and the alerts name both. Your keys and the generic patterns are redacted
+from one merged set of spans per pass (the pass repeats until the text stops changing), so a credential beside your key (`AWS_ACCESS_KEY_ID=<key id> <your key>`) keeps its own
+marker. One that shares a single credential with your key is part of it and reads `[REDACTED:own-key]`:
+`AWS_ACCESS_KEY_ID=<key id>,<your key>` is one assignment value. `guard.own` finds your key wherever it
+sits in a run of the characters keys are made of: whole, as one part of a path even when the key itself holds
+`/` or `.`, after `=` or an escape, or glued into a longer token (`<your key>~…`, `AKIA…<your key>`,
+`mcp__<your key>__tool`). `keys.json` holds, per key, two salted HMACs and the length, never the value: the
+HMAC of the whole key, and a prefix tag, the first 16 bits of the HMAC of its first 12 characters (12 is the shortest
+key `onedroid keys add` takes, so every key has one). `guard.own` computes one tag per offset of a run and, where a
+tag matches, one full HMAC per distinct length of the keys that have that tag. So a check costs one short HMAC per
+byte of the text's key-character runs, plus the full HMACs of the tag hits: few for keys that start differently, but
+keys that share their first 12 characters (`sk-ant-api03`) share a tag, and a text that repeats those characters is a
+hit for each of their lengths every 12 bytes. The result is kept for the last 4 texts of 1 KB or more, so one hook's
+repeated redactions of a large text pay once. This work is bounded per hook, not per text: it is added up over every
+text one hook checks or redacts (`guard.fastTake`), and done while the hook's total stays at most `ownFastBudget`
+(4,000,000 HMACs: about 2 s when they are tag HMACs, at most about 7 s if every one were a full HMAC of a
+512-character key). Before the bound, 100 keys starting `sk-ant-api03` and a Stop with two Bash commands of 4 MB of
+`sk-ant-api03` repeated took 64 s where main took 7.5 s, and 12 commands of 4 MB of base64 with one key 52 s where
+main took 22 s. Once a text would take the hook past the budget, your keys are searched the way main searched them
+(`ownLegacy`, below) on the rest of that text and on every later text of the hook: found wherever main found them,
+no longer when glued inside a longer token, and the hook says so: a `systemMessage` ("this hook read more text than
+it can search in time: in the rest of it, N registered key(s) were looked for as whole tokens, path segments and
+after '=', not inside longer tokens.") and a `collection_gap` with the same text. What the tag gives away: whoever
+has `keys.json` has the salt, so could always test guesses of a whole key against its HMAC. The tag also lets them guess the first 12 characters
+apart from the rest: against the tag alone first, then the rest against the full HMAC for each guess that fits.
+With b1 random bits in the first 12 characters and b2 in the rest, that takes 2^b1 + 2^(max(0, b1−16) + b2)
+guesses instead of 2^(b1+b2), so `keys.json` gives away at most 17 bits about a key (at most min(16, b1, b2) + 1). A
+key with fewer than about 64 random bits in all is guessable from `keys.json` alone, as it always was from the full
+HMAC. For an AWS key id's shape (`AKIA` and 16 random base-32 characters, 80 bits), the guessing falls from 2^80 to
+2^64; the 32-bit tag an earlier build kept made it 2^48, about 39 GPU-hours. The cost side: with 16 bits a tag
+matches by chance once per key per 65,536 offsets, and each such false hit costs one full HMAC that matches nothing
+(with 100 keys about 1,500 full HMACs per million tag HMACs, well under 1%). A key registered
+by an older onedroid has no tag, or a tag of another size: it is still found, by hashing every
+stretch of its length at every offset of the key-character runs, which costs (bytes of those runs) x (the distinct
+lengths of such keys) full HMACs. The bound is per hook, not per text: the work is added up over every text one
+hook checks or redacts (one hook uses one guard, `guard.slowTake`), because a hook redacts many texts apart (the
+Stop's verdict each Bash command of the session, PreToolUse each key name of a tool input), and a bound per text let
+a Stop with 50 commands of 9,900 bytes and 100 such keys, each command just under it, run 70 s where main took
+0.4 s. The search is done while the hook's total stays at most `ownSlowBudget` (1,000,000: about 1.4 s in the worst
+case measured, one 512-character key and 1 MB of base64; main took 0.06 s for 1 MB and 20 such keys, the unbounded
+search 11 s). Once a text would take it past that, for those keys only, that text and every later text of the hook
+fall back to main's search (`ownLegacy`): the whole run, each part of it between `/` and `.`, the parts either side
+of each `=`, the run without a trailing `.`, and each of these again after an escape's letters. So such a key is
+found wherever main found it (a whole token, a path segment, after `=`, before a trailing `.`), no longer when it is
+glued inside a longer token, and a hook spends at most about the budget on the slow search beside what main's
+search costs it (through the binary that Stop took 1.8 s, and 2.0 s with 100 commands; a PreToolUse with 100 key
+names of 9,900 bytes 2.0 s, main 0.8 s). Keys with a current tag are bounded apart, by `ownFastBudget`
+(above). When the fallback is taken the hook says so where you see it: a `systemMessage` on its output ("N
+key(s) registered by an older onedroid: add them again (`onedroid keys list` shows how) to have them found inside
+longer tokens on large texts."; Claude Code shows it to you, not to the agent), after the Stop audit's report on a
+line of its own when there is one (it never replaces it), and a `collection_gap` in the session's record with the
+same text, never a label's value or a key. `onedroid keys list` and `onedroid doctor` name the keys to add again;
+adding each one again, with the same label, gives it a tag: it is then searched the fast way, under `ownFastBudget`,
+like every other key.
+The dashboard (`guard.hide`) hides a key you registered after a text was recorded,
+and leaves the markers the kit wrote as they are (a rule's id, or `own-key` bare or with a label you
+registered); anything else in brackets is redacted like any text. `guard.hide` changes only a text that holds
+one of your keys; a text without one was already redacted when it was recorded. `redact.Redact` (the generic rules
+alone, for a caller that does not read your keys) and `guard.redacted` (the record,
+the verdict and its strings, with your keys; `guard.hide` and `guard.rehide` end in it) both repeat their pass
+until the text stops changing (`redact.Settle`) and give the same answer on every call, so redacting a text
+twice gives what redacting it once gives. So a marker keeps its name (`AWS_ACCESS_KEY_ID=[REDACTED:aws-access-key-id]`
+no longer turns into `[REDACTED:secret-assignment]` when the verdict redacts its strings again).
+`redact.BesideMarkers` is the one rule, for both, for what sits beside a marker the kit wrote inside a match:
+text with no letter or digit (space, `, ; : = - _ . / \ " '`, or closing punctuation such as `).`, `!`, `|`,
+`` ` ``, `?`) stays while the pieces of that match hold at most 7 characters in all, per match (one value), one
+less than the shortest value any rule calls a credential; anything else there, or anything past 7 characters,
+is redacted, and the redacted pieces of one match become one marker (from the first to the last, over the
+markers between them), so a long value of markers and joiners never grows. `redact.Redact` keeps `own-key`
+only bare; `guard.redacted`, `guard.hide` and `guard.rehide` also keep `own-key:<a label you registered>`. The
+verdict's cuts (600 characters for the final message, 240 for a claim, `verdict.cutLine`) and the record's
+(`recorder` `cutLine`, `summaryMax`) never split a marker: `redact.Cut` ends the text before one it would cut,
+so the marker is dropped whole and a later pass does not rename its open half. A private key cut off before its
+END line is redacted from its BEGIN line to the end of the last following line that holds a run of 16 or more
+base64 characters, prose on those lines included (rule `private-key` v4); an AWS key id is found also when
+glued after a word character (`mcp__AKIA…`, v2), and a Slack token after an escaped line break (`\nxoxb-…`,
+v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) before it is stored, and again, with
+the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
+Source: `redact/redact.go:457` (`Redact`), `:463` (`Settle`), `:523` (`BesideMarkers`), `:510`
+(`keptJoiners`), `:590` (`Cut`), `:63` (`private-key` v4), `:81` (`aws-access-key-id` v2), `:85`
+(`slack-token` v2); `internal/recorder/guard.go:227` (`AddKey`), `:301` (`KeysToAddAgain`), `:508` (`own`),
+`:776` (`withOwn`), `:858` (`redacted`), `:897` (`hide`), `:913` (`rehide`), `:917` (`kept`), `:1243` (`Pause`),
+`:1324` (`refuseReason`), `:1343` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+`internal/verdict/verdict.go:1169` (`cutLine`).
+Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
+`TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
+`TestWithOwnIsLinear` (`c19r2_quad_test.go`), `TestC19r2*` (`c19r2_*_test.go`) and `TestZzR3*`
+(`c19r3_test.go`), from the independent checks, `TestPauseReasonHidesKeysKnownNow`,
+`TestToolInputKeyNamesRedactedOneByOne` (`r3followups_test.go`),
+`TestOwnKeyBlocksPrompt` (`internal/recorder/guard_test.go:64`), `TestOwnKeyDeniesToolCall` (`:92`),
+`TestOwnKeyHiddenInEverySummary` (`:287`), `TestGuardKeepsBesideMarkersExactlyAsRedactDoes`,
+`TestRedactedWithOwnKeysIsIdempotent`, `TestOwnFindsKeysGluedOrHoldingASlashOrDot`,
+`TestStopPEMWithNoENDLineLeaksNothing` (`internal/recorder/followups26_test.go`), `TestRedactKeepsClosingPunctuationBesideAMarker`,
+`TestRedactPiecesOfOneMatchAreOneMarker`, `TestRedactMarkerJoinerValueAt4MB`, `TestRedactPEMWithNoENDLineAndProse`,
+`TestScanFindsGluedAWSAndSlackTokens` (`redact/followups26_test.go`), `TestCutDropsASplitMarkerWhole`
+(`redact/cut26_test.go`), `TestCutKeepsMarkerNames` (`internal/verdict/followups26_test.go`); from #31's check,
+`TestOwnHashesAtMostOnePerByteAndPrefixHit`, `TestOwnComputesASameTextOnce`, `TestOwnFindsExactlyWhatTheOldSearchFound`,
+`TestAddKeyStoresAPrefixTagNotTheValue`, `TestOwnKeyWithoutPrefixIsFoundAndReported` (`internal/recorder/ownfast_test.go`),
+`TestRecorderCutsNeverSplitAMarker`, `TestRehideIsRedactedToTheFixpoint` (`internal/recorder/cuts31_test.go`),
+`TestCutNeverSplitsALaterMarker` (`redact/cut31_test.go`), `TestKeysListSaysToAddAnOldKeyAgain`
+(`internal/cli/keyslist31_test.go`).
+
+### D2. Any other credential raises an alert and the call goes ahead, unless `block --all on` is set; a credential in a tool result only alerts, because the command already ran.
+
+```sh
+onedroid alerts
+```
+
+```
+ALERT     TIME         SESSION   SEQ  SEEN  WHERE               RULE                STATUS  BLOCKED  EXCERPT
+86b35234  11-18 10:30  cccccccc  1    1     prompt              own-key:work-token  open    true     deploy with [REDACTED:own-key:work-token]
+bf5bce8b  11-18 10:30  cccccccc  2    1     tool_input (Bash)   aws-access-key-id   open    false    {"command": "export AWS_ACCESS_KEY_ID=[REDACTED:secret-assignment]"}
+4d8bb30a  11-18 10:30  cccccccc  3    1     tool_result (Bash)  aws-access-key-id   open    false    {"stdout": "key=[REDACTED:aws-access-key-id]"}
+```
+
+(the tool input and result carried AWS's published example key `AKIAIOSFODNN7EXAMPLE`). Then:
+
+```sh
+onedroid block --all on
+# replay the same Bash tool call
+onedroid hook claude PreToolUse   # with the same export AWS_ACCESS_KEY_ID=... input
+```
+
+```
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"onedroid: This Bash call was refused: it carries what looks like a credential (rule aws-access-key-id), and blocking of every credential pattern is on (`onedroid block --all off` turns it off). Pass the key through an environment variable, not its value. ..."}}
+```
+
+`onedroid alerts ack|fp|reopen <id>...` changes the status of one or more alerts (a new line, never an
+edit); `onedroid alerts --open` lists only the open ones. The excerpt shows a few characters around the
+match with the match redacted; the value itself is not kept. The patterns are the ones in the `redact`
+package: a credential shape it does not know is not seen.
+
+**One alert per credential and text.** The same credential in the same text, seen again in the same
+session (a file read again, a command's output shown again), is one alert, not a new one each time: SEEN
+counts the times, TIME is the first, SEQ and the page's link name the latest event. A status set on it
+covers every time it was seen, and the times it is seen after (alerts.jsonl keeps every occurrence and
+gets a status line for each). Two alerts are the same when their session, rule (and own key) and redacted
+excerpt are; the value is never kept, not even as a hash (a hash of a weak password can be guessed), so two
+different values in exactly the same text of one session count as one. In the hash text mode an alert keeps
+no excerpt, so alerts are not grouped. On a copy of a real record, 20,096 alerts are 7,867 (61% fewer).
+Source: `internal/recorder/guard.go` (`GroupAlerts`, `SetAlertStatus`), `internal/cli/guardcmd.go`
+(`alertsCmd`). Tests: `internal/recorder/alertgroup_test.go`, `internal/ui/alertgroup_test.go`,
+`internal/cli/alertscmd_test.go`.
+
+Two shapes that are not credentials are not reported:
+- **`sk-` continuing a word.** Right after a letter, `sk-…` is not reported when every hyphen-separated
+  part after it reads as the end of a file name or slug does: `task-and-the-next…`,
+  `Whisk-Q3-2024-planning-notes`, `Task-Plan2-v2-…`. A part may be:
+  - a pronounceable word of up to 20 letters, or snake_case words, in lower case, capitals or Title Case
+    (random letter case such as `AaaA` is a key);
+  - an acronym, or a number, id or date of up to 13 digits (a Unix time in milliseconds);
+  - a timestamp, a short tag of up to 4 characters (`k8s`, `Q3`, `v2`, `utf8`), a tag with a number
+    (`Plan2`), or a short hash of up to 10 hex.
+
+  Any other shape is a key, whatever its alphabet:
+  - base62 and base64url keys;
+  - lower case hex (DeepSeek `sk-<32 hex>`, OpenRouter `sk-or-v1-…`);
+  - 21 or more letters in one part (SiliconFlow), or 14 or more digits;
+  - a UUID body (Langfuse `sk-lf-…`).
+
+  Shorter random lower case letters are caught about 96% of the time (`sk-` + 20 random lower case
+  letters glued to a letter: 3.2% missed in the round-8 check). Groups of 6-10 hex read as short hashes,
+  so an invented `sk-<8 hex>-<8 hex>-<8 hex>` glued to a letter is missed. No real provider format is
+  missed more than 1 in 1,000,000 (the closest, LiteLLM `sk-` + 22 base64url, about 4 in 10,000,000).
+  A key after a digit, `_`, punctuation, a JSON escape (`\n`, a `\u` escape), a URL
+  encoding (`%3D`) or glued to its key word (`OPENAI_API_KEYsk-…`, `Bearersk-…`) is reported the same way.
+- **A value that is code.** An assigned value that names a secret without holding one is not a secret:
+  - a chain with `?.` or from a known root (`opts?.auth?.secretRef`, `process.env.PORT`, `config.db.host`,
+    `os.environ.get(`);
+  - a chain or call with a camelCase part or a capitals constant (`sub.subStrategy.token`,
+    `getKey(name)`, `settings.API_KEY`), or a call with a lower case `_` (`read_secret(path)`);
+  - a call or index on a member chain (`row[i].trim()`, `sys.argv[1]`);
+  - a variable read: `${NAME}`, `$(command` in lower case, or `$NAME` in capitals with an `_`
+    (`${DB_PASSWORD}`, `$(gh_auth_token)`, `$GITHUB_TOKEN`, `$TOKEN_V2`). A `${` or `$(` name with no
+    `_` or `.` must be at most 16 characters and pronounceable (`${PASSWORD}`, `$(kubectl`). So `$(` or
+    `${` followed by random characters (as a password manager may produce) is mostly reported: 17 or
+    more random letters always, 12 random letters of one case about 87% of the time (the rest happen
+    to be pronounceable), and any name with a digit between letters always.
+
+Always reported, whatever its shape:
+- a value with a part mixing a digit with both cases of letter (`Zq3.Xw9.Lp2`, `Zq3Xw9Lp2Mn8[0]`,
+  `SG.<random>.<random>`, `${Xk9mZ2vQw7Lp`), a digit between lower case letters (`this.is.mypass1word`),
+  or a digit between capitals (`K7QZ2.M4XP9`, `QX7MZ2KP4WRT(493821)`). A constant keeps its digits
+  at an end or next to an `_` (`SHA256`, `HTTP2_URL`, `AWS_S3_BUCKET`) and is code;
+- `$Up3r…`, `$SUPERSECRETPASS99`, `$UPERSECRETPASSWORD`, a bcrypt hash `$2b$…`, and `$OPENAIAPIKEY`
+  (capitals with no `_`: an accepted false alert);
+- a part of 8 or more characters whose case flips at most letters (`aBcDeFgHiJkLmNo`);
+- words joined by dots or lower case `_` (`correct.horse.battery.staple`, `hunter_two.three`), and one
+  word called like a function (`hunter(twothree)`);
+- code that looks random (`isHip3Coin(t)`), and `user.api_key`: a false alert is cheaper than a missed key.
+
+Known gaps, taken for code and not seen:
+- a password of words after a known root (`config.hunter.two`, `env.hunterTwoPass`,
+  `this.is.my.long.pass`, `secrets.sauce.recipe`, `args.parse.me.later`). `process`, `import` and
+  `os` are roots only with their real member (`process.env`, `import.meta`, `os.environ`), so
+  `process.improvement.plan` is seen;
+- a password written like code: camelCase (`correctHorse.staple`, `Hunter.twoThree`), a constant
+  (`SUPER_SECRET.PASSWORD`), `?.` (`Really?.Yes.Really`), a call or an index (`pass_word_one(1)`,
+  `sunshine.state(1)`, `CorrectHorse(1234)`, `word.word[1234]`, `CorrectHorse[1234]`), or a template or
+  command of up to 16 pronounceable letters (`${correcthorse}`), any `${` name with a `.` or `_`
+  (`${abc.def}`, `${Xx_Yy}`), or capitals joined by `_` after a `$` (`$CORRECT_HORSE_BATTERY`,
+  `$MY_SECRET_PASSPHRASE`: read as an environment variable, about 85% missed, main 0). Title Case words
+  (`Welcome.To.The.Jungle`) are not camelCase and are seen;
+- a random token of letters only, no digit, cut into short dotted parts of mixed case
+  (`aBcDeF.gHiJkL.mNoPqR`): a random 6-letter part often reads as camelCase humps, so most of these
+  (about 80% in the round-7 check, main about 12%) are missed.
+
+A token with a digit is seen when a part mixes a digit with both cases of letter, or has a digit
+between two letters of the same case. Tokens of capitals and digits came back to main's rate in
+round 7 of the #15 check. Random base62 or base32 cut into dotted parts is missed when one part
+happens to read as camelCase: 4-5 points more often than on main for parts of 3-7 characters, and
+0.07-0.45% more often for a password manager's 24-character output with `.`, `_` or brackets in it
+(round 8).
+
+A key glued to a letter is always a key when it carries a provider's tag (`sk-ant-api03-`,
+`sk-proj-`, `sk-svcacct-`, `sk-or-v1-`, `sk-lf-`, `sk-helicone-`) or a UUID, even when its random
+groups happen to read as slug parts.
+Source: `redact/redact.go` (`openai-api-key` and `anthropic-api-key` v3, `secret-assignment` v6, `isCode`).
+Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
+
+To see what an alert was about: its event link opens the session's timeline at that event, with the call and
+what it returned. The text itself, with the value, is only in Claude Code's own transcript
+(`~/.claude/projects/<folder>/<session id>.jsonl`).
+Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:762` (`findings`), `:1028` (`appendAlerts`),
+`:1153` (`SetAlertStatus`); patterns in `redact/`.
+Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
+`TestAlertStatusIsAppended`.
+
+### D3. `onedroid pause <session>` makes every tool call of that session refuse until a person runs `onedroid resume`.
+
+```sh
+onedroid pause cccccccc --reason "checking the deploy"
+# replay a PreToolUse event for that session
+onedroid resume cccccccc
+```
+
+```
+Paused cccccccc-3333-4333-8333-000000000003. Every tool call of this session is refused until you run `onedroid resume cccccccc`.
+Commands already running are not stopped, and tools Claude Code runs on its own servers do not pass through this hook.
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"onedroid: a person paused this session (reason: checking the deploy). Every tool call is refused until they run `onedroid resume cccccccc`. Nothing resumes on its own."}}
+Resumed cccccccc-3333-4333-8333-000000000003.
+```
+
+The dashboard's session page has the same Pause and Resume button (UI2).
+Source: `internal/recorder/guard.go:1243` (`Pause`), `:1261` (`Resume`), `:1343` (`pauseReason`).
+Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`.
+
+### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
+
+```sh
+onedroid doctor
+```
+
+On the replayed session `aaaaaaaa`, whose transcript this page edited after the session ended, it exited 1 with:
+
+```
+problem   session aaaaaaaa-...: transcript changed since the session ended: the hash recorded at entry 8 no longer matches <scratch>/claude/projects/demo/aaaaaaaa-....jsonl
+problem   session aaaaaaaa-...: 1 gap(s) in the record: heartbeat: 1 of 3 tool calls in Claude Code's transcript never reached the PreToolUse hook (first: toolu_xa (Edit))
+note      session cccccccc-...: Claude Code's transcript for it was not found (it keeps them 30 days by default), so its record was not checked against one
+```
+
+A gap found is also written into that session's record, so `onedroid show` and `onedroid verdict` carry it.
+The hooks fail open when they stop running; this check against Claude Code's own transcript is how the
+kit notices. It cannot check hooks in a project's own `.claude/settings.json`, sub-agents' own tool calls, or
+sessions whose transcript Claude Code already deleted.
+Source: `internal/recorder/heartbeat.go:489` (a hook that does not fail closed), `internal/cli/doctorcmd.go`.
+Tests: `TestHeartbeatFindsMissedCalls` (`internal/recorder/heartbeat_test.go:60`), `TestHeartbeatCompleteRecord`,
+`TestDoctorCommand` (`internal/cli/doctorcmd_test.go:35`).
+
+### D5. A worktree snapshot is taken when a recorded session starts, and `onedroid restore` brings a file back as it was.
+
+```sh
+onedroid checkpoints
+rm README.md
+onedroid restore aaaaaaaa <repo>/README.md
+```
+
+```
+SESSION                               N  TAKEN             WORKTREE ...      COMMIT        FILES  CHANGED  NEW  SKIPPED  TOOK
+aaaaaaaa-1111-4111-8111-000000000001  0  2026-11-18 10:28  <scratch>/work-demo  b121b51304a5  1      0        0 B  0        8ms
+restored  <scratch>/work-demo/README.md
+From checkpoint 0 of session aaaaaaaa-1111-4111-8111-000000000001, taken 2026-11-18 10:28 (b121b51304a5).
+```
+
+The snapshot is a git commit under `refs/valor/checkpoints/<session>/<n>` in the repository's own `.git`; your index,
+HEAD, branches and stash are untouched. Files over 5 MiB, ignored files and nested repositories are listed as not
+captured. `VALOR_CHECKPOINT=off` turns it off.
+Source: `internal/checkpoint/checkpoint.go:504` (`Find`).
+Tests: `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
+`TestRestoreKeepsCurrentAndStaysInside`.
+
+---
+
+## 5. What stays on your machine
+
+### P1. Nothing leaves the machine on its own, and the kit's own connections are listed.
+
+```sh
+onedroid egress
+```
+
+```
+The kit opened no connections. It reaches only GitHub, for `onedroid post` and `onedroid report --pr`, and an Enterprise plane once `onedroid connect` connects one; the price list and the basic pack are built in.
+
+The agent's connections: none named in its recorded tool calls.
+```
+
+Only four places in the source import `net/http`: the plane client (`internal/plane`, used by `connect`, `sync`,
+`evidence push`, `runner`), GitHub (`internal/post`), the claim witness client (`internal/claimcheck`, used only after
+you turn on `onedroid claims remote show|fix`, B9) and the local page (`internal/ui`, `internal/cli/uicmd.go`).
+Nothing leaves the machine on its own: the claim witness is something you turn on (off by default, with a key you
+store and a consent you give), and while it is on `onedroid egress` names it and lists each call.
+The module has no dependencies (`go.mod` has a `module` and a `go` line and no `require`). There is no daemon and no proxy; Claude Code runs the hook once per event.
+
+```sh
+grep -rl '"net/http"' --include=*.go --exclude=*_test.go .
+cat go.mod
+```
+
+And with the network cut (Linux, needs `unshare`), `sh scripts/egress-test.sh "$(command -v onedroid)"` ran every
+command in a network namespace with no DNS and no route:
+
+```
+PASS  post (GitHub is cut: must fail)    exit 1
+PASS  egress log: only GitHub (1 line(s)) exit 0
+PASS  connect (the plane is cut: must fail) exit 1
+42 passed, 0 failed
+```
+
+Source: `internal/cli/egresscmd.go:25`, `internal/egress`. Tests: `TestEgressRecordsEveryGitHubCall`
+(`internal/cli/egresscmd_test.go:31`), `TestEgressNothingYet` (`:117`), `scripts/egress-test.sh`.
+
+### P2. The record is private to your user, and how much text it keeps is your choice.
+
+```sh
+ls -la "$VALOR_HOME"          # directories drwx------, files -rw-------
+onedroid text                 # Text mode: short (the default). ... first 200 characters of its text, redacted
+onedroid text hash            # only a sha256 of each text
+```
+
+`onedroid text hash` printed `Text mode: hash. From the next event, the record keeps the sha256 of prompts, ...
+and credential alerts keep no excerpt. Events already recorded keep what they hold. Claude Code's own transcript,
+and the claims and verdict files in this home, still hold the text`. `ls -la` showed every folder `drwx------`
+and every file `-rw-------`.
+
+`short` (default) keeps the first 200 characters of prompts, messages, errors and the main field of each tool input,
+secrets redacted; `full` keeps all of it, **so whole prompts sit on disk**; `hash` keeps only a SHA-256. A tool
+result is kept as a hash and size. When Claude Code's `settings.json` (in `CLAUDE_CONFIG_DIR`, else `~/.claude`) existed before `init --claude`, init also keeps
+a full, unredacted copy of it, secrets included, as `claude-settings.backup-<time>.json` in this folder (`-rw-------`),
+for uninstall to restore from; `onedroid uninstall --purge` (or `--claude --purge`) deletes it.
+The full list of files is in the README, "What stays on your machine".
+Source: `internal/recorder/guard.go:95-114` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
+Tests: `TestTextModeFullRedactsAtAnyPosition`, `TestTextModeFullHidesOwnKeyPast200` (`internal/recorder`),
+`internal/cli/textmode_test.go`.
+
+### P3. `onedroid uninstall --claude` removes exactly the hooks `init --claude` added; `--purge` also deletes the record.
+
+```sh
+onedroid uninstall --claude
+```
+
+```
+Skill removed: <scratch>/claude/skills/onedroid-claims/SKILL.md
+Skill removed: <scratch>/claude/skills/onedroid-witness/SKILL.md
+Removed 11 recording hook(s) from <scratch>/claude/settings.json:
+  ConfigChange: '<scratch>/onedroid' hook claude ConfigChange
+  ... (one line per hook)
+The record already written stays in <scratch>/valor: onedroid uninstall --claude --purge deletes it (and leaves the git hooks).
+```
+
+When `init --claude` saved a backup of an existing settings file (`claude-settings.backup-<time>.json`, P2), the
+last line instead says the backup stays there too and that `onedroid uninstall --claude --purge` deletes both.
+`--purge` was not run on this page. Tests: `internal/cli/uninstallcmd_test.go`, `internal/cli/uninstall_kitfiles_test.go`, `internal/install`.
+Left behind on purpose: the binary, a repository's `.git/valor/` and `refs/valor/checkpoints`, committed
+`.github/valor.yml` and the `Valor:` lines ([INSTALL-CODER.md](INSTALL-CODER.md), "Uninstall").
+
+### P4. Connecting to a OneDroid Enterprise plane is optional, off until you run `onedroid connect`, and then sends the session record there only. (not yet shown)
+
+Not shown here: it needs a plane. Tests: `internal/cli/connectcmd_test.go`, `internal/plane`. What is sent and
+when: [INSTALL-CODER.md](INSTALL-CODER.md), "Connecting to OneDroid Enterprise". `onedroid runner` runs what that
+plane sends, as you (SECURITY.md, boundary 2).
+
+---
+
+## 6. Known limits
+
+Each is stated by the product or its docs, not found by this page.
+
+- **Claims are off by default.** No block, nothing for `claims` and `witness` to show (B3).
+- **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
+  what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
+  (`onedroid verdict`, "WHAT THIS CANNOT SEE").
+- **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
+  test, not a certificate ([SIGNING.md](SIGNING.md), B7, B8).
+- **A paused session does not stop a command already running**, or a tool Claude Code runs on its own servers (D3).
+- **The hooks fail closed on prompts and tool calls.** If the binary is moved or deleted, Claude Code refuses
+  everything until `onedroid uninstall --claude` (SECURITY.md, boundary 1).
+- **`onedroid ui` has no login.** Loopback only, but anyone who can open a connection to the port on a shared
+  machine can read it while it runs (SECURITY.md, boundary 3).
+- **Opting in shows spend per author** in `git log` to anyone who can read the repository (C1).
+- **A commit the agent makes itself does not carry its own spend**; it goes on the next commit, never lost
+  ([COST-LINES.md](COST-LINES.md), "A commit the agent makes itself").
+- **Prices are list prices, not a bill**, and differ from Claude Code's `/cost` in named ways
+  ([COST-LINES.md](COST-LINES.md), "Known differences").
+- **A refused prompt's text stays in Claude Code's own transcript** on disk (D1).
+- **`text full` keeps whole prompts on disk**; `claims bundle --with-record` and `evidence push` can send them (P2).
+- **Only the latest release is supported** (SECURITY.md).
+- **Claude Code only.** Other agents are not recorded.
+- **The first public release is `Unreleased` in [CHANGELOG.md](../CHANGELOG.md)**; this page was written against `0.1.0-dev`.
+- **Evidence in this page used replayed hook payloads, not a live Claude Code session** (see "How to read this page").
+
+## Claims cut or not yet shown
+
+| Claim | Status | Why |
+|---|---|---|
+| UI4, UI5, C4 | fixture, not a live session | two throwaway repositories and replayed transcripts; a stand-in for Claude Code in the `onedroid test` run |
+| B8 basic pack and signed pass list | not yet shown | needs real Claude Code sessions and tokens; unit tests only |
+| C6 PR comment | not yet shown | needs a GitHub repository |
+| P4 Enterprise connect | not yet shown | needs a plane |
+| UI3 | tests only | no command shows it; the test does |
+| P3 `--purge` | not run | only `uninstall --claude` was run |
+| Claude Code actually calling the hooks | not shown | needs a live session; covered indirectly by A0 and D4 |

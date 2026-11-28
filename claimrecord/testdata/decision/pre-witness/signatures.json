@@ -1,0 +1,16 @@
+[
+ {
+  "commit": null,
+  "file": "audit.jsonl",
+  "line": "claims-snapshot/0.4 auditor audit.jsonl sha256:4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640",
+  "role": "auditor",
+  "sha256": "4bacb336cd64794dc17a167866e746b26f0f67fe1d06d76b62996b377286c640",
+  "signature": "audit.jsonl.sig",
+  "signed_at": "2026-11-16T14:00:00Z",
+  "signer": {
+   "key_id": "SHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8",
+   "kind": "ssh-ed25519",
+   "name": "docket-app"
+  }
+ }
+]
