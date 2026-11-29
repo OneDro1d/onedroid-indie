@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // Info is the fence's info string.
@@ -217,6 +218,7 @@ type row struct {
 	Evidence  []json.RawMessage `json:"evidence"`
 	Note      string            `json:"note,omitempty"`
 	Expect    json.RawMessage   `json:"expect,omitempty"` // "pass" or "fail": what the cited test output should show
+	Quote     json.RawMessage   `json:"quote,omitempty"`  // the exact text the cited command or test output should contain
 }
 
 func checkRow(line string, seen map[string]bool) []string {
@@ -265,8 +267,22 @@ func checkRow(line string, seen map[string]bool) []string {
 			p = append(p, "expect needs a command or test output pointer")
 		}
 	}
+	// quote is read as raw JSON too: a number, a null or an empty string is a problem of this row
+	if len(r.Quote) > 0 {
+		switch {
+		case (Claim{Quote: r.Quote}).QuoteValue() == "":
+			p = append(p, fmt.Sprintf("quote %s is not a string of 1 to %d characters", truncate(string(r.Quote), 20), MaxQuote))
+		case len(r.Expect) > 0:
+			p = append(p, "quote and expect cannot be on the same row: expect is for test output, quote for text in an output")
+		case !hasOutputPointer(r.Evidence):
+			p = append(p, "quote needs a command or test output pointer")
+		}
+	}
 	return p
 }
+
+// MaxQuote is the longest quote, in characters: the witness's quote.in-source takes 1 to 4000.
+const MaxQuote = 4000
 
 // hasOutputPointer says whether a row cites the output of a command or a test: a valid {command, output_sha256} or
 // {test, output_sha256} pointer. Only such a row can say what that output should show (expect).
@@ -356,6 +372,7 @@ type Claim struct {
 	Kind     string            `json:"kind"`
 	Evidence []json.RawMessage `json:"evidence"`
 	Expect   json.RawMessage   `json:"expect,omitempty"` // as written; ExpectValue is what it means
+	Quote    json.RawMessage   `json:"quote,omitempty"`  // as written; QuoteValue is what it means
 }
 
 // ExpectValue is the row's expect, "pass" or "fail", and "" when the row has none or holds anything else (checkRow names
@@ -363,6 +380,17 @@ type Claim struct {
 func (c Claim) ExpectValue() string {
 	var s string
 	if json.Unmarshal(c.Expect, &s) != nil || (s != "pass" && s != "fail") {
+		return ""
+	}
+	return s
+}
+
+// QuoteValue is the row's quote: the exact text its cited command or test output should contain. It is "" when the row has
+// none or holds anything but a string of 1 to MaxQuote characters (checkRow names that as a problem of the row). It is
+// never inferred from the row's text.
+func (c Claim) QuoteValue() string {
+	var s string
+	if json.Unmarshal(c.Quote, &s) != nil || s == "" || utf8.RuneCountInString(s) > MaxQuote {
 		return ""
 	}
 	return s

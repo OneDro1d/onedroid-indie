@@ -204,6 +204,12 @@ func blockLine(row claims.Checked, entries []recordEntry, upTo int64, dir string
 		mark, whys = markOrange, []string{"no evidence pointer"}
 		proves = []string{"point to the file line or the command that shows it"}
 	}
+	// a quote the cited output does not hold disproves the row; one it holds adds nothing to what the pointers proved
+	if quoteMark(row, entries, upTo, dir, outs) {
+		mark = worse(mark, markRed)
+		whys = append(whys, "the cited output does not contain the quote")
+		proves = append(proves, "quote text the cited output really prints (exactly, case kept), or take the quote out of the row")
+	}
 	l.Mark, l.Why, l.Prove = mark, strings.Join(whys, "; "), strings.Join(proves, "; ")
 	if mark == markGreen {
 		l.Prove = ""

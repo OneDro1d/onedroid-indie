@@ -595,7 +595,8 @@ typed `y` at a terminal); the time you agreed is recorded and nothing is sent wi
 `fix`. `onedroid claims remote` shows the mode, address, rounds, where the key comes from and the consent time, and,
 when `claims fix off` is set in `fix` mode, that nothing is sent back.
 
-**What is sent.** At a Stop that has claims block rows, each row goes to the witness as a `judge.supports` claim: its
+**What is sent.** At a Stop that has claims block rows, each row goes to the witness as a `judge.supports` claim (a row
+with `expect` or `quote` can go to a mechanical method instead: see the next two paragraphs): its
 text is the statement, and the evidence is what its pointers lead to: a cited file read the way the audit reads it
 (inside the repository folder; the whole file when it is at most 100 KB, else the lines 100 either side of the cited
 one, named `path:from-to`), or the recorded output a `command` or `test` pointer's `output_sha256` matches (its last
@@ -694,6 +695,25 @@ Other notes are not shown. `onedroid claims fix off` turns off every send-back, 
 claim's answer beside Indie's mark. `onedroid egress` names the claim witness among the kit's connections while the
 check is on (P1), and `onedroid claims remote off` sends nothing again.
 
+**A claim that an output contains some text goes to a mechanical check too.** A row may carry `quote`: the exact text its
+cited command or test output contains, as `{"quote":"<the exact text>"}`. It is valid only as a string of 1 to 4000
+characters, on a row with a `command` or `test` pointer and no `expect` (anything else is a row problem, for example
+`quote needs a command or test output pointer`), and it is never inferred from the row's text. The matching rule is the
+witness's: both texts normalised (line breaks unified, runs of spaces and tabs folded to one space, lines trimmed, empty
+lines dropped, curly quotes and dashes unified), case kept, a line break counting as a space, then a plain substring; so a
+quote may run across lines. The audit uses it: when a cited output was found by its hash and none holds the quote, the row
+is 🔴 ("the cited output does not contain the quote"); a quote that is found never makes a row better than its pointers'
+mark (a wrong hash stays 🟠), and with text outside ASCII, where Indie cannot apply NFKC exactly, a miss is not a finding.
+With the remote check on, Indie walks the row's `command` and `test` pointers in order and takes the first whose recorded
+output, redacted as above and at most 100 KB, still holds the quote. It sends method `quote.in-source` 1, params
+`{"quote": …}` and nothing else, assertion true, no statement, and the output as the one evidence item, slot `source`
+(text/plain). That check runs no model, always answers yes (SUPPORTED, `quote-found`) or no (NOT SUPPORTED,
+`quote-absent`), and costs 1 credit instead of about 11. If no cited output holds the quote once redacted, the row is
+sent as `judge.supports` exactly as before: the quote is never sent without the bytes that hold it, and never unredacted.
+The witness's record states its own sentence, not the row's text. The witness line names the method; a NOT SUPPORTED
+answer in `fix` mode asks the agent to copy the exact text from the output. The cache key holds the claim's params, so two
+quotes over one output are two checks. Every test uses a fake witness on 127.0.0.1; nothing was run against the real witness.
+
 **The agent key (optional).** Without it, a record ties a claim to your account's key only. `onedroid claims remote
 agent-key init` makes the agent's own Ed25519 key:
 - an unencrypted OpenSSH private key at `~/.config/onedroid/agent_ed25519` (mode 0600, the format `ssh-keygen` writes;
@@ -761,6 +781,9 @@ the row field in `internal/claims/claims.go` (`checkRow`, `ExpectValue`). Tests:
 `TestRemoteTestsFailedNamesGoBackInFixMode`, `TestRemoteCacheDoesNotServeAnAnswerAcrossMethods`
 (`internal/cli/claimsremote_testspass_test.go`), `TestTestLogFormatRecognises`, `TestTestLogFormatRefuses`
 (`internal/claimcheck/testlog_test.go`), `TestExpectOnARowWithoutAnOutputPointerIsAProblem` (`internal/claims/expect_test.go`).
+The `quote` routing: `quoteClaim`, `quoteMark` and `quoteIn` in `internal/cli/quote.go`, the row field in
+`internal/claims/claims.go` (`checkRow`, `QuoteValue`). Tests: `internal/claims/quote_test.go`,
+`internal/cli/quote_audit_test.go`, `internal/cli/claimsremote_quote_test.go`.
 The agent key: `internal/agentkey/agentkey.go`, `internal/claimcheck/agent.go`, `internal/cli/agentsign.go`,
 `internal/cli/agentkeycmd.go`. Tests: `internal/agentkey/agentkey_test.go` (mode, `ssh-keygen` both ways, no overwrite,
 passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestAgentMessageV1AndSignatureMatchTheWitness`,
