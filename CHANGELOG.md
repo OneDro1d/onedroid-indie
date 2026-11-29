@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.2.0 (29 Nov 2026)
+
+Claims that quote a command's output are checked word for word, without a language model. Linux and macOS, as
+before.
 
 - A claim row may carry `quote`: the exact text the cited command or test output contains, as
   `{"quote":"<the exact text>"}` (1 to 4000 characters; it needs a `command` or `test` pointer and cannot be

@@ -1369,7 +1369,7 @@ Each is stated by the product or its docs, not found by this page.
 - **`text full` keeps whole prompts on disk**; `claims bundle --with-record` and `evidence push` can send them (P2).
 - **Only the latest release is supported** (SECURITY.md).
 - **Claude Code only.** Other agents are not recorded.
-- **The first public release is `Unreleased` in [CHANGELOG.md](../CHANGELOG.md)**; this page was written against `0.1.0-dev`.
+- **Releases are listed in [CHANGELOG.md](../CHANGELOG.md)** (the first public one was v0.1.0); this page was written against `0.1.0-dev`.
 - **Evidence in this page used replayed hook payloads, not a live Claude Code session** (see "How to read this page").
 
 ## Claims cut or not yet shown
