@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- A promise claim (something the agent will do) is ⚪ not checkable, and the turn is not sent back for it. It was
+  marked 🟠 "no evidence pointer", though the format says a promise needs none.
+- The claim witness skill says to get a rerun's hash with `onedroid claims hash '<command>'`: `<command> | sha256sum`
+  counts the trailing newline the record leaves out, so it never matched.
+
 ## v0.1.0 (28 Nov 2026)
 
 The first public release of OneDroid Indie: one binary, `onedroid`, for Linux and macOS.
