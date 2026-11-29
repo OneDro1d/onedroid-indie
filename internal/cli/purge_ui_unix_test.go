@@ -70,7 +70,9 @@ func startDashboard(t *testing.T, pkg string, s recorder.Store) (*exec.Cmd, <-ch
 	var out bytes.Buffer
 	helper.Stdout, helper.Stderr = &out, &out
 	done := watch(t, helper)
-	for i := 0; i < 600; i++ { // up to 30 s: the helper's TestMain builds the binary first
+	// Up to 120 s: the helper's TestMain builds the binary first, which took over 30 s on a busy macOS CI runner
+	// (PR #3, 29 Nov 2026). The wait ends as soon as the helper is ready.
+	for i := 0; i < 2400; i++ {
 		if _, err := os.Stat(ready); err == nil {
 			return helper, done
 		}
