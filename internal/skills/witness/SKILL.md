@@ -16,9 +16,10 @@ its evidence shows it. You never add evidence and never edit the block.
    (`onedroid claims` lists the turn ends and their sequence numbers.)
 2. For each claim, open what each pointer names yourself:
    - `{"file","line"}`: read that line in the repository.
-   - `{"command","output_sha256"}` or `{"test","output_sha256"}`: run it again and compare the sha256 of
-     its output (`<command> | sha256sum`). A different hash is not a contradiction by itself: say what
-     differed.
+   - `{"command","output_sha256"}` or `{"test","output_sha256"}`: run it again as its own call, then get
+     the sha256 of what it printed with `onedroid claims hash '<command>'`, the way the agent's hash was made.
+     `<command> | sha256sum` counts the trailing newline that the record leaves out, so it differs even when
+     the output is the same. A different hash is not a contradiction by itself: say what differed.
    - `{"record":"<session>#<sequence>"}`: `onedroid show <session>` and find that row.
 3. Decide with the format's words, nothing else:
    - `EVIDENCED`: a pointer shows the claim. Name it in `on.proofs` (0-based).
