@@ -182,6 +182,11 @@ func blockLine(row claims.Checked, entries []recordEntry, upTo int64, dir string
 		l.Mark, l.Why = markGrey, "a statement that something is not there: the record cannot show an absence"
 		return l
 	}
+	if row.Kind == "promise" {
+		// what the agent will do: it needs no evidence (the format), and the record cannot show it yet
+		l.Mark, l.Why = markGrey, "a promise: the record cannot show what has not happened yet"
+		return l
+	}
 	mark, whys, proves := "", []string(nil), []string(nil)
 	for _, raw := range row.Evidence {
 		m, why, prove := pointerMark(raw, entries, upTo, dir, outs, clean)
