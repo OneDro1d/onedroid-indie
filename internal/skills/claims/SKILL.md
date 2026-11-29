@@ -65,7 +65,9 @@ One JSON object per line. Never break an object over several lines (a broken obj
   problem. Never write it for a claim that is not about a test run; it is only what you say the log shows, and
   the witness checks that.
 - `quote` (optional): the exact text a command's output contains, for a claim that is really "the output shows
-  this" (a sha256, a version, a key id, one line). Write it as `{"quote":"<the exact text>"}`, 1 to 4000
+  this" (a sha256, a version, a key id, one line). It is a field of the row, beside `text` and `evidence`, never
+  inside an evidence pointer: `{"id":"C-003","text":"the build is 0.2.0","kind":"figure","quote":"onedroid 0.2.0",
+  "evidence":[{"command":"onedroid version","output_sha256":"…"}]}` (one line in the file). 1 to 4000
   characters, copied from the output, and cite the command (or test) with its hash. Indie checks the text against
   the recorded output (extra spaces, tabs and line breaks do not matter, case does, and the text may run across
   lines): a quote the output does not hold makes the row 🔴. With the remote check on, the claim witness then
