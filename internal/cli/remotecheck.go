@@ -63,7 +63,8 @@ type remoteInfo struct {
 	// Why is a judged-silent answer's reason from its runs' notes: "reliance-only" or "below-confidence" (see remoteWhy).
 	Why string `json:"why,omitempty"`
 
-	// Method is "tests.pass" when the row went to the witness's mechanical test check, else empty (judge.supports).
+	// Method is "tests.pass" or "quote.in-source" when the row went to one of the witness's mechanical checks, else empty
+	// (judge.supports).
 	Method string `json:"method,omitempty"`
 	// Failing are the first names of the failing tests a tests.pass answer gave (cut), FailingMore how many more there were.
 	Failing     []string `json:"failing,omitempty"`
@@ -333,6 +334,11 @@ const witnessTestsAsk = "the test log does not show what the claim says: fix the
 	"with machine-readable output (go test -json, jest --json, pytest -rA or --junitxml), cite that run as the evidence and set expect to what it shows; " +
 	"then submit your claims again."
 
+// witnessQuoteAsk is the ask for a claim whose quote the witness's quote.in-source did not find in the cited output: the
+// quote is not the exact text the output prints. The agent corrects the quote (copied from the output) or the claim.
+const witnessQuoteAsk = "the cited output does not contain the quote (quote.in-source): copy the exact text from the output into quote, " +
+	"or correct the claim if the output shows something else, then submit your claims again."
+
 // witnessAsk is the ask for a line sent back for the witness's answer.
 func witnessAsk(r *remoteInfo) string {
 	switch {
@@ -340,6 +346,8 @@ func witnessAsk(r *remoteInfo) string {
 		return witnessEvidenceAsk
 	case r.Method == testsPassMethod:
 		return witnessTestsAsk
+	case r.Method == quoteInSourceMethod:
+		return witnessQuoteAsk
 	}
 	return witnessFixAsk
 }
@@ -524,6 +532,9 @@ func checkOne(ctx context.Context, s recorder.Store, client *claimcheck.Client, 
 	r := remoteInfo{Outcome: res.Outcome, Finding: cutRunes(clean(res.Finding), 120), Reason: cutRunes(clean(res.Reason), 120),
 		RecordID: res.RecordID, Credits: res.Credits, Quotes: remoteQuotes(res, j.claim, clean),
 		Why: remoteWhy(firstNonEmpty(res.Finding, res.Reason), res.RelianceRequests, res.Judgment)}
+	if j.claim.Method == quoteInSourceMethod {
+		r.Method = quoteInSourceMethod // shown on the line like tests.pass; there are no failing names to keep
+	}
 	if j.claim.Method == testsPassMethod {
 		r.Method = testsPassMethod
 		for i, n := range res.FailingTests {
@@ -642,6 +653,11 @@ func remoteClaim(row claims.Checked, entries []recordEntry, upTo int64, dir stri
 		if c := testsPassClaim(row, expect, entries, upTo, dir, outs, red); c != nil {
 			return c, ""
 		}
+	}
+	// A row that says what text a cited output holds (quote) goes to the witness's mechanical quote.in-source when a cited
+	// output, redacted, still holds it; otherwise it is judged from its text as before.
+	if c := quoteClaim(row, entries, upTo, dir, outs, red); c != nil {
+		return c, ""
 	}
 	var items []claimcheck.Evidence
 	onlyRecords := true
@@ -795,6 +811,10 @@ var reRecordID = regexp.MustCompile(`^[0-9A-Za-z_-]{1,128}$`)
 func remoteCacheKey(url string, c claimcheck.Claim) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%s\x00%d\x00%v\x00%s\x00", url, c.Method, c.MethodMajor, c.Assertion, c.Statement)
+	if len(c.Params) > 0 { // params are part of the claim (the quote of quote.in-source); none keeps every earlier key as it was
+		pb, _ := json.Marshal(c.Params) // map keys are written sorted
+		fmt.Fprintf(h, "%s\x00", pb)
+	}
 	for _, e := range c.Evidence {
 		sum := sha256.Sum256(e.Bytes)
 		fmt.Fprintf(h, "%s\x00%s\x00%s\x00%x\x00", e.Slot, e.Name, e.MediaType, sum)

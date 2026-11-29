@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- A claim row may carry `quote`: the exact text the cited command or test output contains, as
+  `{"quote":"<the exact text>"}` (1 to 4000 characters; it needs a `command` or `test` pointer and cannot be
+  on a row with `expect`). The local audit marks the row 🔴 when the recorded output does not hold the text
+  (spaces and line breaks folded, case kept). With the remote check on, the row goes to the witness's
+  `quote.in-source` method: no model, always a yes or no, 1 credit instead of about 11. If no cited output, once
+  redacted, still holds the quote, the row is judged from its text as before. The witness's record states its own
+  sentence, not the row's text.
 - A promise claim (something the agent will do) is ⚪ not checkable, and the turn is not sent back for it. It was
   marked 🟠 "no evidence pointer", though the format says a promise needs none.
 - The claim witness skill says to get a rerun's hash with `onedroid claims hash '<command>'`: `<command> | sha256sum`
