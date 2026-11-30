@@ -71,6 +71,7 @@ type Client struct {
 	o    Options
 	base *url.URL
 	poll time.Duration // how long to wait between claim_job calls for a pending check
+	wait func(context.Context, time.Duration) error // the wait after a rate limit (ratelimit.go); nil = a real wait
 }
 
 // The kinds of an Evidence item. The zero Kind is an object.
@@ -215,15 +216,20 @@ func (c *Client) Check(ctx context.Context, cl Claim) (Result, error) {
 			return Result{}, err
 		}
 	}
-	sid, err := c.open(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	raw, err := c.rpc(ctx, sid, 3, "tools/call", map[string]any{"name": "claim_check", "arguments": args})
-	if err != nil {
-		return Result{}, err
-	}
-	payload, err := toolPayload(raw)
+	var sid string
+	var payload json.RawMessage
+	err = c.withRateRetry(ctx, func() error {
+		var err error
+		if sid, err = c.open(ctx); err != nil {
+			return err
+		}
+		raw, err := c.rpc(ctx, sid, 3, "tools/call", map[string]any{"name": "claim_check", "arguments": args})
+		if err != nil {
+			return err
+		}
+		payload, err = toolPayload(raw)
+		return err
+	})
 	if err != nil {
 		return Result{}, err
 	}

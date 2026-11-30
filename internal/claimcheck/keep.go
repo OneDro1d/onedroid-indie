@@ -45,15 +45,20 @@ func (s Share) GoString() string { return s.String() }
 // call opens a session and makes one tools/call, returning the tool's JSON payload. Every request goes through post, so
 // it is in the egress log.
 func (c *Client) call(ctx context.Context, tool string, args map[string]any) (json.RawMessage, error) {
-	sid, err := c.open(ctx)
-	if err != nil {
-		return nil, err
-	}
-	raw, err := c.rpc(ctx, sid, 3, "tools/call", map[string]any{"name": tool, "arguments": args})
-	if err != nil {
-		return nil, err
-	}
-	return toolPayload(raw)
+	var payload json.RawMessage
+	err := c.withRateRetry(ctx, func() error {
+		sid, err := c.open(ctx)
+		if err != nil {
+			return err
+		}
+		raw, err := c.rpc(ctx, sid, 3, "tools/call", map[string]any{"name": tool, "arguments": args})
+		if err != nil {
+			return err
+		}
+		payload, err = toolPayload(raw)
+		return err
+	})
+	return payload, err
 }
 
 // Keep keeps a record the witness signed (claim_keep), so it stays beyond the day the witness holds a fresh one. A
