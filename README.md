@@ -296,7 +296,7 @@ onedroid audit resume <run id>                  # start Claude Code again on a r
 
 #### Run it from another agent or a script
 
-Any program that can run a command can start an audit: another Claude Code session, Codex, a CI job. Four conditions:
+Any program that can run a command can start an audit: another Claude Code session, Codex, a CI job. Three conditions, and one flag:
 
 1. **A person's consent is on record in the store.** A person runs `onedroid audit <url|file>` once in a terminal and
    answers yes. The answer is kept in that store's `config.json` (`$VALOR_HOME`, else `~/.valor`), not for the whole
@@ -313,7 +313,8 @@ Any program that can run a command can start an audit: another Claude Code sessi
    Code is signed in, nor that `onedroid` is on the PATH, which the run's last two steps need. The audit runs in a
    Claude Code session with Claude Opus 5.5 sub-agents, on that machine's Claude login or API key, and with that user's
    Claude Code settings and hooks. The caller's own model does none of it.
-4. **Pass `--print`**, which runs Claude Code headless (`claude -p`).
+4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`). A run without it and without a terminal has not been
+   tested with a real audit.
 
 ## Connecting to an Enterprise plane (optional)
 
