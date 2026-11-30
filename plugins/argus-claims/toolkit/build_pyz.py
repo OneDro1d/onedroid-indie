@@ -28,7 +28,7 @@ RESOURCES = ("prompts/preamble.md", "prompts/prove.md", "prompts/disprove.md", "
              # the plugin files, so VERSION names the agents, the run command and the hooks a session run
              # used; marketplace.json doesn't run, so it isn't one
              ".claude-plugin/plugin.json", "hooks/hooks.json", "skills/run/SKILL.md", "agents/lister.md",
-             "agents/prover.md", "agents/disprover.md", "agents/holdout.md")
+             "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md")
 DYNAMIC_NAMES = ("__import__", "import_module", "exec", "eval")  # as a name, an attribute or an imported name
 BARE_NAMES = ("compile",)  # as a bare name only: re.compile is an attribute
 DYNAMIC_MODULES = ("importlib", "runpy", "pkgutil", "imp", "builtins")  # importing one is refused, whatever for

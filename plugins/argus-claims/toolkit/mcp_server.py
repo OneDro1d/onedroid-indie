@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus as C  # noqa: E402
 import grade_request as R  # noqa: E402
 import grade_tools as T  # noqa: E402
+import rank  # noqa: E402
 import session as S  # noqa: E402
 
 LOG = logging.getLogger("argus_claims.mcp_server")
@@ -40,6 +41,7 @@ OUTSIDE = "run outside the runs root"
 NEED_IDS = "the input must hold run, unit and lease as text"
 UNIT = re.compile(r"b[0-9]{3,}")
 SHARD = re.compile(r"s[0-9]{3,}")  # a lister's shard, as list next names it
+RANK_SHARD = re.compile(r"r[0-9]{3,}")  # a ranker's shard, as rank next names it
 ID_FIELDS = {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
              "unit": {"type": "string", "description": "Your unit, as unit= in your task line (holdout for the holdout)."},
              "lease": {"type": "string", "description": "Your lease token, as lease= in your task line."}}
@@ -186,6 +188,8 @@ class Server:
         unit, token = arguments["unit"], arguments["lease"]
         if SHARD.fullmatch(unit):
             return self._shard(run, unit)
+        if RANK_SHARD.fullmatch(unit):
+            return self._rank_shard(run, unit)
         with T._held(run, "session"):  # renewed, and tool_calls left as it is: reading one's task isn't a search
             now = S._now()
             found = _lease(run, unit, token, now)
@@ -204,6 +208,26 @@ class Server:
         except ValueError as e:
             return f"INPUT_INVALID: {e}", True
         return _sized(text)
+
+    def _rank_shard(self, run, shard):
+        """A ranker's task: rank next's task for the shard, while rank/plan.json still holds it as rank next planned
+        it and the run is neither ranked nor selected. A read only, like a lister's; no lease."""
+        if (run / "ranking.json").exists() or (run / "selection.json").exists() or not (run / "claims.jsonl").exists():
+            return SHARD_GONE, True
+        try:
+            plan = json.loads((run / "rank" / "plan.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return SHARD_GONE, True
+        shards = plan.get("shards") if isinstance(plan, dict) else None
+        if not isinstance(shards, list) or shard not in [s.get("shard") for s in shards if isinstance(s, dict)]:
+            return SHARD_GONE, True
+        try:
+            data, lines = rank.rank_plan(run)
+        except S.Refusal as refusal:
+            return f"{refusal.code}: {refusal.detail}", True
+        if data != plan:
+            return SHARD_GONE, True
+        return _sized(next(line["task"] for line in lines if line["shard"] == shard))
 
     def _shard(self, run, shard):
         """: list next's task for the shard, while lister/plan.json still holds it as list next planned it. A

@@ -8,6 +8,8 @@ the plugin's: plugin check, plugin status, and grade launched --from-hook.
                                        (--exclusions FILE | --no-exclusions) [--previous-run DIR | --no-previous-run]
     python3 -I argus-claims.pyz fetch <run> [--extra-blocked CIDR ...]
     python3 -I argus-claims.pyz list next <run> [--header-only] | list accept <run> <proposals.json>
+    python3 -I argus-claims.pyz rank next <run> [--header-only] | rank accept <run> <answers.json>
+    python3 -I argus-claims.pyz select <run> (--max N --importance high|medium|low | --from-settings)
     python3 -I argus-claims.pyz check <run>
     python3 -I argus-claims.pyz corpus export <run> (corpus/<file>.txt per saved source, line n = the corpus's line n)
     python3 -I argus-claims.pyz grade next <run> --pass prove|disprove [--header-only] (session door)
@@ -53,6 +55,7 @@ import locate  # noqa: E402
 import mcp_server  # noqa: E402
 import merge_run  # noqa: E402
 import movement  # noqa: E402
+import rank  # noqa: E402
 import session  # noqa: E402
 
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -316,6 +319,32 @@ def cmd_list_accept(a):
     return 0
 
 
+def cmd_rank_next(a):
+    """: the ranker's shards, one JSON line each (or, with --header-only, each shard's header), and rank/plan.json."""
+    for line in _stage("rank next", lambda _argv: rank.rank_next(a.run), None):
+        print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_rank_accept(a):
+    """: the rankers' answers, checked and merged into ranking.json."""
+    print(json.dumps(_stage("rank accept", lambda _argv: rank.rank_accept(a.run, a.answers), None)))
+    return 0
+
+
+def cmd_select(a):
+    """: the claims to check, into claims.jsonl (claims-all.jsonl keeps the whole list) and selection.json."""
+    if a.from_settings:
+        if a.max is not None or a.importance is not None:
+            raise Refusal("INPUT_INVALID", "select: --from-settings takes no --max or --importance")
+        limit, floor = _stage("select", lambda _argv: rank.settings_for(a.run), None)
+    else:
+        limit = rank.DEFAULT_MAX if a.max is None else a.max
+        floor = rank.DEFAULT_IMPORTANCE if a.importance is None else a.importance
+    print(json.dumps(_stage("select", lambda _argv: rank.select(a.run, limit, floor), None)))
+    return 0
+
+
 def cmd_holdout_draw(a):
     """: the drawn ids on a holdout lease, and the holdout agent's task (or,, its header)."""
     line = _stage("holdout draw", lambda _argv: session.holdout_draw(a.run), None)
@@ -516,6 +545,24 @@ def parser():
     p.add_argument("run")
     p.add_argument("proposals", help='a JSON file: {"<shard>": {"new": [...], "reworded": [...]}}')
     p.set_defaults(func=cmd_list_accept)
+    p = sub.add_parser("rank", help="the ranker's shards, then its answers into ranking.json")
+    ranks = p.add_subparsers(dest="rank_command", required=True)
+    p = ranks.add_parser("next", help="print one task per shard and write rank/plan.json")
+    p.add_argument("run")
+    p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
+    p.set_defaults(func=cmd_rank_next)
+    p = ranks.add_parser("accept", help="check the rankers' answers and write ranking.json")
+    p.add_argument("run")
+    p.add_argument("answers", help='a JSON file: {"<shard>": {"ranking": [{"id", "importance", "why"}, ...]}}')
+    p.set_defaults(func=cmd_rank_accept)
+    p = sub.add_parser("select", help="keep the claims at or above an importance, in rank order, cut at a maximum: the "
+                                      "smaller limit wins; claims.jsonl holds them and claims-all.jsonl the whole list")
+    p.add_argument("run")
+    p.add_argument("--max", type=int, help=f"at most this many claims (default {rank.DEFAULT_MAX})")
+    p.add_argument("--importance", choices=rank.LABELS, help=f"this importance or higher (default {rank.DEFAULT_IMPORTANCE})")
+    p.add_argument("--from-settings", action="store_true",
+                   help="max and importance from <runs folder>/<run id>.onedroid.json, which onedroid audit writes")
+    p.set_defaults(func=cmd_select)
     p = sub.add_parser("holdout", help="the session door's holdout, drawn after both passes")
     holdout = p.add_subparsers(dest="holdout_command", required=True)
     p = holdout.add_parser("draw", help="draw the holdout's ids on a lease and print its task")

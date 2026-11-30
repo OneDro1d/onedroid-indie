@@ -51,7 +51,7 @@ import verdict as V  # noqa: E402
 VERSION = 2  # inputs_sha256, baseline and previous, and the holdout gate on a session run
 NOT_FINGERPRINTED_FILES = frozenset({"gates.json", "verdicts.jsonl", "register.jsonl", "todo.json", "report.md",
                                      "movement.json", "MOVEMENT.md", "model-calls.jsonl"})  # at the run's top
-NOT_FINGERPRINTED_DIRS = frozenset({"grade", "leases", "lister", "private", ".locks", ".tmp"})  # at the run's top
+NOT_FINGERPRINTED_DIRS = frozenset({"grade", "leases", "lister", "rank", "private", ".locks", ".tmp"})  # at the run's top
 NO_HOLDOUT = "no holdout.jsonl: a session run can't be published without one"
 FLIP_MARGIN = 1.5
 FLIP_FLOOR = 2
@@ -464,7 +464,9 @@ def g5_lister(run):
     if not path.exists():
         return _gate("G5", "soft", "n/a", detail="no lister-rejects.jsonl")
     rejects = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    accepted = sum(1 for c in V.load_jsonl(run / "claims.jsonl").values() if c.get("status") in ("new", "reworded"))
+    # a selected run: claims.jsonl holds the selection, claims-all.jsonl what the lister proposed and had accepted
+    listed = run / "claims-all.jsonl" if (run / "claims-all.jsonl").exists() else run / "claims.jsonl"
+    accepted = sum(1 for c in V.load_jsonl(listed).values() if c.get("status") in ("new", "reworded"))
     proposals = accepted + len(rejects)
     numbers = {"proposals": proposals, "rejects": len(rejects),
                "by_reason": dict(sorted(collections.Counter(r["reason"] for r in rejects).items()))}

@@ -1416,6 +1416,10 @@ def plugin_status(run_arg):
         step = "fetch"
     elif missing("claims.jsonl"):
         step = "list"
+    elif missing("checks.jsonl") and missing("ranking.json"):  # ranked and selected before checked
+        step = "rank"
+    elif missing("checks.jsonl") and missing("selection.json"):
+        step = "select"
     elif missing("checks.jsonl") or check_left(run, meta):  # (review 16 S1)
         step = "check"
     elif missing("prove.jsonl") or missing("disprove.jsonl"):

@@ -18,11 +18,11 @@ TIMEOUT = 300
 SPEC_MODULES = {"claims_harness", "corpus", "fetch", "gate", "gates", "grade_request", "locate", "merge_run",
                 "movement", "register", "todo", "verdict",  # "Today that is ..."
                 "check_blocks", "grade_loop", "grade_run", "grade_tools", "pass_rows", "transport",  # + slice 3c
-                "session", "mcp_server", "lister"}  # + step 2
+                "session", "mcp_server", "lister", "rank"}  # + step 2
 COMMANDS = (("init",), ("fetch",), ("check",), ("gates",), ("merge",), ("version",),  # step 1
             ("list", "next"), ("list", "accept"), ("grade", "next"), ("grade", "accept"),
             ("grade", "finish"), ("holdout", "draw"), ("holdout", "accept"), ("tools", "serve"),
-            ("plugin", "check"), ("plugin", "status"), ("grade", "launched"))  # for step 3's
+            ("plugin", "check"), ("plugin", "status"), ("grade", "launched"), ("rank", "next"), ("rank", "accept"), ("select",))  # for step 3's
 
 
 def toolkit_imports(root, start="cli"):
@@ -51,7 +51,7 @@ def build(toolkit, out):
 
 RESOURCES = ("prompts/preamble.md", "prompts/prove.md", "prompts/disprove.md", "schemas/answer.schema.json")  # 3c-12
 PLUGIN_FILES = (".claude-plugin/plugin.json", "hooks/hooks.json", "skills/run/SKILL.md", "agents/lister.md",
-                "agents/prover.md", "agents/disprover.md", "agents/holdout.md")  # amends 's list
+                "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md")  # amends 's list
 
 
 def copy_toolkit(dest):
@@ -108,7 +108,8 @@ class Build(unittest.TestCase):
                 self.assertEqual(data[rel], (TOOLKIT.parent / rel).read_bytes())
         self.assertNotIn(".claude-plugin/marketplace.json", data)  # it doesn't run
         self.assertEqual(sorted(n for n in data if n.startswith("agents/")),
-                         ["agents/disprover.md", "agents/holdout.md", "agents/lister.md", "agents/prover.md"])
+                         ["agents/disprover.md", "agents/holdout.md", "agents/lister.md", "agents/prover.md",
+                          "agents/ranker.md"])
 
     def test_3_37_a_missing_plugin_file_refuses_the_build(self):  # as
         for rel in PLUGIN_FILES:

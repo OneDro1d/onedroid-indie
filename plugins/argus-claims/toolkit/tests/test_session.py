@@ -2558,6 +2558,10 @@ class PluginStatus(Base):
         (self.run / "holdout.jsonl").write_text("", encoding="utf-8")
         self.assertStatus("gates")
         (self.run / "checks.jsonl").unlink()
+        self.assertStatus("rank")  # listed, not yet ranked: the ranker comes before check
+        (self.run / "ranking.json").write_text("{}", encoding="utf-8")
+        self.assertStatus("select")
+        (self.run / "selection.json").write_text("{}", encoding="utf-8")
         self.assertStatus("check")
         (self.run / "claims.jsonl").unlink()
         self.assertStatus("list")
@@ -3162,6 +3166,8 @@ class StatusCheck(Base):
             c["sources"] = [{"url": "https://acme.example/", "locator": "sources/page.html L1"}]
         (self.run / "claims.jsonl").write_text("".join(json.dumps(c) + "\n" for c in claims), encoding="utf-8")
         (self.run / "checks.jsonl").unlink()
+        for name in ("ranking.json", "selection.json"):  # ranked and selected before checked
+            (self.run / name).write_text("{}", encoding="utf-8")
         self.assertEqual(self.status(), "check")  # S1-c
         argv = ["claims_harness.py", "check", str(self.run), "--offline"]
         with contextlib.redirect_stdout(io.StringIO()):
