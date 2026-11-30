@@ -42,12 +42,12 @@ func TestHoldouts5(t *testing.T) {
 		{id: "toolu_b", cmd: "ls", out: "B\n", cwd: "b"},
 	})
 	chdirTest(t, dir2)
-	a = stopWith(t, dir2, tp2, block(`{"id":"C-002","text":"x","kind":"process","evidence":[{"command":"cd `+filepath.Join(dir2, "b")+` && ls","output_sha256":"`+sha("A\n")+`"}]}`))
+	a = stopWith(t, dir2, tp2, block(`{"id":"C-002","text":"x","kind":"process","evidence":[{"command":"`+jsonText("cd "+shellPath(filepath.Join(dir2, "b"))+" && ls")+`","output_sha256":"`+sha("A\n")+`"}]}`))
 	if strings.Contains(a["systemMessage"], "🟢 C-002") {
 		t.Errorf("folder a's output is 🟢 for `cd b && ls`: %v", a)
 	}
 	var o, e bytes.Buffer
-	if code := run([]string{"claims", "hash", "cd " + filepath.Join(dir2, "a") + " && ls"}, nil, &o, &e); code != 0 || !strings.HasPrefix(o.String(), sha("A\n")) {
+	if code := run([]string{"claims", "hash", "cd " + shellPath(filepath.Join(dir2, "a")) + " && ls"}, nil, &o, &e); code != 0 || !strings.HasPrefix(o.String(), sha("A\n")) {
 		t.Errorf("claims hash for folder a: %d %q %q", code, o.String(), e.String())
 	}
 }

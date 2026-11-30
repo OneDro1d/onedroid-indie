@@ -44,10 +44,10 @@ func TestHoldouts4LiveShapes(t *testing.T) {
 	chdirTest(t, dir)
 	sub := filepath.Join(dir, "sub")
 	var o, e bytes.Buffer
-	if code := run([]string{"claims", "hash", "cd " + sub + " && pwd"}, nil, &o, &e); code != 0 || !strings.HasPrefix(o.String(), sha("/root/sub\n")) {
+	if code := run([]string{"claims", "hash", "cd " + shellPath(sub) + " && pwd"}, nil, &o, &e); code != 0 || !strings.HasPrefix(o.String(), sha("/root/sub\n")) {
 		t.Fatalf("claims hash for the sub pwd: %d %q %q", code, o.String(), e.String())
 	}
-	a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"pwd in sub","kind":"process","evidence":[{"command":"cd `+sub+` && pwd","output_sha256":"`+sha("/root/sub\n")+`"}]}`))
+	a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"pwd in sub","kind":"process","evidence":[{"command":"`+jsonText("cd "+shellPath(sub)+" && pwd")+`","output_sha256":"`+sha("/root/sub\n")+`"}]}`))
 	if !strings.Contains(a["systemMessage"], "🟢 C-001") {
 		t.Errorf("the sub pwd cited with its cd is not 🟢: %v", a)
 	}

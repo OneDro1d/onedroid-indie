@@ -4,11 +4,30 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// shellPath is path as a Bash call writes it. A Windows temp path has backslashes, which a shell keeps only in quotes,
+// and a ~ in its short form (RUNNER~1), which onedroid's own reading of a command takes only in quotes.
+func shellPath(path string) string {
+	if strings.ContainsAny(path, `\~`) {
+		return "'" + path + "'"
+	}
+	return path
+}
+
+// jsonText is s inside a JSON string, for a row written out by hand (a Windows path has backslashes).
+func jsonText(s string) string {
+	b, _ := json.Marshal(s)
+	return strings.ReplaceAll(strings.Trim(string(b), `"`), `\u0026`, "&")
+}
+
+// submitCommand is the Bash call that submits the file at path.
+func submitCommand(path string) string { return "onedroid claims submit " + shellPath(path) }
 
 // Seen live (23 Nov, demo/live.sh on opus and fable): Claude Code refuses `onedroid claims submit <<'EOF' {"id":…}`
 // before it runs ("Contains brace with quote character (expansion obfuscation)"), so the documented call failed and the
@@ -27,7 +46,7 @@ func TestClaimsSubmitFromAWrittenFile(t *testing.T) {
 	}
 	submit := func(id, path string) (int, string) {
 		cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": id, "cwd": dir,
-			"tool_input": map[string]any{"command": "onedroid claims submit " + path}})
+			"tool_input": map[string]any{"command": submitCommand(path)}})
 		var out, errb bytes.Buffer
 		code := run([]string{"claims", "submit", path}, nil, &out, &errb)
 		return code, out.String() + errb.String()

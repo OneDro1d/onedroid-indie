@@ -66,7 +66,7 @@ func TestClaimsSubmitRecordsOnlyWhatWasWrittenAndReceived(t *testing.T) {
 				path = filepath.Join(dir, "onedroid-claims.jsonl")
 			}
 			cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": id, "cwd": dir,
-				"tool_input": map[string]any{"command": "onedroid claims submit " + path}})
+				"tool_input": map[string]any{"command": submitCommand(path)}})
 			var out, errb bytes.Buffer
 			code := run([]string{"claims", "submit", path}, nil, &out, &errb)
 			got := out.String() + errb.String()
@@ -127,7 +127,7 @@ func TestClaimsSubmitOnlyTheNamedFile(t *testing.T) {
 	cliHook(t, "PostToolUse", map[string]any{"tool_name": "Write", "tool_use_id": "w1", "cwd": dir, "tool_input": in,
 		"tool_response": map[string]any{"type": "create"}})
 	cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "s1", "cwd": dir,
-		"tool_input": map[string]any{"command": "onedroid claims submit " + path}})
+		"tool_input": map[string]any{"command": submitCommand(path)}})
 	other := filepath.Join(t.TempDir(), "onedroid-claims.jsonl")
 	os.WriteFile(other, []byte(r1+"\n"), 0o600)
 	var out, errb bytes.Buffer

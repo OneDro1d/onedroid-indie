@@ -43,8 +43,8 @@ func TestAbsolutePointersInsideDir(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("alpha\nbeta\ngamma\n"), 0o600)
 	outside := filepath.Join(t.TempDir(), "secret.txt")
 	os.WriteFile(outside, []byte("not yours\n"), 0o600)
-	block := `{"id":"C-001","text":"notes.txt line 3 is gamma","kind":"process","evidence":[{"file":"` + filepath.Join(dir, "notes.txt") + `","line":3}]}` + "\n" +
-		`{"id":"C-002","text":"the other file says so","kind":"process","evidence":[{"file":"` + outside + `","line":1}]}`
+	block := `{"id":"C-001","text":"notes.txt line 3 is gamma","kind":"process","evidence":[{"file":"` + jsonText(filepath.Join(dir, "notes.txt")) + `","line":3}]}` + "\n" +
+		`{"id":"C-002","text":"the other file says so","kind":"process","evidence":[{"file":"` + jsonText(outside) + `","line":1}]}`
 	cliHook(t, "SessionStart", map[string]any{"source": "startup"})
 	cliHook(t, "Stop", map[string]any{"last_assistant_message": "Done.\n```onedroid-claims\n" + block + "\n```"})
 	code, out, errs := witnessRun(t, "", "--dir", dir)

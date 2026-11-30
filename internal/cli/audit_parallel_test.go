@@ -66,7 +66,7 @@ func TestParallelCallsAfterACdProveNoFolder(t *testing.T) {
 		}
 	}
 	// naming the folder on the cited side does not help: where the call ran is what is not known
-	a := stopWith(t, dir, tp, block(`{"id":"C-002","text":"a","kind":"process","evidence":[{"command":"cd `+sub+` && echo a","output_sha256":"`+sha("a\n")+`"}]}`))
+	a := stopWith(t, dir, tp, block(`{"id":"C-002","text":"a","kind":"process","evidence":[{"command":"`+jsonText("cd "+shellPath(sub)+" && echo a")+`","output_sha256":"`+sha("a\n")+`"}]}`))
 	if strings.Contains(a["systemMessage"], "🟢 C-002") {
 		t.Errorf("`cd <folder> && <call>` for a call beside a cd in one message is 🟢: %v", a)
 	}

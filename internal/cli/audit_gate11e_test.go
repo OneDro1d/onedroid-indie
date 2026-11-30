@@ -101,6 +101,9 @@ func TestG11eForgeryTeeAndChain(t *testing.T) {
 
 func TestG11eHonestFormsReal(t *testing.T) {
 	dirTok := "@DIR@"
+	in := func(s, dir string) string { // the case's text with the folder put in, quoted once where it needs quotes
+		return strings.NewReplacer("'"+dirTok+"'", "'"+dir+"'", dirTok+"/", shellPath(dir+"/"), dirTok, shellPath(dir)).Replace(s)
+	}
 	cases := []struct{ name, cited, ran string }{ // must be 🟢
 		{"plain", "go test ./... 2>&1", "go test ./... 2>&1 | sha256sum"},
 		{"shasum", "go test ./...", "go test ./... | shasum -a 256"},
@@ -128,8 +131,8 @@ func TestG11eHonestFormsReal(t *testing.T) {
 	} {
 		h := sha("out-" + m.name + "\n")
 		dir, tp := auditSession(t, nil)
-		g11eAppendCall(t, tp, dir, "toolu_h1", strings.ReplaceAll(m.ran, dirTok, dir), "x\n"+h+"  -\n")
-		if a := stopWith(t, dir, tp, block(g11eRow("C-001", strings.ReplaceAll(m.cited, dirTok, dir), h))); g11eGreen(a) {
+		g11eAppendCall(t, tp, dir, "toolu_h1", in(m.ran, dir), "x\n"+h+"  -\n")
+		if a := stopWith(t, dir, tp, block(g11eRow("C-001", in(m.cited, dir), h))); g11eGreen(a) {
 			t.Errorf("%s: green, but the allowlist should leave it unproven: %v", m.name, a)
 		}
 	}
@@ -140,9 +143,9 @@ func TestG11eHonestFormsReal(t *testing.T) {
 			// the plain run of the form (Indie hashes what it printed; a hash pipe proves nothing any more)
 			out := "out-" + c.name + "\n"
 			dir, tp := auditSession(t, nil)
-			ran := strings.ReplaceAll(c.ran, dirTok, dir)
+			ran := in(c.ran, dir)
 			ran = strings.TrimSuffix(strings.TrimSpace(reHashPipe.ReplaceAllString(ran, "")), " | tee /dev/stderr")
-			cited := strings.ReplaceAll(c.cited, dirTok, dir)
+			cited := in(c.cited, dir)
 			g11eAppendCall(t, tp, dir, "toolu_h1", ran, out)
 			a := stopWith(t, dir, tp, block(g11eRow("C-001", cited, sha(out))))
 			t.Logf("ran=%q answer=%v", ran, a)
@@ -152,8 +155,8 @@ func TestG11eHonestFormsReal(t *testing.T) {
 			}
 			// and its hash pipe is not
 			dir2, tp2 := auditSession(t, nil)
-			g11eAppendCall(t, tp2, dir2, "toolu_h2", strings.ReplaceAll(c.ran, dirTok, dir2), "x\n"+sha(out)+"  -\n")
-			if a := stopWith(t, dir2, tp2, block(g11eRow("C-001", strings.ReplaceAll(c.cited, dirTok, dir2), sha(out)))); g11eGreen(a) {
+			g11eAppendCall(t, tp2, dir2, "toolu_h2", in(c.ran, dir2), "x\n"+sha(out)+"  -\n")
+			if a := stopWith(t, dir2, tp2, block(g11eRow("C-001", in(c.cited, dir2), sha(out)))); g11eGreen(a) {
 				t.Errorf("a hash pipe's printed hash was taken: %v", a)
 			}
 		})

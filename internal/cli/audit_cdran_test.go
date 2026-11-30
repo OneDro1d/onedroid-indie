@@ -124,7 +124,7 @@ func TestCdFolderSidesAndShellCharacters(t *testing.T) {
 		t.Skip("no symlinks here:", err)
 	}
 	h := sha("abc")
-	if !hashOfRunIn(h, "cd "+link+" && ls", "ls", "abc", "/w", real) || !hashOfRunIn(h, "cd "+real+" && ls", "ls", "abc", "/w", link) {
+	if !hashOfRunIn(h, "cd "+shellPath(link)+" && ls", "ls", "abc", "/w", real) || !hashOfRunIn(h, "cd "+shellPath(real)+" && ls", "ls", "abc", "/w", link) {
 		t.Error("a symlink to the folder on the cited side, or on the ran side, is that folder")
 	}
 	for _, c := range []string{"cd +1 && ls", "cd =ls && ls", "cd @x && ls", "cd %1 && ls", "cd :x && ls", "cd ,x && ls"} {

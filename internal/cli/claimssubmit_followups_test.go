@@ -29,7 +29,7 @@ func fuWrite(t *testing.T, dir, id, content string) string {
 
 func fuSubmitCall(t *testing.T, dir, id, path string) map[string]any {
 	t.Helper()
-	in := map[string]any{"command": "onedroid claims submit " + path}
+	in := map[string]any{"command": submitCommand(path)}
 	cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": id, "cwd": dir, "tool_input": in})
 	return in
 }
