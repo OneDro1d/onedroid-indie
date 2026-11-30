@@ -198,6 +198,8 @@ The full guide, with credentials, pause, checkpoints and the plane:
   - `git push` carries the commit lines.
   - `onedroid post` and `onedroid report --pr` call GitHub, through `gh`, or with `GH_TOKEN` /
     `GITHUB_TOKEN` when `gh` is not installed.
+  - `onedroid audit` sends the page or file you name, and the claims found in it, to Claude Code's model and to the
+    claim witness, once you agreed to it in a terminal.
   - `onedroid connect` enrols this machine with a plane you name. From then on, until
     `onedroid disconnect`, the session record (summaries included) and usage rows are sent there
     after each turn, as are `onedroid sync` and `onedroid evidence push`. `onedroid runner` takes
@@ -280,6 +282,39 @@ Claim records follow the open [OneDroid claims standard](https://github.com/OneD
 whose `check.py` checks them. When a message names `SPEC 13`, `SPEC 16`, a check such as `K13`, or a
 rule such as `VR-I11`, it means that section, check or rule of the standard's
 [SPEC.md](https://github.com/OneDro1d/onedroid-claims/blob/main/SPEC.md).
+
+### 4. Audit the claims of a page or a file
+
+`onedroid audit <https address|file>` lists the claims a page or a file makes, checks the most important ones for
+published evidence, and has the OneDroid claim witness check each. It prints the most the run can cost in witness
+credits before it starts. What it does, step by step: [docs/PRODUCT.md](docs/PRODUCT.md), claim B10.
+
+```sh
+onedroid audit https://example.com/pricing      # the first time: consent, asked in your terminal
+onedroid audit resume <run id>                  # start Claude Code again on a run that stopped
+```
+
+#### Run it from another agent or a script
+
+Any program that can run a command can start an audit: another Claude Code session, Codex, a CI job. Three conditions, and one flag:
+
+1. **A person's consent is on record in the store.** A person runs `onedroid audit <url|file>` once in a terminal and
+   answers yes. The answer is kept in that store's `config.json` (`$VALOR_HOME`, else `~/.valor`), not for the whole
+   machine: another user, or another `VALOR_HOME`, needs its own. With none on record and no terminal, the command
+   sends none of the page, does not start Claude Code, and exits 2. `--public` asks again in a terminal every time, so
+   a run without a terminal makes private records only. **The check sees a terminal, not a person:** a script that
+   answers through a pseudo-terminal passes it. Do not do that; the consent has to be a person's.
+2. **A claim witness key is in that store** (`onedroid claims remote key`), or in `ONEDROID_WITNESS_KEY`, on an account
+   with enough credits. **The key is not checked before Claude Code starts:** without one, the run does all of Claude's
+   work, at its full cost, and stops only at the witness step, with exit 2. Check first with `onedroid claims remote`.
+   With a key added later, `onedroid audit witness RUN` and `onedroid audit report RUN` finish such a run.
+3. **`claude` (Claude Code, signed in), `python3` 3.12 or newer, and `onedroid` are on the PATH**, whichever agent
+   calls. Only that `claude` and `python3` are there, and python's version, is checked before the start: not that Claude
+   Code is signed in, nor that `onedroid` is on the PATH, which the run's last two steps need. The audit runs in a
+   Claude Code session with Claude Opus 5.5 sub-agents, on that machine's Claude login or API key, and with that user's
+   Claude Code settings and hooks. The caller's own model does none of it.
+4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`). A run without it and without a terminal has not been
+   tested with a real audit.
 
 ## Connecting to an Enterprise plane (optional)
 

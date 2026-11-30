@@ -859,6 +859,30 @@ information, or information I am legally allowed to publish." every time. A loca
 - A rerun also finishes what a refusal left: an unkept answer, a missing share link, a missing record copy (the witness
   replays the same record for 0 credits).
 
+**From another agent or a script.** Any program that can run a command can start an audit. Three conditions, and one flag:
+1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
+   `internal/cli/auditcmd.go:411`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
+   `~/.valor`: `Home`, `internal/recorder/store.go:39`), so another user or another `VALOR_HOME` needs its own. With none
+   on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
+   read, to print the cost). `--public` needs a terminal every time, so a run without one makes private records only.
+   The check is that standard input is a character device (`isTerminal`, `internal/cli/claimsremote.go:297`). It
+   cannot tell a person from a script that answers through a pseudo-terminal. `/dev/null` is one such device: it
+   gives no answer, so the run is refused, with "not agreed; nothing was sent".
+2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
+   the file (`remoteKey`, `internal/cli/claimsremote.go:75`), on an account with enough credits. `onedroid audit witness`
+   refuses without one (`internal/cli/auditwitness.go:579`). Nothing looks for the key before Claude Code starts, so a
+   run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
+   remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
+   the run.
+3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:382`)
+   checks that the first two are there, and python's version. It does not check that Claude Code is signed in, nor
+   `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:50`). The audit
+   runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
+   Claude login or API key, whichever agent called it: the caller's own model does none of it.
+4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`; `claudeCommand`,
+   `internal/cli/auditcmd.go:359`). A run without it and without a terminal has not been
+   tested with a real audit.
+
 The first real run, on https://onedroid.ai/privacy (30 Nov 2026, witness step and report):
 
 ```
