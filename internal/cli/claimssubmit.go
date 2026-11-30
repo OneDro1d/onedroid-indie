@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ func claimsSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	file := ""
 	var read os.FileInfo // the file read, so only that file is removed (the second check of #25, N5)
 	var src io.Reader = stdin
+	var opened *os.File
 	switch {
 	case len(args) == 1 && recorder.ClaimsFile(args[0]):
 		// Only a regular file: not a link (its target is not the file the Write made) and not a FIFO or device, which
@@ -50,7 +52,7 @@ func claimsSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			fmt.Fprintln(stderr, "onedroid claims submit: NOT received: "+args[0]+" is not a regular file")
 			return 1
 		}
-		file, src = args[0], f
+		file, src, opened = args[0], f, f
 	case len(args) > 0:
 		fmt.Fprintln(stderr, "onedroid claims submit: the file must be named onedroid-claims*.jsonl\n"+usage)
 		return 2
@@ -82,6 +84,9 @@ func claimsSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	st := recorder.Store{Dir: recorder.Home()}
 	r := recorder.ReceiveSubmitted(st, os.Getenv("CLAUDE_CODE_SESSION_ID"), rows, file, 2*time.Minute)
 	if r.OK && file != "" {
+		if runtime.GOOS == "windows" {
+			opened.Close() // Windows removes no file that is open this way
+		} // elsewhere it stays open until after the removal: an open file's inode is not reused, so the same-file check holds
 		removeRead(file, read) // received: the file never stays in the person's folder, problems or not (N3)
 	}
 	if r.Why == recorder.NotFolder { // nothing can be received until the folder is fixed: say so before the rows' problems
