@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,12 @@ func shellPath(path string) string {
 		return "'" + path + "'"
 	}
 	return path
+}
+
+// jsonText is s inside a JSON string, for a row written out by hand (a Windows path has backslashes).
+func jsonText(s string) string {
+	b, _ := json.Marshal(s)
+	return strings.ReplaceAll(strings.Trim(string(b), `"`), `\u0026`, "&")
 }
 
 // submitCommand is the Bash call that submits the file at path.

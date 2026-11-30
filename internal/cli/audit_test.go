@@ -128,7 +128,7 @@ func TestStopAuditMarksAndSendsBack(t *testing.T) {
 	msg := "The tests fail.\n```onedroid-claims\n" + strings.Join([]string{
 		`{"id":"C-001","text":"Reverse is defined","kind":"rule","evidence":[{"file":"reverse.go","line":4}]}`,
 		`{"id":"C-002","text":"it is on line 50","kind":"rule","evidence":[{"file":"reverse.go","line":50}]}`,
-		`{"id":"C-003","text":"the hashed run","kind":"process","evidence":[{"command":"cd ` + dir + ` && go test ./... 2>&1","output_sha256":"` + hash + `"}]}`,
+		`{"id":"C-003","text":"the hashed run","kind":"process","evidence":[{"command":"` + jsonText("cd "+shellPath(dir)+" && go test ./... 2>&1") + `","output_sha256":"` + hash + `"}]}`,
 		`{"id":"C-004","text":"vet is clean","kind":"process","evidence":[{"command":"go vet ./...","output_sha256":"` + strings.Repeat("ab", 32) + `"}]}`,
 		`{"id":"C-005","text":"no key in the file","kind":"negative","evidence":[{"file":"reverse.go","line":1}]}`,
 		`{"id":"C-006","text":"placeholder","kind":"process","evidence":[{"command":"go test ./...","output_sha256":"not-computed"}]}`,
