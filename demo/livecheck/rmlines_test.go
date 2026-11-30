@@ -90,7 +90,7 @@ func TestEveryPrintedRmRemovesOnlyTheRunFolder(t *testing.T) {
 		got := filepath.Join(t.TempDir(), "root")
 		// fd 3 is the terminal's stderr in live.sh; here both go to the output read below
 		script := shq + "\n" + root + "\n" + qroot + "\nprintf '%s' \"$ROOT\" >\"$GOT\"\nexec 3>&1 2>&1\n" + p.code + "\n"
-		cmd := exec.Command(sh, "-c", script)
+		cmd := shFile(t, sh, script)
 		cmd.Env = append(os.Environ(), "TMPDIR="+tmp, "GOT="+got, "REPORT=report.txt")
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -113,7 +113,7 @@ func TestEveryPrintedRmRemovesOnlyTheRunFolder(t *testing.T) {
 			if arg != want {
 				t.Errorf("live.sh:%d prints rm -rf %s; want the run folder quoted for a shell: rm -rf %s", p.line, arg, want)
 			}
-			back, err := exec.Command(sh, "-c", "printf '[%s]\\n' "+arg).CombinedOutput()
+			back, err := shFile(t, sh, "printf '[%s]\\n' "+arg+"\n").CombinedOutput()
 			if err != nil || string(back) != "["+string(run)+"]\n" {
 				t.Errorf("live.sh:%d: pasted, rm -rf %s removes %q (%v), not the run folder %q alone", p.line, arg, back, err, run)
 			}
@@ -123,4 +123,15 @@ func TestEveryPrintedRmRemovesOnlyTheRunFolder(t *testing.T) {
 		}
 	}
 	t.Logf("%d statements printing rm -rf run under a TMPDIR holding q' ~ 'z", len(prints))
+}
+
+// shFile is sh running script from a file. As `sh -c <script>`, the script is on sh's command line, where Git Bash on
+// Windows reads the backslashes its own way: the script that ran need not be the one written here.
+func shFile(t *testing.T, sh, script string) *exec.Cmd {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "script.sh")
+	if err := os.WriteFile(p, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return exec.Command(sh, filepath.ToSlash(p))
 }
