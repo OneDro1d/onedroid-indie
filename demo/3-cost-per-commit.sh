@@ -100,7 +100,7 @@ if command -v curl >/dev/null 2>&1; then
 	curl -s -o /dev/null -w '%{http_code}\n' --max-time 2 "http://127.0.0.1:$PORT/costs" >"$OUT" 2>&1
 	expect_not "the demo's dashboard stopped with it: nothing answers on its port any more" "^200$"
 fi
-UI_ARGS="--repo $WORK"
+UI_ARGS="--repo $(shq "$WORK")"
 
 say "7. A repository that has the hooks but did not opt in gets no cost line."
 PLAIN="$DEMO/plain"

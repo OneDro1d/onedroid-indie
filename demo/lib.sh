@@ -135,16 +135,21 @@ sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
 }
 
+# shq PATH : PATH quoted for a shell, each ' written '\'' , so a printed line to paste names only that path however
+# the folder is called (the same as live.sh's).
+shq() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+
 # finish : prints the result and how to look at what was recorded; exits 1 on any FAIL.
 finish() {
 	say "Result: $PASSED passed, $FAILED failed."
+	ENVQ="HOME=$(shq "$HOME") VALOR_HOME=$(shq "$VALOR_HOME") CLAUDE_CONFIG_DIR=$(shq "$CLAUDE_CONFIG_DIR") $(shq "$OD")"
 	cat <<EOF
 
 To look at this run in the dashboard (the same folder, nothing else; it runs in the background):
-  HOME='$HOME' VALOR_HOME='$VALOR_HOME' CLAUDE_CONFIG_DIR='$CLAUDE_CONFIG_DIR' '$OD' ui${UI_ARGS:+ $UI_ARGS}
+  $ENVQ ui${UI_ARGS:+ $UI_ARGS}
 When done, stop the dashboard, then remove the folder:
-  HOME='$HOME' VALOR_HOME='$VALOR_HOME' CLAUDE_CONFIG_DIR='$CLAUDE_CONFIG_DIR' '$OD' ui stop
-  rm -rf '$DEMO'
+  $ENVQ ui stop
+  rm -rf $(shq "$DEMO")
 EOF
 	[ "$FAILED" -eq 0 ]
 	exit $?
