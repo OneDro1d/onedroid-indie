@@ -28,6 +28,7 @@ type cliPlane struct {
 	mu      sync.Mutex
 	entries int
 	batches int
+	slow    time.Duration // how late a counted batch is answered
 	srv     *httptest.Server
 }
 
@@ -58,6 +59,7 @@ func newCLIPlane(t *testing.T) *cliPlane {
 			p.batches++
 			p.entries += len(b.Entries)
 			p.mu.Unlock()
+			time.Sleep(p.slow)
 			w.WriteHeader(202)
 			json.NewEncoder(w).Encode(map[string]any{"accepted": len(b.Entries), "stored": len(b.Entries), "duplicates": 0, "batch_id": b.BatchID})
 		default:
@@ -151,6 +153,7 @@ func TestAutoSyncAfterTurn(t *testing.T) {
 	t.Setenv("VALOR_HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	p := newCLIPlane(t)
+	p.slow = 350 * time.Millisecond // a sync outlives the count of its batch, as on a slow machine
 	hook := func(event, payload string) string {
 		t.Helper()
 		cmd := exec.Command(valorBin, "hook", "claude", event)
@@ -189,6 +192,20 @@ func TestAutoSyncAfterTurn(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	// A running sync looks for new entries again after each answer, so it would deliver the next turn's too: wait
+	// until it is over, not only until its batch is counted.
+	idle := func() {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			if _, err := os.Lstat(filepath.Join(plane.Dir(home), "sync.lock")); os.IsNotExist(err) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the sync did not end")
+			}
+		}
+	}
+	idle()
 	// The next turn within two minutes does not sync again.
 	b0, _ := p.counts()
 	hook("Stop", s)
@@ -210,6 +227,7 @@ func TestAutoSyncAfterTurn(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	idle()
 	if backlog, _ := plane.Backlog(home, time.Now()); backlog != 0 {
 		t.Errorf("not delivered after the session's end: %d", backlog)
 	}

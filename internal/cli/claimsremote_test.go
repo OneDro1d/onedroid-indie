@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -813,7 +814,21 @@ func TestRemoteACachedAnswerServesLaterTurns(t *testing.T) {
 // ---------- failures of the service ----------
 
 func TestRemote402StopsTheTurnsRemainingSends(t *testing.T) {
-	f := &rcFake{reply: func(rcCall) rcReply { return rcRefusal(402, "insufficient_credits") }}
+	// The refusals wait until all the parallel sends are in: a send that starts after the first refusal is rightly not
+	// made, so without this a slow start gives fewer calls.
+	f := &rcFake{}
+	var in atomic.Int32
+	all := make(chan struct{})
+	f.reply = func(rcCall) rcReply {
+		if in.Add(1) == remoteParallel {
+			close(all)
+		}
+		select {
+		case <-all:
+		case <-time.After(5 * time.Second):
+		}
+		return rcRefusal(402, "insufficient_credits")
+	}
 	dir, tp, _ := rcStart(t, f, nil, "show")
 	run([]string{"claims", "fix", "off"}, nil, io.Discard, io.Discard)
 	var rows []string
