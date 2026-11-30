@@ -44,12 +44,14 @@ const (
 const DefaultURL = "https://evidence.onedroid.ai/mcp"
 
 const (
-	maxAnswer     = 8 << 20 // an answer carries the signed record and its disclosure, never the evidence bytes
-	protocol      = "2025-06-18"
-	defaultWait   = 30 // seconds the witness may take before it answers with a job instead
-	perCallLimit  = 90 * time.Second
-	maxStatement  = 4000
-	maxEvidenceGo = 20
+	maxAnswer       = 8 << 20 // an answer carries the signed record and its disclosure, never the evidence bytes
+	protocol        = "2025-06-18"
+	defaultWait     = 30 // seconds the witness may take before it answers with a job instead
+	perCallLimit    = 90 * time.Second
+	maxStatement    = 4000
+	maxEvidenceGo   = 20
+	maxEvidenceURL  = 2048
+	maxObservations = 100
 )
 
 // Options configure a client.
@@ -71,12 +73,26 @@ type Client struct {
 	poll time.Duration // how long to wait between claim_job calls for a pending check
 }
 
-// Evidence is one object sent with a claim: its bytes travel as base64.
+// The kinds of an Evidence item. The zero Kind is an object.
+const (
+	KindObject      = "object"      // bytes the client sends (the default)
+	KindURL         = "url"         // a page the witness fetches itself
+	KindObservation = "observation" // a page observation the witness already holds, by id
+)
+
+// Evidence is one item sent with a claim. Kind "" or "object": Bytes travel as base64 (Name, MediaType optional). Kind
+// "url": the witness fetches URL itself (Capture "page", the default, or "post"); MaxAge is how many seconds old an
+// observation of that URL it may reuse (0: a fresh one). Kind "observation": ObservationID names one the witness holds.
 type Evidence struct {
-	Slot      string
-	Name      string
-	MediaType string
-	Bytes     []byte
+	Slot          string
+	Kind          string
+	Name          string
+	MediaType     string
+	Bytes         []byte
+	URL           string
+	Capture       string
+	MaxAge        int
+	ObservationID string
 }
 
 // Claim is one claim_check call: the claim's five fields, its evidence, and a label for the record.
@@ -89,6 +105,10 @@ type Claim struct {
 	Evidence    []Evidence
 	Label       string
 	Attempt     int // part of the idempotency key: a retry of the same attempt resends the same bytes
+
+	// Public asks for a public record: options.visibility "public" and the top-level consent true the witness requires for
+	// it. False (the default) is a private record, sent exactly as before.
+	Public bool
 }
 
 // Result is what the witness signed.
@@ -102,6 +122,11 @@ type Result struct {
 	Envelope   json.RawMessage // the signed record, kept as sent
 	Disclosure json.RawMessage // the private record's {salt, body}, kept as sent
 	Judgment   json.RawMessage // judge.supports: the models' verified quotes, from the disclosure body
+
+	// Observations are the ids of the page observations the record relied on, read from the signed record: the
+	// observations of its url items, the ids of its observation items and its relied_on list, in the record's order, each
+	// once. A public record carries them in the signed payload; a private record only in its disclosure body.
+	Observations []string
 
 	// RelianceRequests is the signed detail's count of evidence passages that ask to be believed (judge.supports, from
 	// method 1.1.0): with a decision model it is the only sign that a judged-silent answer rested on self-vouching text.
@@ -272,16 +297,16 @@ func (c *Client) arguments(cl Claim) (map[string]any, error) {
 	}
 	ev := make([]map[string]any, 0, len(cl.Evidence))
 	for _, e := range cl.Evidence {
-		item := map[string]any{"slot": e.Slot, "kind": "object", "content_b64": base64.StdEncoding.EncodeToString(e.Bytes)}
-		if e.Name != "" {
-			item["name"] = cut(e.Name, 255)
-		}
-		if e.MediaType != "" {
-			item["media_type"] = e.MediaType
+		item, err := evidenceItem(e)
+		if err != nil {
+			return nil, err
 		}
 		ev = append(ev, item)
 	}
 	opts := map[string]any{"visibility": "private", "wait": defaultWait}
+	if cl.Public {
+		opts["visibility"] = "public"
+	}
 	if cl.Method == "judge.supports" {
 		// a private judge claim is refused unless the user allowed the evidence to go to the model vendors: turning the
 		// check on asks for exactly that consent, so it is always true here
@@ -293,6 +318,9 @@ func (c *Client) arguments(cl Claim) (map[string]any, error) {
 	if cl.Label != "" {
 		args["label"] = cut(cl.Label, 200)
 	}
+	if cl.Public {
+		args["consent"] = true // the witness refuses a public check without it
+	}
 	body, err := json.Marshal(args)
 	if err != nil {
 		return nil, err
@@ -300,6 +328,46 @@ func (c *Client) arguments(cl Claim) (map[string]any, error) {
 	sum := sha256.Sum256(append(body, []byte(fmt.Sprintf("\x00attempt=%d", cl.Attempt))...))
 	args["idempotency_key"] = hex.EncodeToString(sum[:])
 	return args, nil
+}
+
+// evidenceItem is one evidence item as claim_check takes it.
+func evidenceItem(e Evidence) (map[string]any, error) {
+	switch e.Kind {
+	case "", KindObject:
+		item := map[string]any{"slot": e.Slot, "kind": KindObject, "content_b64": base64.StdEncoding.EncodeToString(e.Bytes)}
+		if e.Name != "" {
+			item["name"] = cut(e.Name, 255)
+		}
+		if e.MediaType != "" {
+			item["media_type"] = e.MediaType
+		}
+		return item, nil
+	case KindURL:
+		if strings.TrimSpace(e.URL) == "" || len(e.URL) > maxEvidenceURL {
+			return nil, fmt.Errorf("claim: the url evidence %q has no address (or one over %d bytes)", e.Slot, maxEvidenceURL)
+		}
+		capture := e.Capture
+		if capture == "" {
+			capture = "page"
+		}
+		if capture != "page" && capture != "post" {
+			return nil, fmt.Errorf("claim: the url evidence %q has capture %q (page or post)", e.Slot, cut(capture, 20))
+		}
+		if e.MaxAge < 0 {
+			return nil, fmt.Errorf("claim: the url evidence %q has a negative max_age", e.Slot)
+		}
+		item := map[string]any{"slot": e.Slot, "kind": KindURL, "url": e.URL, "capture": capture}
+		if e.MaxAge > 0 {
+			item["max_age"] = e.MaxAge
+		}
+		return item, nil
+	case KindObservation:
+		if strings.TrimSpace(e.ObservationID) == "" {
+			return nil, fmt.Errorf("claim: the observation evidence %q has no id", e.Slot)
+		}
+		return map[string]any{"slot": e.Slot, "kind": KindObservation, "id": e.ObservationID}, nil
+	}
+	return nil, fmt.Errorf("claim: evidence %q has kind %q (object, url or observation)", e.Slot, cut(e.Kind, 20))
 }
 
 // open starts an MCP session: initialize, then notifications/initialized. It returns the session id.
@@ -511,10 +579,12 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 	}
 	var stmt struct {
 		Predicate struct {
-			Outcome string `json:"outcome"`
-			Finding any    `json:"finding"`
-			Reason  any    `json:"reason"`
-			Detail  struct {
+			Evidence []recordEvidence `json:"evidence"`
+			ReliedOn []recordEvidence `json:"relied_on"`
+			Outcome  string           `json:"outcome"`
+			Finding  any              `json:"finding"`
+			Reason   any              `json:"reason"`
+			Detail   struct {
 				RelianceRequests any `json:"reliance_requests"`
 			} `json:"detail"`
 		} `json:"predicate"`
@@ -533,6 +603,7 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 	if n, ok := stmt.Predicate.Detail.RelianceRequests.(float64); ok && n >= 1 && n <= 1e9 && n == float64(int(n)) {
 		r.RelianceRequests = int(n)
 	}
+	r.Observations = observationIDs(nil, stmt.Predicate.Evidence, stmt.Predicate.ReliedOn)
 	for _, n := range a.FailingTests {
 		if s, ok := n.(string); ok && strings.TrimSpace(s) != "" && len(r.FailingTests) < maxFailingTests {
 			r.FailingTests = append(r.FailingTests, s)
@@ -541,11 +612,14 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 	if len(a.Disclosure) > 0 {
 		var d struct {
 			Body struct {
-				Statement string          `json:"statement"`
-				Judgment  json.RawMessage `json:"judgment"`
+				Statement string           `json:"statement"`
+				Judgment  json.RawMessage  `json:"judgment"`
+				Evidence  []recordEvidence `json:"evidence"`
+				ReliedOn  []recordEvidence `json:"relied_on"`
 			} `json:"body"`
 		}
 		if json.Unmarshal(a.Disclosure, &d) == nil {
+			r.Observations = observationIDs(r.Observations, d.Body.Evidence, d.Body.ReliedOn)
 			r.Statement = d.Body.Statement
 			if len(d.Body.Judgment) > 0 && string(d.Body.Judgment) != "null" {
 				r.Judgment = d.Body.Judgment
@@ -553,6 +627,40 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 		}
 	}
 	return r, nil
+}
+
+// recordEvidence is one entry of a record's evidence list or relied_on list: {slot, kind: url, url, capture,
+// observations: [ids]}, {slot, kind: observation, id} or {id, kind: observation, signer, trusted} (README_CLAIM
+// "Observations", decision 42).
+type recordEvidence struct {
+	Kind         string   `json:"kind"`
+	ID           string   `json:"id"`
+	Observations []string `json:"observations"`
+}
+
+// observationIDs adds to ids the observation ids of the evidence entries and then of the relied_on entries, each once.
+func observationIDs(ids []string, lists ...[]recordEvidence) []string {
+	seen := map[string]bool{}
+	for _, id := range ids {
+		seen[id] = true
+	}
+	add := func(id string) {
+		if id = strings.TrimSpace(id); id != "" && !seen[id] && len(ids) < maxObservations {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, l := range lists {
+		for _, e := range l {
+			for _, id := range e.Observations {
+				add(id)
+			}
+			if e.Kind == KindObservation {
+				add(e.ID)
+			}
+		}
+	}
+	return ids
 }
 
 // refusal reads a non-200 HTTP answer: {"error": ..., "code": ...} when the gateway sends one.
