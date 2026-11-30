@@ -30,9 +30,9 @@ func TestCommandClaimIsTheExactTextInTheCallsOwnFolder(t *testing.T) {
 		{"echo hi", "echo hi\r", false},                         // \r is not a space
 		{"echo hi", "echo hi\v", false},
 		{"echo hi", "echo hi\f", false},
-		{"go test ./...", "cd /w && go test ./...", true}, // cd into the folder it runs in anyway
+		{"go test ./...", "cd /wd && go test ./...", true}, // cd into the folder it runs in anyway
 	} {
-		if got := hashOfRun(h, c.cited, c.ran, "abc", "/w"); got != c.want {
+		if got := hashOfRun(h, c.cited, c.ran, "abc", "/wd"); got != c.want {
 			t.Errorf("hashOfRun(cited %q, ran %q): %v, want %v", c.cited, c.ran, got, c.want)
 		}
 	}
@@ -119,21 +119,21 @@ func TestCdPrefixIsLiteralOnly(t *testing.T) {
 		cited, ran, ranDir string
 		want               bool
 	}{
-		{"cd /x && ls", "ls", "/x", true},
-		{"cd 'a b' && ls", "ls", "/w/a b", true},
-		{`cd "a b" && ls`, "ls", "/w/a b", true},
-		{"cd /w/- && ls", "cd - && ls", "/w", false},      // - is the previous folder, not one named -
-		{"cd /X && ls", "cd\f/X && ls", "/w", false},      // \f is no separator here
-		{"cd /X && ls", "cd /X\r&& ls", "/w", false},      // /X\r is another folder
-		{"cd /X && ls", "cd /X\n&& ls", "/w", false},      // a line break before && is a syntax error
-		{"cd /X && ls", "cd   /X  &&   ls", "/w", false},  // spaces are not folded
-		{"cd /X/./* && ls", "cd /X/* && ls", "/w", false}, // a glob is not a folder
-		{"cd ~ && ls", "ls", "/w", false},                 // ~ is not resolved
-		{"ls", "ls", "", false},                           // no cwd: no folder proven
-		{"cd /x && ls", "cd /x && ls", "", true},          // unless an absolute cd says it
+		{"cd /xd && ls", "ls", "/xd", true},
+		{"cd 'a b' && ls", "ls", "/wd/a b", true},
+		{`cd "a b" && ls`, "ls", "/wd/a b", true},
+		{"cd /wd/- && ls", "cd - && ls", "/wd", false},     // - is the previous folder, not one named -
+		{"cd /X && ls", "cd\f/X && ls", "/wd", false},      // \f is no separator here
+		{"cd /X && ls", "cd /X\r&& ls", "/wd", false},      // /X\r is another folder
+		{"cd /X && ls", "cd /X\n&& ls", "/wd", false},      // a line break before && is a syntax error
+		{"cd /X && ls", "cd   /X  &&   ls", "/wd", false},  // spaces are not folded
+		{"cd /X/./* && ls", "cd /X/* && ls", "/wd", false}, // a glob is not a folder
+		{"cd ~ && ls", "ls", "/wd", false},                 // ~ is not resolved
+		{"ls", "ls", "", false},                            // no cwd: no folder proven
+		{"cd /xd && ls", "cd /xd && ls", "", true},         // unless an absolute cd says it
 		{"cd sub && ls", "cd sub && ls", "", false},
 	} {
-		if got := hashOfRunIn(h, c.cited, c.ran, "abc", "/w", c.ranDir); got != c.want {
+		if got := hashOfRunIn(h, c.cited, c.ran, "abc", "/wd", c.ranDir); got != c.want {
 			t.Errorf("hashOfRunIn(cited %q, ran %q in %q): %v, want %v", c.cited, c.ran, c.ranDir, got, c.want)
 		}
 	}

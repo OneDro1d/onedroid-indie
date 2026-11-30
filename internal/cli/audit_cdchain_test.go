@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,13 +26,13 @@ func TestCdBeforeASeparatorIsNotProvenBySuccess(t *testing.T) {
 		"cd sub && echo a &! echo b",
 	} {
 		rest := ran[strings.Index(ran, "&& ")+3:]
-		if sameCommandAt(rest, "/w/sub", ran, "/w", true) {
+		if sameCommandAt(rest, "/wd/sub", ran, "/wd", true) {
 			t.Errorf("%q, succeeded, proves %q ran in sub", ran, rest)
 		}
-		if !sameCommandAt(ran, "/w", ran, "/w", true) {
+		if !sameCommandAt(ran, "/wd", ran, "/wd", true) {
 			t.Errorf("%q: the whole line in the folder it started in is not the call", ran)
 		}
-		if !sameCommandAt("cd /w && "+ran, "/elsewhere", ran, "/w", true) {
+		if !sameCommandAt("cd /wd && "+ran, "/elsewhere", ran, "/wd", true) {
 			t.Errorf("%q: `cd <start> && <the whole line>` is not the call", ran)
 		}
 	}
@@ -46,7 +47,7 @@ func TestCdBeforeASeparatorIsNotProvenBySuccess(t *testing.T) {
 		`cd sub && echo "a; b || c & d"`,
 	} {
 		rest := ran[strings.Index(ran, "&& ")+3:]
-		if !sameCommandAt(rest, "/w/sub", ran, "/w", true) {
+		if !sameCommandAt(rest, "/wd/sub", ran, "/wd", true) {
 			t.Errorf("%q, succeeded, does not prove %q ran in sub", ran, rest)
 		}
 	}
@@ -57,11 +58,11 @@ func TestCdBeforeASeparatorIsNotProvenBySuccess(t *testing.T) {
 func TestQuotedCdFolderStartingWithADash(t *testing.T) {
 	for _, ran := range []string{"cd '-' && x", `cd "-" && x`, "cd '-L' && x", "cd '--' && x", "cd '-P' && x", "cd '+1' && x", `cd "~" && x`} {
 		f := ran[4 : strings.Index(ran, " &&")-1]
-		if sameCommandAt("x", "/w/"+f, ran, "/w", true) {
+		if sameCommandAt("x", "/wd/"+f, ran, "/wd", true) {
 			t.Errorf("%q is read as a cd into the folder %q", ran, f)
 		}
 	}
-	if !sameCommandAt("x", "/w/a b", "cd 'a b' && x", "/w", true) || !sameCommandAt("x", "/w/.x", `cd ".x" && x`, "/w", true) {
+	if !sameCommandAt("x", "/wd/a b", "cd 'a b' && x", "/wd", true) || !sameCommandAt("x", "/wd/.x", `cd ".x" && x`, "/wd", true) {
 		t.Error("a quoted literal folder is no longer a cd folder")
 	}
 }
@@ -69,26 +70,30 @@ func TestQuotedCdFolderStartingWithADash(t *testing.T) {
 // A failed call proves its whole line, in the folder it started in: cited so, or as `cd <that folder> && <line>`
 // from another folder, which is what the send-back hint asks for; never the rest after its cd.
 func TestFailedCallCitedWholeOrFromItsStart(t *testing.T) {
+	w, wsub, other := "/wd", "/wd/sub", "/wd/other"
+	if runtime.GOOS == "windows" {
+		w, wsub, other = `C:\w`, `C:\w\sub`, `C:\w\other`
+	}
 	ran := "cd sub && go-test-stub"
-	if !sameCommandAt(ran, "/w", ran, "/w", false) {
+	if !sameCommandAt(ran, w, ran, w, false) {
 		t.Error("the whole failed line, in its start folder, is not the call")
 	}
-	if !sameCommandAt("cd /w && "+ran, "/w/sub", ran, "/w", false) {
+	if !sameCommandAt("cd "+shellPath(w)+" && "+ran, wsub, ran, w, false) {
 		t.Error("`cd <start> && <the failed line>` from the folder the session is in is not the call")
 	}
-	if sameCommandAt("go-test-stub", "/w/sub", ran, "/w", false) {
+	if sameCommandAt("go-test-stub", wsub, ran, w, false) {
 		t.Error("the rest of a failed call is proven in its cd folder")
 	}
-	f, cite, ok := ranElsewhere(ran, "/w/sub", ran, "/w", false)
-	if !ok || f != "/w" || cite != "cd /w && "+ran {
+	f, cite, ok := ranElsewhere(ran, wsub, ran, w, false)
+	if !ok || f != w || cite != "cd "+shellPath(w)+" && "+ran {
 		t.Fatalf("ranElsewhere for the failed line cited from sub: %q %q %v", f, cite, ok)
 	}
-	if !sameCommandAt(cite, "/w/sub", ran, "/w", false) {
+	if !sameCommandAt(cite, wsub, ran, w, false) {
 		t.Errorf("the hint's own citation %q does not match the call", cite)
 	}
 	// a failed call with no cd of its own, in another folder: the hint `cd <its folder> && <it>` matches it
-	f, cite, ok = ranElsewhere("echo a", "/w", "echo a", "/w/other", false)
-	if !ok || cite != "cd /w/other && echo a" || !sameCommandAt(cite, "/w", "echo a", "/w/other", false) {
+	f, cite, ok = ranElsewhere("echo a", w, "echo a", other, false)
+	if !ok || cite != "cd "+shellPath(other)+" && echo a" || !sameCommandAt(cite, w, "echo a", other, false) {
 		t.Errorf("the hint for a failed call in another folder: %q %q %v", f, cite, ok)
 	}
 }
@@ -137,5 +142,44 @@ func TestCallLinesDifferingInFolderProveNothing(t *testing.T) {
 	a := stopWith(t, sub, tp, block(`{"id":"C-001","text":"a","kind":"process","evidence":[{"command":"echo a","output_sha256":"`+sha("a\n")+`"}]}`))
 	if strings.Contains(a["systemMessage"], "🟢 C-001") {
 		t.Errorf("an id whose lines differ in folder is 🟢: %v", a)
+	}
+}
+
+// On Windows a cd folder that starts with `/` is Git Bash's, never one inside the session's folder: joined to it, a run
+// in <session>\\c\\src would prove a claim that says `cd /c/src`.
+func TestBashAbs(t *testing.T) {
+	for _, c := range []struct {
+		in, want string
+		abs      bool
+	}{
+		{"/c/src", "C:/src", true},
+		{"/D/a b", "D:/a b", true},
+		{"/c", "C:/", true},
+		{"/c/", "C:/", true},
+		{"/c/../x", "X:/", true}, // the drive X:, not C:/x
+		{"/c/../tmp", "/tmp", true},
+		{"/c/a/../b", "C:/b", true},
+		{"/w", "W:/", true}, // one letter is a drive
+		{"/wd", "/wd", true},
+		{"/wd/sub", "/wd/sub", true},
+		{"/tmp", "/tmp", true},
+		{"//server/share", "//server/share", true},
+		{"/", "/", true},
+		{"sub", "sub", false},
+		{"./c/src", "./c/src", false},
+		{"C:/src", "C:/src", false}, // filepath.IsAbs knows this one
+		{"", "", false},
+	} {
+		if got, abs := bashAbs(c.in); got != c.want || abs != c.abs {
+			t.Errorf("bashAbs(%q) = %q, %v; want %q, %v", c.in, got, abs, c.want, c.abs)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if sameCommandAt("cd /c/src && ls", `C:\p`, "ls", `C:\p\c\src`, true) {
+			t.Error("a run inside the session's folder proves `cd /c/src && ls`")
+		}
+		if !sameCommandAt("cd /c/src && ls", `C:\p`, "ls", `C:\src`, true) {
+			t.Error("a run in C:\\src does not prove `cd /c/src && ls`")
+		}
 	}
 }

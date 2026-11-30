@@ -247,7 +247,7 @@ func TestStopAuditReadsSubmittedClaims(t *testing.T) {
 }
 
 func TestCitedVariants(t *testing.T) {
-	if hashOfRun(sha(""), "go test ./...", "go test ./...", "", "/w") || hashOfRun(sha("\n"), "go test ./...", "go test ./...", "", "/w") {
+	if hashOfRun(sha(""), "go test ./...", "go test ./...", "", "/wd") || hashOfRun(sha("\n"), "go test ./...", "go test ./...", "", "/wd") {
 		t.Error("no recorded output (or none found) proves no hash, the hash of nothing included")
 	}
 	if !hashIn(sha("abc"), "abc") || hashIn(sha("abc"), "x "+sha("abc")+"  -") || hashIn(sha("abc"), "abd") {
@@ -260,10 +260,10 @@ func TestCitedVariants(t *testing.T) {
 	}{
 		// green: exactly the cited command ran as its own call, and the hash is the sha256 of what it printed
 		{"go test ./...", "go test ./...", "abc", true},
-		{"go test ./...", "go test ./...", "abc\n", false},       // the hash of exactly what it printed, not near it
-		{"go test ./...", "cd /w && go test ./...", "abc", true}, // cd into the session's own folder
-		{"cd /w && go test ./...", "go test ./...", "abc", true}, // cited with it, ran without
-		{"go test  ./...", "go test ./...", "abc", false},        // exactly the text that ran: no space folded
+		{"go test ./...", "go test ./...", "abc\n", false},        // the hash of exactly what it printed, not near it
+		{"go test ./...", "cd /wd && go test ./...", "abc", true}, // cd into the session's own folder
+		{"cd /wd && go test ./...", "go test ./...", "abc", true}, // cited with it, ran without
+		{"go test  ./...", "go test ./...", "abc", false},         // exactly the text that ran: no space folded
 		{"go test\t./...", "go test ./...", "abc", false},
 		{"cd /elsewhere && go test ./...", "cd /elsewhere && go test ./...", "abc", true},
 		// not green: a hash the shell printed, whatever the pipe
@@ -279,13 +279,13 @@ func TestCitedVariants(t *testing.T) {
 		{"go test ./...", "cd sub && go test ./...", "abc", false},
 		{"cd /tmp;echo LS&&echo B", "cd /tmp;echo LS&&echo B", "abc", true}, // the same text: its output is its own
 		{"echo LS&&echo B", "cd /tmp;echo LS&&echo B", "abc", false},        // a cd folder with ; is not a folder
-		{"go test ./...", "cd /w/;x/.. && go test ./...", "abc", false},     // cleans to /w, but bash runs x/.. after cd /w/
+		{"go test ./...", "cd /wd/;x/.. && go test ./...", "abc", false},    // cleans to /wd, but bash runs x/.. after cd /wd/
 		{"go test ./...", "go test ./...", "", false},                       // no output recorded: nothing to hash
 		{"echo 'a  b'", "echo 'a b'", "abc", false},                         // spaces inside quotes count
 		{"echo a\u00a0b", "echo a b", "abc", false},                         // a no-break space is not a space
 		{"echo 'a\tb'", "echo 'a b'", "abc", false},
 	} {
-		if got := hashOfRun(h, c.cited, c.ran, c.out, "/w"); got != c.want {
+		if got := hashOfRun(h, c.cited, c.ran, c.out, "/wd"); got != c.want {
 			t.Errorf("hashOfRun(cited %q, ran %q): %v, want %v", c.cited, c.ran, got, c.want)
 		}
 	}

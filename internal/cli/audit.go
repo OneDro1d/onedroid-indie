@@ -30,8 +30,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/claims"
@@ -336,6 +338,11 @@ func splitCd(c, dir string) (folder, rest string) {
 			return cleanDir(dir), c
 		}
 	}
+	if runtime.GOOS == "windows" {
+		if p, ok := bashAbs(t); ok {
+			return filepath.Clean(p), c[len(m[0]):]
+		}
+	}
 	if !filepath.IsAbs(t) {
 		if dir == "" {
 			return "", c[len(m[0]):]
@@ -343,6 +350,27 @@ func splitCd(c, dir string) (folder, rest string) {
 		t = filepath.Join(dir, t)
 	}
 	return filepath.Clean(t), c[len(m[0]):]
+}
+
+// bashAbs reads a folder as Git Bash does on Windows, when it starts with `/`: absolute, so it is never joined to the
+// folder the session is in. `/c/x` is C:/x; any other (`/tmp`, `/usr/src`) is in Git Bash's own tree, which onedroid does not
+// know, and stays as written: no Windows folder equals it.
+func bashAbs(t string) (string, bool) {
+	if !strings.HasPrefix(t, "/") {
+		return t, false
+	}
+	if strings.HasPrefix(t, "//") {
+		return t, true // a share
+	}
+	t = path.Clean(t) // before the drive is read: `/c/../tmp` is /tmp, not C:/tmp
+	if len(t) >= 2 && (t[1] >= 'a' && t[1] <= 'z' || t[1] >= 'A' && t[1] <= 'Z') && (len(t) == 2 || t[2] == '/') {
+		rest := t[2:]
+		if rest == "" {
+			rest = "/"
+		}
+		return strings.ToUpper(t[1:2]) + ":" + rest, true
+	}
+	return t, true
 }
 
 // trimEnds takes ASCII spaces, tabs and line breaks (\n) off both ends of a command, which the shell ignores there;

@@ -16,16 +16,16 @@ func TestHoldouts5(t *testing.T) {
 		name, cited, ran, ranDir string
 		want                     bool
 	}{
-		{"quoted folder with a space, cited quoted", "cd '/w/a b' && ls", "ls", "/w/a b", true},
-		{"double-quoted folder, ran plain in it", `cd "/w/a b" && ls`, "ls", "/w/a b", true},
-		{"empty quotes are no folder", "cd '' && ls", "ls", "/w", false},
-		{"dotdot folder cleans", "cd sub/.. && ls", "ls", "/w", true},
+		{"quoted folder with a space, cited quoted", "cd '/wd/a b' && ls", "ls", "/wd/a b", true},
+		{"double-quoted folder, ran plain in it", `cd "/wd/a b" && ls`, "ls", "/wd/a b", true},
+		{"empty quotes are no folder", "cd '' && ls", "ls", "/wd", false},
+		{"dotdot folder cleans", "cd sub/.. && ls", "ls", "/wd", true},
 		{"two cds: one prefix is taken off each side, so this fails closed", "cd /a && cd /b && ls", "cd /b && ls", "/a", false},
-		{"tab after cd is not the form", "cd\t/x && ls", "ls", "/x", false},
-		{"trailing && with no command", "cd /x && ", "", "/x", false},
-		{"cd only", "cd /x", "cd /x", "/w", true},
+		{"tab after cd is not the form", "cd\t/xd && ls", "ls", "/xd", false},
+		{"trailing && with no command", "cd /xd && ", "", "/xd", false},
+		{"cd only", "cd /xd", "cd /xd", "/wd", true},
 	} {
-		if got := hashOfRunIn(h, c.cited, c.ran, "abc", "/w", c.ranDir); got != c.want {
+		if got := hashOfRunIn(h, c.cited, c.ran, "abc", "/wd", c.ranDir); got != c.want {
 			t.Errorf("%s: hashOfRunIn(cited %q, ran %q in %q): %v, want %v", c.name, c.cited, c.ran, c.ranDir, got, c.want)
 		}
 	}
