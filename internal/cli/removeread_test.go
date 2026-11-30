@@ -14,10 +14,20 @@ func TestRemoveReadRemovesOnlyTheFileItRead(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "onedroid-claims.jsonl")
 	os.WriteFile(path, []byte("read\n"), 0o600)
-	read, err := os.Lstat(path)
-	if err != nil {
-		t.Fatal(err)
+	// as claimsSubmit does: what the open file says it is. (On Windows an Lstat's identity is looked up by path, later.)
+	stat := func() os.FileInfo {
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi
 	}
+	read := stat()
 	// another file of the same size renamed into place after the read (the second check of #28: a size check passed)
 	other := filepath.Join(dir, "other")
 	os.WriteFile(other, []byte("diff\n"), 0o600)
@@ -29,8 +39,7 @@ func TestRemoveReadRemovesOnlyTheFileItRead(t *testing.T) {
 		t.Errorf("a file the command never read was removed or changed: %q %v", b, err)
 	}
 	// the file it read is removed
-	now, _ := os.Lstat(path)
-	removeRead(path, now)
+	removeRead(path, stat())
 	if _, err := os.Lstat(path); err == nil {
 		t.Errorf("the file it read is still there")
 	}
