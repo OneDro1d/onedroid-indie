@@ -187,7 +187,7 @@ func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
 		"Bash(onedroid audit report *)",
-		"Write(" + runs + "/**)",
+		"Edit(/" + runs + "/**)",
 		"--",
 		"/argus-claims:run new r1 example.com example.com " + filepath.Join(runs, "r1.sources.json") + " none none none"}
 	if strings.Join(a, "\n") != strings.Join(want, "\n") {

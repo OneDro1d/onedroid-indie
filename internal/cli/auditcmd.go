@@ -283,7 +283,10 @@ func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bo
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
 		"Bash(onedroid audit report *)",
-		"Write(" + filepath.ToSlash(runs) + "/**)",
+		// Claude Code matches every file write against Edit rules (a Write rule is never matched, it warns so), and an
+		// absolute path in a rule starts with "//" ("/path" is relative to the settings' folder). Found by the first real
+		// run on 29 Nov 2026: with Write(...) the session could not write the lister's answer and stopped at step 4.
+		"Edit(/" + filepath.ToSlash(runs) + "/**)",
 	}
 	if strings.ContainsAny(publisher, " ") {
 		publisher = `"` + publisher + `"`
