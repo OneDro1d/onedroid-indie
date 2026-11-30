@@ -102,7 +102,7 @@ func TestResolver(t *testing.T) {
 	}
 	if runtime.GOOS == "windows" {
 		bash := "/" + string([]rune(NormPath(a))[0]) + NormPath(a)[2:] + "/sub"
-		if got := r.Worktree(bash); got != NormPath(a) {
+		if got := r.Worktree(bash); got != RealKey(a) {
 			t.Errorf("Git Bash path %q = %q", bash, got)
 		}
 	}

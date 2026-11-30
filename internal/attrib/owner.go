@@ -133,6 +133,12 @@ func (r *Resolver) Worktree(p string) string {
 	return found
 }
 
+// shortName says whether a path's last name may be a Windows short (8.3) name, as in C:\Users\RUNNER~1: not a link,
+// yet git prints the folder by its long name, which EvalSymlinks gives.
+func shortName(p string) bool {
+	return runtime.GOOS == "windows" && strings.Contains(filepath.Base(p), "~")
+}
+
 // realPath is dir with its symbolic links resolved. A path that does not exist (a file not yet
 // written) keeps its missing tail under its deepest existing folder, resolved. Answers are
 // cached per path, so the folders of many files cost one lookup each.
@@ -145,7 +151,7 @@ func (r *Resolver) realPath(dir string) string {
 	if parent := filepath.Dir(dir); parent != dir {
 		// One lstat per new path; its folders are resolved once and cached.
 		out = filepath.Join(r.realPath(parent), filepath.Base(dir))
-		if fi, err := os.Lstat(out); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if fi, err := os.Lstat(out); err == nil && (fi.Mode()&os.ModeSymlink != 0 || shortName(out)) {
 			if real, err := filepath.EvalSymlinks(out); err == nil {
 				out = real
 			}
