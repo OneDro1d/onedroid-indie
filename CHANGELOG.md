@@ -2,9 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.3.0 (30 Nov 2026)
 
 `onedroid audit` checks the claims a web page or a local file makes. Linux and macOS, as before.
+
+What to expect from the witness, from the first two real runs: the word-for-word quote checks and the page checks
+carry the weight. The judge rarely confirms prose from cited passages alone: on onedroid.ai/privacy it found 0 of 6
+judged claims supported or contradicted (all "judged-silent"), and a 36-claim batch with another judge model found 5.
+A judged-silent answer says the cited passages do not settle the claim; it is not a verdict against the graders.
 
 - `onedroid audit <https address or file>` starts Claude Code with the argus-claims plugin, which ships inside the
   binary (it is also in this repository, and `/plugin marketplace add OneDro1d/onedroid-indie` adds it). The plugin
