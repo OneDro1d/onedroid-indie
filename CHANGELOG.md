@@ -31,7 +31,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   fragment); each EVIDENCED or CONTRADICTED claim is judged against the evidence its verdict cites (`judge.supports`).
   Every record is kept, and a private record also gets a share link (30 days, or `--share-days`). A claim with
   no evidence published is not sent; its line says why. A second run sends nothing that is already answered.
-- Then `onedroid audit report RUN` writes `report.md` and `report.html` in the run folder: the pages, the totals, and
+- Then `onedroid audit report RUN` writes `audit-report.md` and `audit-report.html` in the run folder, beside the argus `report.md`: the pages, the totals, and
   for each claim its words, its page and line, its verdict, and the witness's statement, outcome and link.
 - The first run asks for your consent in the terminal, and says what is sent and where: the page's text and the claims go
   to the OneDroid claim witness, and claims with their evidence go on through it to AI models. Nothing is sent without it.

@@ -166,8 +166,8 @@ func TestAuditReportShowsTheRankingTheLabelsAndWhatWasLeftOut(t *testing.T) {
 	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
 		t.Fatalf("report exit %d\n%s", code, e.stderr.String())
 	}
-	md := readFile(t, filepath.Join(e.run, "report.md"))
-	html := readFile(t, filepath.Join(e.run, "report.html"))
+	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
+	html := readFile(t, filepath.Join(e.run, "audit-report.html"))
 	for _, want := range []string{
 		"claims: 5 listed, 3 selected (importance high or higher, at most 25); left out: high 0, medium 1, low 1",
 		"The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one.",
@@ -209,7 +209,7 @@ func TestAuditReportOfARunThatWasNeverRankedStillWorks(t *testing.T) {
 	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
 		t.Fatalf("report exit %d\n%s", code, e.stderr.String())
 	}
-	md := readFile(t, filepath.Join(e.run, "report.md"))
+	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
 	if !strings.Contains(md, "claims: 3 (no ranking or selection was made: every listed claim is here)") || strings.Contains(md, "rank:") {
 		t.Errorf("report:\n%s", md)
 	}

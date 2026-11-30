@@ -47,8 +47,31 @@ func TestAuditFixtureRunWitnessThenReportMatchesTheExpectedFiles(t *testing.T) {
 	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
 		t.Fatalf("report exit %d\n%s", code, e.stderr.String())
 	}
-	goldenCheck(t, "report.md", readFile(t, filepath.Join(e.run, "report.md")))
-	goldenCheck(t, "report.html", readFile(t, filepath.Join(e.run, "report.html")))
+	goldenCheck(t, "report.md", readFile(t, filepath.Join(e.run, "audit-report.md")))
+	goldenCheck(t, "report.html", readFile(t, filepath.Join(e.run, "audit-report.html")))
+}
+
+// The argus merge step writes RUN/report.md; the audit report must never overwrite it (the first real run, 29 Nov 2026,
+// lost the merge report that way).
+func TestAuditReportLeavesTheArgusReportAlone(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	argus := "# the argus merge report\n"
+	if err := os.WriteFile(filepath.Join(e.run, "report.md"), []byte(argus), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
+		t.Fatalf("report exit %d\n%s", code, e.stderr.String())
+	}
+	if got := readFile(t, filepath.Join(e.run, "report.md")); got != argus {
+		t.Fatalf("the argus report.md was changed: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(e.run, "audit-report.md")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // the report step reads only the run's files: the expected witness.jsonl and the fixture give the expected report.
@@ -65,8 +88,8 @@ func TestAuditReportReadsOnlyTheRunFolder(t *testing.T) {
 	if code := run([]string{"audit", "report", dir}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d %s", code, errb.String())
 	}
-	md := readFile(t, filepath.Join(dir, "report.md"))
-	html := readFile(t, filepath.Join(dir, "report.html"))
+	md := readFile(t, filepath.Join(dir, "audit-report.md"))
+	html := readFile(t, filepath.Join(dir, "audit-report.html"))
 	for _, want := range []string{"## Pages", "## Totals", "claims: 5 listed, 3 selected", "argus verdicts: CONTRADICTED 1, EVIDENCED 1, NO EVIDENCE PUBLISHED 1",
 		"witness, judge.supports: SUPPORTED 2", "witness, match.text: SUPPORTED 2", "witness, quote.in-source: NOT_SUPPORTED 1, SUPPORTED 3",
 		"credits spent: 50 (quote checks 4, judged claims 22, page observations 0, keeps 8, shares 16)", "### C-001", "### C-002", "### C-003",

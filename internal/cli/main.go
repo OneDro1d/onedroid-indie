@@ -130,7 +130,7 @@ The black box for Claude Code (records every session on this machine; nothing le
                                            the claims and ranks them by importance; only the top ones are checked
                                            (default: high importance, at most 25; --max and --importance change it).
                                            The OneDroid claim witness then checks each of those claims and keeps a
-                                           record of it, and report.md and report.html list them with their rank,
+                                           record of it, and audit-report.md and audit-report.html list them with their rank,
                                            statement and link. It prints the most the run can cost before it starts.
                                            Private records unless --public (it asks you to confirm); the first run
                                            asks for your consent; nothing is sent over --max-credits (default 300)

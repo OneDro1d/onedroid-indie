@@ -14,7 +14,7 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
-// `onedroid audit report RUN`: RUN/report.md and RUN/report.html, from claims.jsonl, verdicts.jsonl and witness.jsonl.
+// `onedroid audit report RUN`: RUN/audit-report.md and RUN/audit-report.html (beside the argus merge report.md, which they never overwrite), from claims.jsonl, verdicts.jsonl and witness.jsonl.
 // The HTML is one file with its own style and no script. Both hold the records' share links, which are secrets of
 // whoever holds them; the report says so at the top.
 
@@ -345,12 +345,12 @@ func auditReport(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid audit report:", err)
 		return 3
 	}
-	for name, content := range map[string]string{"report.md": d.markdown(), "report.html": d.html()} {
+	for name, content := range map[string]string{"audit-report.md": d.markdown(), "audit-report.html": d.html()} {
 		if err := safefile.WriteAtomic(filepath.Join(runDir, name), []byte(content), 0o600); err != nil {
 			fmt.Fprintln(stderr, "onedroid audit report:", err)
 			return 1
 		}
 	}
-	fmt.Fprintf(stdout, "report: %s and %s\n", filepath.Join(runDir, "report.md"), filepath.Join(runDir, "report.html"))
+	fmt.Fprintf(stdout, "report: %s and %s\n", filepath.Join(runDir, "audit-report.md"), filepath.Join(runDir, "audit-report.html"))
 	return 0
 }

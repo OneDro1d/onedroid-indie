@@ -27,7 +27,7 @@ import (
 //
 //	onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]
 //	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
-//	onedroid audit report RUN        report.md and report.html of a run (auditreport.go)
+//	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
 //	onedroid audit resume RUN-ID [--print]   start Claude Code again on a run that stopped
 //
 // This is not the turn audit (audit.go), which marks the claims of an agent's own turn.

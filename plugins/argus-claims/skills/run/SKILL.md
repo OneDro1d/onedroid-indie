@@ -48,7 +48,7 @@ Each step is one Bash command that starts with T, except steps 11 and 12, which 
 10. T merge RUN, adding --baseline with the baseline folder unless it is none. Keep the last line gates printed and the lines merge printed.
 10a. T corpus export RUN.
 11. onedroid audit witness RUN. Exit 1: some witness calls were not sent: go on. Exit 2 or 3: stop, and show the user the command's last line of output as it is.
-12. onedroid audit report RUN. Then tell the user the run folder, the last line gates printed, the lines merge printed, and that report.md and report.html are in the run folder.
+12. onedroid audit report RUN. Then tell the user the run folder, the last line gates printed, the lines merge printed, and that audit-report.md and audit-report.html are in the run folder.
 
 ## Launching an agent
 
