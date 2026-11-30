@@ -61,6 +61,8 @@ type awFake struct {
 	checks      int
 	refuseShare func(n int) bool // n-th claim_share_create (1-based): true refuses it
 	shares      int
+	refuseKeep  func(n int) bool // n-th claim_keep (1-based): true refuses it
+	keeps       int
 }
 
 func awID(parts ...string) string {
@@ -132,6 +134,16 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			result = awTool(f.answerCheck(c))
 		case "claim_keep":
+			f.mu.Lock()
+			f.keeps++
+			nk := f.keeps
+			f.mu.Unlock()
+			if f.refuseKeep != nil && f.refuseKeep(nk) {
+				sc := map[string]any{"status": 403, "error": "keep_refused: refused", "code": "keep_refused"}
+				text, _ := json.Marshal(sc)
+				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}, "structuredContent": sc, "isError": true}
+				break
+			}
 			id, _ := c.Args["record_id"].(string)
 			vis := "private"
 			if c.Args["consent"] == true {
@@ -647,6 +659,46 @@ func TestAuditWitnessARerunMakesTheShareLinksThatWereRefused(t *testing.T) {
 	for _, l := range e.lines(t) {
 		if l.answered() && (l.Note != "" || !strings.Contains(l.Link, "token=")) {
 			t.Fatalf("no share link after the rerun: %+v", l)
+		}
+	}
+}
+
+func TestAuditWitnessARerunKeepsAnAnswerThatWasNotKept(t *testing.T) {
+	f := &awFake{refuseKeep: func(n int) bool { return n == 4 }}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("a refused keep is a failure: exit %d", code)
+	}
+	var notKept *witnessLine
+	ls := e.lines(t)
+	for i := range ls {
+		if strings.HasPrefix(ls[i].Note, "answered, not kept") {
+			notKept = &ls[i]
+		}
+	}
+	if notKept == nil {
+		t.Fatal("no line says its answer was not kept")
+	}
+	first := f.checksOf("")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("rerun: exit %d\n%s", code, e.stdout.String())
+	}
+	again := f.checksOf("")[len(first):]
+	if len(again) != 1 {
+		t.Fatalf("the rerun sent %d checks, want the 1 whose answer was not kept", len(again))
+	}
+	same := false
+	for _, c := range first {
+		if c.Args["idempotency_key"] == again[0].Args["idempotency_key"] {
+			same = true
+		}
+	}
+	if !same {
+		t.Fatal("the resend has a new idempotency key: the witness would make a second record")
+	}
+	for _, l := range e.lines(t) {
+		if l.key() == notKept.key() && (l.Note != "" || l.RecordID != notKept.RecordID || !strings.Contains(l.Link, "token=")) {
+			t.Fatalf("after the rerun: %+v (record was %s)", l, notKept.RecordID)
 		}
 	}
 }

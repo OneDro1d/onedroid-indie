@@ -343,9 +343,11 @@ func (a *witnessSession) save() error {
 	return safefile.WriteAtomic(filepath.Join(a.r.dir, "witness.jsonl"), buf.Bytes(), 0o600)
 }
 
-// line returns the planned line for l: the answered one from an earlier run when there is one, else l itself.
+// line returns the planned line for l: the answered one from an earlier run when there is one, else l itself. An answer
+// that was not kept is planned again: the file does not hold the signed record a keep needs, and the resend carries the
+// same idempotency key, so the witness answers the first record again rather than making a second.
 func (a *witnessSession) line(l witnessLine, earlier map[string]witnessLine) *witnessLine {
-	if old, ok := earlier[l.key()]; ok && old.answered() {
+	if old, ok := earlier[l.key()]; ok && old.answered() && !strings.HasPrefix(old.Note, "answered, not kept") {
 		p := old
 		a.lines = append(a.lines, &p)
 		a.byKey[p.key()] = &p
