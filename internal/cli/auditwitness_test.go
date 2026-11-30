@@ -874,7 +874,7 @@ func TestAuditWitnessWritesIndieClaimRowsThatInternalClaimsParses(t *testing.T) 
 	}
 	for i, w := range want {
 		r := rows[i]
-		if r.ID != w.id || r.Text != w.text || r.Kind != "quote" || r.QuoteValue() != w.text {
+		if r.ID != w.id || r.Text != w.text || r.Kind != "quote" || r.QuoteValue() != "" {
 			t.Fatalf("row %d: %+v", i, r)
 		}
 		var ev []map[string]any
@@ -888,7 +888,13 @@ func TestAuditWitnessWritesIndieClaimRowsThatInternalClaimsParses(t *testing.T) 
 		}
 	}
 	// every row is one line and has an id and the four fields the reader takes: the block reader finds all three
-	if got := claims.CheckedRows(raw); len(got) != 3 {
+	got := claims.CheckedRows(raw)
+	if len(got) != 3 {
 		t.Fatalf("CheckedRows found %d rows", len(got))
+	}
+	for _, c := range got {
+		if len(c.Problems) != 0 {
+			t.Fatalf("row %s is not a valid Indie row: %v", c.Claim.ID, c.Problems)
+		}
 	}
 }

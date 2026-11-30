@@ -268,7 +268,10 @@ func (r *auditRunData) pageURL(file string) string {
 	return ""
 }
 
-// auditClaimRows writes onedroid-claims.jsonl: one Indie claim row per claim, its words as text and quote.
+// auditClaimRows writes onedroid-claims.jsonl: one Indie claim row per claim, the page's words as its text, kind quote,
+// pointing at the saved page and line. It carries no `quote` field: in an Indie row that field is the exact text a
+// command printed and needs a command or test pointer (internal/claims), so a page sentence there would make every row
+// invalid. The page's words are checked word for word by the witness's quote.in-source instead.
 func (r *auditRunData) writeClaimRows() error {
 	var buf bytes.Buffer
 	for _, c := range r.claims {
@@ -280,9 +283,8 @@ func (r *auditRunData) writeClaimRows() error {
 			ID       string           `json:"id"`
 			Text     string           `json:"text"`
 			Kind     string           `json:"kind"`
-			Quote    string           `json:"quote"`
 			Evidence []map[string]any `json:"evidence"`
-		}{c.ID, c.Claim, "quote", c.Claim, []map[string]any{{"file": "sources/" + file, "line": claimLine(c)}}}
+		}{c.ID, c.Claim, "quote", []map[string]any{{"file": "sources/" + file, "line": claimLine(c)}}}
 		b, err := json.Marshal(row)
 		if err != nil {
 			return err
