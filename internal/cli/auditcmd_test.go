@@ -389,3 +389,62 @@ func TestAuditDefaultRunIDIsAUTCTimestamp(t *testing.T) {
 		t.Fatalf("run files %v", matches)
 	}
 }
+
+func TestAuditResumeStartsClaudeOnTheRunWithTheSameTools(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, out, errs := audit(t, "", "https://example.com/", "--run", "r1"); code != 0 {
+		t.Fatalf("start: %d\n%s\n%s", code, out, errs)
+	}
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	// the run skill makes the run folder; the fake claude does not, so make what resume looks for
+	if err := os.MkdirAll(filepath.Join(runs, "r1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runs, "r1", "run.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := audit(t, "", "resume", "r1", "--print")
+	if code != 0 {
+		t.Fatalf("resume: %d\n%s\n%s", code, out, errs)
+	}
+	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())
+	want := []string{"--plugin-dir", pluginDir, "--allowedTools",
+		"mcp__plugin_argus-claims_tools__*",
+		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
+		"Bash(onedroid audit witness *)",
+		"Bash(onedroid audit report *)",
+		"Edit(/" + runs + "/**)",
+		"-p",
+		"--",
+		"/argus-claims:run resume r1 none"}
+	if a := e.claudeArgs(t); strings.Join(a, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAuditResumeRefusesAMissingRunOrConsent(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	if code, _, errs := audit(t, "", "resume", "nope"); code != 2 || !strings.Contains(errs, "is missing") {
+		t.Fatalf("a missing run: %d %q", code, errs)
+	}
+	if code, _, errs := audit(t, "", "resume"); code != 2 || !strings.Contains(errs, "usage: onedroid audit resume") {
+		t.Fatalf("no id: %d %q", code, errs)
+	}
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	if err := os.MkdirAll(filepath.Join(runs, "r2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(runs, "r2", "run.json"), filepath.Join(runs, "r2.onedroid.json")} {
+		if err := os.WriteFile(p, []byte("{}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// the run exists but no consent is on record: nothing is started
+	if code, _, errs := audit(t, "", "resume", "r2"); code != 2 || !strings.Contains(errs, "no consent is on record") {
+		t.Fatalf("no consent: %d %q", code, errs)
+	}
+	if _, err := os.Stat(e.args); err == nil {
+		t.Fatal("claude was started without consent")
+	}
+}

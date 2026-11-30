@@ -28,6 +28,7 @@ import (
 //	onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]
 //	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        report.md and report.html of a run (auditreport.go)
+//	onedroid audit resume RUN-ID [--print]   start Claude Code again on a run that stopped
 //
 // This is not the turn audit (audit.go), which marks the claims of an agent's own turn.
 //
@@ -38,7 +39,8 @@ import (
 const (
 	auditUsageLine = "usage: onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]\n" +
 		"       onedroid audit witness RUN\n" +
-		"       onedroid audit report RUN\n"
+		"       onedroid audit report RUN\n" +
+		"       onedroid audit resume RUN-ID [--print]\n"
 
 	auditRunsFolder     = "argus-claims-runs"
 	auditDefaultShare   = 30
@@ -112,6 +114,8 @@ func auditCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return auditWitness(s, args[1:], stdout, stderr)
 		case "report":
 			return auditReport(args[1:], stdout, stderr)
+		case "resume":
+			return auditResume(s, args[1:], stdin, stdout, stderr)
 		}
 	}
 	return auditStart(s, args, stdin, stdout, stderr)
@@ -275,9 +279,84 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	return 0
 }
 
-// claudeArgs is Claude Code's command line for a run. The tools come one to an argument and the prompt after "--": the
-// option takes a list, and the prompt would be read as one more tool without it.
+// auditResume is `onedroid audit resume RUN-ID [--print]`: it starts Claude Code again on a run that stopped (its leases
+// ran out, a permission was missing, the session ended), from the step the run's own status names. It needs the run's
+// folder and settings under ./argus-claims-runs, and the consent given when the run was started; it asks nothing new.
+func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("audit resume", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
+	var rest []string
+	for len(args) > 0 {
+		if err := fs.Parse(args); err != nil {
+			return 2
+		}
+		args = fs.Args()
+		if len(args) > 0 {
+			rest = append(rest, args[0])
+			args = args[1:]
+		}
+	}
+	if len(rest) != 1 || !reAuditRunID.MatchString(rest[0]) {
+		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print]")
+		return 2
+	}
+	id := rest[0]
+	runs, err := filepath.Abs(auditRunsFolder)
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid audit resume:", err)
+		return 1
+	}
+	for _, p := range []string{filepath.Join(runs, id, "run.json"), filepath.Join(runs, id+".onedroid.json")} {
+		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+			fmt.Fprintf(stderr, "onedroid audit resume: %s is missing: run it from the folder the audit was started in\n", p)
+			return 2
+		}
+	}
+	if strings.TrimSpace(recorder.LoadConfig(s).AuditConsent) == "" {
+		fmt.Fprintln(stderr, "onedroid audit resume: no consent is on record, so nothing was started. Give it with onedroid audit <url|file> in a terminal.")
+		return 2
+	}
+	claude, code := auditTools(stderr)
+	if code != 0 {
+		return code
+	}
+	pluginDir := filepath.Join(s.Dir, "plugins", plugins.Name+"-"+kitVersion())
+	if err := os.MkdirAll(filepath.Dir(pluginDir), 0o755); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit resume: could not write the plugin:", err)
+		return 1
+	}
+	if _, err := plugins.Install(pluginDir, kitVersion()); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit resume: could not write the plugin:", err)
+		return 1
+	}
+	prompt := strings.Join([]string{"/argus-claims:run", "resume", id, "none"}, " ")
+	fmt.Fprintf(stdout, "onedroid audit: resuming run %s. Starting Claude Code with the argus-claims plugin.\n", id)
+	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, prompt, *printMode)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode()
+		}
+		fmt.Fprintln(stderr, "onedroid audit resume: could not start claude:", err)
+		return 1
+	}
+	return 0
+}
+
+// claudeArgs is Claude Code's command line for a new run.
 func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bool) []string {
+	if strings.ContainsAny(publisher, " ") {
+		publisher = `"` + publisher + `"`
+	}
+	prompt := strings.Join([]string{"/argus-claims:run", "new", id, domain, publisher, sources, "none", "none", "none"}, " ")
+	return claudeCommand(pluginDir, runs, prompt, print)
+}
+
+// claudeCommand is Claude Code's command line for one prompt to the run skill. The tools come one to an argument and the
+// prompt after "--": the option takes a list, and the prompt would be read as one more tool without it.
+func claudeCommand(pluginDir, runs, prompt string, print bool) []string {
 	tools := []string{
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
@@ -288,10 +367,6 @@ func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bo
 		// run on 29 Nov 2026: with Write(...) the session could not write the lister's answer and stopped at step 4.
 		"Edit(/" + filepath.ToSlash(runs) + "/**)",
 	}
-	if strings.ContainsAny(publisher, " ") {
-		publisher = `"` + publisher + `"`
-	}
-	prompt := strings.Join([]string{"/argus-claims:run", "new", id, domain, publisher, sources, "none", "none", "none"}, " ")
 	args := []string{"--plugin-dir", pluginDir, "--allowedTools"}
 	args = append(args, tools...)
 	if print {
