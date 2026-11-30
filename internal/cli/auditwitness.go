@@ -46,8 +46,10 @@ const (
 var auditCallTimeout = 6 * time.Minute
 
 var (
-	reAuditSrcRef   = regexp.MustCompile(`^sources/([^#\s]+)#L([0-9]+)(?:-([0-9]+))?$`)
-	reAuditRepoRef  = regexp.MustCompile(`^repo/([^#]+)#L([0-9]+)(?:-([0-9]+))?$`)
+	// The graders write a range as #L<n>-L<m> (prompts/prove.md and disprove.md), and #L<n>-<m> is read too. The first
+	// real run (29 Nov 2026) found that only the second form was read, so every range from a grader was refused.
+	reAuditSrcRef   = regexp.MustCompile(`^sources/([^#\s]+)#L([0-9]+)(?:-L?([0-9]+))?$`)
+	reAuditRepoRef  = regexp.MustCompile(`^repo/([^#]+)#L([0-9]+)(?:-L?([0-9]+))?$`)
 	reAuditURLRef   = regexp.MustCompile(`^(https://[^\s#]+)#[0-9]{3}$`)
 	reAuditLocator  = regexp.MustCompile(`^sources/([^\s]+)\s+(.*)$`)
 	reAuditFirstLn  = regexp.MustCompile(`L([0-9]+)`)

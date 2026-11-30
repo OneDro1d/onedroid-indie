@@ -854,6 +854,31 @@ func TestAuditWitnessRefusesAFolderThatIsNotARun(t *testing.T) {
 	}
 }
 
+// The graders' own range form (#L<n>-L<m>, as prompts/prove.md asks) must be read: the first real run (29 Nov 2026) sent
+// no judged claim because only #L<n>-<m> was.
+func TestAuditWitnessReadsTheGradersRangeForms(t *testing.T) {
+	for _, tc := range []struct {
+		ref, file, from, to string
+	}{
+		{"sources/onedroid.ai-privacy.html#L80-L82", "onedroid.ai-privacy.html", "80", "82"},
+		{"sources/a.md#L80-82", "a.md", "80", "82"},
+		{"sources/a.md#L7", "a.md", "7", ""},
+	} {
+		m := reAuditSrcRef.FindStringSubmatch(tc.ref)
+		if m == nil || m[1] != tc.file || m[2] != tc.from || m[3] != tc.to {
+			t.Fatalf("%s: %q", tc.ref, m)
+		}
+	}
+	if m := reAuditRepoRef.FindStringSubmatch("repo/README.md#L3-L9"); m == nil || m[1] != "README.md" || m[2] != "3" || m[3] != "9" {
+		t.Fatalf("repo range: %q", m)
+	}
+	for _, bad := range []string{"sources/a.md#L3-LL9", "sources/a.md#3-9", "sources/a b.md#L3"} {
+		if reAuditSrcRef.MatchString(bad) {
+			t.Fatalf("%s was read as a ref", bad)
+		}
+	}
+}
+
 func TestAuditWitnessWritesIndieClaimRowsThatInternalClaimsParses(t *testing.T) {
 	f := &awFake{}
 	e := awStart(t, f, true, true)
