@@ -44,13 +44,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   answers say is added up in the report.
 - What a judged claim is judged against: the page a claim is made on is never its own evidence, since the whole page
   holds the claim's own sentence. From that page only the lines the verdict cites are sent, exactly, and never the
-  claim's own words. Another saved page goes as the witness's own observation of it (`kind: observation`, the id from
+  claim's own words; the item is named `<file>.txt#L<first>-L<last> sha256:<the whole saved copy's sha256>`, the same
+  bytes `match.text` compared with the live page, so a reader cuts those lines from that file and gets the item's
+  sha256. Another saved page goes as the witness's own observation of it (`kind: observation`, the id from
   its `match.text` record). A web page the graders cited that the run did not save gets a `page.live` check first
   (free within the 50 daily observations), and the judgement cites the observation it made: `judge.supports` takes
   no `url` item. The report lists those pages under "Cited pages". A local file audit fetches no page.
 - A rate limit from the witness (HTTP 429) is waited out and the call sent again, with the same idempotency key, so
   the witness answers the first record and never makes a second; at most 5 tries. This applies to every witness call
   Indie makes, the claims check at the end of a turn included.
+- The run keeps its own copy of every record: `records/<record id>.json` in the run folder, the signed envelope and, for
+  a private record, its disclosure (the private body: the file is 0600, the folder 0700). With it the records can be
+  checked (`witness-verify`) with no share link. A rerun fetches a missing copy: the witness replays the same record
+  for 0 credits, and its keep and link stand.
 - A second `audit witness` run also finishes what a refusal left: an answer that was not kept is sent again (the
   same record comes back) and kept, and a missing share link is made.
 - `audit` also takes a local text file (up to 10 MB). Its text is redacted for credentials before it is sent, and it

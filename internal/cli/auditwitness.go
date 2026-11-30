@@ -6,6 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -322,6 +324,7 @@ type witnessSession struct {
 	stdout  io.Writer
 	lines   []*witnessLine
 	byKey   map[string]*witnessLine
+	prev    map[string]witnessLine // answered lines planned again only to fetch the run's missing copy of their record
 	stopped string
 	failed  int
 	sent    int
@@ -348,14 +351,59 @@ func (a *witnessSession) save() error {
 // same idempotency key, so the witness answers the first record again rather than making a second.
 func (a *witnessSession) line(l witnessLine, earlier map[string]witnessLine) *witnessLine {
 	if old, ok := earlier[l.key()]; ok && old.answered() && !strings.HasPrefix(old.Note, "answered, not kept") {
-		p := old
-		a.lines = append(a.lines, &p)
-		a.byKey[p.key()] = &p
-		return &p
+		if a.recordSaved(old.RecordID) {
+			p := old
+			a.lines = append(a.lines, &p)
+			a.byKey[p.key()] = &p
+			return &p
+		}
+		// answered and kept, but the run holds no copy of its signed record (a run from before records/ existed):
+		// sent again, the witness replays the same record for 0 credits, and its keep and link stand
+		a.prev[old.key()] = old
 	}
 	a.lines = append(a.lines, &l)
 	a.byKey[l.key()] = &l
 	return &l
+}
+
+// recordPath is RUN/records/<record id>.json, "" for an id that is not 64 hex characters.
+func (a *witnessSession) recordPath(id string) string {
+	if !reRecordID.MatchString(id) {
+		return ""
+	}
+	return filepath.Join(a.r.dir, "records", id+".json")
+}
+
+func (a *witnessSession) recordSaved(id string) bool {
+	p := a.recordPath(id)
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// saveRecord writes the signed envelope and, for a private record, its disclosure exactly as the witness answered them:
+// the person's own copy, so the records can be verified (witness-verify, or anyone the person hands the folder to) with
+// no share link. The disclosure is the private body: the file is 0600 in a 0700 folder.
+func (a *witnessSession) saveRecord(res claimcheck.Result) error {
+	p := a.recordPath(res.RecordID)
+	if p == "" || len(res.Envelope) == 0 {
+		return fmt.Errorf("the answer has no record id or envelope to keep a copy of")
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	rec := struct {
+		RecordID   string          `json:"record_id"`
+		Envelope   json.RawMessage `json:"envelope"`
+		Disclosure json.RawMessage `json:"disclosure,omitempty"`
+	}{res.RecordID, res.Envelope, res.Disclosure}
+	b, err := json.MarshalIndent(rec, "", " ")
+	if err != nil {
+		return err
+	}
+	return safefile.WriteAtomic(p, append(b, '\n'), 0o600)
 }
 
 func (a *witnessSession) pageObservation(file string) string {
@@ -462,6 +510,16 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	if l.ObservationIDs == nil {
 		l.ObservationIDs = []string{}
 	}
+	if err := a.saveRecord(res); err != nil {
+		l.Note = "answered, no copy of the record kept here: " + a.clean(shortenMiddle(err.Error(), 300))
+		a.failed++
+	}
+	if p, ok := a.prev[l.key()]; ok && p.RecordID == res.RecordID && p.Link != "" && !strings.HasPrefix(p.Note, "kept, no share link") {
+		// the same record as before, already kept and shared: only the run's copy of it was missing. What it cost is
+		// what the first answer said; the replay is free
+		l.Credits, l.KeepCredits, l.ShareCredits, l.Link = p.Credits, p.KeepCredits, p.ShareCredits, p.Link
+		return
+	}
 	ks, err := a.client.Keep(ctx, res, a.public)
 	if err != nil {
 		l.Note = "answered, not kept: " + a.clean(shortenMiddle(err.Error(), 300))
@@ -559,7 +617,8 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			earlier[l.key()] = l
 		}
 	}
-	a := &witnessSession{r: run, client: client, public: set.isPublic(), days: set.ShareDays, key: key, stdout: stdout, byKey: map[string]*witnessLine{}}
+	a := &witnessSession{r: run, client: client, public: set.isPublic(), days: set.ShareDays, key: key, stdout: stdout, byKey: map[string]*witnessLine{},
+		prev: map[string]witnessLine{}}
 	if set.Public && !a.public {
 		fmt.Fprintln(stderr, "onedroid audit witness: the run says public but the confirmation was not given, so the records are private")
 	}
@@ -793,7 +852,11 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 					continue
 				}
 				from, to := exactRange(m[2], m[3], len(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")))
-				items = append(items, r.objectEvidence("evidence", fmt.Sprintf("%s:%d-%d", file, from, to), []byte(lineWindow(string(b), from, to))))
+				// the name ties the window to the whole saved copy: its sha256 is the object match.text sent, so a reader
+				// takes those lines of that file and gets this item's sha256
+				sum := sha256.Sum256(b)
+				name := fmt.Sprintf("%s.txt#L%d-L%d sha256:%s", shorten(file, 80), from, to, hex.EncodeToString(sum[:]))
+				items = append(items, r.objectEvidence("evidence", name, []byte(lineWindow(string(b), from, to))))
 				continue
 			}
 			if obs := a.pageObservation(file); obs != "" {

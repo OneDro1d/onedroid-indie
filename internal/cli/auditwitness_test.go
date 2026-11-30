@@ -559,8 +559,17 @@ func TestAuditWitnessJudgeCitesThePageObservationByItsID(t *testing.T) {
 	if c3.Assertion != false || len(c3.Evidence) != 2 {
 		t.Fatalf("C-003: %+v", c3)
 	}
-	if ev := c3.Evidence[0]; ev.Kind != "object" || ev.Name != "example.com-pricing.html:3-3" || string(ev.Bytes) != lineWindow(pricing, 3, 3) {
-		t.Fatalf("C-003's own-page side: %+v (want line 3: %q)", ev, lineWindow(pricing, 3, 3))
+	// the name ties the window to the whole saved copy, the same bytes match.text sent for that page
+	var pricingSent []byte
+	for _, p := range f.checksOf("match.text") {
+		if p.Evidence[1].URL == "https://example.com/pricing" {
+			pricingSent = p.Evidence[0].Bytes
+		}
+	}
+	whole := sha256.Sum256(pricingSent)
+	wantName := "example.com-pricing.html.txt#L3-L3 sha256:" + hex.EncodeToString(whole[:])
+	if ev := c3.Evidence[0]; ev.Kind != "object" || ev.Name != wantName || string(ev.Bytes) != lineWindow(pricing, 3, 3) || string(pricingSent) != pricing {
+		t.Fatalf("C-003's own-page side: %+v (want %q, line 3: %q)", ev, wantName, lineWindow(pricing, 3, 3))
 	}
 	if ev := c3.Evidence[1]; ev.Kind != "observation" || ev.ID != indexObs {
 		t.Fatalf("C-003's other page: %+v", ev)
@@ -608,7 +617,7 @@ func TestAuditWitnessAClaimsOwnWordsAreNeverItsEvidence(t *testing.T) {
 			c3 = &c
 		}
 	}
-	if c3 == nil || len(c3.Evidence) != 1 || c3.Evidence[0].Kind != "object" || c3.Evidence[0].Name != "example.com-pricing.html:3-3" {
+	if c3 == nil || len(c3.Evidence) != 1 || c3.Evidence[0].Kind != "object" || !strings.HasPrefix(c3.Evidence[0].Name, "example.com-pricing.html.txt#L3-L3 sha256:") {
 		t.Fatalf("C-003's judge call: %+v", c3)
 	}
 	// and a claim whose only cited place is its own words is not sent, with the reason
@@ -701,6 +710,85 @@ func TestAuditWitnessARerunKeepsAnAnswerThatWasNotKept(t *testing.T) {
 			t.Fatalf("after the rerun: %+v (record was %s)", l, notKept.RecordID)
 		}
 	}
+}
+
+func TestAuditWitnessKeepsACopyOfEveryRecordAndARerunFetchesAMissingOne(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	ls := e.lines(t)
+	var victim witnessLine
+	answered := 0
+	for _, l := range ls {
+		if !l.answered() {
+			continue
+		}
+		answered++
+		p := filepath.Join(e.run, "records", l.RecordID+".json")
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatalf("no copy of %s's record: %v", l.Method, err)
+		}
+		if fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%s is %v; it holds the private disclosure", p, fi.Mode().Perm())
+		}
+		var rec struct {
+			RecordID   string          `json:"record_id"`
+			Envelope   json.RawMessage `json:"envelope"`
+			Disclosure json.RawMessage `json:"disclosure"`
+		}
+		if err := json.Unmarshal([]byte(readFile(t, p)), &rec); err != nil || rec.RecordID != l.RecordID || len(rec.Envelope) == 0 || len(rec.Disclosure) == 0 {
+			t.Fatalf("the copy of %s: %+v %v", l.RecordID, rec, err)
+		}
+		if l.Method == "judge.supports" {
+			victim = l
+		}
+	}
+	if fi, err := os.Stat(filepath.Join(e.run, "records")); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("records folder: %v %v", fi, err)
+	}
+	if n := len(entries(t, filepath.Join(e.run, "records"))); n != answered {
+		t.Fatalf("%d copies for %d answered records", n, answered)
+	}
+	// a run from before records/ existed: the copy is missing. The rerun sends that one check again (the witness replays
+	// the same record), keeps the link and makes no second keep or share
+	if err := os.Remove(filepath.Join(e.run, "records", victim.RecordID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	checks, keeps, shares := len(f.checksOf("")), f.count("claim_keep"), f.count("claim_share_create")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("rerun exit %d\n%s", code, e.stdout.String())
+	}
+	if n := len(f.checksOf("")) - checks; n != 1 {
+		t.Fatalf("the rerun sent %d checks, want 1", n)
+	}
+	if f.count("claim_keep") != keeps || f.count("claim_share_create") != shares {
+		t.Fatal("the rerun kept or shared the record again")
+	}
+	if !fileExists(filepath.Join(e.run, "records", victim.RecordID+".json")) {
+		t.Fatal("the copy was not fetched again")
+	}
+	for _, l := range e.lines(t) {
+		if l.key() == victim.key() && (l.RecordID != victim.RecordID || l.Link != victim.Link || l.spent() != victim.spent()) {
+			t.Fatalf("after the rerun: %+v, before: %+v", l, victim)
+		}
+	}
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+func entries(t *testing.T, dir string) []os.DirEntry {
+	t.Helper()
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return es
 }
 
 func TestAuditWitnessNothingToJudgeIsNotSentAndSaysWhy(t *testing.T) {
