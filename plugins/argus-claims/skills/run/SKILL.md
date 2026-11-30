@@ -56,7 +56,7 @@ Every launch is one Agent call with exactly three inputs: subagent_type, the age
 
 ## Never
 
-- Never give an Agent call any other input, such as model, effort, name or isolation.
+- Never give an Agent call any other input, such as model, effort, name, isolation or run_in_background. The three inputs are the whole call.
 - Never launch an argus-claims agent except with a header the tool printed, and never resume, message or stop one.
 - Never call the argus-claims MCP tools yourself.
 - Never read a file in the runs folder. Write only the three files steps 4, 4a and 8 name, with the agents' answers exactly as given.
