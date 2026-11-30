@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/egress"
@@ -20,12 +19,9 @@ const (
 	priceTimeout  = 15 * time.Second
 )
 
-var reJudgeKey = regexp.MustCompile(`(?i)judge`)
-
 // JudgePrice reads the witness's price list (GET /api/witness/price on the witness's host, no key sent) and gives the
-// credits one judge.supports costs: the first number under a key whose name holds "judge", as a number or as the claim_price,
-// credits, price or total of an object. ok is false when the list cannot be read or names no such price; the caller then
-// decides what to assume. The request is in the egress log, without a key.
+// least credits one judge.supports with one model costs (see findJudgePrice). ok is false when the list cannot be read
+// or does not have that shape; the caller then decides what to assume. The request is in the egress log, without a key.
 func (c *Client) JudgePrice(ctx context.Context) (credits int, ok bool) {
 	ctx, cancel := context.WithTimeout(ctx, priceTimeout)
 	defer cancel()
@@ -69,43 +65,46 @@ func (c *Client) JudgePrice(ctx context.Context) (credits int, ok bool) {
 	return findJudgePrice(v)
 }
 
+// findJudgePrice reads the price list as the witness serves it (checked 29 Nov 2026): {"check": 1, "model_run": 10,
+// "models": [{"rank": 1, "credits_per_run": 10, ...}, ...]}. Indie asks judge.supports for one model (options.models
+// {count: 1}), the top-ranked one, so one judged claim costs check + that model's credits_per_run; with no model listed,
+// check + model_run. A listed run can cost more when its upstream cost is higher (the list's listed_models rule): this
+// is the minimum, which is what the list can tell before the call.
 func findJudgePrice(v any) (int, bool) {
-	switch x := v.(type) {
-	case map[string]any:
-		for k, val := range x {
-			if reJudgeKey.MatchString(k) {
-				if n, ok := priceNumber(val); ok {
-					return n, true
-				}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return 0, false
+	}
+	check, ok := priceNumber(m["check"])
+	if !ok {
+		return 0, false
+	}
+	if models, isList := m["models"].([]any); isList {
+		best, bestRank := -1, 0
+		for _, e := range models {
+			mm, isMap := e.(map[string]any)
+			if !isMap {
+				continue
+			}
+			rank, rok := priceNumber(mm["rank"])
+			cpr, cok := priceNumber(mm["credits_per_run"])
+			if rok && cok && (best < 0 || rank < bestRank) {
+				best, bestRank = cpr, rank
 			}
 		}
-		for _, val := range x {
-			if n, ok := findJudgePrice(val); ok {
-				return n, true
-			}
+		if best >= 0 {
+			return check + best, true
 		}
-	case []any:
-		for _, val := range x {
-			if n, ok := findJudgePrice(val); ok {
-				return n, true
-			}
-		}
+	}
+	if run, ok := priceNumber(m["model_run"]); ok {
+		return check + run, true
 	}
 	return 0, false
 }
 
 func priceNumber(v any) (int, bool) {
-	switch x := v.(type) {
-	case float64:
-		if x >= 0 && x == float64(int(x)) {
-			return int(x), true
-		}
-	case map[string]any:
-		for _, k := range []string{"claim_price", "credits", "price", "total"} {
-			if n, ok := priceNumber(x[k]); ok {
-				return n, true
-			}
-		}
+	if x, ok := v.(float64); ok && x >= 0 && x == float64(int(x)) && x < 1e9 {
+		return int(x), true
 	}
 	return 0, false
 }

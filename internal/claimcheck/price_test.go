@@ -34,13 +34,13 @@ func TestJudgePriceReadsTheListWithoutAKeyAndLogsIt(t *testing.T) {
 		want       int
 		ok         bool
 	}{
-		{"nested credits", `{"methods":{"judge.supports":{"credits":11},"quote.in-source":{"credits":1}}}`, 11, true},
-		{"claim_price", `{"judge":{"claim_price":14,"models":[{"id":"m","price":3}]}}`, 14, true},
-		{"a bare number", `{"judge_supports":12}`, 12, true},
-		{"in a list", `{"prices":[{"x":1},{"judge":{"total":9}}]}`, 9, true},
-		{"no judge price", `{"quote.in-source":1}`, 0, false},
+		// the shape the production witness served on 29 Nov 2026, cut down
+		{"the served list", `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10},{"rank":2,"id":"c/d","credits_per_run":10}]}`, 11, true},
+		{"the top rank, not the first listed", `{"check":1,"model_run":10,"models":[{"rank":2,"credits_per_run":30},{"rank":1,"credits_per_run":12}]}`, 13, true},
+		{"no models: model_run", `{"check":2,"model_run":10,"models":[]}`, 12, true},
+		{"no check", `{"model_run":10,"models":[{"rank":1,"credits_per_run":10}]}`, 0, false},
 		{"not JSON", `<html>`, 0, false},
-		{"a fraction", `{"judge":2.5}`, 0, false},
+		{"a fraction", `{"check":1.5,"model_run":10}`, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var seen http.Header

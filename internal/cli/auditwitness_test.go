@@ -316,7 +316,8 @@ func awStart(t *testing.T, f *awFake, consent, key bool) *awEnv {
 	t.Setenv("VALOR_HOME", filepath.Join(home, "valor"))
 	f.t = t
 	if f.priceBody == "" && f.priceStatus == 0 {
-		f.priceBody = `{"methods":{"judge.supports":{"credits":11},"quote.in-source":{"credits":1}}}`
+		// the production list's shape (29 Nov 2026), cut down: one judged claim = check 1 + the top model's 10
+		f.priceBody = `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10}]}`
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
