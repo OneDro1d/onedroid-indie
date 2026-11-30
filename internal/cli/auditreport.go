@@ -27,6 +27,8 @@ type reportData struct {
 	claims   []auditClaim
 	verdicts map[string]auditVerdictRow
 	lines    []witnessLine
+	sel      *auditSelection // nil: the run was never ranked or selected
+	rank     map[string]auditRankItem
 }
 
 func loadReport(runDir string) (*reportData, error) {
@@ -37,6 +39,13 @@ func loadReport(runDir string) (*reportData, error) {
 	d := &reportData{id: filepath.Base(runDir), settings: set, verdicts: map[string]auditVerdictRow{}}
 	if d.claims, err = readJSONL[auditClaim](filepath.Join(runDir, "claims.jsonl")); err != nil {
 		return nil, err
+	}
+	if d.sel, d.rank, err = loadSelection(runDir); err != nil {
+		return nil, err
+	}
+	if d.sel != nil {
+		// most important first, as the ranker ordered them
+		sort.SliceStable(d.claims, func(i, j int) bool { return d.rank[d.claims[i].ID].Rank < d.rank[d.claims[j].ID].Rank })
 	}
 	vs, err := readJSONL[auditVerdictRow](filepath.Join(runDir, "verdicts.jsonl"))
 	if err != nil {
@@ -66,6 +75,9 @@ func (d *reportData) nodes() []reportNode {
 	n := []reportNode{
 		{kind: "h1", text: "Claims audit " + d.id},
 		{kind: "p", text: fmt.Sprintf("Source: %s. Records: %s. The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. %s", map[string]string{"url": "a page", "file": "a local file"}[d.settings.Kind], vis, reportLinkWarning)},
+	}
+	if d.sel != nil {
+		n = append(n, reportNode{kind: "p", text: rankingSentence})
 	}
 
 	// pages
@@ -97,7 +109,8 @@ func (d *reportData) nodes() []reportNode {
 		vparts = append(vparts, fmt.Sprintf("%s %d", k, verdicts[k]))
 	}
 	perMethod := map[string]map[string]int{}
-	notSent, checks, keeps, shares := 0, 0, 0, 0
+	notSent, keeps, shares := 0, 0, 0
+	byMethod := map[string]int{}
 	for _, l := range d.lines {
 		if !l.answered() {
 			notSent++
@@ -107,7 +120,7 @@ func (d *reportData) nodes() []reportNode {
 			perMethod[l.Method] = map[string]int{}
 		}
 		perMethod[l.Method][l.Outcome]++
-		checks += l.Credits
+		byMethod[l.Method] += l.Credits
 		keeps += l.KeepCredits
 		shares += l.ShareCredits
 	}
@@ -117,7 +130,7 @@ func (d *reportData) nodes() []reportNode {
 	}
 	sort.Strings(methods)
 	totals := []string{
-		fmt.Sprintf("claims: %d", len(d.claims)),
+		d.sel.totals(len(d.claims)),
 		"argus verdicts: " + strings.Join(vparts, ", "),
 	}
 	for _, m := range methods {
@@ -134,7 +147,10 @@ func (d *reportData) nodes() []reportNode {
 	}
 	totals = append(totals,
 		fmt.Sprintf("calls not sent or not answered: %d (each says why in its claim below or in witness.jsonl)", notSent),
-		fmt.Sprintf("credits spent: %d (checks %d, keeps %d, shares %d)", checks+keeps+shares, checks, keeps, shares))
+		fmt.Sprintf("credits spent: %d (quote checks %d, judged claims %d, page observations %d, keeps %d, shares %d)",
+			byMethod["quote.in-source"]+byMethod["judge.supports"]+byMethod["match.text"]+keeps+shares, byMethod["quote.in-source"],
+			byMethod["judge.supports"], byMethod["match.text"], keeps, shares),
+		"evidence bytes kept: 0 credits, no evidence bytes are kept")
 	n = append(n, reportNode{kind: "h2", text: "Totals"}, reportNode{kind: "ul", rows: cells(totals)})
 
 	// claims
@@ -146,7 +162,12 @@ func (d *reportData) nodes() []reportNode {
 		if f := claimFile(c); f != "" {
 			where = fmt.Sprintf("sources/%s, line %d", f, claimLine(c))
 		}
-		n = append(n, reportNode{kind: "ul", rows: cells([]string{"where: " + where, "argus verdict: " + verdictOf(d, c.ID)})})
+		var facts []string
+		if r, ok := d.rank[c.ID]; ok && d.sel != nil {
+			facts = append(facts, fmt.Sprintf("rank: %d of %d listed", r.Rank, d.sel.Listed), "importance: "+r.Importance, "why: "+r.Why)
+		}
+		facts = append(facts, "where: "+where, "argus verdict: "+verdictOf(d, c.ID))
+		n = append(n, reportNode{kind: "ul", rows: cells(facts)})
 		var rows [][]string
 		for _, l := range d.lines {
 			if l.ClaimID != c.ID {

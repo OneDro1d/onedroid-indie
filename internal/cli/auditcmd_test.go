@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/plugins"
 )
@@ -53,6 +54,12 @@ exit `+string(rune('0'+claudeExit)))
 	}
 	t.Setenv("PATH", e.bin)
 	t.Chdir(e.project)
+	// the price list as the witness serves it: a judged claim 11, a page observation 5; never the real witness
+	old := auditReadPrices
+	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
+		return claimcheck.Prices{Judge: 11, JudgeKnown: true, Observation: 5, ObservationKnown: true}, true
+	}
+	t.Cleanup(func() { auditReadPrices = old })
 	return e
 }
 
@@ -98,7 +105,7 @@ func TestAuditUsageAndHelpListAudit(t *testing.T) {
 	if code := run([]string{"help"}, strings.NewReader(""), &o, &er); code != 0 {
 		t.Fatal(code)
 	}
-	for _, want := range []string{"onedroid audit <url|file> [--publisher P] [--run ID] [--public] [--share-days N] [--max-credits N] [--print]",
+	for _, want := range []string{"onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]",
 		"onedroid audit witness RUN | report RUN"} {
 		if !strings.Contains(o.String(), want) {
 			t.Errorf("help lacks %q", want)
@@ -302,7 +309,7 @@ func TestAuditAsksForConsentAndNeverAssumesYes(t *testing.T) {
 	if code != 0 || !e.claudeRan() {
 		t.Fatalf("yes: exit %d %q", code, errs)
 	}
-	if !strings.Contains(out, "Go ahead? [y/N] ") || recorder.LoadConfig(e.store).AuditConsent == "" {
+	if !strings.Contains(out, "Go ahead? The most this audit can cost is 305 credits. [y/N] ") || recorder.LoadConfig(e.store).AuditConsent == "" {
 		t.Fatalf("the question was not asked or the consent not recorded:\n%s", out)
 	}
 	// recorded: the next run does not ask

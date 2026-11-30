@@ -32,7 +32,9 @@ import (
 // evidenced or contradicted claim. Every record is kept; a private one also gets a share link.
 
 const (
-	auditJudgeDefaultPrice = 11 // credits a judge.supports costs when the price list cannot be read
+	auditJudgeDefaultPrice  = 11 // credits a judge.supports costs when the price list cannot be read
+	auditObservationDefault = 5  // credits one page observation costs when the price list cannot be read
+	auditFreeObservations   = 50 // page observations a day the witness gives free
 	auditWindowLines       = 20 // lines either side of a cited line sent as evidence when there is no observation
 	auditMaxItems          = 5  // evidence items of one judge.supports
 	auditMaxObject         = 4 << 20
@@ -122,6 +124,7 @@ type auditRunData struct {
 	index     map[string]auditIndexRow
 	corpus    map[string][]byte
 	kind      string
+	listed    int      // claims the lister listed; claims holds the selected ones
 	pageOrder []string // corpus files cited by a claim, in claim order
 	redact    func(string) string
 }
@@ -173,6 +176,18 @@ func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
 	var err error
 	if r.claims, err = readJSONL[auditClaim](filepath.Join(runDir, "claims.jsonl")); err != nil {
 		return nil, err
+	}
+	// only the selected claims are audited: claims.jsonl holds exactly those (claims-all.jsonl has the whole list)
+	sel, _, err := loadSelection(runDir)
+	if err != nil {
+		return nil, err
+	}
+	if !sel.sameClaims(r.claims) {
+		return nil, errors.New("claims.jsonl is not the selection selection.json names; nothing is sent")
+	}
+	r.listed = len(r.claims)
+	if sel != nil {
+		r.listed = sel.Listed
 	}
 	vs, err := readJSONL[auditVerdictRow](filepath.Join(runDir, "verdicts.jsonl"))
 	if err != nil {
@@ -527,7 +542,12 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	}
 
 	// the estimate, before anything is sent
-	pendingQuote, pendingJudge := 0, 0
+	pendingQuote, pendingJudge, pendingPages := 0, 0, 0
+	for _, j := range pageJobs {
+		if !j.l.answered() {
+			pendingPages++
+		}
+	}
 	for _, j := range quoteJobs {
 		if !j.l.answered() {
 			pendingQuote++
@@ -538,10 +558,14 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			pendingJudge++
 		}
 	}
-	price, priceNote := auditJudgePrice(client, pendingJudge > 0)
+	prices := auditPriceInfoOf(client, pendingJudge > 0, pendingPages > 0)
+	price, priceNote := prices.judge, prices.judgeNote
 	estimate := pendingQuote + pendingJudge*price
-	fmt.Fprintf(stdout, "estimate: %d quote check(s) x 1 + %d judged claim(s) x %d%s = %d credits; page checks (match.text) are counted as 0, because the observations past the 50 free a day are not known here; a keep or share may cost more (ceiling %d)\n",
-		pendingQuote, pendingJudge, price, priceNote, estimate, set.MaxCredits)
+	fmt.Fprintf(stdout, "estimate: %d quote check(s) x 1 + %d judged claim(s) x %d%s = %d credits (%d of the %d listed claims were selected; ceiling %d)\n",
+		pendingQuote, pendingJudge, price, priceNote, estimate, len(run.claims), run.listed, set.MaxCredits)
+	fmt.Fprintf(stdout, "page observations (match.text): %d page(s) x %d credits%s; the first %d observations a day are free, so they count 0 here, and at most %d if none is free\n",
+		pendingPages, prices.observation, prices.observationNote, auditFreeObservations, pendingPages*prices.observation)
+	fmt.Fprintln(stdout, "evidence bytes kept: 0, no evidence bytes kept, so the price list's kept-evidence charge does not apply; a keep or share may cost more, and the report adds up what the answers say")
 	if estimate > set.MaxCredits {
 		fmt.Fprintf(stderr, "onedroid audit witness: the estimate, %d credits, is over the ceiling, %d. Nothing was sent. Raise it with --max-credits when you start the audit, or edit max_credits in %s.onedroid.json\n",
 			estimate, set.MaxCredits, run.id)
@@ -734,16 +758,39 @@ func (r *auditRunData) repoText(rel string) (string, error) {
 	return string(b), nil
 }
 
-// auditJudgePrice is the credits one judge.supports costs by the witness's price list, or the default when the list cannot
-// be read; note says which. It asks only when a judgement is to be sent.
-func auditJudgePrice(client *claimcheck.Client, needed bool) (int, string) {
-	if !needed {
-		return auditJudgeDefaultPrice, ""
+// auditPrices is what the witness's price list says one audit costs: a judged claim (a quote check plus the top model's
+// run) and one page observation. A note says where each number came from.
+type auditPrices struct {
+	judge, observation         int
+	judgeNote, observationNote string
+}
+
+// auditPriceInfoOf reads the witness's price list, or assumes the defaults when it cannot be read; the notes say which. It
+// asks only when a judgement or an observation is to be sent.
+func auditPriceInfoOf(client *claimcheck.Client, needJudge, needObs bool) auditPrices {
+	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}
+	if !needJudge && !needObs {
+		return p
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if n, ok := client.JudgePrice(ctx); ok {
-		return n, " (price list)"
+	return p.fromList(client.Prices(ctx))
+}
+
+func (p auditPrices) fromList(l claimcheck.Prices, ok bool) auditPrices {
+	if !ok {
+		p.judgeNote, p.observationNote = " (price list unreadable, assumed)", " (price list unreadable, assumed)"
+		return p
 	}
-	return auditJudgeDefaultPrice, " (price list unreadable, assumed)"
+	if l.JudgeKnown {
+		p.judge, p.judgeNote = l.Judge, " (price list)"
+	} else {
+		p.judgeNote = " (price list unreadable, assumed)"
+	}
+	if l.ObservationKnown {
+		p.observation, p.observationNote = l.Observation, " each (price list)"
+	} else {
+		p.observationNote = " each (the price list names none, assumed)"
+	}
+	return p
 }

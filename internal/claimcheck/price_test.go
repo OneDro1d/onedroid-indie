@@ -71,3 +71,29 @@ func TestJudgePriceIsNotOKWhenTheListCannotBeRead(t *testing.T) {
 		t.Fatal("a closed server gave a price")
 	}
 }
+
+func TestReadPricesNeedsNoKeyAndGivesTheJudgeAndObservationPrices(t *testing.T) {
+	var seen http.Header
+	srv := priceServer(t, 200, `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10}]}`, &seen)
+	home := t.TempDir()
+	got, ok := ReadPrices(context.Background(), Options{URL: srv.URL + "/mcp", Home: home, Cmd: "audit", Version: "test"})
+	if !ok || got != (Prices{Judge: 11, JudgeKnown: true, Observation: 5, ObservationKnown: true}) {
+		t.Fatalf("got %+v %v", got, ok)
+	}
+	if seen.Get("Authorization") != "" {
+		t.Fatalf("a key was sent: %v", seen)
+	}
+	b, _ := os.ReadFile(filepath.Join(home, "egress.jsonl"))
+	if !strings.Contains(string(b), "/api/witness/price") {
+		t.Fatalf("not in the egress log: %s", b)
+	}
+	// a list with no observation price: the judge price is known, the observation price is not
+	srv2 := priceServer(t, 200, `{"check":1,"model_run":10}`, nil)
+	got, ok = ReadPrices(context.Background(), Options{URL: srv2.URL + "/mcp", Home: t.TempDir()})
+	if !ok || !got.JudgeKnown || got.ObservationKnown || got.Judge != 11 {
+		t.Fatalf("got %+v %v", got, ok)
+	}
+	if _, ok := ReadPrices(context.Background(), Options{URL: "not a url"}); ok {
+		t.Fatal("a bad address gave prices")
+	}
+}

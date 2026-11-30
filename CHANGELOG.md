@@ -10,8 +10,21 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   binary (it is also in this repository, and `/plugin marketplace add OneDro1d/onedroid-indie` adds it). The plugin
   lists the claims on the page, looks for the evidence for each and for anything that contradicts it, and gives each
   claim a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED. It needs `python3` 3.12 or newer and `claude` on
-  your PATH; without one, the command says which and stops. Options: `--publisher`, `--run`, `--public`,
+  your PATH; without one, the command says which and stops. Options: `--publisher`, `--run`, `--max`, `--importance`, `--public`,
   `--share-days`, `--max-credits` and `--print` (Claude Code headless).
+- Not every claim is checked. A page can list hundreds, and a report with hundreds of links is noise, not signal. The
+  plugin now lists all the claims, then a ranker agent gives each one an importance (high, medium or low) and a place in
+  one order, by how much a reader of the page would act on it, never by how easy it is to prove or disprove, and before
+  any check exists. Only the top ones go on: by default the claims of high importance, at most 25. `--max N` and
+  `--importance high|medium|low` change that, and the smaller limit wins (`--max 50` with 12 high claims checks 12;
+  `--max 5 --importance medium` checks 5). The full list stays in the run folder (`claims-all.jsonl`) with the ranking
+  (`ranking.json`) and the choice (`selection.json`); the report says how many claims were listed, how many chosen and
+  how many were left out at each level, and shows each chosen claim's rank, importance and reason.
+- Before anything is sent, `onedroid audit <url|file>` prints the most the run can cost and asks for consent with that
+  number in the question: the chosen number of claims times (1 credit for the quote check plus the price list's judged-claim
+  price), plus 5 credits for the page observation, which the first 50 a day do not cost. For the defaults that is
+  300 + 5 credits. No evidence bytes are kept, so the price list's kept-evidence charge does not apply. The report's cost
+  line gives quote checks, judged claims, page observations, keeps and shares.
 - Then the OneDroid claim witness checks the claims (`onedroid audit witness RUN`, which the plugin's last steps run;
   you can run it again by hand). Each page is compared with its live copy (`match.text`); each claim's words are looked
   for in the page's text (`quote.in-source`, 1 credit, no model; a claim made of fragments joined with `[...]` sends each
@@ -32,7 +45,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - `audit` also takes a local text file (up to 10 MB). Its text is redacted for credentials before it is sent, and it
   has no live page to compare, so there is no `match.text` for it.
 - The bundled toolkit gains `corpus export RUN` (one text file per saved page, line for line as the claims number
-  them) and a `{"file": "<absolute path>"}` source.
+  them), a `{"file": "<absolute path>"}` source, and `rank next`, `rank accept` and `select`.
 
 ## v0.2.0 (29 Nov 2026)
 

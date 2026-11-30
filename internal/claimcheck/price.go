@@ -23,12 +23,55 @@ const (
 // least credits one judge.supports with one model costs (see findJudgePrice). ok is false when the list cannot be read
 // or does not have that shape; the caller then decides what to assume. The request is in the egress log, without a key.
 func (c *Client) JudgePrice(ctx context.Context) (credits int, ok bool) {
+	v, ok := c.priceList(ctx)
+	if !ok {
+		return 0, false
+	}
+	return findJudgePrice(v)
+}
+
+// Prices is what one audit needs from the witness's price list: the credits of a judged claim (a quote check plus the top
+// model's run, see findJudgePrice) and of one page observation (the list's "observation").
+type Prices struct {
+	Judge            int
+	JudgeKnown       bool // the list gave a judge price; false: Judge is 0 and the caller assumes one
+	Observation      int
+	ObservationKnown bool
+}
+
+// Prices reads the same list as JudgePrice, for the judge price and the observation price. ok is false when the list
+// cannot be read.
+func (c *Client) Prices(ctx context.Context) (Prices, bool) {
+	v, ok := c.priceList(ctx)
+	if !ok {
+		return Prices{}, false
+	}
+	var p Prices
+	p.Judge, p.JudgeKnown = findJudgePrice(v)
+	if m, isMap := v.(map[string]any); isMap {
+		p.Observation, p.ObservationKnown = priceNumber(m["observation"])
+	}
+	return p, true
+}
+
+// ReadPrices reads the price list with no key: the list is public and no key is sent, so a person who has not stored a
+// key yet is still shown what an audit costs before it starts.
+func ReadPrices(ctx context.Context, o Options) (Prices, bool) {
+	u, err := checkURL(o.URL)
+	if err != nil {
+		return Prices{}, false
+	}
+	return (&Client{o: o, base: u}).Prices(ctx)
+}
+
+// priceList fetches and decodes the list; the request is in the egress log, without a key.
+func (c *Client) priceList(ctx context.Context) (any, bool) {
 	ctx, cancel := context.WithTimeout(ctx, priceTimeout)
 	defer cancel()
 	target := c.base.Scheme + "://" + c.base.Host + priceListPath
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return 0, false
+		return nil, false
 	}
 	req.Header.Set("User-Agent", "onedroid-indie/"+c.o.Version)
 	client := &http.Client{}
@@ -56,13 +99,13 @@ func (c *Client) JudgePrice(ctx context.Context) (credits int, ok bool) {
 	}
 	egress.Append(c.o.Home, conn)
 	if conn.Err != "" {
-		return 0, false
+		return nil, false
 	}
 	var v any
 	if json.Unmarshal(body, &v) != nil {
-		return 0, false
+		return nil, false
 	}
-	return findJudgePrice(v)
+	return v, true
 }
 
 // findJudgePrice reads the price list as the witness serves it (checked 29 Nov 2026): {"check": 1, "model_run": 10,

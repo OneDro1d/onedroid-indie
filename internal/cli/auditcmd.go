@@ -25,7 +25,7 @@ import (
 
 // `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
 //
-//	onedroid audit <url|file> [--publisher P] [--run ID] [--public] [--share-days N] [--max-credits N] [--print]
+//	onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]
 //	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        report.md and report.html of a run (auditreport.go)
 //
@@ -36,7 +36,7 @@ import (
 // The skill ends by calling the other two forms.
 
 const (
-	auditUsageLine = "usage: onedroid audit <url|file> [--publisher P] [--run ID] [--public] [--share-days N] [--max-credits N] [--print]\n" +
+	auditUsageLine = "usage: onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]\n" +
 		"       onedroid audit witness RUN\n" +
 		"       onedroid audit report RUN\n"
 
@@ -73,6 +73,10 @@ type auditSettings struct {
 	ShareDays  int    `json:"share_days"`
 	MaxCredits int    `json:"max_credits"`
 	Kind       string `json:"kind"` // url | file
+	// Max and Importance say which claims are checked: at most Max, labelled Importance or higher; the smaller limit wins.
+	// The run's select step reads them from this file.
+	Max        int    `json:"max"`
+	Importance string `json:"importance"`
 	// PublicConsent is when the person confirmed the public-information sentence for this run. A run that says public
 	// without it is private.
 	PublicConsent string `json:"public_consent,omitempty"`
@@ -87,6 +91,12 @@ func (a auditSettings) withDefaults() auditSettings {
 	}
 	if a.Kind != "file" {
 		a.Kind = "url"
+	}
+	if a.Max < 1 {
+		a.Max = auditDefaultMax
+	}
+	if !validImportance(a.Importance) {
+		a.Importance = auditDefaultImportance
 	}
 	return a
 }
@@ -151,6 +161,8 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	public := fs.Bool("public", false, "make the witness's records public (default: private)")
 	shareDays := fs.Int("share-days", auditDefaultShare, "days a private record's share link works (1 to 365)")
 	maxCredits := fs.Int("max-credits", auditDefaultCredits, "refuse to send when the estimated cost is over this")
+	maxClaims := fs.Int("max", auditDefaultMax, "check at most this many claims, the most important first")
+	importance := fs.String("importance", auditDefaultImportance, "check only claims of this importance or higher: high, medium or low")
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
 	var rest []string
 	for len(args) > 0 {
@@ -163,7 +175,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 			args = args[1:]
 		}
 	}
-	if len(rest) != 1 || *shareDays < 1 || *shareDays > auditMaxShareDays || *maxCredits < 1 {
+	if len(rest) != 1 || *shareDays < 1 || *shareDays > auditMaxShareDays || *maxCredits < 1 || *maxClaims < 1 || !validImportance(*importance) {
 		fmt.Fprint(stderr, auditUsageLine)
 		return 2
 	}
@@ -195,10 +207,12 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	}
 
 	cfg := recorder.LoadConfig(s)
-	if code := auditConsent(s, cfg, *public, stdin, stdout, stderr); code != 0 {
+	cost := auditMaxCost(s, cfg, *maxClaims, *maxCredits, target.kind)
+	if code := auditConsent(s, cfg, *public, cost, stdin, stdout, stderr); code != 0 {
 		return code
 	}
-	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: target.kind}
+	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: target.kind,
+		Max: *maxClaims, Importance: *importance}
 	if *public {
 		settings.PublicConsent = time.Now().UTC().Format(time.RFC3339)
 	}
@@ -316,7 +330,7 @@ func auditTools(stderr io.Writer) (claude string, code int) {
 // auditConsent asks, on a terminal, for what is not agreed yet, and records the first agreement in the config. Nothing is
 // assumed: with no terminal and no consent on record, it refuses. --public asks again every time, with the witness's
 // sentence, and is never recorded in the config: it is for this run.
-func auditConsent(s recorder.Store, cfg recorder.Config, public bool, stdin io.Reader, stdout, stderr io.Writer) int {
+func auditConsent(s recorder.Store, cfg recorder.Config, public bool, cost auditCost, stdin io.Reader, stdout, stderr io.Writer) int {
 	var in *bufio.Reader
 	ask := func(question string) bool {
 		if in == nil {
@@ -329,11 +343,12 @@ func auditConsent(s recorder.Store, cfg recorder.Config, public bool, stdin io.R
 	}
 	if strings.TrimSpace(cfg.AuditConsent) == "" {
 		fmt.Fprint(stdout, auditConsentText(remoteURL(cfg)))
+		fmt.Fprint(stdout, cost.text)
 		if !auditTTY(stdin) {
 			fmt.Fprintln(stderr, "onedroid audit: no consent is on record and this is not a terminal, so nothing was sent. Run it in a terminal and answer the question.")
 			return 2
 		}
-		if !ask("Go ahead? [y/N] ") {
+		if !ask(fmt.Sprintf("Go ahead? The most this audit can cost is %d credits. [y/N] ", cost.total)) {
 			fmt.Fprintln(stderr, "onedroid audit: not agreed; nothing was sent")
 			return 2
 		}
@@ -342,6 +357,9 @@ func auditConsent(s recorder.Store, cfg recorder.Config, public bool, stdin io.R
 			fmt.Fprintln(stderr, "onedroid audit:", err)
 			return 1
 		}
+	} else {
+		// consent is on record, so no question: the person still sees what the run can cost before anything is paid for
+		fmt.Fprint(stdout, cost.text)
 	}
 	if public {
 		if !auditTTY(stdin) {
