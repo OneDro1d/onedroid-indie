@@ -104,7 +104,7 @@ func TestSameIDOnAnotherToolsLineProvesNothing(t *testing.T) {
 		dir, tp := auditSession(t, []auditCall{{id: "toolu_1", cmd: "echo a", out: "a\n"}})
 		raw, _ := os.ReadFile(tp)
 		lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
-		w := `{"type":"assistant","cwd":"` + dir + `","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Write","input":{"file_path":"x","content":"y"}}]}}`
+		w := `{"type":"assistant","cwd":"` + jsonText(dir) + `","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Write","input":{"file_path":"x","content":"y"}}]}}`
 		if before {
 			lines = append([]string{lines[0], w}, lines[1:]...)
 		} else {
