@@ -1,0 +1,12 @@
+{"description": "Argus Claims: the graders' per-batch gate and their launch record",
+ "hooks": {
+   "SubagentStop": [{"matcher": "^argus-claims:(prover|disprover)$",
+                     "hooks": [{"type": "command", "command": "python3",
+                                "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/toolkit/plugin_launch.py", "--data", "${CLAUDE_PLUGIN_DATA}",
+                                         "grade", "accept", "--from-hook"],
+                                "timeout": 600}]}],
+   "PostToolUse": [{"matcher": "Agent",
+                    "hooks": [{"type": "command", "command": "python3",
+                               "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/toolkit/plugin_launch.py", "--data", "${CLAUDE_PLUGIN_DATA}",
+                                        "grade", "launched", "--from-hook"],
+                               "async": true}]}]}}

@@ -12,3 +12,6 @@
 .mcp.json
 .env
 .env.*
+
+# Python bytecode from the bundled plugin tests
+__pycache__/
