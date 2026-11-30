@@ -218,6 +218,7 @@ Each step is one Bash command that starts with T, except steps 11 and 12, which 
 8. T holdout draw RUN --header-only. Launch one argus-claims:holdout with its "header". Write its answer, exactly as given, to RUN/private/holdout-report.json with the Write tool. Then T holdout accept RUN with that file's path. A launch that fails, or a refusal from accept such as HOLDOUT_INVALID: do this step once more from holdout draw; if it fails again, stop.
 9. T gates RUN, adding --previous with the folder plugin status gave as "previous_run" when it gave one, and --baseline with the baseline folder unless it is none. Exit 1 means the gates didn't pass: go on.
 10. T merge RUN, adding --baseline with the baseline folder unless it is none. Keep the last line gates printed and the lines merge printed.
+10a. T corpus export RUN.
 11. onedroid audit witness RUN. Exit 1: some witness calls were not sent: go on. Exit 2 or 3: stop, and show the user the command's last line of output as it is.
 12. onedroid audit report RUN. Then tell the user the run folder, the last line gates printed, the lines merge printed, and that report.md and report.html are in the run folder.
 
@@ -760,7 +761,7 @@ class RunCommand(unittest.TestCase):
         text = read_bytes("skills/run/SKILL.md").decode("utf-8")
         for needle in ("T plugin status RUN", "T fetch RUN.", "T list next RUN --header-only", "T check RUN.",
                        "T grade next RUN --header-only --pass", "T grade finish RUN",  # review 16 S2
-                       "T holdout draw RUN --header-only", "T gates RUN", "T merge RUN",
+                       "T holdout draw RUN --header-only", "T gates RUN", "T merge RUN", "\n10a. T corpus export RUN.\n11. onedroid",
                        "onedroid audit witness RUN. Exit 1:", "onedroid audit report RUN.", "report.md and report.html",
                        "argus-claims:lister", "argus-claims:prover", "argus-claims:disprover", "argus-claims:holdout",
                        "exactly three inputs: subagent_type", "at most 8 agents of each pass running, and 16 in all",

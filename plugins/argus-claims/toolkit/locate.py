@@ -260,7 +260,7 @@ def source_table(claims_md):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if cells and cells[0].isdigit() and len(cells) >= 3:
             cells = cells[1:]
-        if len(cells) >= 2 and cells[0].startswith("http") and cells[1].startswith("sources/"):
+        if len(cells) >= 2 and cells[0].startswith(("http", "file://")) and cells[1].startswith("sources/"):
             rows.append((cells[0], cells[1][len("sources/"):]))
     return rows
 

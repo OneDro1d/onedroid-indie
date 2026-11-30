@@ -46,9 +46,9 @@ def source_table(run_dir):
         if not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if cells and cells[0].isdigit() and len(cells) >= 2 and cells[1].startswith("http"):
+        if cells and cells[0].isdigit() and len(cells) >= 2 and cells[1].startswith(("http", "file://")):
             cells = cells[1:]
-        if cells and cells[0].startswith("http") and len(cells) >= 5 and len(cells[4]) == 64:
+        if cells and cells[0].startswith(("http", "file://")) and len(cells) >= 5 and len(cells[4]) == 64:
             url, sha = cells[0], cells[4]
             if seen.setdefault(url, sha) != sha:
                 raise ValueError(f"claims.md: {url} is listed with two hashes")

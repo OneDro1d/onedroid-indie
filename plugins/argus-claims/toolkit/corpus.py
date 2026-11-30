@@ -18,6 +18,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fetch  # noqa: E402
 import locate as L  # noqa: E402
 
 
@@ -101,3 +102,54 @@ def build(run_dir, rules=None):
         parts.append("\n".join([f"=== sources/{name} (sha256 {digest}) ==="] + lines))
     text = "\n\n".join(parts) + "\n"
     return text, hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _urls(run, digests):
+    """{sha256: the url fetch saved a file with that hash for}: request-sources.json's order first, then the rest of
+    http-cache.json's keys sorted. A hash no cache entry names has no url."""
+    try:
+        cache = json.loads((run / "http-cache.json").read_text(encoding="utf-8"))
+        sources = json.loads((run / "request-sources.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(cache, dict):
+        return {}
+    order = []
+    for source in sources if isinstance(sources, list) else []:
+        if isinstance(source, dict):
+            key = fetch.source_key(source)
+            if isinstance(key, str) and key in cache and key not in order:
+                order.append(key)
+    order += sorted(k for k in cache if k not in order)
+    out = {}
+    for key in order:
+        entry = cache[key]
+        digest = entry.get("sha256") if isinstance(entry, dict) else None
+        if digest in digests and digest not in out:
+            out[digest] = key
+    return out
+
+
+def export(run_dir, rules=None):
+    """Writes <run>/corpus/<name>.txt for each file sources.sha256 lists, and corpus/index.json. Line n of a .txt is the
+    normalised text of line n of the saved file ("" where it has none), so the numbers are those of sources/<file>#L<n>.
+    Every refusal of build() comes first: nothing is written then. Returns the number of files."""
+    run = pathlib.Path(run_dir)
+    build(run, rules)  # the same checks, before anything is written
+    rules = _rules(run) if rules is None else rules
+    folder = (run / "sources").resolve()
+    listed = _listed(run)
+    urls = _urls(run, {digest for digest, _ in listed})
+    out = run / "corpus"
+    out.mkdir(exist_ok=True)
+    index = []
+    for digest, name in sorted(listed, key=lambda row: row[1]):
+        source = L.Source(name, _text((folder / name).read_bytes()), None, rules)
+        lines = source.lines
+        count = len(lines) - (lines[-1] == "")
+        texts = _line_texts(source)
+        data = ("\n".join(texts.get(n, "") for n in range(1, count + 1)) + "\n").encode("utf-8")
+        (out / f"{name}.txt").write_bytes(data)
+        index.append({"file": name, "url": urls.get(digest), "sha256": hashlib.sha256(data).hexdigest()})
+    (out / "index.json").write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return len(index)

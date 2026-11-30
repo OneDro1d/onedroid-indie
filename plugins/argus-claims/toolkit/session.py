@@ -905,7 +905,7 @@ def pages(run):
     folder = (run / "sources").resolve()
     out, seen = [], set()
     for source in sources if isinstance(sources, list) else []:
-        url = source.get("url") if isinstance(source, dict) else None
+        url = F.source_key(source)  # a file source's key is file:// and its path
         entry = cache.get(url) if isinstance(url, str) and isinstance(cache, dict) else None
         if not isinstance(entry, dict) or url in seen:
             continue
@@ -1443,6 +1443,8 @@ def fetch_hosts(loopable, has_repo):
     hosts = set()
     for source in loopable:
         if "url" not in source:
+            if "file" in source:
+                hosts.add(F.FILE_HOST)
             continue
         try:
             host = urllib.parse.urlsplit(source["url"]).hostname
@@ -1480,7 +1482,8 @@ def fetch_complete(run, meta):
     # UTF-8 can hold (fetch.py:602-603)
     loopable = [s for s in sources if isinstance(s, dict)
                 and all(isinstance(s[k], str) for k in F.SOURCE_KINDS if k in s) and F._utf8(s)]
-    if any("url" in s and s["url"] not in cache for s in loopable):  # 4: a page left (fetch.py:632-633)
+    # 4: a page left (fetch.py:632-633); a file source is left the same way, under its file:// key
+    if any(F.source_key(s) is not None and F.source_key(s) not in cache for s in loopable):
         return False
     the_repo = next((s["github_repo"] for s in sources if isinstance(s, dict) and "url" not in s
                      and "github_repo" in s and F._is_repo(s["github_repo"])), None)  # fetch.py:598-599

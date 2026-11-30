@@ -44,6 +44,11 @@ def _why(prove_row, disprove_row):
     return ", ".join(sub)
 
 
+def is_source_row(line):
+    """A row of claims.md's sources table: its first cell is an https URL, or a file:// one (a local file source)."""
+    return line.startswith(("| https://", "| file://"))
+
+
 def report(run_dir, low_rule="confidence-field"):
     d = pathlib.Path(run_dir)
     run = V.load_json(d / "run.json")
@@ -58,7 +63,7 @@ def report(run_dir, low_rule="confidence-field"):
     by_class = collections.defaultdict(collections.Counter)
     for r in rows:
         by_class[claims[r["id"]]["checkability"]][r["verdict"]] += 1
-    src_rows = [l for l in (d / "claims.md").read_text(encoding="utf-8").splitlines() if l.startswith("| https://")]
+    src_rows = [l for l in (d / "claims.md").read_text(encoding="utf-8").splitlines() if is_source_row(l)]
 
     def of(verdict):
         return [r["id"] for r in rows if r["verdict"] == verdict]

@@ -9,6 +9,7 @@ the plugin's: plugin check, plugin status, and grade launched --from-hook.
     python3 -I argus-claims.pyz fetch <run> [--extra-blocked CIDR ...]
     python3 -I argus-claims.pyz list next <run> [--header-only] | list accept <run> <proposals.json>
     python3 -I argus-claims.pyz check <run>
+    python3 -I argus-claims.pyz corpus export <run> (corpus/<file>.txt per saved source, line n = the corpus's line n)
     python3 -I argus-claims.pyz grade next <run> --pass prove|disprove [--header-only] (session door)
     python3 -I argus-claims.pyz grade accept --from-hook (the SubagentStop hook's JSON on stdin; never exits 2)
     python3 -I argus-claims.pyz grade finish <run>
@@ -234,6 +235,20 @@ def cmd_check(a):
     if _stage("check", lambda _argv: session.prefetch(a.run), None):
         code = _stage("check", claims_harness.main, argv)
     return code
+
+
+def cmd_corpus_export(a):
+    """RUN/corpus/<file>.txt for each saved source, line n = the corpus's text of line n, and corpus/index.json."""
+    preflight(a.run)
+    def export(_argv):
+        try:
+            return corpus.export(a.run)
+        except corpus.Refused as refused:
+            raise session._from_corpus(refused) from None
+
+    count = _stage("corpus export", export, None)
+    print(json.dumps({"files": count, "index": os.path.join(a.run, "corpus", "index.json")}))
+    return 0
 
 
 def cmd_gates(a):
@@ -518,6 +533,12 @@ def parser():
     p = sub.add_parser("check", help="the mechanical checks, offline (claims_harness.py check --offline)")
     p.add_argument("run")
     p.set_defaults(func=cmd_check)
+    p = sub.add_parser("corpus", help="the corpus of the saved sources, as one text file per source")
+    corpora = p.add_subparsers(dest="corpus_command", required=True)
+    p = corpora.add_parser("export", help="write corpus/<file>.txt (line n = the corpus's text of line n of the saved "
+                                          "file) and corpus/index.json")
+    p.add_argument("run")
+    p.set_defaults(func=cmd_corpus_export)
     p = sub.add_parser("gates", help="the gates, into <run>/gates.json (gates.py)")
     p.add_argument("run")
     p.add_argument("--baseline")

@@ -8,7 +8,8 @@
     python3 -I fetch.py <run_dir> <sources.json> [--extra-blocked CIDR ...]
 
 <sources.json> is the request's source list: [{"url": "https://…"} | {"github_repo": "owner/repo@ref"} |
-{"social_profile": "https://…"}, …]. Exit 1 with {"error": "NO_SOURCES"} when every source was refused.
+{"social_profile": "https://…"} | {"file": "<absolute path>"}, …]. A file source is one local text file (10 MB at most,
+UTF-8, no NUL): sources/local-<name>.<ext>, cached under file:// and its path with spaces as %20, host "local". Exit 1 with {"error": "NO_SOURCES"} when every source was refused.
 
 The guard: https on port 443 only, no credentials in the URL; every address the host resolves to must be global and
 outside the refused ranges (the IPv6 forms that carry an IPv4 address included) and any configured CIDRs; the vetted
@@ -56,7 +57,12 @@ SIGN_IN = re.compile(r"(^|[/_.-])(login|log-in|signin|sign-in|sso)([/_.?-]|$)", 
 HOST_REFUSALS = {f"error:{code}" for code in ("tls-error", "host-not-found", "host-not-public", "connect-failed")}
 ROBOTS_NO_RULES = {"error:not-public", "error:too-many-redirects"}  # 401/403, too many redirects: as 4xx (RFC 9309)
 ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-SOURCE_KINDS = ("url", "github_repo", "social_profile")
+SOURCE_KINDS = ("url", "github_repo", "social_profile", "file")
+# file sources: one local text file, by absolute path
+FILE_MAX_BYTES = 10 * 1024 * 1024
+FILE_HOST = "local"
+FILE_EXTENSIONS = {".html": "html", ".htm": "html", ".xhtml": "html", ".json": "json", ".xml": "xml", ".md": "md",
+                   ".markdown": "md"}
 # github_repo sources ("github_repo sources (2b)")
 REPO_FORM = re.compile(r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})/(?P<repo>[A-Za-z0-9._-]{1,100})"
                        r"(?:@(?P<ref>[A-Za-z0-9._/-]{1,200}))?")
@@ -589,6 +595,38 @@ def fetch_repo(run_dir, source, fetcher, taken, sleep=time.sleep, now=time.time)
                      "skipped": tree["skipped"][:SKIPPED_LISTED], "skipped_count": len(tree["skipped"])}
 
 
+def source_key(source):
+    """The http-cache.json key of a url or file source: the URL, or file:// and the absolute path; None for any other."""
+    if not isinstance(source, dict):
+        return None
+    if isinstance(source.get("url"), str):
+        return source["url"]
+    if "url" not in source and isinstance(source.get("file"), str):
+        return "file://" + urllib.parse.quote(source["file"], safe="/")  # no space or "|" in it: claims.md is a table
+    return None
+
+
+def read_file(path):
+    """(bytes, None), or (None, the error code): a regular file at an absolute path, at most FILE_MAX_BYTES, UTF-8 text
+    with no NUL byte."""
+    if not os.path.isabs(path):
+        return None, "bad-source"
+    try:
+        if not os.path.isfile(path):
+            return None, "file-not-found"
+        with open(path, "rb") as f:
+            data = f.read(FILE_MAX_BYTES + 1)
+    except OSError:
+        return None, "file-not-found"
+    if len(data) > FILE_MAX_BYTES:
+        return None, "file-too-large"
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None, "not-text"
+    return (None, "not-text") if b"\x00" in data else (data, None)
+
+
 def _is_repo(text):
     try:
         parse_repo(text)
@@ -650,6 +688,22 @@ def fetch_sources(run_dir, sources, fetcher):
                     cache.update(entries)
                     if repo:
                         meta["repo"], meta["repo_commit"] = repo, repo["commit"]
+                elif "file" in source:
+                    key = source_key(source)
+                    hosts.add(FILE_HOST)
+                    if key in cache:
+                        continue  # a stored response is never read again
+                    data, error = read_file(source["file"])
+                    if error:
+                        cache[key] = {"status": f"error:{error}"}
+                        continue
+                    base = os.path.basename(source["file"])
+                    ext = FILE_EXTENSIONS.get(os.path.splitext(base)[1].lower(), "txt")
+                    name = snapshot_name(FILE_HOST, base, ext, taken)
+                    (run / "sources" / name).write_bytes(data)
+                    digest = hashlib.sha256(data).hexdigest()
+                    (run / "http-bodies" / digest).write_bytes(data)
+                    cache[key] = {"status": 200, "sha256": digest, "bytes": len(data)}
                 elif "social_profile" in source:
                     cache.setdefault(f"social:{source['social_profile']}", {"status": "error:platform-not-supported"})
                 else:

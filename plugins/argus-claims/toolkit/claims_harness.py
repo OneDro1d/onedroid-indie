@@ -158,12 +158,12 @@ def source_map(run_dir):
     if os.path.exists(cm):
         with open(cm, encoding="utf-8") as f:
             for line in f:
-                m = re.match(r"\|\s*(https?://\S+)\s*\|\s*(sources/\S+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([0-9a-f]{64})", line)
+                m = re.match(r"\|\s*((?:https?|file)://\S+)\s*\|\s*(sources/\S+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([0-9a-f]{64})", line)
                 if m:
                     mapping[m.group(1).rstrip("/")] = m.group(2)[len("sources/"):]
                     SAVED_SHA[m.group(1).rstrip("/")] = m.group(5)
                     continue
-                m = re.match(r"\|\s*(https?://\S+)\s*\|\s*(sources/\S+)\s*\|", line)
+                m = re.match(r"\|\s*((?:https?|file)://\S+)\s*\|\s*(sources/\S+)\s*\|", line)
                 if m:
                     mapping[m.group(1).rstrip("/")] = m.group(2)[len("sources/"):]
     return mapping
