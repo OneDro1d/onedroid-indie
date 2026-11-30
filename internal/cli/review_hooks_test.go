@@ -105,6 +105,9 @@ func TestScenarioAmendSquashKeepsLines(t *testing.T) {
 	for _, l := range am {
 		has[l.ID] = true
 	}
+	if len(l1) == 0 || len(l2) == 0 { // a panic here would end the whole package's tests
+		t.Fatalf("the commits before the squash have no line: %v, %v", l1, l2)
+	}
 	if !has[l1[0].ID] || !has[l2[0].ID] {
 		t.Fatalf("the amend dropped the squashed commits' lines:\nsquash %v\namend  %v", sq, am)
 	}
