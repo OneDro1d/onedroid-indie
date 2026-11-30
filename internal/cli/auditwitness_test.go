@@ -1,0 +1,893 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/claims"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+)
+
+// `onedroid audit witness` against a fake claim witness on 127.0.0.1. No test reaches a real network, and none reads a key
+// file: the key is a made-up string.
+
+const (
+	awKey   = "od" + "k_audit_test_00000000000000000000000000" // written in two parts: not a key-shaped literal
+	awToken = "SHARETOKEN0123456789"
+)
+
+type awEv struct {
+	Slot, Kind, Name, URL, ID string
+	Bytes                     []byte
+}
+
+type awCall struct {
+	Tool       string
+	Args       map[string]any
+	Method     string
+	Visibility string
+	Consent    any
+	Assertion  any
+	Statement  string
+	Quote      string
+	Evidence   []awEv
+}
+
+// awFake answers initialize, claim_check, claim_keep, claim_share_create and the price list.
+type awFake struct {
+	t           *testing.T
+	mu          sync.Mutex
+	calls       []awCall
+	prices      int // GETs of the price list
+	priceBody   string
+	priceStatus int
+	keepCredits int
+	shareCred   int
+	refuse      func(n int, c awCall) (int, string) // n-th claim_check (1-based): an HTTP status to refuse with, 0 to answer
+	checks      int
+}
+
+func awID(parts ...string) string {
+	h := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(h[:])
+}
+
+func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Path == "/api/witness/price" {
+		f.mu.Lock()
+		f.prices++
+		f.mu.Unlock()
+		if f.priceStatus != 0 {
+			http.Error(w, "no", f.priceStatus)
+			return
+		}
+		io.WriteString(w, f.priceBody)
+		return
+	}
+	if r.Header.Get("Authorization") != "Bearer "+awKey {
+		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	body, _ := io.ReadAll(r.Body)
+	var req struct {
+		ID     any    `json:"id"`
+		Method string `json:"method"`
+		Params struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(body, &req) != nil {
+		http.Error(w, "bad", 400)
+		return
+	}
+	var result any
+	switch req.Method {
+	case "initialize":
+		w.Header().Set("Mcp-Session-Id", "sess-1")
+		result = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "serverInfo": map[string]any{"name": "fake"}}
+	case "notifications/initialized":
+		w.WriteHeader(http.StatusAccepted)
+		return
+	case "tools/call":
+		c := f.record(req.Params.Name, req.Params.Arguments)
+		switch req.Params.Name {
+		case "claim_check":
+			f.mu.Lock()
+			f.checks++
+			n := f.checks
+			f.mu.Unlock()
+			if f.refuse != nil {
+				if status, code := f.refuse(n, c); status != 0 {
+					sc := map[string]any{"status": status, "error": code + ": refused", "code": code}
+					text, _ := json.Marshal(sc)
+					result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}, "structuredContent": sc, "isError": true}
+					break
+				}
+			}
+			result = awTool(f.answerCheck(c))
+		case "claim_keep":
+			id, _ := c.Args["record_id"].(string)
+			vis := "private"
+			if c.Args["consent"] == true {
+				vis = "public"
+			}
+			ans := map[string]any{"record_id": id, "visibility": vis, "link": "https://evidence.example/r/" + id, "kept_at": "2026-11-29T10:00:00Z",
+				"already_kept": false}
+			if f.keepCredits > 0 {
+				ans["price"] = map[string]any{"credits": f.keepCredits}
+			}
+			result = awTool(ans)
+		case "claim_share_create":
+			id, _ := c.Args["record_id"].(string)
+			ans := map[string]any{"token_id": "tok-" + id[:6], "token": awToken, "link": "https://evidence.example/r/" + id + "?token=" + awToken,
+				"expires_at": "2026-12-29T10:00:00Z", "evidence": false}
+			if f.shareCred > 0 {
+				ans["price"] = map[string]any{"credits": f.shareCred}
+			}
+			result = awTool(ans)
+		default:
+			http.Error(w, "unknown tool", 400)
+			return
+		}
+	default:
+		http.Error(w, "method", 400)
+		return
+	}
+	out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(out)
+}
+
+func awTool(answer map[string]any) map[string]any {
+	text, _ := json.Marshal(answer)
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}, "structuredContent": answer}
+}
+
+func (f *awFake) record(name string, a map[string]any) awCall {
+	c := awCall{Tool: name, Args: a}
+	c.Method, _ = a["method"].(string)
+	c.Assertion = a["assertion"]
+	c.Statement, _ = a["statement"].(string)
+	if p, ok := a["params"].(map[string]any); ok {
+		c.Quote, _ = p["quote"].(string)
+	}
+	if o, ok := a["options"].(map[string]any); ok {
+		c.Visibility, _ = o["visibility"].(string)
+	}
+	c.Consent = a["consent"]
+	if evs, ok := a["evidence"].([]any); ok {
+		for _, e := range evs {
+			m, _ := e.(map[string]any)
+			s := func(k string) string { v, _ := m[k].(string); return v }
+			b, _ := base64.StdEncoding.DecodeString(s("content_b64"))
+			c.Evidence = append(c.Evidence, awEv{Slot: s("slot"), Kind: s("kind"), Name: s("name"), URL: s("url"), ID: s("id"), Bytes: b})
+		}
+	}
+	f.mu.Lock()
+	f.calls = append(f.calls, c)
+	f.mu.Unlock()
+	return c
+}
+
+// obsOf is the observation id the fake gives a page it fetched.
+func obsOf(url string) string { return "obs-" + awID(url)[:12] }
+
+func (f *awFake) answerCheck(c awCall) map[string]any {
+	outcome, finding, credits := "SUPPORTED", "", 0
+	var evidence []any
+	statement := ""
+	switch c.Method {
+	case "match.text":
+		finding, statement = "match", "the saved copy matches the live page"
+		for _, e := range c.Evidence {
+			if e.Kind == "url" {
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{obsOf(e.URL)}})
+			}
+		}
+	case "quote.in-source":
+		credits = 1
+		text := ""
+		if len(c.Evidence) > 0 {
+			text = strings.Join(strings.Fields(string(c.Evidence[0].Bytes)), " ")
+		}
+		if strings.Contains(text, c.Quote) {
+			finding, statement = "quote-found", "the quote is in the source"
+		} else {
+			outcome, finding, statement = "NOT_SUPPORTED", "quote-absent", "the quote is not in the source"
+		}
+	case "judge.supports":
+		credits = 11
+		finding, statement = "judged-supports", "the evidence supports: "+c.Statement
+		if c.Assertion == false {
+			finding, statement = "judged-contradicted", "the evidence contradicts: "+c.Statement
+		}
+		for _, e := range c.Evidence {
+			if e.Kind == "observation" {
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "observation", "id": e.ID})
+			}
+		}
+	}
+	vis := c.Visibility
+	pred := map[string]any{"visibility": vis, "outcome": outcome, "finding": finding, "reason": "", "evidence": evidence}
+	stmt := map[string]any{"_type": "https://in-toto.io/Statement/v1", "predicateType": "https://onedroid.ai/claim/v1", "predicate": pred}
+	payload, _ := json.Marshal(stmt)
+	ans := map[string]any{
+		"record_id": awID(c.Method, statement, c.Quote, fmt.Sprint(c.Assertion), string(payload)),
+		"envelope": map[string]any{"payloadType": "application/vnd.in-toto+json", "payload": base64.StdEncoding.EncodeToString(payload),
+			"signatures": []any{map[string]any{"keyid": "k1", "sig": "c2ln"}}},
+		"price": map[string]any{"credits": credits},
+	}
+	if vis == "private" {
+		ans["disclosure"] = map[string]any{"salt": "c2FsdA", "body": map[string]any{"statement": statement}}
+	}
+	return ans
+}
+
+func (f *awFake) checksOf(method string) []awCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []awCall
+	for _, c := range f.calls {
+		if c.Tool == "claim_check" && (method == "" || c.Method == method) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (f *awFake) tools() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, c := range f.calls {
+		out = append(out, c.Tool)
+	}
+	return out
+}
+
+func (f *awFake) count(tool string) int {
+	n := 0
+	for _, t := range f.tools() {
+		if t == tool {
+			n++
+		}
+	}
+	return n
+}
+
+// ---------- fixtures ----------
+
+func copyTree(t *testing.T, from, to string) {
+	t.Helper()
+	err := filepath.Walk(from, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		dst := filepath.Join(to, rel)
+		if info.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+const awFixture = "testdata/audit"
+
+// awEnv is a store with the audit consent and the witness key, a fake witness, and a copy of the fixture run.
+type awEnv struct {
+	f      *awFake
+	srv    *httptest.Server
+	store  recorder.Store
+	run    string // the run folder
+	runs   string // its parent
+	stdout bytes.Buffer
+	stderr bytes.Buffer
+}
+
+func awStart(t *testing.T, f *awFake, consent, key bool) *awEnv {
+	t.Helper()
+	t.Setenv("ONEDROID_WITNESS_KEY", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home) // no agent key unless a test makes one
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("VALOR_HOME", filepath.Join(home, "valor"))
+	f.t = t
+	if f.priceBody == "" && f.priceStatus == 0 {
+		f.priceBody = `{"methods":{"judge.supports":{"credits":11},"quote.in-source":{"credits":1}}}`
+	}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	e := &awEnv{f: f, srv: srv, store: recorder.Store{Dir: recorder.Home()}}
+	cfg := recorder.LoadConfig(e.store)
+	cfg.ClaimsRemoteURL = srv.URL + "/mcp"
+	if consent {
+		cfg.AuditConsent = "2026-11-29T10:00:00Z"
+	}
+	if err := recorder.SaveConfig(e.store, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if key {
+		var o, er bytes.Buffer
+		if code := run([]string{"claims", "remote", "key"}, strings.NewReader(awKey+"\n"), &o, &er); code != 0 {
+			t.Fatalf("claims remote key: %d %s %s", code, o.String(), er.String())
+		}
+	}
+	e.runs = t.TempDir()
+	e.run = filepath.Join(e.runs, "a-fixture")
+	if err := os.MkdirAll(e.run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	copyTree(t, filepath.Join(awFixture, "a-fixture"), e.run)
+	b, err := os.ReadFile(filepath.Join(awFixture, "a-fixture.onedroid.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.runs, "a-fixture.onedroid.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func (e *awEnv) setSettings(t *testing.T, s auditSettings) {
+	t.Helper()
+	b, _ := json.Marshal(s)
+	if err := os.WriteFile(filepath.Join(e.runs, "a-fixture.onedroid.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *awEnv) witness(t *testing.T) int {
+	t.Helper()
+	e.stdout.Reset()
+	e.stderr.Reset()
+	return run([]string{"audit", "witness", e.run}, strings.NewReader(""), &e.stdout, &e.stderr)
+}
+
+func (e *awEnv) lines(t *testing.T) []witnessLine {
+	t.Helper()
+	ls, err := readJSONL[witnessLine](filepath.Join(e.run, "witness.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ls
+}
+
+func lineFor(ls []witnessLine, claim, method string, fragment int) *witnessLine {
+	for i := range ls {
+		if ls[i].ClaimID == claim && ls[i].Method == method && ls[i].Fragment == fragment {
+			return &ls[i]
+		}
+	}
+	return nil
+}
+
+func methods(cs []awCall) []string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, c.Method)
+	}
+	return out
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// ---------- tests ----------
+
+func TestAuditWitnessSendsPagesThenQuotesThenJudgements(t *testing.T) {
+	f := &awFake{keepCredits: 0}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	got := methods(f.checksOf(""))
+	want := []string{"match.text", "match.text",
+		"quote.in-source", "quote.in-source", "quote.in-source", "quote.in-source",
+		"judge.supports", "judge.supports"}
+	// the order of the groups matters: the pages, then each claim's quote checks, then the judgements
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("calls %v, want %v", got, want)
+	}
+	if n := f.count("claim_keep"); n != 8 {
+		t.Fatalf("%d keeps, want one for every record (8)", n)
+	}
+	if n := f.count("claim_share_create"); n != 8 {
+		t.Fatalf("%d shares, want one for every private record (8)", n)
+	}
+	ls := e.lines(t)
+	if len(ls) != 9 { // 2 pages, 4 quote checks, 2 judgements, 1 claim with nothing to judge
+		t.Fatalf("%d lines in witness.jsonl, want 9:\n%s", len(ls), readFile(t, filepath.Join(e.run, "witness.jsonl")))
+	}
+}
+
+func TestAuditWitnessWireShapesOfThePageAndQuoteChecks(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.witness(t)
+	pages := f.checksOf("match.text")
+	index, err := os.ReadFile(filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := pages[0]
+	if len(p.Evidence) != 2 || p.Evidence[0].Slot != "submitted" || p.Evidence[0].Kind != "object" ||
+		!bytes.Equal(p.Evidence[0].Bytes, index) || p.Evidence[0].Name != "example.com-index.html.txt" {
+		t.Fatalf("match.text submitted item: %+v", p.Evidence)
+	}
+	if pg := p.Evidence[1]; pg.Slot != "page" || pg.Kind != "url" || pg.URL != "https://example.com/" {
+		t.Fatalf("match.text page item: %+v", pg)
+	}
+	if p.Assertion != true {
+		t.Fatalf("assertion %v", p.Assertion)
+	}
+	q := f.checksOf("quote.in-source")
+	var quotes []string
+	for _, c := range q {
+		quotes = append(quotes, c.Quote)
+		if len(c.Evidence) != 1 || c.Evidence[0].Slot != "source" || c.Evidence[0].Kind != "object" {
+			t.Fatalf("quote evidence %+v", c.Evidence)
+		}
+		if c.Statement != "" {
+			t.Fatalf("a mechanical method takes no statement: %q", c.Statement)
+		}
+	}
+	// C-002 is made of two fragments joined with " [...] ": one call each
+	wantQuotes := []string{"We ship every Friday.", "Support answers within one business day.", "Open source projects use it free of charge.", "There is no free trial."}
+	if strings.Join(quotes, "|") != strings.Join(wantQuotes, "|") {
+		t.Fatalf("quotes %q, want %q", quotes, wantQuotes)
+	}
+	ls := e.lines(t)
+	if l := lineFor(ls, "C-002", "quote.in-source", 2); l == nil || l.Outcome != "SUPPORTED" || l.Text != wantQuotes[2] {
+		t.Fatalf("the second fragment's line: %+v", l)
+	}
+	// the word "free" is in the pricing page, but the claim's own page is the pricing page: "no free trial" is not there
+	if l := lineFor(ls, "C-003", "quote.in-source", 1); l == nil || l.Outcome != "NOT_SUPPORTED" || l.Finding != "quote-absent" {
+		t.Fatalf("C-003's quote line: %+v", l)
+	}
+}
+
+func TestAuditWitnessJudgeCitesThePageObservationByItsID(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.witness(t)
+	js := f.checksOf("judge.supports")
+	if len(js) != 2 {
+		t.Fatalf("%d judge calls, want 2 (C-002 has no evidence to judge)", len(js))
+	}
+	indexObs, pricingObs := obsOf("https://example.com/"), obsOf("https://example.com/pricing")
+
+	// C-001, evidenced: assertion true; the page by observation, the repository file as a window, the url as a url
+	c1 := js[0]
+	if c1.Assertion != true || c1.Statement != "We ship every Friday." || len(c1.Evidence) != 3 {
+		t.Fatalf("C-001: %+v", c1)
+	}
+	if ev := c1.Evidence[0]; ev.Kind != "observation" || ev.ID != indexObs || len(ev.Bytes) != 0 {
+		t.Fatalf("C-001's page is not the witness's own observation of it: %+v", ev)
+	}
+	changelog := readFile(t, filepath.Join(e.run, "repo", "CHANGELOG.md"))
+	if ev := c1.Evidence[1]; ev.Kind != "object" || ev.Name != "repo/CHANGELOG.md:1-3" || string(ev.Bytes) != changelog {
+		t.Fatalf("C-001's repository window: %+v", ev)
+	}
+	if ev := c1.Evidence[2]; ev.Kind != "url" || ev.URL != "https://example.com/changelog" {
+		t.Fatalf("C-001's url item (the #status is not part of the address): %+v", ev)
+	}
+
+	// C-003, contradicted: assertion false; the disprove side first, then its other ref, each page once
+	c3 := js[1]
+	if c3.Assertion != false || len(c3.Evidence) != 2 || c3.Evidence[0].ID != pricingObs || c3.Evidence[1].ID != indexObs {
+		t.Fatalf("C-003: %+v", c3)
+	}
+
+	// the same observation ids are in the match.text record and in the judge.supports record, as the witness's own lines say
+	ls := e.lines(t)
+	page := lineFor(append([]witnessLine(nil), ls...), "", "match.text", 0)
+	if page == nil {
+		for i := range ls {
+			if ls[i].Method == "match.text" && ls[i].Page == "https://example.com/" {
+				page = &ls[i]
+			}
+		}
+	}
+	if page == nil || len(page.ObservationIDs) != 1 || page.ObservationIDs[0] != indexObs {
+		t.Fatalf("the page line: %+v", page)
+	}
+	if l := lineFor(ls, "C-001", "judge.supports", 0); l == nil || !containsStr(l.ObservationIDs, indexObs) {
+		t.Fatalf("C-001's judge line does not hold the page's observation id: %+v", l)
+	}
+	if l := lineFor(ls, "C-003", "judge.supports", 0); l == nil || !containsStr(l.ObservationIDs, pricingObs) || !containsStr(l.ObservationIDs, indexObs) {
+		t.Fatalf("C-003's judge line: %+v", l)
+	}
+}
+
+func TestAuditWitnessNothingToJudgeIsNotSentAndSaysWhy(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("a claim with no evidence published is not a failure: exit %d\n%s", code, e.stderr.String())
+	}
+	l := lineFor(e.lines(t), "C-002", "judge.supports", 0)
+	if l == nil || l.Outcome != "" || !strings.Contains(l.Note, "no evidence published") {
+		t.Fatalf("C-002's judge line: %+v", l)
+	}
+	for _, c := range f.checksOf("judge.supports") {
+		if strings.Contains(c.Statement, "Support answers") {
+			t.Fatal("the claim with no evidence published was sent to be judged")
+		}
+	}
+}
+
+func TestAuditWitnessIsPrivateByDefaultAndSharesEachRecord(t *testing.T) {
+	f := &awFake{keepCredits: 1, shareCred: 2}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, e.stderr.String())
+	}
+	for _, c := range f.checksOf("") {
+		if c.Visibility != "private" || c.Consent != nil {
+			t.Fatalf("a check that is not private: %+v", c)
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.calls {
+		switch c.Tool {
+		case "claim_keep":
+			if c.Consent != nil || c.Args["disclosure"] == nil {
+				t.Fatalf("a private keep sends the disclosure and no consent: %v", c.Args)
+			}
+		case "claim_share_create":
+			if c.Args["days"] != float64(30) {
+				t.Fatalf("share days %v", c.Args["days"])
+			}
+		}
+	}
+}
+
+func TestAuditWitnessCountsWhatKeepsAndSharesCost(t *testing.T) {
+	f := &awFake{keepCredits: 1, shareCred: 2}
+	e := awStart(t, f, true, true)
+	e.witness(t)
+	spent := 0
+	for _, l := range e.lines(t) {
+		spent += l.Credits + l.KeepCredits + l.ShareCredits
+		if l.answered() && (l.KeepCredits != 1 || l.ShareCredits != 2) {
+			t.Fatalf("keep and share costs not recorded: %+v", l)
+		}
+	}
+	// 4 quote checks x 1, 2 judgements x 11, 8 keeps x 1, 8 shares x 2
+	if want := 4 + 22 + 8 + 16; spent != want {
+		t.Fatalf("spent %d, want %d", spent, want)
+	}
+	if !strings.Contains(e.stdout.String(), fmt.Sprintf("%d credits in all", 4+22+8+16)) {
+		t.Fatalf("the summary line does not give the total:\n%s", e.stdout.String())
+	}
+}
+
+func TestAuditWitnessTheShareLinkIsInTheFileNeverOnScreen(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.witness(t)
+	if strings.Contains(e.stdout.String()+e.stderr.String(), awToken) || strings.Contains(e.stdout.String()+e.stderr.String(), "token=") {
+		t.Fatalf("a share token reached the screen:\n%s\n%s", e.stdout.String(), e.stderr.String())
+	}
+	if !strings.Contains(readFile(t, filepath.Join(e.run, "witness.jsonl")), "?token="+awToken) {
+		t.Fatal("witness.jsonl lacks the share link")
+	}
+	info, _ := os.Stat(filepath.Join(e.run, "witness.jsonl"))
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("witness.jsonl holds share tokens and is mode %v", info.Mode())
+	}
+	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
+		t.Fatalf("report %d", code)
+	}
+	if strings.Contains(e.stdout.String()+e.stderr.String(), awToken) {
+		t.Fatal("the report command printed a token")
+	}
+}
+
+func TestAuditWitnessPublicNeedsTheRunToSayItAndTheConfirmation(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.setSettings(t, auditSettings{Public: true, PublicConsent: "2026-11-29T10:00:00Z", ShareDays: 30, MaxCredits: 300, Kind: "url"})
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, e.stderr.String())
+	}
+	for _, c := range f.checksOf("") {
+		if c.Visibility != "public" || c.Consent != true {
+			t.Fatalf("a public run's check: %+v", c)
+		}
+	}
+	if f.count("claim_share_create") != 0 {
+		t.Fatal("a public record needs no share link")
+	}
+	f.mu.Lock()
+	for _, c := range f.calls {
+		if c.Tool == "claim_keep" && (c.Consent != true || c.Args["disclosure"] != nil) {
+			t.Fatalf("a public keep: %v", c.Args)
+		}
+	}
+	f.mu.Unlock()
+
+	// says public but the confirmation was never given: private
+	f2 := &awFake{}
+	e2 := awStart(t, f2, true, true)
+	e2.setSettings(t, auditSettings{Public: true, ShareDays: 30, MaxCredits: 300, Kind: "url"})
+	e2.witness(t)
+	for _, c := range f2.checksOf("") {
+		if c.Visibility != "private" || c.Consent != nil {
+			t.Fatalf("public without the confirmation went out as %+v", c)
+		}
+	}
+	if !strings.Contains(e2.stderr.String(), "records are private") {
+		t.Fatalf("no word about the downgrade: %q", e2.stderr.String())
+	}
+}
+
+func TestAuditWitnessAFileRunIsPrivateAndSendsNoPageCheck(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	secret := "ghp_" + strings.Repeat("a1B2", 9)
+	idx := filepath.Join(e.run, "corpus", "example.com-index.html.txt")
+	text := readFile(t, idx)
+	if err := os.WriteFile(idx, []byte(text+"deploy token "+secret+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// a file run: no https page, no flag
+	e.setSettings(t, auditSettings{Kind: "file"})
+	file := "file:///work/draft.md"
+	if err := os.WriteFile(filepath.Join(e.run, "corpus", "index.json"), []byte(fmt.Sprintf(`[{"file":"example.com-index.html","url":%q,"sha256":"00"},{"file":"example.com-pricing.html","url":null,"sha256":"00"}]`, file)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	if n := len(f.checksOf("match.text")); n != 0 {
+		t.Fatalf("a file has no live page: %d match.text calls", n)
+	}
+	checks := f.checksOf("")
+	if len(checks) == 0 {
+		t.Fatal("nothing was sent")
+	}
+	for _, c := range checks {
+		if c.Visibility != "private" || c.Consent != nil {
+			t.Fatalf("a file run with no flag sent %+v", c)
+		}
+		for _, ev := range c.Evidence {
+			if strings.Contains(string(ev.Bytes), secret) {
+				t.Fatalf("a credential in the file left the machine, in %s", c.Method)
+			}
+		}
+	}
+	f.mu.Lock()
+	for _, c := range f.calls {
+		if c.Tool == "claim_keep" && c.Consent != nil {
+			t.Fatalf("a file run's keep sent consent: %v", c.Args)
+		}
+	}
+	f.mu.Unlock()
+	// the pages are windows of the corpus text, as there is no observation
+	for _, c := range f.checksOf("judge.supports") {
+		for _, ev := range c.Evidence {
+			if ev.Kind == "observation" {
+				t.Fatalf("an observation for a file: %+v", ev)
+			}
+		}
+	}
+}
+
+func TestAuditWitnessARerunSendsNothingAndSpendsNothing(t *testing.T) {
+	f := &awFake{keepCredits: 1}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("first run %d", code)
+	}
+	before := len(f.tools())
+	first := readFile(t, filepath.Join(e.run, "witness.jsonl"))
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("second run %d\n%s", code, e.stderr.String())
+	}
+	if after := len(f.tools()); after != before {
+		t.Fatalf("the rerun made %d more calls", after-before)
+	}
+	if readFile(t, filepath.Join(e.run, "witness.jsonl")) != first {
+		t.Fatal("the rerun changed witness.jsonl")
+	}
+	if !strings.Contains(e.stdout.String(), "0 call(s) sent now") {
+		t.Fatalf("summary: %s", e.stdout.String())
+	}
+}
+
+func TestAuditWitnessARefusalStopsTheRestAndARerunFinishes(t *testing.T) {
+	f := &awFake{refuse: func(n int, c awCall) (int, string) {
+		if n == 4 {
+			return 402, "payment-required"
+		}
+		return 0, ""
+	}}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("exit %d, want 1\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	if n := len(f.checksOf("")); n != 4 {
+		t.Fatalf("%d checks were made; the refusal on the 4th should stop the rest", n)
+	}
+	unanswered := 0
+	for _, l := range e.lines(t) {
+		if !l.answered() && l.Method != "judge.supports" || (l.Method == "judge.supports" && !l.answered() && strings.Contains(l.Note, "refused")) {
+			unanswered++
+			if l.Note == "" {
+				t.Fatalf("a call not sent with no reason: %+v", l)
+			}
+		}
+	}
+	if unanswered == 0 {
+		t.Fatal("no line says it was not sent")
+	}
+	f.refuse = nil
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("rerun %d\n%s", code, e.stderr.String())
+	}
+	// 3 answered and 1 refused before, then the 5 calls not answered: nothing answered is sent twice
+	if n := len(f.checksOf("")); n != 9 {
+		t.Fatalf("%d checks in all, want 9", n)
+	}
+}
+
+func TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.setSettings(t, auditSettings{MaxCredits: 25, Kind: "url"}) // 4 quotes + 2 judgements x 11 = 26
+	if code := e.witness(t); code != 2 {
+		t.Fatalf("exit %d, want 2\n%s", code, e.stderr.String())
+	}
+	if len(f.tools()) != 0 {
+		t.Fatalf("calls were made: %v", f.tools())
+	}
+	if !strings.Contains(e.stdout.String(), "4 quote check(s) x 1 + 2 judged claim(s) x 11 (price list) = 26 credits") {
+		t.Fatalf("the estimate is not printed:\n%s", e.stdout.String())
+	}
+	if _, err := os.Stat(filepath.Join(e.run, "witness.jsonl")); err == nil {
+		t.Fatal("witness.jsonl was written for a refused run")
+	}
+	// at the ceiling it goes
+	e.setSettings(t, auditSettings{MaxCredits: 26, Kind: "url"})
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("at the ceiling: exit %d\n%s", code, e.stderr.String())
+	}
+}
+
+func TestAuditWitnessAnUnreadablePriceListIsAssumedAndSaid(t *testing.T) {
+	f := &awFake{priceStatus: 503}
+	e := awStart(t, f, true, true)
+	e.witness(t)
+	if !strings.Contains(e.stdout.String(), "x 11 (price list unreadable, assumed)") {
+		t.Fatalf("estimate line: %s", e.stdout.String())
+	}
+}
+
+func TestAuditWitnessMissingSettingsAreThePrivateDefaults(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	if err := os.Remove(filepath.Join(e.runs, "a-fixture.onedroid.json")); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, e.stderr.String())
+	}
+	for _, c := range f.checksOf("") {
+		if c.Visibility != "private" {
+			t.Fatalf("%+v", c)
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.calls {
+		if c.Tool == "claim_share_create" && c.Args["days"] != float64(30) {
+			t.Fatalf("default share days: %v", c.Args["days"])
+		}
+	}
+}
+
+func TestAuditWitnessRefusesWithoutConsentOrKey(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		consent, key bool
+		want         string
+	}{{"no consent", false, true, "no consent"}, {"no key", true, false, "no claim witness key"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &awFake{}
+			e := awStart(t, f, tc.consent, tc.key)
+			if code := e.witness(t); code != 2 {
+				t.Fatalf("exit %d, want 2", code)
+			}
+			if !strings.Contains(e.stderr.String(), tc.want) {
+				t.Fatalf("stderr %q", e.stderr.String())
+			}
+			if len(f.tools()) != 0 || f.prices != 0 {
+				t.Fatal("something was sent")
+			}
+		})
+	}
+}
+
+func TestAuditWitnessRefusesAFolderThatIsNotARun(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	if err := os.Remove(filepath.Join(e.run, "claims.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.witness(t); code != 3 {
+		t.Fatalf("exit %d, want 3\n%s", code, e.stderr.String())
+	}
+	if code := run([]string{"audit", "witness"}, strings.NewReader(""), &e.stdout, &e.stderr); code != 2 {
+		t.Fatalf("no run given: exit %d", code)
+	}
+}
+
+func TestAuditWitnessWritesIndieClaimRowsThatInternalClaimsParses(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.witness(t)
+	raw := readFile(t, filepath.Join(e.run, "onedroid-claims.jsonl"))
+	rows := claims.Rows(raw)
+	if len(rows) != 3 {
+		t.Fatalf("%d rows parsed from:\n%s", len(rows), raw)
+	}
+	want := []struct {
+		id, text string
+		line     int
+		file     string
+	}{
+		{"C-001", "We ship every Friday.", 2, "example.com-index.html"},
+		{"C-002", "Support answers within one business day. [...] Open source projects use it free of charge.", 4, "example.com-index.html"},
+		{"C-003", "There is no free trial.", 3, "example.com-pricing.html"},
+	}
+	for i, w := range want {
+		r := rows[i]
+		if r.ID != w.id || r.Text != w.text || r.Kind != "quote" || r.QuoteValue() != w.text {
+			t.Fatalf("row %d: %+v", i, r)
+		}
+		var ev []map[string]any
+		for _, raw := range r.Evidence {
+			var m map[string]any
+			json.Unmarshal(raw, &m)
+			ev = append(ev, m)
+		}
+		if len(ev) != 1 || ev[0]["file"] != "sources/"+w.file || ev[0]["line"] != float64(w.line) {
+			t.Fatalf("row %d evidence: %v", i, ev)
+		}
+	}
+	// every row is one line and has an id and the four fields the reader takes: the block reader finds all three
+	if got := claims.CheckedRows(raw); len(got) != 3 {
+		t.Fatalf("CheckedRows found %d rows", len(got))
+	}
+}

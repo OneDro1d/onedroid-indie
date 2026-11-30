@@ -20,6 +20,7 @@ type KeepState struct {
 	Link        string // {base}/r/{id}: the record's page (a private record's page shows commitments only)
 	KeptAt      string
 	AlreadyKept bool // the record was kept before: this answer is the first keep's state
+	Credits     int  // what the keep cost, from the answer's price.credits; 0 when the answer names no price
 }
 
 // Share is a share link made with claim_share_create. The link carries the share token, a secret capability (whoever
@@ -30,6 +31,7 @@ type Share struct {
 	Link      string
 	ExpiresAt string
 	Evidence  bool // the token also opens the record's kept evidence
+	Credits   int  // what the share cost, from the answer's price.credits; 0 when the answer names no price
 }
 
 // String leaves the link out, so a Share that is printed by mistake does not give its token away.
@@ -85,6 +87,9 @@ func (c *Client) Keep(ctx context.Context, rec Result, public bool) (KeepState, 
 		Link        string `json:"link"`
 		KeptAt      string `json:"kept_at"`
 		AlreadyKept bool   `json:"already_kept"`
+		Price       struct {
+			Credits int `json:"credits"`
+		} `json:"price"`
 	}
 	if err := json.Unmarshal(payload, &a); err != nil {
 		return KeepState{}, fmt.Errorf("the claim witness's keep answer is not readable: %v", err)
@@ -92,7 +97,8 @@ func (c *Client) Keep(ctx context.Context, rec Result, public bool) (KeepState, 
 	if a.RecordID != rec.RecordID {
 		return KeepState{}, fmt.Errorf("the claim witness kept record %q, not the one sent", cut(a.RecordID, 70))
 	}
-	return KeepState{RecordID: a.RecordID, Visibility: a.Visibility, Link: a.Link, KeptAt: a.KeptAt, AlreadyKept: a.AlreadyKept}, nil
+	return KeepState{RecordID: a.RecordID, Visibility: a.Visibility, Link: a.Link, KeptAt: a.KeptAt, AlreadyKept: a.AlreadyKept,
+		Credits: a.Price.Credits}, nil
 }
 
 // Share makes a share link for a kept record (claim_share_create) that works for days days (1 to 365). The witness answers
@@ -115,6 +121,9 @@ func (c *Client) Share(ctx context.Context, recordID string, days int) (Share, e
 		Link      string `json:"link"`
 		ExpiresAt string `json:"expires_at"`
 		Evidence  bool   `json:"evidence"`
+		Price     struct {
+			Credits int `json:"credits"`
+		} `json:"price"`
 	}
 	// the error texts below name no part of the answer: the token and the link that holds it never reach an error
 	if err := json.Unmarshal(payload, &a); err != nil {
@@ -123,5 +132,5 @@ func (c *Client) Share(ctx context.Context, recordID string, days int) (Share, e
 	if a.Token == "" || a.TokenID == "" || a.Link == "" {
 		return Share{}, errors.New("the claim witness's share answer lacks a token, its id or a link")
 	}
-	return Share{TokenID: a.TokenID, Link: a.Link, ExpiresAt: a.ExpiresAt, Evidence: a.Evidence}, nil
+	return Share{TokenID: a.TokenID, Link: a.Link, ExpiresAt: a.ExpiresAt, Evidence: a.Evidence, Credits: a.Price.Credits}, nil
 }

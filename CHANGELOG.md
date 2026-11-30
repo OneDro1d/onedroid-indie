@@ -2,6 +2,38 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+`onedroid audit` checks the claims a web page or a local file makes. Linux and macOS, as before.
+
+- `onedroid audit <https address or file>` starts Claude Code with the argus-claims plugin, which ships inside the
+  binary (it is also in this repository, and `/plugin marketplace add OneDro1d/onedroid-indie` adds it). The plugin
+  lists the claims on the page, looks for the evidence for each and for anything that contradicts it, and gives each
+  claim a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED. It needs `python3` 3.12 or newer and `claude` on
+  your PATH; without one, the command says which and stops. Options: `--publisher`, `--run`, `--public`,
+  `--share-days`, `--max-credits` and `--print` (Claude Code headless).
+- Then the OneDroid claim witness checks the claims (`onedroid audit witness RUN`, which the plugin's last steps run;
+  you can run it again by hand). Each page is compared with its live copy (`match.text`); each claim's words are looked
+  for in the page's text (`quote.in-source`, 1 credit, no model; a claim made of fragments joined with `[...]` sends each
+  fragment); each EVIDENCED or CONTRADICTED claim is judged against the evidence its verdict cites (`judge.supports`).
+  Every record is kept, and a private record also gets a share link (30 days, or `--share-days`). A claim with
+  no evidence published is not sent; its line says why. A second run sends nothing that is already answered.
+- Then `onedroid audit report RUN` writes `report.md` and `report.html` in the run folder: the pages, the totals, and
+  for each claim its words, its page and line, its verdict, and the witness's statement, outcome and link.
+- The first run asks for your consent in the terminal, and says what is sent and where: the page's text and the claims go
+  to the OneDroid claim witness, and claims with their evidence go on through it to AI models. Nothing is sent without it.
+- The records are private. `--public` makes them public, and only after you confirm in the terminal that the claim and
+  evidence use only public information, or information you are legally allowed to publish. A local file is private
+  unless you pass `--public` for it.
+- Before it sends anything, `onedroid audit witness` prints what it expects to cost (each quote check 1 credit, each
+  judged claim the price list's price, a page check counted as 0 because the free daily allowance is not known here)
+  and stops if that is over `--max-credits` (default 300). Keeping or sharing a record may cost credits too; what the
+  answers say is added up in the report.
+- `audit` also takes a local text file (up to 10 MB). Its text is redacted for credentials before it is sent, and it
+  has no live page to compare, so there is no `match.text` for it.
+- The bundled toolkit gains `corpus export RUN` (one text file per saved page, line for line as the claims number
+  them) and a `{"file": "<absolute path>"}` source.
+
 ## v0.2.0 (29 Nov 2026)
 
 Claims that quote a command's output are checked word for word, without a language model. Linux and macOS, as

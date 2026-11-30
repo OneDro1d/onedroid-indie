@@ -72,6 +72,9 @@ type Config struct {
 	// ClaimsRemoteConsent is when (RFC 3339) the user agreed that claims and their evidence leave the machine; empty is
 	// never, and nothing is sent without it.
 	ClaimsRemoteConsent string `json:"claims_remote_consent,omitempty"`
+	// AuditConsent is when (RFC 3339) the user agreed to what `onedroid audit` sends: a page's text and the claims to
+	// the claim witness, which passes claims with their evidence on to AI models, and keeps the records. Empty is never.
+	AuditConsent string `json:"audit_consent,omitempty"`
 	// WorkTools changes which MCP tools make a turn one that is asked for claims (`onedroid claims tools`;
 	// worktools.go). Nil is the default lists.
 	WorkTools *WorkTools `json:"claims_work_tools,omitempty"`

@@ -1,0 +1,12 @@
+[
+ {
+  "file": "example.com-index.html",
+  "url": "https://example.com/",
+  "sha256": "86a8f437b8113b5e821cf721038d50eb8f0699e5704cadef2d58f5364f8eae9b"
+ },
+ {
+  "file": "example.com-pricing.html",
+  "url": "https://example.com/pricing",
+  "sha256": "25499d6dd27c97f4d58a44ad190678ffd268d9213578f06654ad17841136623b"
+ }
+]

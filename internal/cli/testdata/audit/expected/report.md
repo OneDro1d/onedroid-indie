@@ -1,0 +1,60 @@
+# Claims audit a-fixture
+
+Source: a page. Records: private (each record has a share link). The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. The links below are the witness's. A private record's share link is a secret: whoever has it reads the record until it expires. Do not publish this report unless the records are public.
+
+## Pages
+
+| page | match.text | statement | link |
+|---|---|---|---|
+| https://example.com/ | SUPPORTED | the saved copy matches the live page | https://evidence.example/r/7e1371daa0ba2407ec6523ee5a9adae1883fe462caca52b3bf69d7e736112cad?token=SHARETOKEN0123456789 |
+| https://example.com/pricing | SUPPORTED | the saved copy matches the live page | https://evidence.example/r/cc89e3b68425dbcc1eeb47420429cb541e818d3b69bc9e52f634591ef176cc7a?token=SHARETOKEN0123456789 |
+
+## Totals
+
+- claims: 3
+- argus verdicts: CONTRADICTED 1, EVIDENCED 1, NO EVIDENCE PUBLISHED 1
+- witness, judge.supports: SUPPORTED 2
+- witness, match.text: SUPPORTED 2
+- witness, quote.in-source: NOT_SUPPORTED 1, SUPPORTED 3
+- calls not sent or not answered: 1 (each says why in its claim below or in witness.jsonl)
+- credits spent: 50 (checks 26, keeps 8, shares 16)
+
+## Claims
+
+### C-001
+
+Claim: We ship every Friday.
+
+- where: sources/example.com-index.html, line 2
+- argus verdict: EVIDENCED
+
+| call | outcome | statement | link |
+|---|---|---|---|
+| quote.in-source ("We ship every Friday.") | SUPPORTED | quote-found: the quote is in the source | https://evidence.example/r/94eba8ce892e2c1533de0a026e384a6bf6418fea73e7040728a3a831f1688eef?token=SHARETOKEN0123456789 |
+| judge.supports | SUPPORTED | judged-supports: the evidence supports: We ship every Friday. | https://evidence.example/r/1e5575a48985ccbd4421e4b3d05efb9937093ba4aced7f62172761ae4a04336c?token=SHARETOKEN0123456789 |
+
+### C-002
+
+Claim: Support answers within one business day. [...] Open source projects use it free of charge.
+
+- where: sources/example.com-index.html, line 4
+- argus verdict: NO EVIDENCE PUBLISHED
+
+| call | outcome | statement | link |
+|---|---|---|---|
+| quote.in-source ("Support answers within one business day.") | SUPPORTED | quote-found: the quote is in the source | https://evidence.example/r/a1593d68a81330d8036e64fee67bbb320138b4a8794271fd11d733996f7868ab?token=SHARETOKEN0123456789 |
+| quote.in-source ("Open source projects use it free of charge.") | SUPPORTED | quote-found: the quote is in the source | https://evidence.example/r/0f0b35f7b93ca07214e6e13f694fe105995d64bb2a9ab7d83b7d6a75ed6c492c?token=SHARETOKEN0123456789 |
+| judge.supports | not sent | not sent: no evidence published, so there is nothing to judge (its only evidence would be its own sentence) |  |
+
+### C-003
+
+Claim: There is no free trial.
+
+- where: sources/example.com-pricing.html, line 3
+- argus verdict: CONTRADICTED
+
+| call | outcome | statement | link |
+|---|---|---|---|
+| quote.in-source ("There is no free trial.") | NOT SUPPORTED | quote-absent: the quote is not in the source | https://evidence.example/r/4da3a23376647977ead0c62f11bf8465c544cfdca32c9f6c1ced93c6ea70132f?token=SHARETOKEN0123456789 |
+| judge.supports | SUPPORTED | judged-contradicted: the evidence contradicts: There is no free trial. | https://evidence.example/r/264d6cf9b65a08f2702005f04c7aa31d2309b67815681f4e8295c1a0f27f58d1?token=SHARETOKEN0123456789 |
+

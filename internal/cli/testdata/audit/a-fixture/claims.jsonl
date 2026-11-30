@@ -1,0 +1,3 @@
+{"id":"C-001","claim":"We ship every Friday.","sources":[{"url":"https://example.com/","locator":"sources/example.com-index.html L2"}],"kind":"process","checkability":"A","status":"new"}
+{"id":"C-002","claim":"Support answers within one business day. [...] Open source projects use it free of charge.","sources":[{"url":"https://example.com/","locator":"sources/example.com-index.html L4-5"}],"kind":"capability","checkability":"B","status":"new"}
+{"id":"C-003","claim":"There is no free trial.","sources":[{"url":"https://example.com/pricing","locator":"sources/example.com-pricing.html L3 (under \"Pricing\")"}],"kind":"status","checkability":"A","status":"new"}
