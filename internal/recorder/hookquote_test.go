@@ -15,7 +15,7 @@ import (
 // the hook command through a shell, which would expand $HOME or run a backtick substitution.
 func TestHookCommandQuotesEveryShellMetacharacter(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("the Windows form is kept as it was")
+		t.Skip("the Windows form: TestHookCommandOnWindows")
 	}
 	paths := []string{
 		"/opt/kit/onedroid",
@@ -67,5 +67,38 @@ func TestHookCommandRunsTheLiteralPath(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "pwned")); err == nil {
 		t.Fatal("the backtick substitution ran")
+	}
+}
+
+// On Windows the command runs in Git Bash, which takes the backslashes of an unquoted path away: the path has none, it is still
+// known as the kit's, and the shell gets it as one word. Where nothing needs quotes there are none, for PowerShell.
+func TestHookCommandOnWindows(t *testing.T) {
+	for _, c := range []struct{ bin, want, back string }{
+		{`C:\Tools\onedroid.exe`, `C:/Tools/onedroid.exe hook claude Stop`, `C:/Tools/onedroid.exe`},
+		{`C:\Users\RUNNER~1\Temp\x_1.2-b\onedroid.exe`, `C:/Users/RUNNER~1/Temp/x_1.2-b/onedroid.exe hook claude Stop`, `C:/Users/RUNNER~1/Temp/x_1.2-b/onedroid.exe`},
+		{`C:\Program Files\onedroid.exe`, `'C:/Program Files/onedroid.exe' hook claude Stop`, `C:/Program Files/onedroid.exe`},
+		{`C:\it's\$HOME\onedroid.exe`, `'C:/it'\''s/$HOME/onedroid.exe' hook claude Stop`, `C:/it's/$HOME/onedroid.exe`},
+		{`C:\a;b&c(d)\onedroid.exe`, `'C:/a;b&c(d)/onedroid.exe' hook claude Stop`, `C:/a;b&c(d)/onedroid.exe`},
+		{`\\server\share\onedroid.exe`, `//server/share/onedroid.exe hook claude Stop`, `//server/share/onedroid.exe`},
+	} {
+		got := hookCommandOn("windows", c.bin, "Stop")
+		if got != c.want {
+			t.Errorf("hookCommandOn(%q) = %s, want %s", c.bin, got, c.want)
+		}
+		if !reOurs.MatchString(got) {
+			t.Errorf("not recognised as the kit's hook: %s", got)
+		}
+		if b := hookBinary(got, "Stop"); b != c.back {
+			t.Errorf("hookBinary(%s) = %q, want %q", got, b, c.back)
+		}
+		sh, err := exec.LookPath("sh")
+		if err != nil {
+			continue
+		}
+		// what the shell makes of it: the words, one a line
+		out, err := exec.Command(sh, "-c", `printf '%s\n' `+got).Output()
+		if want := c.back + "\nhook\nclaude\nStop\n"; err != nil || string(out) != want {
+			t.Errorf("the shell reads %s as %q (%v), want %q", got, out, err, want)
+		}
 	}
 }

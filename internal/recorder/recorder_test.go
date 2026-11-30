@@ -412,9 +412,6 @@ func TestOursMatcher(t *testing.T) {
 		}
 	}
 	want := `'/home/a b/valor' hook claude Stop`
-	if runtime.GOOS == "windows" {
-		want = `"/home/a b/valor" hook claude Stop`
-	}
 	if got := hookCommand("/home/a b/valor", "Stop"); got != want {
 		t.Errorf("quoted command %s", got)
 	}

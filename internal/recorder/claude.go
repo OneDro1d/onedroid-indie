@@ -30,22 +30,30 @@ func ClaudeSettingsPath() string {
 
 // hookCommand is what a Claude Code hook runs for event. The "hook claude" words mark it as the
 // kit's: uninstall removes a command only when it matches reOurs, whatever the binary's path.
-func hookCommand(binary, event string) string {
+func hookCommand(binary, event string) string { return hookCommandOn(runtime.GOOS, binary, event) }
+
+// rePlainWindows is a path that Git Bash and PowerShell both run with no quotes round it.
+var rePlainWindows = regexp.MustCompile(`^[A-Za-z0-9_./:~-]+$`)
+
+// hookCommandOn is hookCommand on the system goos. On Windows, Claude Code runs the command in Git Bash, or in PowerShell
+// when Git Bash is not there. Git Bash takes the \ of an unquoted C:\x\onedroid.exe away, so the hook never ran: the
+// path is written with / (no Windows file name holds a \), and bare when it can be, for PowerShell reads a quoted path
+// as text, not as a program. A path that needs quotes runs in Git Bash only.
+func hookCommandOn(goos, binary, event string) string {
 	b := binary
-	if runtime.GOOS == "windows" {
-		if strings.ContainsAny(b, " \t'\"") {
-			b = `"` + strings.ReplaceAll(b, `"`, `\"`) + `"`
-		}
-	} else {
-		// Always single-quoted for the POSIX shell Claude Code runs the command in: inside '...' nothing
+	if goos == "windows" {
+		b = strings.ReplaceAll(b, `\`, "/")
+	}
+	if goos != "windows" || !rePlainWindows.MatchString(b) {
+		// Single-quoted for the POSIX shell Claude Code runs the command in: inside '...' nothing
 		// is expanded, and a ' in the path is written '\'' (close, escaped quote, reopen).
 		b = `'` + strings.ReplaceAll(b, `'`, `'\''`) + `'`
 	}
 	return b + " hook claude " + event
 }
 
-// unquoteBinary undoes hookCommand's quoting of the program word (single-quoted POSIX form, or the
-// double-quoted Windows form).
+// unquoteBinary undoes hookCommand's quoting of the program word (the single-quoted form, or the
+// double-quoted one earlier versions wrote on Windows).
 func unquoteBinary(b string) string {
 	switch {
 	case len(b) >= 2 && b[0] == '\'' && b[len(b)-1] == '\'':

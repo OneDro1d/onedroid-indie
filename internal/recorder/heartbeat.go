@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -487,7 +488,8 @@ func checkInstall(settings string, add func(sev, session, text string)) {
 		}
 		cmd, _ := ours["command"].(string)
 		bin := hookBinary(cmd, ev)
-		if fi, err := os.Stat(bin); err != nil || fi.IsDir() || fi.Mode().Perm()&0o111 == 0 {
+		// Windows has no executable bit: Go never reports one there, so every hook was "not executable".
+		if fi, err := os.Stat(bin); err != nil || fi.IsDir() || runtime.GOOS != "windows" && fi.Mode().Perm()&0o111 == 0 {
 			missingBin[bin] = append(missingBin[bin], ev)
 		}
 		if failClosed[ev] && ours["onFailure"] != "block" {
