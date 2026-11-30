@@ -53,7 +53,7 @@ func TestCommandClaimIsTheExactTextInTheCallsOwnFolder(t *testing.T) {
 	sub := filepath.Join(dir, "sub")
 	if code := run([]string{"claims", "hash", "ls"}, nil, &o, &e); code == 0 {
 		t.Errorf("claims hash 'ls' from the project folder gave a hash for the ls run in sub: %q", o.String())
-	} else if !strings.Contains(e.String(), "cd "+sub+" && ls") { // so the agent can fix it by itself (live run, 20 Nov)
+	} else if !strings.Contains(e.String(), "cd "+shellPath(sub)+" && ls") { // so the agent can fix it by itself (live run, 20 Nov)
 		t.Errorf("claims hash 'ls' does not say where ls ran and how to ask for it: %q", e.String())
 	}
 	o.Reset()
@@ -65,7 +65,7 @@ func TestCommandClaimIsTheExactTextInTheCallsOwnFolder(t *testing.T) {
 	if strings.Contains(a["systemMessage"], "🟢 C-001") {
 		t.Errorf("ls run in sub is 🟢 for `ls` in the project folder: %v", a)
 	}
-	if !strings.Contains(a["reason"], "ran in "+sub) || !strings.Contains(a["reason"], "cd "+sub+" && ls") {
+	if !strings.Contains(a["reason"], "ran in "+sub) || !strings.Contains(a["reason"], "cd "+shellPath(sub)+" && ls") {
 		t.Errorf("the send-back does not say ls ran in sub, and how to cite it: %q", a["reason"])
 	}
 	a = stopWith(t, dir, tp, block(`{"id":"C-002","text":"sub holds f.txt","kind":"process","evidence":[{"command":"cd sub && ls","output_sha256":"`+sha(listing)+`"}]}`))
@@ -98,7 +98,7 @@ func TestClaimsHashOutputIsWhatTheCallPrinted(t *testing.T) {
 	}
 	o.Reset()
 	e.Reset()
-	if code := run([]string{"claims", "hash", "pwd"}, nil, &o, &e); code != 0 || !strings.Contains(o.String(), "cd "+filepath.Join(dir, "sub")+" && pwd") {
+	if code := run([]string{"claims", "hash", "pwd"}, nil, &o, &e); code != 0 || !strings.Contains(o.String(), "cd "+shellPath(filepath.Join(dir, "sub"))+" && pwd") {
 		t.Errorf("claims hash 'pwd' does not name the newer pwd run in sub: %d %q %q", code, o.String(), e.String())
 	}
 	recNo := regexp.MustCompile(`record #(\d+)`)

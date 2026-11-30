@@ -34,7 +34,7 @@ func TestClaimsSubmitNamesTheClaimsFolderBeforeTheRowsProblems(t *testing.T) {
 			cliHook(t, "PostToolUse", map[string]any{"tool_name": "Write", "tool_use_id": "toolu_w1", "cwd": dir, "tool_input": in,
 				"tool_response": map[string]any{"type": "create", "filePath": path}})
 			cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_s1", "cwd": dir,
-				"tool_input": map[string]any{"command": "onedroid claims submit " + path}})
+				"tool_input": map[string]any{"command": submitCommand(path)}})
 			var out, errb bytes.Buffer
 			code := run([]string{"claims", "submit", path}, nil, &out, &errb)
 			return code, out.String() + errb.String()
