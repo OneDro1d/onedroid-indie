@@ -93,6 +93,23 @@ func (d *reportData) nodes() []reportNode {
 	} else {
 		n = append(n, reportNode{kind: "table", rows: append([][]string{{"page", "match.text", "statement", "link"}}, pages...)})
 	}
+	// the web pages the graders cited that the run did not save: the witness observed each (page.live), and a judgement
+	// cites that observation
+	var cited [][]string
+	for _, l := range d.lines {
+		if l.Method == "page.live" {
+			st := l.Statement
+			if !l.answered() {
+				st = l.Note
+			}
+			cited = append(cited, []string{l.Page, outcomeCell(l), st, linkCell(l)})
+		}
+	}
+	if len(cited) > 0 {
+		n = append(n, reportNode{kind: "h2", text: "Cited pages"},
+			reportNode{kind: "p", text: "Web pages the graders cited that the run did not save. The witness fetched each itself; a judgement that relies on one cites the observation it made."},
+			reportNode{kind: "table", rows: append([][]string{{"page", "page.live", "statement", "link"}}, cited...)})
+	}
 
 	// totals
 	verdicts := map[string]int{}
@@ -148,8 +165,8 @@ func (d *reportData) nodes() []reportNode {
 	totals = append(totals,
 		fmt.Sprintf("calls not sent or not answered: %d (each says why in its claim below or in witness.jsonl)", notSent),
 		fmt.Sprintf("credits spent: %d (quote checks %d, judged claims %d, page observations %d, keeps %d, shares %d)",
-			byMethod["quote.in-source"]+byMethod["judge.supports"]+byMethod["match.text"]+keeps+shares, byMethod["quote.in-source"],
-			byMethod["judge.supports"], byMethod["match.text"], keeps, shares),
+			byMethod["quote.in-source"]+byMethod["judge.supports"]+byMethod["match.text"]+byMethod["page.live"]+keeps+shares, byMethod["quote.in-source"],
+			byMethod["judge.supports"], byMethod["match.text"]+byMethod["page.live"], keeps, shares),
 		"evidence bytes kept: 0 credits, no evidence bytes are kept")
 	n = append(n, reportNode{kind: "h2", text: "Totals"}, reportNode{kind: "ul", rows: cells(totals)})
 

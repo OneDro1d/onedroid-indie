@@ -134,7 +134,7 @@ func TestAuditWitnessSendsOnlyTheSelectedClaims(t *testing.T) {
 	if !strings.Contains(e.stdout.String(), "(3 of the 5 listed claims were selected; ceiling 300)") {
 		t.Errorf("the estimate does not say what was selected:\n%s", e.stdout.String())
 	}
-	for _, want := range []string{"page observations (match.text): 2 page(s) x 5 credits each (price list); the first 50 observations a day are free",
+	for _, want := range []string{"page observations (match.text, page.live): 3 page(s) x 5 credits each (price list); the first 50 observations a day are free",
 		"evidence bytes kept: 0, no evidence bytes kept"} {
 		if !strings.Contains(e.stdout.String(), want) {
 			t.Errorf("the estimate lacks %q:\n%s", want, e.stdout.String())
@@ -173,7 +173,7 @@ func TestAuditReportShowsTheRankingTheLabelsAndWhatWasLeftOut(t *testing.T) {
 		"The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one.",
 		"- rank: 1 of 5 listed\n- importance: high\n- why: A reader deciding whether to buy would act on the price being free or not.\n- where: sources/example.com-pricing.html, line 3\n- argus verdict: CONTRADICTED",
 		"- rank: 3 of 5 listed\n- importance: high\n- why: It is the central promise about how often the product changes.\n",
-		"credits spent: 50 (quote checks 4, judged claims 22, page observations 0, keeps 8, shares 16)",
+		"credits spent: 53 (quote checks 4, judged claims 22, page observations 0, keeps 9, shares 18)",
 		"evidence bytes kept: 0 credits, no evidence bytes are kept",
 	} {
 		if !strings.Contains(md, want) {

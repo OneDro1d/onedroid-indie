@@ -92,7 +92,8 @@ func TestAuditReportReadsOnlyTheRunFolder(t *testing.T) {
 	html := readFile(t, filepath.Join(dir, "audit-report.html"))
 	for _, want := range []string{"## Pages", "## Totals", "claims: 5 listed, 3 selected", "argus verdicts: CONTRADICTED 1, EVIDENCED 1, NO EVIDENCE PUBLISHED 1",
 		"witness, judge.supports: SUPPORTED 2", "witness, match.text: SUPPORTED 2", "witness, quote.in-source: NOT_SUPPORTED 1, SUPPORTED 3",
-		"credits spent: 50 (quote checks 4, judged claims 22, page observations 0, keeps 8, shares 16)", "### C-001", "### C-002", "### C-003",
+		"credits spent: 53 (quote checks 4, judged claims 22, page observations 0, keeps 9, shares 18)", "## Cited pages", "witness, page.live: SUPPORTED 1",
+		"### C-001", "### C-002", "### C-003",
 		"sources/example.com-index.html, line 4", "no evidence published, so there is nothing to judge"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report.md lacks %q", want)

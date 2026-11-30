@@ -59,6 +59,8 @@ type awFake struct {
 	shareCred   int
 	refuse      func(n int, c awCall) (int, string) // n-th claim_check (1-based): an HTTP status to refuse with, 0 to answer
 	checks      int
+	refuseShare func(n int) bool // n-th claim_share_create (1-based): true refuses it
+	shares      int
 }
 
 func awID(parts ...string) string {
@@ -111,8 +113,17 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.checks++
 			n := f.checks
 			f.mu.Unlock()
-			if f.refuse != nil {
-				if status, code := f.refuse(n, c); status != 0 {
+			refuse := f.refuse
+			if c.Method == "judge.supports" {
+				// the real witness: judge.supports takes object and observation items only (README_CLAIM.md "Evidence")
+				for _, e := range c.Evidence {
+					if e.Kind == "url" {
+						refuse = func(int, awCall) (int, string) { return 422, "wrong-evidence-slots" }
+					}
+				}
+			}
+			if refuse != nil {
+				if status, code := refuse(n, c); status != 0 {
 					sc := map[string]any{"status": status, "error": code + ": refused", "code": code}
 					text, _ := json.Marshal(sc)
 					result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}, "structuredContent": sc, "isError": true}
@@ -133,6 +144,16 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			result = awTool(ans)
 		case "claim_share_create":
+			f.mu.Lock()
+			f.shares++
+			ns := f.shares
+			f.mu.Unlock()
+			if f.refuseShare != nil && f.refuseShare(ns) {
+				sc := map[string]any{"status": 403, "error": "share_refused: refused", "code": "share_refused"}
+				text, _ := json.Marshal(sc)
+				result = map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}, "structuredContent": sc, "isError": true}
+				break
+			}
 			id, _ := c.Args["record_id"].(string)
 			ans := map[string]any{"token_id": "tok-" + id[:6], "token": awToken, "link": "https://evidence.example/r/" + id + "?token=" + awToken,
 				"expires_at": "2026-12-29T10:00:00Z", "evidence": false}
@@ -194,6 +215,13 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 	switch c.Method {
 	case "match.text":
 		finding, statement = "match", "the saved copy matches the live page"
+		for _, e := range c.Evidence {
+			if e.Kind == "url" {
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{obsOf(e.URL)}})
+			}
+		}
+	case "page.live":
+		finding, statement = "live", "the page was live when observed"
 		for _, e := range c.Evidence {
 			if e.Kind == "url" {
 				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{obsOf(e.URL)}})
@@ -411,22 +439,23 @@ func TestAuditWitnessSendsPagesThenQuotesThenJudgements(t *testing.T) {
 		t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
 	}
 	got := methods(f.checksOf(""))
-	want := []string{"match.text", "match.text",
+	want := []string{"match.text", "match.text", "page.live",
 		"quote.in-source", "quote.in-source", "quote.in-source", "quote.in-source",
 		"judge.supports", "judge.supports"}
-	// the order of the groups matters: the pages, then each claim's quote checks, then the judgements
+	// the order of the groups matters: the saved pages, the cited pages the run did not save, then each claim's quote
+	// checks, then the judgements (a judge cites the observations the page checks made)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("calls %v, want %v", got, want)
 	}
-	if n := f.count("claim_keep"); n != 8 {
-		t.Fatalf("%d keeps, want one for every record (8)", n)
+	if n := f.count("claim_keep"); n != 9 {
+		t.Fatalf("%d keeps, want one for every record (9)", n)
 	}
-	if n := f.count("claim_share_create"); n != 8 {
-		t.Fatalf("%d shares, want one for every private record (8)", n)
+	if n := f.count("claim_share_create"); n != 9 {
+		t.Fatalf("%d shares, want one for every private record (9)", n)
 	}
 	ls := e.lines(t)
-	if len(ls) != 9 { // 2 pages, 4 quote checks, 2 judgements, 1 claim with nothing to judge
-		t.Fatalf("%d lines in witness.jsonl, want 9:\n%s", len(ls), readFile(t, filepath.Join(e.run, "witness.jsonl")))
+	if len(ls) != 10 { // 2 saved pages, 1 cited page, 4 quote checks, 2 judgements, 1 claim with nothing to judge
+		t.Fatalf("%d lines in witness.jsonl, want 10:\n%s", len(ls), readFile(t, filepath.Join(e.run, "witness.jsonl")))
 	}
 }
 
@@ -484,28 +513,45 @@ func TestAuditWitnessJudgeCitesThePageObservationByItsID(t *testing.T) {
 	if len(js) != 2 {
 		t.Fatalf("%d judge calls, want 2 (C-002 has no evidence to judge)", len(js))
 	}
-	indexObs, pricingObs := obsOf("https://example.com/"), obsOf("https://example.com/pricing")
+	indexObs, changelogObs := obsOf("https://example.com/"), obsOf("https://example.com/changelog")
+	for _, j := range js {
+		for _, ev := range j.Evidence {
+			if ev.Kind != "object" && ev.Kind != "observation" {
+				t.Fatalf("judge.supports took a %q item; the witness takes object and observation only: %+v", ev.Kind, j)
+			}
+		}
+	}
 
-	// C-001, evidenced: assertion true; the page by observation, the repository file as a window, the url as a url
+	// C-001, evidenced: assertion true. Its own sentence on its own page (index L2) is not its evidence; the repository
+	// file goes as a window and the cited web page as the observation its page.live check made
 	c1 := js[0]
-	if c1.Assertion != true || c1.Statement != "We ship every Friday." || len(c1.Evidence) != 3 {
+	if c1.Assertion != true || c1.Statement != "We ship every Friday." || len(c1.Evidence) != 2 {
 		t.Fatalf("C-001: %+v", c1)
 	}
-	if ev := c1.Evidence[0]; ev.Kind != "observation" || ev.ID != indexObs || len(ev.Bytes) != 0 {
-		t.Fatalf("C-001's page is not the witness's own observation of it: %+v", ev)
-	}
 	changelog := readFile(t, filepath.Join(e.run, "repo", "CHANGELOG.md"))
-	if ev := c1.Evidence[1]; ev.Kind != "object" || ev.Name != "repo/CHANGELOG.md:1-3" || string(ev.Bytes) != changelog {
+	if ev := c1.Evidence[0]; ev.Kind != "object" || ev.Name != "repo/CHANGELOG.md:1-3" || string(ev.Bytes) != changelog {
 		t.Fatalf("C-001's repository window: %+v", ev)
 	}
-	if ev := c1.Evidence[2]; ev.Kind != "url" || ev.URL != "https://example.com/changelog" {
-		t.Fatalf("C-001's url item (the #status is not part of the address): %+v", ev)
+	if ev := c1.Evidence[1]; ev.Kind != "observation" || ev.ID != changelogObs {
+		t.Fatalf("C-001's cited page is not the witness's own observation of it (the #status is not part of the address): %+v", ev)
+	}
+	live := f.checksOf("page.live")
+	if len(live) != 1 || live[0].Evidence[0].URL != "https://example.com/changelog" || live[0].Args["params"].(map[string]any)["url"] != "https://example.com/changelog" {
+		t.Fatalf("page.live calls: %+v", live)
 	}
 
-	// C-003, contradicted: assertion false; the disprove side first, then its other ref, each page once
+	// C-003, contradicted: assertion false. The side on its own page (pricing L3) goes as exactly that line, never the
+	// whole page; the ref on another page goes as that page's observation
 	c3 := js[1]
-	if c3.Assertion != false || len(c3.Evidence) != 2 || c3.Evidence[0].ID != pricingObs || c3.Evidence[1].ID != indexObs {
+	pricing := readFile(t, filepath.Join(e.run, "corpus", "example.com-pricing.html.txt"))
+	if c3.Assertion != false || len(c3.Evidence) != 2 {
 		t.Fatalf("C-003: %+v", c3)
+	}
+	if ev := c3.Evidence[0]; ev.Kind != "object" || ev.Name != "example.com-pricing.html:3-3" || string(ev.Bytes) != lineWindow(pricing, 3, 3) {
+		t.Fatalf("C-003's own-page side: %+v (want line 3: %q)", ev, lineWindow(pricing, 3, 3))
+	}
+	if ev := c3.Evidence[1]; ev.Kind != "observation" || ev.ID != indexObs {
+		t.Fatalf("C-003's other page: %+v", ev)
 	}
 
 	// the same observation ids are in the match.text record and in the judge.supports record, as the witness's own lines say
@@ -521,11 +567,87 @@ func TestAuditWitnessJudgeCitesThePageObservationByItsID(t *testing.T) {
 	if page == nil || len(page.ObservationIDs) != 1 || page.ObservationIDs[0] != indexObs {
 		t.Fatalf("the page line: %+v", page)
 	}
-	if l := lineFor(ls, "C-001", "judge.supports", 0); l == nil || !containsStr(l.ObservationIDs, indexObs) {
-		t.Fatalf("C-001's judge line does not hold the page's observation id: %+v", l)
+	if l := lineFor(ls, "C-001", "judge.supports", 0); l == nil || !containsStr(l.ObservationIDs, changelogObs) || containsStr(l.ObservationIDs, indexObs) {
+		t.Fatalf("C-001's judge line must hold the cited page's observation id and not its own page's: %+v", l)
 	}
-	if l := lineFor(ls, "C-003", "judge.supports", 0); l == nil || !containsStr(l.ObservationIDs, pricingObs) || !containsStr(l.ObservationIDs, indexObs) {
+	if l := lineFor(ls, "C-003", "judge.supports", 0); l == nil || !containsStr(l.ObservationIDs, indexObs) {
 		t.Fatalf("C-003's judge line: %+v", l)
+	}
+}
+
+// The 30 Nov run: a disprove side quoted the claim itself (its own page, its own words). Sent as the whole page, the judge
+// found the claim "supported" by its own sentence. Its own words are never sent; only the passage it is set against.
+func TestAuditWitnessAClaimsOwnWordsAreNeverItsEvidence(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	p := filepath.Join(e.run, "disprove.jsonl")
+	rows := strings.Split(strings.TrimSpace(readFile(t, p)), "\n")
+	rows[2] = `{"id":"C-003","contradiction":"yes","confidence":"high","refs":[],"sides":[` +
+		`{"ref":"sources/example.com-pricing.html#L3","quote":"There is no free trial."},` +
+		`{"ref":"sources/example.com-pricing.html#L3","quote":"There is a free trial for 14 days."}],"note":"x"}`
+	if err := os.WriteFile(p, []byte(strings.Join(rows, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t)
+	var c3 *awCall
+	for _, c := range f.checksOf("judge.supports") {
+		if c.Statement == "There is no free trial." {
+			c := c
+			c3 = &c
+		}
+	}
+	if c3 == nil || len(c3.Evidence) != 1 || c3.Evidence[0].Kind != "object" || c3.Evidence[0].Name != "example.com-pricing.html:3-3" {
+		t.Fatalf("C-003's judge call: %+v", c3)
+	}
+	// and a claim whose only cited place is its own words is not sent, with the reason
+	rows[2] = `{"id":"C-003","contradiction":"yes","confidence":"high","refs":[],"sides":[` +
+		`{"ref":"sources/example.com-pricing.html#L3","quote":"There is no free trial."}],"note":"x"}`
+	if err := os.WriteFile(p, []byte(strings.Join(rows, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(e.run, "witness.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.checksOf("judge.supports"))
+	e.witness(t)
+	if n := len(f.checksOf("judge.supports")) - before; n != 1 {
+		t.Fatalf("%d judge calls on the second run, want 1 (C-001 only)", n)
+	}
+	if l := lineFor(e.lines(t), "C-003", "judge.supports", 0); l == nil || l.Outcome != "" || !strings.Contains(l.Note, "no cited place") {
+		t.Fatalf("C-003's line: %+v", l)
+	}
+}
+
+func TestAuditWitnessARerunMakesTheShareLinksThatWereRefused(t *testing.T) {
+	f := &awFake{refuseShare: func(n int) bool { return n == 4 }}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("a refused share is a failure: exit %d", code)
+	}
+	missing := 0
+	for _, l := range e.lines(t) {
+		if strings.HasPrefix(l.Note, "kept, no share link") {
+			missing++
+		}
+	}
+	if missing != 1 {
+		t.Fatalf("%d lines kept without a share link, want 1", missing)
+	}
+	shares := f.count("claim_share_create")
+	checks := len(f.checksOf(""))
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("rerun: exit %d\n%s", code, e.stdout.String())
+	}
+	if n := len(f.checksOf("")); n != checks {
+		t.Fatalf("the rerun sent %d checks again; only the share is owed", n-checks)
+	}
+	if n := f.count("claim_share_create") - shares; n != 1 {
+		t.Fatalf("the rerun made %d shares, want the 1 owed", n)
+	}
+	for _, l := range e.lines(t) {
+		if l.answered() && (l.Note != "" || !strings.Contains(l.Link, "token=")) {
+			t.Fatalf("no share link after the rerun: %+v", l)
+		}
 	}
 }
 
@@ -584,11 +706,11 @@ func TestAuditWitnessCountsWhatKeepsAndSharesCost(t *testing.T) {
 			t.Fatalf("keep and share costs not recorded: %+v", l)
 		}
 	}
-	// 4 quote checks x 1, 2 judgements x 11, 8 keeps x 1, 8 shares x 2
-	if want := 4 + 22 + 8 + 16; spent != want {
+	// 4 quote checks x 1, 2 judgements x 11, 9 keeps x 1, 9 shares x 2 (the 2 page checks and the page.live are free)
+	if want := 4 + 22 + 9 + 18; spent != want {
 		t.Fatalf("spent %d, want %d", spent, want)
 	}
-	if !strings.Contains(e.stdout.String(), fmt.Sprintf("%d credits in all", 4+22+8+16)) {
+	if !strings.Contains(e.stdout.String(), fmt.Sprintf("%d credits in all", 4+22+9+18)) {
 		t.Fatalf("the summary line does not give the total:\n%s", e.stdout.String())
 	}
 }
@@ -757,9 +879,9 @@ func TestAuditWitnessARefusalStopsTheRestAndARerunFinishes(t *testing.T) {
 	if code := e.witness(t); code != 0 {
 		t.Fatalf("rerun %d\n%s", code, e.stderr.String())
 	}
-	// 3 answered and 1 refused before, then the 5 calls not answered: nothing answered is sent twice
-	if n := len(f.checksOf("")); n != 9 {
-		t.Fatalf("%d checks in all, want 9", n)
+	// 3 answered and 1 refused before, then the 6 calls not answered: nothing answered is sent twice
+	if n := len(f.checksOf("")); n != 10 {
+		t.Fatalf("%d checks in all, want 10", n)
 	}
 }
 

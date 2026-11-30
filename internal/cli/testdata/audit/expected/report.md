@@ -11,15 +11,24 @@ The claims are ranked by how much each matters to a reader of the page, never by
 | https://example.com/ | SUPPORTED | the saved copy matches the live page | https://evidence.example/r/7e1371daa0ba2407ec6523ee5a9adae1883fe462caca52b3bf69d7e736112cad?token=SHARETOKEN0123456789 |
 | https://example.com/pricing | SUPPORTED | the saved copy matches the live page | https://evidence.example/r/cc89e3b68425dbcc1eeb47420429cb541e818d3b69bc9e52f634591ef176cc7a?token=SHARETOKEN0123456789 |
 
+## Cited pages
+
+Web pages the graders cited that the run did not save. The witness fetched each itself; a judgement that relies on one cites the observation it made.
+
+| page | page.live | statement | link |
+|---|---|---|---|
+| https://example.com/changelog | SUPPORTED | the page was live when observed | https://evidence.example/r/42d1fa95374493ed11e26682237a4aa890ecacfa4b5ebd4b24a04033d1eba6c9?token=SHARETOKEN0123456789 |
+
 ## Totals
 
 - claims: 5 listed, 3 selected (importance high or higher, at most 25); left out: high 0, medium 1, low 1
 - argus verdicts: CONTRADICTED 1, EVIDENCED 1, NO EVIDENCE PUBLISHED 1
 - witness, judge.supports: SUPPORTED 2
 - witness, match.text: SUPPORTED 2
+- witness, page.live: SUPPORTED 1
 - witness, quote.in-source: NOT_SUPPORTED 1, SUPPORTED 3
 - calls not sent or not answered: 1 (each says why in its claim below or in witness.jsonl)
-- credits spent: 50 (quote checks 4, judged claims 22, page observations 0, keeps 8, shares 16)
+- credits spent: 53 (quote checks 4, judged claims 22, page observations 0, keeps 9, shares 18)
 - evidence bytes kept: 0 credits, no evidence bytes are kept
 
 ## Claims
@@ -37,7 +46,7 @@ Claim: There is no free trial.
 | call | outcome | statement | link |
 |---|---|---|---|
 | quote.in-source ("There is no free trial.") | NOT SUPPORTED | quote-absent: the quote is not in the source | https://evidence.example/r/4da3a23376647977ead0c62f11bf8465c544cfdca32c9f6c1ced93c6ea70132f?token=SHARETOKEN0123456789 |
-| judge.supports | SUPPORTED | judged-contradicted: the evidence contradicts: There is no free trial. | https://evidence.example/r/264d6cf9b65a08f2702005f04c7aa31d2309b67815681f4e8295c1a0f27f58d1?token=SHARETOKEN0123456789 |
+| judge.supports | SUPPORTED | judged-contradicted: the evidence contradicts: There is no free trial. | https://evidence.example/r/bf8881d91e02ca016b7a3266e3aabd03ccee64e4b377f023047564803a75bd2e?token=SHARETOKEN0123456789 |
 
 ### C-002
 
@@ -68,5 +77,5 @@ Claim: We ship every Friday.
 | call | outcome | statement | link |
 |---|---|---|---|
 | quote.in-source ("We ship every Friday.") | SUPPORTED | quote-found: the quote is in the source | https://evidence.example/r/94eba8ce892e2c1533de0a026e384a6bf6418fea73e7040728a3a831f1688eef?token=SHARETOKEN0123456789 |
-| judge.supports | SUPPORTED | judged-supports: the evidence supports: We ship every Friday. | https://evidence.example/r/1e5575a48985ccbd4421e4b3d05efb9937093ba4aced7f62172761ae4a04336c?token=SHARETOKEN0123456789 |
+| judge.supports | SUPPORTED | judged-supports: the evidence supports: We ship every Friday. | https://evidence.example/r/fc6f54bf4c9f3a76a267718448167ebde956eeac82b0651300557dc832e0879c?token=SHARETOKEN0123456789 |
 

@@ -364,6 +364,73 @@ func (a *witnessSession) pageObservation(file string) string {
 	return ""
 }
 
+// pageFileOf is the saved page whose address is u, "" when no saved page has it.
+func (r *auditRunData) pageFileOf(u string) string {
+	for _, file := range r.pageOrder {
+		if r.pageURL(file) == u {
+			return file
+		}
+	}
+	return ""
+}
+
+// urlObservation is the witness's own observation of the page at u: the saved page's match.text observation when the run
+// saved that page, else the observation of the page.live check made for it. "" when there is none (judge.supports takes no
+// url item: README_CLAIM.md "Evidence", 422 wrong-evidence-slots).
+func (a *witnessSession) urlObservation(u string) string {
+	if file := a.r.pageFileOf(u); file != "" {
+		return a.pageObservation(file)
+	}
+	l := a.byKey[witnessLine{Page: u, Method: "page.live"}.key()]
+	if l != nil && l.Outcome == claimcheck.Supported && len(l.ObservationIDs) > 0 {
+		return l.ObservationIDs[0]
+	}
+	return ""
+}
+
+// liveClaim is page.live over u: the witness fetches the page itself, and its record names the observation a judge can cite.
+func (r *auditRunData) liveClaim(u string) *claimcheck.Claim {
+	return &claimcheck.Claim{Method: "page.live", MethodMajor: 1, Params: map[string]any{"url": u}, Assertion: true,
+		Evidence: []claimcheck.Evidence{{Slot: "page", Kind: claimcheck.KindURL, URL: u, Capture: "page"}},
+		Label:    fmt.Sprintf("audit %s page.live", r.id)}
+}
+
+// ownWords: the quote is the claim's own sentence (or a piece of it), so on the claim's own page it is not evidence.
+func ownWords(claim, quote string) bool {
+	q := strings.Join(strings.Fields(quote), " ")
+	if q == "" {
+		return false
+	}
+	for _, f := range append(splitFragments(claim), claim) {
+		f = strings.Join(strings.Fields(f), " ")
+		if f != "" && (strings.Contains(f, q) || strings.Contains(q, f)) {
+			return true
+		}
+	}
+	return false
+}
+
+// shareMissing: an answered private record was kept but its share link was refused (a rate limit, say). A rerun makes it.
+func (a *witnessSession) shareMissing(l *witnessLine) bool {
+	return l.answered() && !a.public && !l.Public && l.RecordID != "" && strings.HasPrefix(l.Note, "kept, no share link")
+}
+
+// share makes the missing share link of an answered, kept record.
+func (a *witnessSession) share(l *witnessLine) {
+	if a.stopped != "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), auditCallTimeout)
+	defer cancel()
+	sh, err := a.client.Share(ctx, l.RecordID, a.days)
+	if err != nil {
+		l.Note = "kept, no share link: " + a.clean(shortenMiddle(err.Error(), 300))
+		a.failed++
+		return
+	}
+	l.ShareCredits, l.Link, l.Note = sh.Credits, sh.Link, ""
+}
+
 // send makes one claim_check, keeps the record and, when it is private, shares it; the line gets the answer or the reason.
 func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	if l.answered() {
@@ -416,6 +483,9 @@ func (a *witnessSession) progress(l *witnessLine) {
 	who := l.ClaimID
 	if who == "" {
 		who = l.File
+	}
+	if who == "" {
+		who = l.Page
 	}
 	switch {
 	case l.answered():
@@ -497,7 +567,9 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		l     *witnessLine
 		claim func() (*claimcheck.Claim, string) // nil claim: the string says why not
 	}
-	var pageJobs, quoteJobs, judgeJobs []job
+	var pageJobs, liveJobs, quoteJobs, judgeJobs []job
+	var liveURLs []string // the cited web pages the run did not save: each gets a page.live, whose observation a judge cites
+	seenLive := map[string]bool{}
 	if set.Kind == "url" {
 		for _, file := range run.pageOrder {
 			u := run.pageURL(file)
@@ -539,13 +611,25 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			a.line(witnessLine{ClaimID: c.ID, Method: "judge.supports", Note: "not sent: " + why}, earlier)
 			continue
 		}
+		for _, ref := range refs {
+			// a file audit fetches nothing: the addresses in a person's private file are not sent to be fetched
+			if m := reAuditURLRef.FindStringSubmatch(ref.Ref); set.Kind == "url" && m != nil && !seenLive[m[1]] && run.pageFileOf(m[1]) == "" {
+				seenLive[m[1]] = true
+				liveURLs = append(liveURLs, m[1])
+			}
+		}
 		l := a.line(witnessLine{ClaimID: c.ID, Method: "judge.supports", Assertion: assertion, Text: c.Claim}, earlier)
 		judgeJobs = append(judgeJobs, job{l, func() (*claimcheck.Claim, string) { return run.judgeClaim(a, c, assertion, refs) }})
+	}
+	for _, u := range liveURLs {
+		u := u
+		l := a.line(witnessLine{Page: u, Method: "page.live", Assertion: true}, earlier)
+		liveJobs = append(liveJobs, job{l, func() (*claimcheck.Claim, string) { return run.liveClaim(u), "" }})
 	}
 
 	// the estimate, before anything is sent
 	pendingQuote, pendingJudge, pendingPages := 0, 0, 0
-	for _, j := range pageJobs {
+	for _, j := range append(append([]job(nil), pageJobs...), liveJobs...) {
 		if !j.l.answered() {
 			pendingPages++
 		}
@@ -565,7 +649,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	estimate := pendingQuote + pendingJudge*price
 	fmt.Fprintf(stdout, "estimate: %d quote check(s) x 1 + %d judged claim(s) x %d%s = %d credits (%d of the %d listed claims were selected; ceiling %d)\n",
 		pendingQuote, pendingJudge, price, priceNote, estimate, len(run.claims), run.listed, set.MaxCredits)
-	fmt.Fprintf(stdout, "page observations (match.text): %d page(s) x %d credits%s; the first %d observations a day are free, so they count 0 here, and at most %d if none is free\n",
+	fmt.Fprintf(stdout, "page observations (match.text, page.live): %d page(s) x %d credits%s; the first %d observations a day are free, so they count 0 here, and at most %d if none is free\n",
 		pendingPages, prices.observation, prices.observationNote, auditFreeObservations, pendingPages*prices.observation)
 	fmt.Fprintln(stdout, "evidence bytes kept: 0, no evidence bytes kept, so the price list's kept-evidence charge does not apply; a keep or share may cost more, and the report adds up what the answers say")
 	if estimate > set.MaxCredits {
@@ -574,8 +658,15 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		return 2
 	}
 
-	for _, jobs := range [][]job{pageJobs, quoteJobs, judgeJobs} {
+	for _, jobs := range [][]job{pageJobs, liveJobs, quoteJobs, judgeJobs} {
 		for _, j := range jobs {
+			if a.shareMissing(j.l) {
+				a.share(j.l)
+				if err := a.save(); err != nil {
+					fmt.Fprintln(stderr, "onedroid audit witness:", err)
+					return 1
+				}
+			}
 			if !j.l.answered() {
 				cl, why := j.claim()
 				if cl == nil {
@@ -674,19 +765,38 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 	var items []claimcheck.Evidence
 	seenObs, seenRef := map[string]bool{}, map[string]bool{}
 	var why []string
+	own := claimFile(c)
 	for _, ref := range refs {
 		if len(items) == auditMaxItems {
 			break
+		}
+		m := reAuditSrcRef.FindStringSubmatch(ref.Ref)
+		if m != nil && m[1] == own && ownWords(c.Claim, ref.Quote) {
+			// the claim's own words on its own page are never its evidence (a disprove side often quotes the claim it sets
+			// against another passage); skipped before the ref counts as seen, since another quote may cite the same lines
+			continue
 		}
 		if seenRef[ref.Ref] {
 			continue
 		}
 		seenRef[ref.Ref] = true
-		if m := reAuditSrcRef.FindStringSubmatch(ref.Ref); m != nil {
+		if m != nil {
 			file := m[1]
+			if file == own {
+				// the page the claim is made on is never its own evidence: the whole page holds the claim's sentence, so a
+				// judge shown it finds the claim "supported" by itself. Only the cited lines go, exactly.
+				b, err := r.corpusText(file)
+				if err != nil {
+					why = append(why, err.Error())
+					continue
+				}
+				from, to := exactRange(m[2], m[3], len(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")))
+				items = append(items, r.objectEvidence("evidence", fmt.Sprintf("%s:%d-%d", file, from, to), []byte(lineWindow(string(b), from, to))))
+				continue
+			}
 			if obs := a.pageObservation(file); obs != "" {
-				if !seenObs[file] {
-					seenObs[file] = true
+				if !seenObs[obs] {
+					seenObs[obs] = true
 					items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindObservation, ObservationID: obs})
 				}
 				continue
@@ -711,7 +821,16 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			continue
 		}
 		if m := reAuditURLRef.FindStringSubmatch(ref.Ref); m != nil {
-			items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindURL, URL: m[1], Capture: "page"})
+			// judge.supports takes no url item (422 wrong-evidence-slots): the page goes as the witness's own observation of it
+			obs := a.urlObservation(m[1])
+			if obs == "" {
+				why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+" (its page check did not find it live)")
+				continue
+			}
+			if !seenObs[obs] {
+				seenObs[obs] = true
+				items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindObservation, ObservationID: obs})
+			}
 			continue
 		}
 		why = append(why, "a ref the kit cannot send: "+cutRunes(ref.Ref, 80))
@@ -725,6 +844,19 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 	}
 	return &claimcheck.Claim{Method: "judge.supports", MethodMajor: 1, Params: map[string]any{}, Assertion: assertion, Statement: c.Claim,
 		Evidence: items, Label: fmt.Sprintf("audit %s %s judge.supports", r.id, c.ID)}, ""
+}
+
+// exactRange is the lines a cited range names, not widened, within 1..n.
+func exactRange(first, last string, n int) (int, int) {
+	a, _ := strconv.Atoi(first)
+	b := a
+	if last != "" {
+		b, _ = strconv.Atoi(last)
+	}
+	if b < a {
+		a, b = b, a
+	}
+	return max(1, min(a, n)), max(1, min(b, n))
 }
 
 // windowOf is the lines a cited range names, widened by auditWindowLines each way, within 1..n.
