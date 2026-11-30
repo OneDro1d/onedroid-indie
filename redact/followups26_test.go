@@ -77,8 +77,9 @@ func TestRedactPiecesOfOneMatchAreOneMarker(t *testing.T) {
 }
 
 // r3 N2, at 4 MB: a value of marker + joiner must not grow past the input plus one marker, and Redact on it must take
-// no more than 1.5 times what it takes on plain text of the same size (best of three each, timed in turn; the time
-// half is skipped with -short).
+// no more than 3 times what it takes on plain text of the same size (best of three each, timed in turn; the time
+// half is skipped with -short). The fault this guards against grows with the square of the size, which at 4 MB is
+// far beyond 3x; the limit was 1.5x until a shared macOS runner measured 1.55x on a change to docs only (30 Nov 2026).
 func TestRedactMarkerJoinerValueAt4MB(t *testing.T) {
 	const size = 4 << 20
 	in := "password=" + strings.Repeat("[REDACTED:jwt];", size/15)
@@ -101,8 +102,8 @@ func TestRedactMarkerJoinerValueAt4MB(t *testing.T) {
 		dp = min(dp, time.Since(t0))
 	}
 	t.Logf("4 MB: marker+joiner value %v (out %d bytes), plain %v", dv, len(out), dp)
-	if float64(dv) > 1.5*float64(dp) {
-		t.Errorf("Redact on a 4 MB marker+joiner value took %v, more than 1.5x plain text's %v", dv, dp)
+	if float64(dv) > 3*float64(dp) {
+		t.Errorf("Redact on a 4 MB marker+joiner value took %v, more than 3x plain text's %v", dv, dp)
 	}
 }
 
