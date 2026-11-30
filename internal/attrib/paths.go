@@ -22,6 +22,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -32,6 +33,7 @@ var (
 	reBackslashes = regexp.MustCompile(`\\+`)
 	reBashDrive   = regexp.MustCompile(`^/([a-z])/`)
 	reBashDriveIn = regexp.MustCompile(`(^|[^a-z0-9])/([a-z])/`)
+	reDrive       = regexp.MustCompile(`^[a-zA-Z]:[\\/]`)
 	reTrailing    = regexp.MustCompile(`/+$`)
 	// Temporary folders and Claude Code's own home are neither this repository nor another.
 	reNeutral = regexp.MustCompile(`(^|/)(appdata/local/temp|tmp|temp|\.claude)(/|$)|^/dev/null$`)
@@ -139,8 +141,8 @@ func (m *Matcher) Match(input json.RawMessage) Ref {
 	if len(m.roots) > 0 {
 		for _, hit := range reAbsoluteAny.FindAllString(raw, -1) {
 			p := reTrailPunct.ReplaceAllString(reLeadDelim.ReplaceAllString(hit, ""), "")
-			if !strings.HasPrefix(p, "/") {
-				continue
+			if !strings.HasPrefix(p, "/") && !(runtime.GOOS == "windows" && reDrive.MatchString(p)) || remote(p) {
+				continue // on Windows a drive path too: it may name the repository through a link or a short (8.3) name
 			}
 			real := m.resolve(p)
 			for _, r := range m.roots {
