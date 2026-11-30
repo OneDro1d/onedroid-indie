@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for toolkit/grade_request.py and prompts/: the grader's request ("slice 2a, the request").
-The word-for-word checks compare with the notepad's prompts at fb77416 (testdata/notepad-prompts-fb77416/), and the batch
-layout with the harness's own format_check_block, not with output of this code."""
+The batch layout is compared with the harness's own format_check_block, not with output of this code."""
 import copy
 import importlib.util
 import json
@@ -16,7 +15,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLKIT = os.path.dirname(HERE)
 ROOT = pathlib.Path(TOOLKIT).parent
 RUNS = ROOT / "testdata" / "runs"
-NOTEPAD = ROOT / "testdata" / "notepad-prompts-fb77416"
 
 
 def load(name):
@@ -38,10 +36,6 @@ def jsonl(path):
 
 def paragraphs(text):
     return text.split("\n\n")
-
-
-def notepad(kind):
-    return (NOTEPAD / f"{kind}.md").read_text(encoding="utf-8")
 
 
 def schema_objects(node):

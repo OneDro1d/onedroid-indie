@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for toolkit/todo.py and toolkit/merge_run.py .
 
-Goldens: the notepad's merge.py output, byte for byte, on runs with no rulings; the published counts on run 4, which
-merge.py can't give because it ignores rulings; the to-do categories counted separately from run 6's kinds and classes.
+The to-do categories are counted separately from the kinds and classes of the rows.
 """
 import collections
 import contextlib

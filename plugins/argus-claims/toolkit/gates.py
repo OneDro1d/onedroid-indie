@@ -4,7 +4,7 @@
     python3 -I gates.py <run_dir> [--baseline <dir>] [--previous <dir>] [--flip-rate 0.03] [--rules exclusions.json]
                         [--low-rule confidence-field|note-text] [--out gates.json]
 
-The notepad's gate.py answers for the ids, hashes, grades, carried ids and private evidence; those checks are called
+gate.py answers for the ids, hashes, grades, carried ids and private evidence; those checks are called
 here, not copied. Its holdout agreement is called for a session run only : a service run has no orchestrator
 to write one (Q-2). gates.json (version 2) also records inputs_sha256, the fingerprint of the files the gates read, and
 the baseline and previous folders, so merge can refuse a gates.json that isn't current . Added here:
