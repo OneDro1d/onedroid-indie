@@ -16,18 +16,18 @@ func TestHoldouts4CallFolder(t *testing.T) {
 		name, cited, ran, ranDir string
 		want                     bool
 	}{
-		{"cd-cited, ran in sub", "cd sub && ls", "ls", "/w/sub", true},
-		{"cd ./sub cleans", "cd ./sub && ls", "ls", "/w/sub", true},
-		{"absolute cd cited", "cd /w/sub && ls", "ls", "/w/sub", true},
-		{"ran with cd from root, cited with cd", "cd sub && ls", "cd sub && ls", "/w", true},
-		{"ran with cd from root, cited bare", "ls", "cd sub && ls", "/w", false},
-		{"ran in sub, cited bare", "ls", "ls", "/w/sub", false},
-		{"ran in sub with cd .. back, cited bare", "ls", "cd .. && ls", "/w/sub", true},
+		{"cd-cited, ran in sub", "cd sub && ls", "ls", "/wd/sub", true},
+		{"cd ./sub cleans", "cd ./sub && ls", "ls", "/wd/sub", true},
+		{"absolute cd cited", "cd /wd/sub && ls", "ls", "/wd/sub", true},
+		{"ran with cd from root, cited with cd", "cd sub && ls", "cd sub && ls", "/wd", true},
+		{"ran with cd from root, cited bare", "ls", "cd sub && ls", "/wd", false},
+		{"ran in sub, cited bare", "ls", "ls", "/wd/sub", false},
+		{"ran in sub with cd .. back, cited bare", "ls", "cd .. && ls", "/wd/sub", true},
 		{"other folder of the same name", "cd sub && ls", "ls", "/other/sub", false},
-		{"trailing slash on cd", "cd sub/ && ls", "ls", "/w/sub", true},
-		{"cd ~ is not resolved", "cd ~ && ls", "ls", "/w", false},
+		{"trailing slash on cd", "cd sub/ && ls", "ls", "/wd/sub", true},
+		{"cd ~ is not resolved", "cd ~ && ls", "ls", "/wd", false},
 	} {
-		if got := hashOfRunIn(h, c.cited, c.ran, "abc", "/w", c.ranDir); got != c.want {
+		if got := hashOfRunIn(h, c.cited, c.ran, "abc", "/wd", c.ranDir); got != c.want {
 			t.Errorf("%s: hashOfRunIn(cited %q, ran %q in %s): %v, want %v", c.name, c.cited, c.ran, c.ranDir, got, c.want)
 		}
 	}
