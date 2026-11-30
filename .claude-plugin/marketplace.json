@@ -1,0 +1,5 @@
+{"name": "onedroid-indie",
+ "owner": {"name": "OneDroid"},
+ "description": "Claude Code plugins from OneDroid Indie.",
+ "plugins": [{"name": "argus-claims", "source": "./plugins/argus-claims",
+              "description": "Argus Claims, the session door: grade a publisher's claims against its own public pages in your own Claude Code session."}]}

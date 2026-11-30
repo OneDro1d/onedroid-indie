@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Rank, label and select the listed claims: the two steps between `list accept` and `check`.
+
+    rank next RUN [--header-only]     the ranker's task line(s), one per shard, and rank/plan.json
+    rank accept RUN ANSWERS.json      the rankers' answers, checked, into ranking.json
+    select RUN --max N --importance high|medium|low | --from-settings
+                                      the claims to check, into claims.jsonl and selection.json
+
+Why. A page can list hundreds of claims, and checking, grading and publishing links for every one of them is more noise,
+not more signal. The ranker reads ALL the listed claims and gives each an importance (high, medium, low) and a place in
+one order. `select` keeps the claims at or above an importance floor, in that order, cut at a maximum: the smaller of the
+two limits wins. From then on every later step (check, grade, holdout, gates, merge, and `onedroid audit witness`) reads
+only the selection.
+
+How the full list is kept, and why the gates still accept a selected run:
+- `select` copies claims.jsonl, byte for byte, to claims-all.jsonl (once), then rewrites claims.jsonl with the selected
+  claims only, in their original order and as the same lines, and writes selection.json last: it is the mark that a run
+  is selected. Everything downstream reads claims.jsonl by that name, so prove.jsonl, disprove.jsonl and checks.jsonl
+  are made for exactly the claims in it, and the gates' id checks (gate.py gate_claims, gate_same_ids) compare like with like.
+- gates.py g5_lister reads claims-all.jsonl when it exists: its rate is rejects as a share of what the lister proposed,
+  and the lister proposed the whole list, not the selection.
+- A run is ranked and selected before it is checked. `rank next` and `select` refuse a run that has checks.jsonl.
+
+Several shards: a list over SHARD_CLAIMS claims (or SHARD_CHARS characters of task) is cut, in claims.jsonl order, into
+shards, and one ranker takes each. Each answer orders its own shard. `merge` gives one global order: first the label
+(every high before every medium before every low, whatever order an answer listed them in), then, within a label, each
+claim's relative position among its shard's claims of that label ((i + 0.5) / n), so the shards interleave in proportion
+to their size; ties go to the earlier shard, then the earlier position. With one shard that is the ranker's own order.
+Stdlib only.
+"""
+import json
+import os
+import pathlib
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import session as S  # noqa: E402
+
+LABELS = ("high", "medium", "low")
+DEFAULT_MAX = 25
+DEFAULT_IMPORTANCE = "high"
+SHARD_CLAIMS = 300  # claims a ranker answers for: its answer is about 40 tokens a claim
+SHARD_CHARS = 120000  # characters of task lines in a shard
+WHY_MAX = 400
+SHARD = re.compile(r"r[0-9]{3,}")  # a ranker's shard, as rank next names it
+CLAIM_ID = re.compile(r"C-[0-9]{3,}")
+RANKER_FORMAT = ("ARGUS-CLAIMS-RANKER run={run} shard={shard}\n\n"
+                 "## Run\npublisher: {publisher}\ndomain: {domain}\n\n"
+                 "## Claims\n{claims}")
+ALL = "claims-all.jsonl"
+
+
+# the list --------------------------------------------------------------------------------------------------
+
+def _full_path(run):
+    """The whole list: claims-all.jsonl once a run is selected, claims.jsonl before."""
+    return run / ALL if (run / ALL).is_file() else run / "claims.jsonl"
+
+
+def listed(run):
+    """[(id, line, row)] of the whole list, in file order."""
+    path = _full_path(run)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise S.Refusal("NOT_LISTED", f"{path.name} is missing or isn't UTF-8: list the run first") from None
+    out, seen = [], set()
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except (ValueError, RecursionError):
+            row = None
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not CLAIM_ID.fullmatch(row["id"]) \
+                or not isinstance(row.get("claim"), str) or row["id"] in seen:
+            raise S.Refusal("CLAIMS_BAD", f"{path.name} line {n} isn't a claim with a new id")
+        seen.add(row["id"])
+        out.append((row["id"], line, row))
+    if not out:
+        raise S.Refusal("NO_CLAIMS", f"{path.name} lists no claims")
+    return out
+
+
+def _page(row):
+    sources = row.get("sources")
+    first = sources[0] if isinstance(sources, list) and sources else None
+    url = first.get("url") if isinstance(first, dict) else None
+    return url if isinstance(url, str) else ""
+
+
+def _claim_line(row):
+    """One claim as the ranker reads it: a JSON object, so no claim text can run into the next line."""
+    return json.dumps({"id": row["id"], "kind": row.get("kind"), "checkability": row.get("checkability"),
+                       "page": _page(row), "claim": row["claim"]}, ensure_ascii=False)
+
+
+# rank next -------------------------------------------------------------------------------------------------
+
+def _before(run, command, *, need_listed=True):
+    """The refusals every rank and select command shares; returns run.json."""
+    meta = S.preflight(run)
+    S.door(meta, command)
+    if need_listed and not (run / "claims.jsonl").is_file():
+        raise S.Refusal("NOT_LISTED", "no claims.jsonl: list the run first")
+    if (run / "selection.json").exists():
+        raise S.Refusal("SELECTED", "selection.json exists: this run's claims are selected")
+    if (run / "checks.jsonl").exists():
+        raise S.Refusal("CHECKED", "checks.jsonl exists: claims are ranked and selected before they are checked")
+    return meta
+
+
+def rank_plan(run_arg):
+    """(rank/plan.json's value, one {"shard", "task"} per shard). A read only: rank next writes plan.json from it, and
+    the task tool answers a shard with it, so both give the same bytes."""
+    run = pathlib.Path(run_arg)
+    meta = S._meta(run)
+    rows = listed(run)
+    cut, current, size = [], [], 0
+    for _cid, _line, row in rows:
+        width = len(_claim_line(row)) + 1
+        if current and (len(current) >= SHARD_CLAIMS or size + width > SHARD_CHARS):
+            cut.append(current)
+            current, size = [], 0
+        current.append(row)
+        size += width
+    cut.append(current)
+    plan, out = [], []
+    for n, part in enumerate(cut, 1):
+        shard = f"r{n:03d}"
+        plan.append({"shard": shard, "ids": [r["id"] for r in part]})
+        task = RANKER_FORMAT.format(run=run.resolve(), shard=shard, publisher=meta["publisher"],
+                                    domain=meta["domain"], claims="\n".join(_claim_line(r) for r in part))
+        out.append({"shard": shard, "task": task})
+    return {"shards": plan}, out
+
+
+def rank_next(run_arg):
+    """: one shard per SHARD_CLAIMS claims, rank/plan.json, and one line per shard."""
+    run = pathlib.Path(run_arg)
+    _before(run, "rank next")
+    if (run / "ranking.json").exists():
+        raise S.Refusal("RANKED", "ranking.json exists: this run is ranked")
+    data, out = rank_plan(run)
+    S.remove_relay(run / "rank" / "answers.json")
+    S._write(run, run / "rank" / "plan.json", (json.dumps(data, indent=1) + "\n").encode("utf-8"))
+    return out
+
+
+# rank accept -----------------------------------------------------------------------------------------------
+
+def _answer_items(shard, answer, ids):
+    """The shard's ranking, checked: every id of the shard once, a label and a reason each. RANKING_INVALID otherwise."""
+    def bad(detail):
+        return S.Refusal("RANKING_INVALID", f"{shard}: {detail}")
+    if not isinstance(answer, dict) or set(answer) != {"ranking"} or not isinstance(answer["ranking"], list):
+        raise bad('the answer must be {"ranking": [...]}, with no other key')
+    items, seen = [], set()
+    for n, item in enumerate(answer["ranking"], 1):
+        if not isinstance(item, dict) or set(item) != {"id", "importance", "why"}:
+            raise bad(f"item {n} must be an object with exactly id, importance and why")
+        cid, label, why = item["id"], item["importance"], item["why"]
+        if not isinstance(cid, str):
+            raise bad(f"item {n} has an id that isn't text")
+        if cid not in ids:
+            raise bad(f"{cid} isn't a claim of this shard")
+        if cid in seen:
+            raise bad(f"{cid} appears twice")
+        if label not in LABELS:
+            raise bad(f"{cid} has the importance {label!r}: it must be one of {', '.join(LABELS)}")
+        if not isinstance(why, str) or not " ".join(why.split()):
+            raise bad(f"{cid} has no reason")
+        why = " ".join(why.split())
+        if len(why) > WHY_MAX:
+            raise bad(f"the reason of {cid} is over {WHY_MAX} characters: one sentence")
+        seen.add(cid)
+        items.append({"id": cid, "importance": label, "why": why})
+    missing = [cid for cid in ids if cid not in seen]
+    if missing:
+        raise bad(f"{missing[0]} is missing" + (f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""))
+    return items
+
+
+def merge(shard_items):
+    """One global order from each shard's own: see the module's text. shard_items = [[{id, importance, why}, ...], ...]."""
+    keyed = []
+    for s, items in enumerate(shard_items):
+        count = {label: sum(1 for i in items if i["importance"] == label) for label in LABELS}
+        seen = dict.fromkeys(LABELS, 0)
+        for item in items:
+            label = item["importance"]
+            keyed.append(((LABELS.index(label), (seen[label] + 0.5) / count[label], s, seen[label]), item))
+            seen[label] += 1
+    return [item for _key, item in sorted(keyed, key=lambda k: k[0])]
+
+
+def rank_accept(run_arg, answers_path):
+    """: the rankers' answers, checked and merged, into ranking.json. Returns the counts."""
+    run = pathlib.Path(run_arg)
+    _before(run, "rank accept")
+    if (run / "ranking.json").exists():
+        raise S.Refusal("RANKED", "ranking.json exists: this run is ranked")
+    try:
+        plan = json.loads((run / "rank" / "plan.json").read_text(encoding="utf-8"))
+        shards = [(s["shard"], s["ids"]) for s in plan["shards"]]
+    except (OSError, ValueError, RecursionError, KeyError, TypeError):
+        raise S.Refusal("NOT_PLANNED", "no rank/plan.json: run rank next first") from None
+    if rank_plan(run)[0] != plan:
+        raise S.Refusal("NOT_PLANNED", "the listed claims changed since rank next: run it again")
+    value = S.read_file(answers_path, "ranking answers", "RANKING_INVALID")
+    if not isinstance(value, dict):
+        raise S.Refusal("RANKING_INVALID", "the answers: an object of each planned shard to its ranker's answer")
+    missing = [s for s, _ids in shards if s not in value]
+    if missing:
+        raise S.Refusal("RANKING_INVALID", f"planned shard {missing[0]} has no answer")
+    if set(value) - {s for s, _ids in shards}:
+        raise S.Refusal("RANKING_INVALID", "an answer for a shard rank/plan.json doesn't plan")
+    merged = merge([_answer_items(s, value[s], set(ids)) for s, ids in shards])
+    body = json.dumps({"ranking": merged}, indent=1, ensure_ascii=False) + "\n"
+    try:
+        data = body.encode("utf-8")
+    except UnicodeEncodeError:
+        raise S.Refusal("RANKING_INVALID", "an answer holds text UTF-8 can't encode (a lone surrogate)") from None
+    S._write(run, run / "ranking.json", data)
+    counts = {label: sum(1 for i in merged if i["importance"] == label) for label in LABELS}
+    return {"ranked": len(merged), "shards": len(shards), **counts}
+
+
+# select ----------------------------------------------------------------------------------------------------
+
+def settings_for(run_arg):
+    """(max, importance) from <runs folder>/<run id>.onedroid.json, which `onedroid audit` writes; the defaults when the
+    file or a key isn't there. SETTINGS_INVALID for a value that isn't a whole number of at least 1 or a label."""
+    run = pathlib.Path(run_arg).resolve()
+    path = run.parent / f"{run.name}.onedroid.json"
+    if not path.is_file():
+        return DEFAULT_MAX, DEFAULT_IMPORTANCE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        raise S.Refusal("SETTINGS_INVALID", f"{path.name} isn't JSON") from None
+    if not isinstance(data, dict):
+        raise S.Refusal("SETTINGS_INVALID", f"{path.name} isn't a JSON object")
+    return data.get("max", DEFAULT_MAX), data.get("importance", DEFAULT_IMPORTANCE)
+
+
+def _read_ranking(run):
+    try:
+        value = json.loads((run / "ranking.json").read_text(encoding="utf-8"))
+        items = value["ranking"]
+        if not all(isinstance(i, dict) and i.get("importance") in LABELS and isinstance(i.get("id"), str)
+                   for i in items):
+            raise ValueError
+    except OSError:
+        raise S.Refusal("NOT_RANKED", "no ranking.json: run rank next and rank accept first") from None
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise S.Refusal("RANKING_INVALID", "ranking.json isn't a ranking") from None
+    return items
+
+
+def select(run_arg, max_n, importance):
+    """: the claims at or above the importance floor, in rank order, cut at max_n; the smaller limit wins. Writes
+    claims-all.jsonl (once), claims.jsonl (the selection, in file order) and, last, selection.json. Returns selection.json's
+    value."""
+    run = pathlib.Path(run_arg)
+    _before(run, "select")
+    if isinstance(max_n, bool) or not isinstance(max_n, int) or max_n < 1:
+        raise S.Refusal("SETTINGS_INVALID", f"max must be a whole number of at least 1, not {max_n!r}")
+    if importance not in LABELS:
+        raise S.Refusal("SETTINGS_INVALID", f"importance must be one of {', '.join(LABELS)}, not {importance!r}")
+    ranking = _read_ranking(run)
+    rows = listed(run)
+    if sorted(r[0] for r in rows) != sorted(i["id"] for i in ranking) or len({i["id"] for i in ranking}) != len(ranking):
+        raise S.Refusal("RANKING_INVALID", "ranking.json doesn't rank exactly the listed claims")
+    floor = LABELS.index(importance)
+    eligible = [i for i in ranking if LABELS.index(i["importance"]) <= floor]
+    chosen = eligible[:max_n]
+    if not chosen:
+        counts = {label: sum(1 for i in ranking if i["importance"] == label) for label in LABELS}
+        raise S.Refusal("NOTHING_SELECTED", f"no claim is labelled {importance} or higher (high {counts['high']}, "
+                                            f"medium {counts['medium']}, low {counts['low']}); try a lower --importance")
+    picked = {i["id"] for i in chosen}
+    left = {label: sum(1 for i in ranking if i["importance"] == label and i["id"] not in picked) for label in LABELS}
+    selection = {"max": max_n, "importance": importance, "listed": len(rows), "selected": [i["id"] for i in chosen],
+                 "left_out": left}
+    if not (run / ALL).is_file():
+        S._write(run, run / ALL, (run / "claims.jsonl").read_bytes())
+    S._write(run, run / "claims.jsonl", "".join(line + "\n" for cid, line, _row in rows if cid in picked).encode("utf-8"))
+    S._write(run, run / "selection.json", (json.dumps(selection, indent=1) + "\n").encode("utf-8"))
+    return selection

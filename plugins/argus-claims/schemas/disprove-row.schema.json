@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "argus-claims/disprove-row",
+  "title": "A disprove-pass row. confidence and exactly 2 sides on yes only, at least one reference unless unverifiable: toolkit/pass_rows.py's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "contradiction", "refs", "note"],
+  "properties": {
+    "id": {"type": "string"},
+    "contradiction": {"type": "string", "enum": ["yes", "no", "unverifiable"]},
+    "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+    "refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "quote"],
+        "properties": {"ref": {"type": "string"}, "quote": {"type": "string"}}
+      }
+    },
+    "sides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "quote"],
+        "properties": {"ref": {"type": "string"}, "quote": {"type": "string"}}
+      }
+    },
+    "note": {"type": "string"}
+  }
+}

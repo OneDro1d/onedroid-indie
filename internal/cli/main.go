@@ -124,6 +124,17 @@ The black box for Claude Code (records every session on this machine; nothing le
   onedroid witness … --name NAME [--decisions FILE] [--key ~/.ssh/id_ed25519 --identity you@example.com]
                                            decide claim by claim; signed with --key (never this machine's
                                            pass-list key); unsigned, the file is a claim, not a decision
+  onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]
+                                           audit the claims a page or a file makes: Claude Code runs the bundled
+                                           argus-claims plugin (needs python3 3.12 or newer and claude), which lists
+                                           the claims and ranks them by importance; only the top ones are checked
+                                           (default: high importance, at most 25; --max and --importance change it).
+                                           The OneDroid claim witness then checks each of those claims and keeps a
+                                           record of it, and audit-report.md and audit-report.html list them with their rank,
+                                           statement and link. It prints the most the run can cost before it starts.
+                                           Private records unless --public (it asks you to confirm); the first run
+                                           asks for your consent; nothing is sent over --max-credits (default 300)
+  onedroid audit witness RUN | report RUN     the two last steps of a run, by hand (the run skill calls them)
   onedroid doctor [session] [--json]          is it recording? hooks removed or broken, tool calls the hooks missed,
                                            transcripts changed since; exit 1 when something is wrong
   onedroid ui [--port N] [--repo PATH]... [--foreground] | onedroid ui stop
@@ -229,6 +240,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return claimsCmd(args[1:], stdin, stdout, stderr)
 	case "witness":
 		return witnessCmd(args[1:], stdout, stderr)
+	case "audit":
+		return auditCmd(args[1:], stdin, stdout, stderr)
 	case "record":
 		return recordCmd(args[1:], stdout, stderr)
 	case "egress":

@@ -47,3 +47,18 @@ jobs:
       # Reachable vulnerabilities in the standard library and dependencies fail the build.
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  # The bundled argus-claims toolkit is Python 3.12 standard library only; its own tests run on 3.12.
+  # Same gate as the job above: only once the repository is public.
+  plugin-tests:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: argus-claims toolkit tests
+        run: python3 -I -m unittest discover -s plugins/argus-claims/toolkit/tests -t plugins/argus-claims/toolkit/tests

@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+)
+
+// The ranking and the selection of a run: the plugin's rank and select steps write RUN/ranking.json (every listed claim,
+// most important first, with an importance and a reason) and RUN/selection.json, and keep the whole list in
+// RUN/claims-all.jsonl. RUN/claims.jsonl then holds only the selected claims, so the witness step and the report read the
+// selection by reading claims.jsonl as they always did.
+
+const (
+	auditDefaultMax        = 25
+	auditDefaultImportance = "high"
+)
+
+var auditImportances = []string{"high", "medium", "low"}
+
+func validImportance(s string) bool { return containsStr(auditImportances, s) }
+
+type auditRankItem struct {
+	ID         string `json:"id"`
+	Importance string `json:"importance"`
+	Why        string `json:"why"`
+	Rank       int    `json:"-"` // 1 is the most important of all the listed claims
+}
+
+type auditSelection struct {
+	Max        int            `json:"max"`
+	Importance string         `json:"importance"`
+	Listed     int            `json:"listed"`
+	Selected   []string       `json:"selected"`
+	LeftOut    map[string]int `json:"left_out"`
+}
+
+// loadSelection reads RUN/selection.json and RUN/ranking.json. A run with no selection.json (an older run, or a hand-made
+// folder) gives nil and no error: every claim in claims.jsonl counts as selected.
+func loadSelection(runDir string) (*auditSelection, map[string]auditRankItem, error) {
+	b, err := os.ReadFile(filepath.Join(runDir, "selection.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	var sel auditSelection
+	if err := json.Unmarshal(b, &sel); err != nil {
+		return nil, nil, fmt.Errorf("selection.json is not JSON: %v", err)
+	}
+	rb, err := os.ReadFile(filepath.Join(runDir, "ranking.json"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("selection.json without ranking.json: %v", err)
+	}
+	var rk struct {
+		Ranking []auditRankItem `json:"ranking"`
+	}
+	if err := json.Unmarshal(rb, &rk); err != nil {
+		return nil, nil, fmt.Errorf("ranking.json is not JSON: %v", err)
+	}
+	items := map[string]auditRankItem{}
+	for i, it := range rk.Ranking {
+		it.Rank = i + 1
+		items[it.ID] = it
+	}
+	return &sel, items, nil
+}
+
+// sameClaims says whether claims.jsonl holds exactly the claims selection.json selected.
+func (s *auditSelection) sameClaims(claims []auditClaim) bool {
+	if s == nil {
+		return true
+	}
+	if len(claims) != len(s.Selected) {
+		return false
+	}
+	for _, c := range claims {
+		if !containsStr(s.Selected, c.ID) {
+			return false
+		}
+	}
+	return true
+}
+
+// totals is the report's totals line: how many claims were listed and how many selected, and how many were left out
+// at each importance.
+func (s *auditSelection) totals(selected int) string {
+	if s == nil {
+		return fmt.Sprintf("claims: %d (no ranking or selection was made: every listed claim is here)", selected)
+	}
+	return fmt.Sprintf("claims: %d listed, %d selected (importance %s or higher, at most %d); left out: high %d, medium %d, low %d",
+		s.Listed, selected, s.Importance, s.Max, s.LeftOut["high"], s.LeftOut["medium"], s.LeftOut["low"])
+}
+
+// auditCost is the most a run can cost, as a number and as the text the person is shown before anything starts.
+type auditCost struct {
+	total int
+	text  string
+}
+
+// auditReadPrices reads the witness's price list for the estimate; a test replaces it.
+var auditReadPrices = func(s recorder.Store, cfg recorder.Config) (claimcheck.Prices, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return claimcheck.ReadPrices(ctx, claimcheck.Options{URL: remoteURL(cfg), Home: s.Dir, Cmd: "audit", Version: kitVersion()})
+}
+
+// auditMaxCost is the most the run can cost, before it starts: every one of the max claims checked (1 credit for the quote
+// check, and the price list's price for a judged claim) plus one page observation for match.text (a page, not a file).
+// Page observations inside the witness's 50 free a day cost 0, so the real cost is often less. Evidence bytes are never
+// kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
+func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string) auditCost {
+	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}.fromList(auditReadPrices(s, cfg))
+	pages := 0
+	if kind == "url" {
+		pages = 1
+	}
+	perClaim := 1 + p.judge
+	total := max*perClaim + pages*p.observation
+	var b strings.Builder
+	fmt.Fprintf(&b, "The most this audit can cost, before it starts: %d claim(s) x (1 quote check + %d judged claim%s) = %d credits", max, p.judge, p.judgeNote, max*perClaim)
+	if pages > 0 {
+		fmt.Fprintf(&b, ", plus %d page observation x %d credits%s for match.text = %d credits, which the first %d observations a day do not cost (then 0)", pages, p.observation, p.observationNote, pages*p.observation, auditFreeObservations)
+	} else {
+		b.WriteString(", and no page observation (a local file has no live page)")
+	}
+	fmt.Fprintf(&b, ". Total: at most %d credits. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. Only the %d most important claims are checked (importance and the maximum are your --importance and --max); the witness step stops when its exact estimate is over --max-credits (%d).\n", total, max, maxCredits)
+	return auditCost{total: total, text: b.String()}
+}
+
+// rankingSentence is the report's one sentence on how the claims were ranked.
+const rankingSentence = "The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one."

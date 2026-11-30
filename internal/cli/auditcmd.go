@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
+	"github.com/OneDro1d/onedroid-indie/plugins"
+)
+
+// `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
+//
+//	onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]
+//	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
+//	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
+//	onedroid audit resume RUN-ID [--print]   start Claude Code again on a run that stopped
+//
+// This is not the turn audit (audit.go), which marks the claims of an agent's own turn.
+//
+// The first form checks python3 (3.12 or newer) and claude, asks for consent, writes the embedded plugin to the store,
+// writes the run's sources and settings under ./argus-claims-runs, and starts Claude Code with the plugin's run skill.
+// The skill ends by calling the other two forms.
+
+const (
+	auditUsageLine = "usage: onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]\n" +
+		"       onedroid audit witness RUN\n" +
+		"       onedroid audit report RUN\n" +
+		"       onedroid audit resume RUN-ID [--print]\n"
+
+	auditRunsFolder     = "argus-claims-runs"
+	auditDefaultShare   = 30
+	auditDefaultCredits = 300
+	auditMaxShareDays   = 365
+
+	// auditPublicConfirm is the sentence the witness asks a person to confirm before a record is public.
+	auditPublicConfirm = "I confirm the claim and evidence use only public information, or information I am legally allowed to publish."
+)
+
+var (
+	reAuditRunID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	reAuditPythonOK = regexp.MustCompile(`^(\d+) (\d+)$`)
+)
+
+// auditConsentText is what the user agrees to before anything is sent. Like the remote check's text it names no model,
+// vendor or per-model price, so it stays true when the witness's model list changes.
+func auditConsentText(witness string) string {
+	return fmt.Sprintf(`onedroid audit sends the text of the page or file you name, and the claims found in it, to the OneDroid claim
+witness at %s.
+The claims, with the evidence that backs them, go on through the witness to AI models: commercial, publicly available
+or open-weight models, run by their makers or by hosting providers.
+Each check costs credits; the price list is at https://evidence.onedroid.ai/api/witness/price. You set a ceiling with
+--max-credits (default %d), and nothing is sent when the estimate is over it.
+The witness keeps a record of each check, and you get a share link for it. The records are private unless you pass --public.
+`, witness, auditDefaultCredits)
+}
+
+// auditSettings is <run id>.onedroid.json, beside the run's folder: what onedroid audit decided and the witness step reads.
+type auditSettings struct {
+	Public     bool   `json:"public"`
+	ShareDays  int    `json:"share_days"`
+	MaxCredits int    `json:"max_credits"`
+	Kind       string `json:"kind"` // url | file
+	// Max and Importance say which claims are checked: at most Max, labelled Importance or higher; the smaller limit wins.
+	// The run's select step reads them from this file.
+	Max        int    `json:"max"`
+	Importance string `json:"importance"`
+	// PublicConsent is when the person confirmed the public-information sentence for this run. A run that says public
+	// without it is private.
+	PublicConsent string `json:"public_consent,omitempty"`
+}
+
+func (a auditSettings) withDefaults() auditSettings {
+	if a.ShareDays < 1 {
+		a.ShareDays = auditDefaultShare
+	}
+	if a.MaxCredits < 1 {
+		a.MaxCredits = auditDefaultCredits
+	}
+	if a.Kind != "file" {
+		a.Kind = "url"
+	}
+	if a.Max < 1 {
+		a.Max = auditDefaultMax
+	}
+	if !validImportance(a.Importance) {
+		a.Importance = auditDefaultImportance
+	}
+	return a
+}
+
+// isPublic: the records are public only when the run says so AND the confirmation was given.
+func (a auditSettings) isPublic() bool { return a.Public && strings.TrimSpace(a.PublicConsent) != "" }
+
+func auditCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	s := recorder.Store{Dir: recorder.Home()}
+	if len(args) > 0 {
+		switch args[0] {
+		case "witness":
+			return auditWitness(s, args[1:], stdout, stderr)
+		case "report":
+			return auditReport(args[1:], stdout, stderr)
+		case "resume":
+			return auditResume(s, args[1:], stdin, stdout, stderr)
+		}
+	}
+	return auditStart(s, args, stdin, stdout, stderr)
+}
+
+// auditTarget is what is audited: its kind, what goes into the run's sources, the domain and the default publisher.
+type auditTarget struct {
+	kind, source, domain, publisher string
+}
+
+func parseAuditTarget(arg string) (auditTarget, error) {
+	if strings.HasPrefix(arg, "http://") || strings.HasPrefix(arg, "https://") {
+		u, err := url.Parse(arg)
+		if err != nil || u.Hostname() == "" || u.User != nil {
+			return auditTarget{}, fmt.Errorf("%q is not an address onedroid audit can read", arg)
+		}
+		if u.Scheme != "https" {
+			return auditTarget{}, fmt.Errorf("only https pages can be audited, not %q", arg)
+		}
+		host := strings.ToLower(u.Hostname())
+		return auditTarget{kind: "url", source: arg, domain: host, publisher: host}, nil
+	}
+	abs, err := filepath.Abs(arg)
+	if err != nil {
+		return auditTarget{}, err
+	}
+	fi, err := os.Stat(abs)
+	if err != nil || !fi.Mode().IsRegular() {
+		return auditTarget{}, fmt.Errorf("%q is neither an https address nor a file", arg)
+	}
+	return auditTarget{kind: "file", source: abs, domain: "local", publisher: filepath.Base(abs)}, nil
+}
+
+func validPublisher(p string) bool {
+	if p == "" || p != strings.TrimSpace(p) || len([]rune(p)) > 120 || strings.ContainsAny(p, "\"\r\n\t") ||
+		strings.Contains(p, "{{") || strings.Contains(p, "}}") {
+		return false
+	}
+	return true
+}
+
+func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	publisher := fs.String("publisher", "", "the publisher's name (default: the host, or the file's name)")
+	runID := fs.String("run", "", "the run id (default a-<UTC time>)")
+	public := fs.Bool("public", false, "make the witness's records public (default: private)")
+	shareDays := fs.Int("share-days", auditDefaultShare, "days a private record's share link works (1 to 365)")
+	maxCredits := fs.Int("max-credits", auditDefaultCredits, "refuse to send when the estimated cost is over this")
+	maxClaims := fs.Int("max", auditDefaultMax, "check at most this many claims, the most important first")
+	importance := fs.String("importance", auditDefaultImportance, "check only claims of this importance or higher: high, medium or low")
+	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
+	var rest []string
+	for len(args) > 0 {
+		if err := fs.Parse(args); err != nil {
+			return 2
+		}
+		args = fs.Args()
+		if len(args) > 0 {
+			rest = append(rest, args[0])
+			args = args[1:]
+		}
+	}
+	if len(rest) != 1 || *shareDays < 1 || *shareDays > auditMaxShareDays || *maxCredits < 1 || *maxClaims < 1 || !validImportance(*importance) {
+		fmt.Fprint(stderr, auditUsageLine)
+		return 2
+	}
+	target, err := parseAuditTarget(rest[0])
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid audit:", err)
+		return 2
+	}
+	pub := *publisher
+	if pub == "" {
+		pub = target.publisher
+	}
+	if !validPublisher(pub) {
+		fmt.Fprintln(stderr, "onedroid audit: the publisher is 1 to 120 characters, no leading or trailing space, no quote mark, no line break")
+		return 2
+	}
+	id := *runID
+	if id == "" {
+		id = "a-" + time.Now().UTC().Format("20060102T150405")
+	}
+	if !reAuditRunID.MatchString(id) {
+		fmt.Fprintln(stderr, "onedroid audit: a run id is 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit")
+		return 2
+	}
+
+	claude, code := auditTools(stderr)
+	if code != 0 {
+		return code
+	}
+
+	cfg := recorder.LoadConfig(s)
+	cost := auditMaxCost(s, cfg, *maxClaims, *maxCredits, target.kind)
+	if code := auditConsent(s, cfg, *public, cost, stdin, stdout, stderr); code != 0 {
+		return code
+	}
+	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: target.kind,
+		Max: *maxClaims, Importance: *importance}
+	if *public {
+		settings.PublicConsent = time.Now().UTC().Format(time.RFC3339)
+	}
+
+	runs, err := filepath.Abs(auditRunsFolder)
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid audit:", err)
+		return 1
+	}
+	sourcesPath := filepath.Join(runs, id+".sources.json")
+	settingsPath := filepath.Join(runs, id+".onedroid.json")
+	for _, p := range []string{filepath.Join(runs, id), sourcesPath, settingsPath} {
+		if _, err := os.Lstat(p); err == nil {
+			fmt.Fprintf(stderr, "onedroid audit: %s already exists; pick another --run id\n", p)
+			return 2
+		}
+	}
+
+	pluginDir := filepath.Join(s.Dir, "plugins", plugins.Name+"-"+kitVersion())
+	if err := os.MkdirAll(filepath.Dir(pluginDir), 0o755); err != nil { // Install makes the folder, not the ones above it
+		fmt.Fprintln(stderr, "onedroid audit: could not write the plugin:", err)
+		return 1
+	}
+	if _, err := plugins.Install(pluginDir, kitVersion()); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit: could not write the plugin:", err)
+		return 1
+	}
+	if err := os.MkdirAll(runs, 0o755); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit:", err)
+		return 1
+	}
+	key := "url"
+	if target.kind == "file" {
+		key = "file"
+	}
+	sources, _ := json.Marshal([]map[string]string{{key: target.source}})
+	settingsJSON, _ := json.MarshalIndent(settings, "", "  ")
+	if err := safefile.WriteAtomic(sourcesPath, append(sources, '\n'), 0o644); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit:", err)
+		return 1
+	}
+	if err := safefile.WriteAtomic(settingsPath, append(settingsJSON, '\n'), 0o644); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit:", err)
+		return 1
+	}
+
+	clArgs := claudeArgs(pluginDir, runs, id, target.domain, pub, sourcesPath, *printMode)
+	fmt.Fprintf(stdout, "onedroid audit: run %s (%s), records %s. Starting Claude Code with the argus-claims plugin.\n",
+		id, target.kind, map[bool]string{true: "public", false: "private"}[settings.isPublic()])
+	cmd := exec.Command(claude, clArgs...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode()
+		}
+		fmt.Fprintln(stderr, "onedroid audit: could not start claude:", err)
+		return 1
+	}
+	return 0
+}
+
+// auditResume is `onedroid audit resume RUN-ID [--print]`: it starts Claude Code again on a run that stopped (its leases
+// ran out, a permission was missing, the session ended), from the step the run's own status names. It needs the run's
+// folder and settings under ./argus-claims-runs, and the consent given when the run was started; it asks nothing new.
+func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("audit resume", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
+	var rest []string
+	for len(args) > 0 {
+		if err := fs.Parse(args); err != nil {
+			return 2
+		}
+		args = fs.Args()
+		if len(args) > 0 {
+			rest = append(rest, args[0])
+			args = args[1:]
+		}
+	}
+	if len(rest) != 1 || !reAuditRunID.MatchString(rest[0]) {
+		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print]")
+		return 2
+	}
+	id := rest[0]
+	runs, err := filepath.Abs(auditRunsFolder)
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid audit resume:", err)
+		return 1
+	}
+	for _, p := range []string{filepath.Join(runs, id, "run.json"), filepath.Join(runs, id+".onedroid.json")} {
+		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+			fmt.Fprintf(stderr, "onedroid audit resume: %s is missing: run it from the folder the audit was started in\n", p)
+			return 2
+		}
+	}
+	if strings.TrimSpace(recorder.LoadConfig(s).AuditConsent) == "" {
+		fmt.Fprintln(stderr, "onedroid audit resume: no consent is on record, so nothing was started. Give it with onedroid audit <url|file> in a terminal.")
+		return 2
+	}
+	claude, code := auditTools(stderr)
+	if code != 0 {
+		return code
+	}
+	pluginDir := filepath.Join(s.Dir, "plugins", plugins.Name+"-"+kitVersion())
+	if err := os.MkdirAll(filepath.Dir(pluginDir), 0o755); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit resume: could not write the plugin:", err)
+		return 1
+	}
+	if _, err := plugins.Install(pluginDir, kitVersion()); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit resume: could not write the plugin:", err)
+		return 1
+	}
+	prompt := strings.Join([]string{"/argus-claims:run", "resume", id, "none"}, " ")
+	fmt.Fprintf(stdout, "onedroid audit: resuming run %s. Starting Claude Code with the argus-claims plugin.\n", id)
+	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, prompt, *printMode)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ee.ExitCode()
+		}
+		fmt.Fprintln(stderr, "onedroid audit resume: could not start claude:", err)
+		return 1
+	}
+	return 0
+}
+
+// claudeArgs is Claude Code's command line for a new run.
+func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bool) []string {
+	if strings.ContainsAny(publisher, " ") {
+		publisher = `"` + publisher + `"`
+	}
+	prompt := strings.Join([]string{"/argus-claims:run", "new", id, domain, publisher, sources, "none", "none", "none"}, " ")
+	return claudeCommand(pluginDir, runs, prompt, print)
+}
+
+// claudeCommand is Claude Code's command line for one prompt to the run skill. The tools come one to an argument and the
+// prompt after "--": the option takes a list, and the prompt would be read as one more tool without it.
+func claudeCommand(pluginDir, runs, prompt string, print bool) []string {
+	tools := []string{
+		"mcp__plugin_argus-claims_tools__*",
+		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
+		"Bash(onedroid audit witness *)",
+		"Bash(onedroid audit report *)",
+		// Claude Code matches every file write against Edit rules (a Write rule is never matched, it warns so), and an
+		// absolute path in a rule starts with "//" ("/path" is relative to the settings' folder). Found by the first real
+		// run on 29 Nov 2026: with Write(...) the session could not write the lister's answer and stopped at step 4.
+		"Edit(/" + filepath.ToSlash(runs) + "/**)",
+	}
+	args := []string{"--plugin-dir", pluginDir, "--allowedTools"}
+	args = append(args, tools...)
+	if print {
+		args = append(args, "-p")
+	}
+	return append(args, "--", prompt)
+}
+
+// auditTTY says whether the input is a terminal; a test replaces it.
+var auditTTY = isTerminal
+
+// auditTools checks python3 (3.12 or newer) and claude, and gives claude's path. A missing one is one line and exit 2.
+func auditTools(stderr io.Writer) (claude string, code int) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid audit: python3 (3.12 or newer) is needed and is not on PATH")
+		return "", 2
+	}
+	out, err := exec.Command(python, "-c", "import sys; print(sys.version_info[0], sys.version_info[1])").Output()
+	m := reAuditPythonOK.FindStringSubmatch(strings.TrimSpace(string(out)))
+	if err != nil || m == nil {
+		fmt.Fprintln(stderr, "onedroid audit: python3 (3.12 or newer) is needed and its version could not be read")
+		return "", 2
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	if major < 3 || (major == 3 && minor < 12) {
+		fmt.Fprintf(stderr, "onedroid audit: python3 3.12 or newer is needed; python3 here is %d.%d\n", major, minor)
+		return "", 2
+	}
+	claude, err = exec.LookPath("claude")
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid audit: claude (Claude Code) is needed and is not on PATH")
+		return "", 2
+	}
+	return claude, 0
+}
+
+// auditConsent asks, on a terminal, for what is not agreed yet, and records the first agreement in the config. Nothing is
+// assumed: with no terminal and no consent on record, it refuses. --public asks again every time, with the witness's
+// sentence, and is never recorded in the config: it is for this run.
+func auditConsent(s recorder.Store, cfg recorder.Config, public bool, cost auditCost, stdin io.Reader, stdout, stderr io.Writer) int {
+	var in *bufio.Reader
+	ask := func(question string) bool {
+		if in == nil {
+			in = bufio.NewReader(stdin)
+		}
+		fmt.Fprint(stdout, question)
+		ans, _ := in.ReadString('\n')
+		a := strings.ToLower(strings.TrimSpace(ans))
+		return a == "y" || a == "yes"
+	}
+	if strings.TrimSpace(cfg.AuditConsent) == "" {
+		fmt.Fprint(stdout, auditConsentText(remoteURL(cfg)))
+		fmt.Fprint(stdout, cost.text)
+		if !auditTTY(stdin) {
+			fmt.Fprintln(stderr, "onedroid audit: no consent is on record and this is not a terminal, so nothing was sent. Run it in a terminal and answer the question.")
+			return 2
+		}
+		if !ask(fmt.Sprintf("Go ahead? The most this audit can cost is %d credits. [y/N] ", cost.total)) {
+			fmt.Fprintln(stderr, "onedroid audit: not agreed; nothing was sent")
+			return 2
+		}
+		cfg.AuditConsent = time.Now().UTC().Format(time.RFC3339)
+		if err := recorder.SaveConfig(s, cfg); err != nil {
+			fmt.Fprintln(stderr, "onedroid audit:", err)
+			return 1
+		}
+	} else {
+		// consent is on record, so no question: the person still sees what the run can cost before anything is paid for
+		fmt.Fprint(stdout, cost.text)
+	}
+	if public {
+		if !auditTTY(stdin) {
+			fmt.Fprintln(stderr, "onedroid audit: --public needs you to confirm in a terminal, and this is not one, so nothing was sent")
+			return 2
+		}
+		fmt.Fprintln(stdout, "With --public each record is public: anyone with its link can read the claim, its evidence and the witness's answer.")
+		fmt.Fprintln(stdout, "The claim witness's text for a public record:")
+		if !ask(auditPublicConfirm + " [y/N] ") {
+			fmt.Fprintln(stderr, "onedroid audit: not confirmed; nothing was sent")
+			return 2
+		}
+	}
+	return 0
+}

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://onedroid.ai/evidence/schemas/register-1.schema.json",
+  "title": "Argus Claims register row, version 1 (argus-claims/register@1)",
+  "description": "One row per claim of one run. Within @1 fields may only be added, never renamed or removed. Withdrawn claims are not rows. Nothing here says true or false.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "run_id", "domain", "id", "text", "source", "locator", "sha256", "verdict", "ruled", "refs", "also_at"],
+  "properties": {
+    "schema": {"const": "argus-claims/register@1"},
+    "run_id": {"type": "string", "minLength": 1},
+    "domain": {"type": "string", "minLength": 1},
+    "id": {"type": "string", "pattern": "^C-[0-9]{3,}$"},
+    "text": {"type": "string", "minLength": 1, "description": "The claim, word for word as published; fragments joined by ' [...] '."},
+    "source": {"type": "string", "pattern": "^http", "description": "URL of the first place the claim appears (source order)."},
+    "locator": {"type": "string", "minLength": 1, "description": "File and lines in that source's snapshot, with page and heading."},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 of that source's snapshot."},
+    "verdict": {"enum": ["evidenced", "contradicted", "no_evidence_published", "evidence_private"]},
+    "ruled": {"type": "boolean", "description": "True when a reviewer's ruling set the verdict."},
+    "refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pass", "ref"],
+        "properties": {
+          "pass": {"enum": ["prove", "disprove"]},
+          "ref": {"type": "string"},
+          "quote": {"type": "string"}
+        }
+      }
+    },
+    "also_at": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "locator", "sha256"],
+        "properties": {
+          "source": {"type": "string"},
+          "locator": {"type": "string"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "confidence": {"const": "low", "description": "Present only on a low-confidence contradiction."},
+    "private": {
+      "type": "object",
+      "description": "Present only with verdict evidence_private: who holds the artefact, its sha256 and the day it was shown.",
+      "additionalProperties": false,
+      "required": ["holder", "sha256", "shown"],
+      "properties": {
+        "holder": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "shown": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+      }
+    }
+  }
+}

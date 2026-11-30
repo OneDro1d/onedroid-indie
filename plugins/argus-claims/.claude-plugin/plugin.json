@@ -1,0 +1,8 @@
+{"name": "argus-claims",
+ "description": "Argus Claims, the session door: grade a publisher's claims against its own public pages in your own Claude Code session.",
+ "author": {"name": "OneDroid"},
+ "repository": "https://github.com/OneDro1d/onedroid-indie",
+ "mcpServers": {"tools": {"command": "python3",
+                          "args": ["-I", "${CLAUDE_PLUGIN_ROOT}/toolkit/plugin_launch.py", "--data", "${CLAUDE_PLUGIN_DATA}",
+                                   "tools", "serve", "--runs-root", "${CLAUDE_PROJECT_DIR}/argus-claims-runs"],
+                          "alwaysLoad": true}}}

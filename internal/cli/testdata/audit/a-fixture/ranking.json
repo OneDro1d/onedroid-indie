@@ -1,0 +1,9 @@
+{
+ "ranking": [
+  {"id": "C-003", "importance": "high", "why": "A reader deciding whether to buy would act on the price being free or not."},
+  {"id": "C-002", "importance": "high", "why": "It says what support and open source users get, and at what price."},
+  {"id": "C-001", "importance": "high", "why": "It is the central promise about how often the product changes."},
+  {"id": "C-004", "importance": "medium", "why": "It describes what the company makes, which supports the claims above."},
+  {"id": "C-005", "importance": "low", "why": "It repeats a part of the support claim above."}
+ ]
+}

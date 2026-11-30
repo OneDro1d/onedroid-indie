@@ -2,6 +2,73 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.3.0 (30 Nov 2026)
+
+`onedroid audit` checks the claims a web page or a local file makes. Linux and macOS, as before.
+
+What to expect from the witness, from the first two real runs: the word-for-word quote checks and the page checks
+carry the weight. The judge rarely confirms prose from cited passages alone: on onedroid.ai/privacy it found 0 of 6
+judged claims supported or contradicted (all "judged-silent"), and a 36-claim batch with another judge model found 5.
+A judged-silent answer says the cited passages do not settle the claim; it is not a verdict against the graders.
+
+- `onedroid audit <https address or file>` starts Claude Code with the argus-claims plugin, which ships inside the
+  binary (it is also in this repository, and `/plugin marketplace add OneDro1d/onedroid-indie` adds it). The plugin
+  lists the claims on the page, looks for the evidence for each and for anything that contradicts it, and gives each
+  claim a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED. It needs `python3` 3.12 or newer and `claude` on
+  your PATH; without one, the command says which and stops. Options: `--publisher`, `--run`, `--max`, `--importance`, `--public`,
+  `--share-days`, `--max-credits` and `--print` (Claude Code headless).
+- Not every claim is checked. A page can list hundreds, and a report with hundreds of links is noise, not signal. The
+  plugin now lists all the claims, then a ranker agent gives each one an importance (high, medium or low) and a place in
+  one order, by how much a reader of the page would act on it, never by how easy it is to prove or disprove, and before
+  any check exists. Only the top ones go on: by default the claims of high importance, at most 25. `--max N` and
+  `--importance high|medium|low` change that, and the smaller limit wins (`--max 50` with 12 high claims checks 12;
+  `--max 5 --importance medium` checks 5). The full list stays in the run folder (`claims-all.jsonl`) with the ranking
+  (`ranking.json`) and the choice (`selection.json`); the report says how many claims were listed, how many chosen and
+  how many were left out at each level, and shows each chosen claim's rank, importance and reason.
+- Before anything is sent, `onedroid audit <url|file>` prints the most the run can cost and asks for consent with that
+  number in the question: the chosen number of claims times (1 credit for the quote check plus the price list's judged-claim
+  price), plus 5 credits for the page observation, which the first 50 a day do not cost. For the defaults that is
+  300 + 5 credits. No evidence bytes are kept, so the price list's kept-evidence charge does not apply. The report's cost
+  line gives quote checks, judged claims, page observations, keeps and shares.
+- Then the OneDroid claim witness checks the claims (`onedroid audit witness RUN`, which the plugin's last steps run;
+  you can run it again by hand). Each page is compared with its live copy (`match.text`); each claim's words are looked
+  for in the page's text (`quote.in-source`, 1 credit, no model; a claim made of fragments joined with `[...]` sends each
+  fragment); each EVIDENCED or CONTRADICTED claim is judged against the evidence its verdict cites (`judge.supports`).
+  Every record is kept, and a private record also gets a share link (30 days, or `--share-days`). A claim with
+  no evidence published is not sent; its line says why. A second run sends nothing that is already answered.
+- Then `onedroid audit report RUN` writes `audit-report.md` and `audit-report.html` in the run folder, beside the argus `report.md`: the pages, the totals, and
+  for each claim its words, its page and line, its verdict, and the witness's statement, outcome and link.
+- The first run asks for your consent in the terminal, and says what is sent and where: the page's text and the claims go
+  to the OneDroid claim witness, and claims with their evidence go on through it to AI models. Nothing is sent without it.
+- The records are private. `--public` makes them public, and only after you confirm in the terminal that the claim and
+  evidence use only public information, or information you are legally allowed to publish. A local file is private
+  unless you pass `--public` for it.
+- Before it sends anything, `onedroid audit witness` prints what it expects to cost (each quote check 1 credit, each
+  judged claim the price list's price, a page check counted as 0 because the free daily allowance is not known here)
+  and stops if that is over `--max-credits` (default 300). Keeping or sharing a record may cost credits too; what the
+  answers say is added up in the report.
+- What a judged claim is judged against: the page a claim is made on is never its own evidence, since the whole page
+  holds the claim's own sentence. From that page only the lines the verdict cites are sent, exactly, and never the
+  claim's own words; the item is named `<file>.txt#L<first>-L<last> sha256:<the whole saved copy's sha256>`, the same
+  bytes `match.text` compared with the live page, so a reader cuts those lines from that file and gets the item's
+  sha256. Another saved page goes as the witness's own observation of it (`kind: observation`, the id from
+  its `match.text` record). A web page the graders cited that the run did not save gets a `page.live` check first
+  (free within the 50 daily observations), and the judgement cites the observation it made: `judge.supports` takes
+  no `url` item. The report lists those pages under "Cited pages". A local file audit fetches no page.
+- A rate limit from the witness (HTTP 429) is waited out and the call sent again, with the same idempotency key, so
+  the witness answers the first record and never makes a second; at most 5 tries. This applies to every witness call
+  Indie makes, the claims check at the end of a turn included.
+- The run keeps its own copy of every record: `records/<record id>.json` in the run folder, the signed envelope and, for
+  a private record, its disclosure (the private body: the file is 0600, the folder 0700). With it the records can be
+  checked (`witness-verify`) with no share link. A rerun fetches a missing copy: the witness replays the same record
+  for 0 credits, and its keep and link stand.
+- A second `audit witness` run also finishes what a refusal left: an answer that was not kept is sent again (the
+  same record comes back) and kept, and a missing share link is made.
+- `audit` also takes a local text file (up to 10 MB). Its text is redacted for credentials before it is sent, and it
+  has no live page to compare, so there is no `match.text` for it.
+- The bundled toolkit gains `corpus export RUN` (one text file per saved page, line for line as the claims number
+  them), a `{"file": "<absolute path>"}` source, and `rank next`, `rank accept` and `select`.
+
 ## v0.2.0 (29 Nov 2026)
 
 Claims that quote a command's output are checked word for word, without a language model. Linux and macOS, as

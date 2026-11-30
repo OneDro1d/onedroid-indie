@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build !windows
+
+package cli
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/plugins"
+)
+
+// `onedroid audit <url|file>`: python3 and claude are shell scripts in a folder that is all of PATH, so nothing real runs
+// and nothing leaves the machine.
+
+type acEnv struct {
+	bin     string // the PATH folder
+	project string // the current folder
+	args    string // where the fake claude writes its arguments
+	store   recorder.Store
+}
+
+func fakeScript(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// acStart makes the PATH folder with the fake tools named in want (python3 prints its version, claude records its
+// arguments and exits with claudeExit), and a project folder to run in.
+func acStart(t *testing.T, python, claude string, claudeExit int) *acEnv {
+	t.Helper()
+	t.Setenv("ONEDROID_WITNESS_KEY", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("VALOR_HOME", filepath.Join(home, "valor"))
+	e := &acEnv{bin: t.TempDir(), project: t.TempDir(), args: filepath.Join(t.TempDir(), "claude-args"), store: recorder.Store{Dir: filepath.Join(home, "valor")}}
+	if python != "" {
+		fakeScript(t, e.bin, "python3", `echo "`+python+`"`)
+	}
+	if claude != "" {
+		fakeScript(t, e.bin, "claude", `for a in "$@"; do printf '%s\n' "$a"; done > "`+e.args+`"
+pwd > "`+e.args+`.pwd"
+exit `+string(rune('0'+claudeExit)))
+	}
+	t.Setenv("PATH", e.bin)
+	t.Chdir(e.project)
+	// the price list as the witness serves it: a judged claim 11, a page observation 5; never the real witness
+	old := auditReadPrices
+	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
+		return claimcheck.Prices{Judge: 11, JudgeKnown: true, Observation: 5, ObservationKnown: true}, true
+	}
+	t.Cleanup(func() { auditReadPrices = old })
+	return e
+}
+
+func (e *acEnv) consent(t *testing.T) {
+	t.Helper()
+	cfg := recorder.LoadConfig(e.store)
+	cfg.AuditConsent = "2026-11-29T10:00:00Z"
+	if err := recorder.SaveConfig(e.store, cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *acEnv) claudeArgs(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(e.args)
+	if err != nil {
+		t.Fatalf("claude did not run: %v", err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+}
+
+func (e *acEnv) claudeRan() bool {
+	_, err := os.Stat(e.args)
+	return err == nil
+}
+
+func audit(t *testing.T, stdin string, args ...string) (int, string, string) {
+	t.Helper()
+	var o, er strings.Builder
+	code := run(append([]string{"audit"}, args...), strings.NewReader(stdin), &o, &er)
+	return code, o.String(), er.String()
+}
+
+func withTTY(t *testing.T) {
+	t.Helper()
+	old := auditTTY
+	auditTTY = func(io.Reader) bool { return true }
+	t.Cleanup(func() { auditTTY = old })
+}
+
+func TestAuditUsageAndHelpListAudit(t *testing.T) {
+	var o, er strings.Builder
+	if code := run([]string{"help"}, strings.NewReader(""), &o, &er); code != 0 {
+		t.Fatal(code)
+	}
+	for _, want := range []string{"onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]",
+		"onedroid audit witness RUN | report RUN"} {
+		if !strings.Contains(o.String(), want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+	e := acStart(t, "3 12", "claude", 0)
+	_ = e
+	code, _, errs := audit(t, "")
+	if code != 2 || !strings.Contains(errs, "usage: onedroid audit <url|file>") {
+		t.Fatalf("no argument: %d %q", code, errs)
+	}
+	for _, args := range [][]string{{"https://example.com/", "--share-days", "0"}, {"https://example.com/", "--share-days", "366"}, {"https://example.com/", "--max-credits", "0"}, {"a", "b"}} {
+		if code, _, _ := audit(t, "", args...); code != 2 {
+			t.Errorf("%v: exit %d, want 2", args, code)
+		}
+	}
+}
+
+func TestAuditNeedsPythonAndClaudeAndSaysWhichIsMissing(t *testing.T) {
+	for _, tc := range []struct {
+		name, python, claude, want string
+	}{
+		{"no python", "", "claude", "python3 (3.12 or newer) is needed and is not on PATH"},
+		{"old python", "3 11", "claude", "python3 3.12 or newer is needed; python3 here is 3.11"},
+		{"python 2", "2 7", "claude", "python3 3.12 or newer is needed; python3 here is 2.7"},
+		{"unreadable version", "banana", "claude", "its version could not be read"},
+		{"no claude", "3 12", "", "claude (Claude Code) is needed and is not on PATH"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := acStart(t, tc.python, tc.claude, 0)
+			e.consent(t)
+			code, out, errs := audit(t, "", "https://example.com/")
+			if code != 2 || strings.Count(strings.TrimSpace(errs), "\n") != 0 || !strings.Contains(errs, tc.want) {
+				t.Fatalf("exit %d, stderr %q (want one line with %q)", code, errs, tc.want)
+			}
+			if out != "" {
+				t.Fatalf("stdout %q", out)
+			}
+			if _, err := os.Stat(filepath.Join(e.project, auditRunsFolder)); err == nil {
+				t.Fatal("something was written")
+			}
+		})
+	}
+	acStart(t, "3 13", "claude", 0).consent(t) // newer is fine
+	if code, _, errs := audit(t, "", "https://example.com/"); code != 0 {
+		t.Fatalf("3.13: %d %s", code, errs)
+	}
+}
+
+func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	code, out, errs := audit(t, "", "https://Example.com/docs", "--run", "r1")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	var sources []map[string]string
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(runs, "r1.sources.json"))), &sources); err != nil || len(sources) != 1 || sources[0]["url"] != "https://Example.com/docs" {
+		t.Fatalf("sources %v %v", sources, err)
+	}
+	var set map[string]any
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(runs, "r1.onedroid.json"))), &set); err != nil {
+		t.Fatal(err)
+	}
+	if set["public"] != false || set["share_days"] != float64(30) || set["max_credits"] != float64(300) || set["kind"] != "url" || set["public_consent"] != nil {
+		t.Fatalf("settings %v", set)
+	}
+	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())
+	if _, err := os.Stat(filepath.Join(pluginDir, plugins.StampName)); err != nil {
+		t.Fatalf("the plugin was not written to %s: %v", pluginDir, err)
+	}
+	if _, err := os.Stat(filepath.Join(pluginDir, ".claude-plugin", "plugin.json")); err != nil {
+		t.Fatal(err)
+	}
+	a := e.claudeArgs(t)
+	want := []string{"--plugin-dir", pluginDir, "--allowedTools",
+		"mcp__plugin_argus-claims_tools__*",
+		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
+		"Bash(onedroid audit witness *)",
+		"Bash(onedroid audit report *)",
+		"Edit(/" + runs + "/**)",
+		"--",
+		"/argus-claims:run new r1 example.com example.com " + filepath.Join(runs, "r1.sources.json") + " none none none"}
+	if strings.Join(a, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
+	}
+	if pwd := strings.TrimSpace(readFile(t, e.args+".pwd")); pwd != e.project {
+		// the shell may report the folder through a symbolic link
+		if real, _ := filepath.EvalSymlinks(e.project); pwd != real {
+			t.Fatalf("claude ran in %s, want %s", pwd, e.project)
+		}
+	}
+}
+
+func TestAuditPrintRunsHeadlessAndTheExitCodeIsClaudes(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 3)
+	e.consent(t)
+	code, _, _ := audit(t, "", "https://example.com/", "--print", "--run", "r2")
+	if code != 3 {
+		t.Fatalf("exit %d, want claude's 3", code)
+	}
+	a := e.claudeArgs(t)
+	if !containsStr(a, "-p") || a[len(a)-2] != "--" || !strings.HasPrefix(a[len(a)-1], "/argus-claims:run new r2 ") {
+		t.Fatalf("args %v", a)
+	}
+	if i := indexOf(a, "-p"); i < indexOf(a, "--allowedTools") {
+		t.Fatalf("-p is among the tools: %v", a)
+	}
+}
+
+func indexOf(l []string, s string) int {
+	for i, x := range l {
+		if x == s {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestAuditAFileRunHasDomainLocalAndPublisherFromTheFileName(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	file := filepath.Join(e.project, "draft notes.md")
+	if err := os.WriteFile(file, []byte("We ship every Friday.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := audit(t, "", "draft notes.md", "--run", "f1")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	var sources []map[string]string
+	json.Unmarshal([]byte(readFile(t, filepath.Join(runs, "f1.sources.json"))), &sources)
+	real, _ := filepath.EvalSymlinks(file)
+	if len(sources) != 1 || (sources[0]["file"] != file && sources[0]["file"] != real) || len(sources[0]) != 1 {
+		t.Fatalf("sources %v", sources)
+	}
+	var set map[string]any
+	json.Unmarshal([]byte(readFile(t, filepath.Join(runs, "f1.onedroid.json"))), &set)
+	if set["kind"] != "file" || set["public"] != false {
+		t.Fatalf("a file run with no flag: %v", set)
+	}
+	a := e.claudeArgs(t)
+	if got := a[len(a)-1]; !strings.HasPrefix(got, `/argus-claims:run new f1 local "draft notes.md" `) {
+		t.Fatalf("prompt %q: the domain is local and a publisher with a space is quoted", got)
+	}
+	if code, _, _ := audit(t, "", "no-such-file.md"); code != 2 {
+		t.Fatalf("a file that is not there: %d", code)
+	}
+	if code, _, errs := audit(t, "", "http://example.com/"); code != 2 || !strings.Contains(errs, "only https pages") {
+		t.Fatalf("http: %d %q", code, errs)
+	}
+}
+
+func TestAuditPublisherAndRunIDAreChecked(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, _, errs := audit(t, "", "https://example.com/", "--publisher", "Example Co", "--run", "p1"); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if a := e.claudeArgs(t); !strings.Contains(a[len(a)-1], ` "Example Co" `) {
+		t.Fatalf("prompt %q", a[len(a)-1])
+	}
+	for _, args := range [][]string{{"--publisher", `Ex"ample`}, {"--publisher", " lead"}, {"--run", "../x"}, {"--run", "-x"}, {"--run", "p1"}} {
+		before := e.claudeRan()
+		os.Remove(e.args)
+		code, _, _ := audit(t, "", append([]string{"https://example.com/"}, args...)...)
+		if code != 2 || e.claudeRan() {
+			t.Errorf("%v: exit %d, claude ran %v (was %v)", args, code, e.claudeRan(), before)
+		}
+	}
+}
+
+func TestAuditAsksForConsentAndNeverAssumesYes(t *testing.T) {
+	// not a terminal, no consent on record: refused, nothing written, nothing started
+	e := acStart(t, "3 12", "claude", 0)
+	code, out, errs := audit(t, "y\n", "https://example.com/", "--run", "c1")
+	if code != 2 || !strings.Contains(errs, "not a terminal") || e.claudeRan() {
+		t.Fatalf("no terminal: %d %q ran=%v", code, errs, e.claudeRan())
+	}
+	if !strings.Contains(out, "sends the text of the page or file you name, and the claims found in it, to the OneDroid claim") ||
+		!strings.Contains(out, "go on through the witness to AI models") || !strings.Contains(out, "private unless you pass --public") {
+		t.Fatalf("the consent text was not shown:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(e.project, auditRunsFolder)); err == nil {
+		t.Fatal("something was written without consent")
+	}
+	if recorder.LoadConfig(e.store).AuditConsent != "" {
+		t.Fatal("consent recorded without an answer")
+	}
+
+	withTTY(t)
+	for _, answer := range []string{"\n", "n\n", "no\n", "", "maybe\n"} {
+		code, _, errs := audit(t, answer, "https://example.com/", "--run", "c1")
+		if code != 2 || e.claudeRan() || recorder.LoadConfig(e.store).AuditConsent != "" {
+			t.Fatalf("answer %q: exit %d %q ran=%v", answer, code, errs, e.claudeRan())
+		}
+	}
+	code, out, errs = audit(t, "y\n", "https://example.com/", "--run", "c1")
+	if code != 0 || !e.claudeRan() {
+		t.Fatalf("yes: exit %d %q", code, errs)
+	}
+	if !strings.Contains(out, "Go ahead? The most this audit can cost is 305 credits. [y/N] ") || recorder.LoadConfig(e.store).AuditConsent == "" {
+		t.Fatalf("the question was not asked or the consent not recorded:\n%s", out)
+	}
+	// recorded: the next run does not ask
+	os.Remove(e.args)
+	code, out, _ = audit(t, "", "https://example.com/", "--run", "c2")
+	if code != 0 || strings.Contains(out, "Go ahead?") {
+		t.Fatalf("asked again: %d\n%s", code, out)
+	}
+}
+
+func TestAuditPublicAsksAgainWithTheWitnessSentenceAndRecordsTheConfirmation(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+
+	// no terminal: refused
+	code, _, errs := audit(t, "y\n", "https://example.com/", "--public", "--run", "u1")
+	if code != 2 || e.claudeRan() || !strings.Contains(errs, "--public needs you to confirm in a terminal") {
+		t.Fatalf("public with no terminal: %d %q", code, errs)
+	}
+
+	withTTY(t)
+	for _, answer := range []string{"", "\n", "n\n", "yes please\n"} {
+		code, out, _ := audit(t, answer, "https://example.com/", "--public", "--run", "u1")
+		if code != 2 || e.claudeRan() {
+			t.Fatalf("answer %q: exit %d ran=%v", answer, code, e.claudeRan())
+		}
+		if _, err := os.Stat(filepath.Join(e.project, "argus-claims-runs", "u1.onedroid.json")); err == nil {
+			t.Fatalf("settings written for a refused run, after %q:\n%s", answer, out)
+		}
+	}
+	code, out, errs := audit(t, "y\n", "https://example.com/", "--public", "--run", "u1")
+	if code != 0 || !e.claudeRan() {
+		t.Fatalf("exit %d %q", code, errs)
+	}
+	if !strings.Contains(out, "I confirm the claim and evidence use only public information, or information I am legally allowed to publish. [y/N] ") {
+		t.Fatalf("the witness's sentence was not asked:\n%s", out)
+	}
+	var set map[string]any
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "u1.onedroid.json"))), &set)
+	if set["public"] != true || set["public_consent"] == nil || set["public_consent"] == "" {
+		t.Fatalf("settings %v", set)
+	}
+
+	// the first run's consent and the public confirmation are two answers
+	e2 := acStart(t, "3 12", "claude", 0)
+	if code, out, _ := audit(t, "y\ny\n", "https://example.com/", "--public", "--run", "u2"); code != 0 || strings.Count(out, "[y/N]") != 2 {
+		t.Fatalf("two questions: exit %d\n%s", code, out)
+	}
+	_ = e2
+	e3 := acStart(t, "3 12", "claude", 0)
+	if code, _, _ := audit(t, "y\nn\n", "https://example.com/", "--public", "--run", "u3"); code != 2 || e3.claudeRan() {
+		t.Fatalf("consent yes, public no: exit %d", code)
+	}
+}
+
+func TestAuditSettingsCarryTheFlags(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, _, errs := audit(t, "", "https://example.com/", "--run", "s1", "--share-days", "7", "--max-credits", "40"); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	var set map[string]any
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "s1.onedroid.json"))), &set)
+	if set["share_days"] != float64(7) || set["max_credits"] != float64(40) {
+		t.Fatalf("settings %v", set)
+	}
+}
+
+func TestAuditDefaultRunIDIsAUTCTimestamp(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, _, errs := audit(t, "", "https://example.com/"); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	matches, _ := filepath.Glob(filepath.Join(e.project, "argus-claims-runs", "a-*.sources.json"))
+	if len(matches) != 1 || !regexp.MustCompile(`/a-[0-9]{8}T[0-9]{6}\.sources\.json$`).MatchString(matches[0]) {
+		t.Fatalf("run files %v", matches)
+	}
+}
+
+func TestAuditResumeStartsClaudeOnTheRunWithTheSameTools(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, out, errs := audit(t, "", "https://example.com/", "--run", "r1"); code != 0 {
+		t.Fatalf("start: %d\n%s\n%s", code, out, errs)
+	}
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	// the run skill makes the run folder; the fake claude does not, so make what resume looks for
+	if err := os.MkdirAll(filepath.Join(runs, "r1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runs, "r1", "run.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errs := audit(t, "", "resume", "r1", "--print")
+	if code != 0 {
+		t.Fatalf("resume: %d\n%s\n%s", code, out, errs)
+	}
+	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())
+	want := []string{"--plugin-dir", pluginDir, "--allowedTools",
+		"mcp__plugin_argus-claims_tools__*",
+		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
+		"Bash(onedroid audit witness *)",
+		"Bash(onedroid audit report *)",
+		"Edit(/" + runs + "/**)",
+		"-p",
+		"--",
+		"/argus-claims:run resume r1 none"}
+	if a := e.claudeArgs(t); strings.Join(a, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAuditResumeRefusesAMissingRunOrConsent(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	if code, _, errs := audit(t, "", "resume", "nope"); code != 2 || !strings.Contains(errs, "is missing") {
+		t.Fatalf("a missing run: %d %q", code, errs)
+	}
+	if code, _, errs := audit(t, "", "resume"); code != 2 || !strings.Contains(errs, "usage: onedroid audit resume") {
+		t.Fatalf("no id: %d %q", code, errs)
+	}
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	if err := os.MkdirAll(filepath.Join(runs, "r2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(runs, "r2", "run.json"), filepath.Join(runs, "r2.onedroid.json")} {
+		if err := os.WriteFile(p, []byte("{}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// the run exists but no consent is on record: nothing is started
+	if code, _, errs := audit(t, "", "resume", "r2"); code != 2 || !strings.Contains(errs, "no consent is on record") {
+		t.Fatalf("no consent: %d %q", code, errs)
+	}
+	if _, err := os.Stat(e.args); err == nil {
+		t.Fatal("claude was started without consent")
+	}
+}

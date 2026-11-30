@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claims audit a-fixture</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1b1b1b;background:#fff}
+table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem}th,td{border:1px solid #ccc;padding:.35rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:#f3f3f3}h3{margin-top:1.5rem}code{background:#f3f3f3;padding:0 .2rem}
+@media (prefers-color-scheme:dark){body{color:#e8e8e8;background:#161616}th{background:#262626}th,td{border-color:#444}code{background:#262626}a{color:#8ab4ff}}</style>
+</head>
+<body>
+<h1>Claims audit a-fixture</h1>
+<p>Source: a page. Records: private (each record has a share link). The verdicts are the argus-claims run&#39;s; the statements and outcomes are the OneDroid claim witness&#39;s. The links below are the witness&#39;s. A private record&#39;s share link is a secret: whoever has it reads the record until it expires. Do not publish this report unless the records are public.</p>
+<p>The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one.</p>
+<h2>Pages</h2>
+<table>
+<tr><th>page</th><th>match.text</th><th>statement</th><th>link</th></tr>
+<tr><td><a href="https://example.com/" rel="noopener noreferrer">https://example.com/</a></td><td>SUPPORTED</td><td>the saved copy matches the live page</td><td><a href="https://evidence.example/r/7e1371daa0ba2407ec6523ee5a9adae1883fe462caca52b3bf69d7e736112cad?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/7e1371daa0ba2407ec6523ee5a9adae1883fe462caca52b3bf69d7e736112cad?token=SHARETOKEN0123456789</a></td></tr>
+<tr><td><a href="https://example.com/pricing" rel="noopener noreferrer">https://example.com/pricing</a></td><td>SUPPORTED</td><td>the saved copy matches the live page</td><td><a href="https://evidence.example/r/cc89e3b68425dbcc1eeb47420429cb541e818d3b69bc9e52f634591ef176cc7a?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/cc89e3b68425dbcc1eeb47420429cb541e818d3b69bc9e52f634591ef176cc7a?token=SHARETOKEN0123456789</a></td></tr>
+</table>
+<h2>Cited pages</h2>
+<p>Web pages the graders cited that the run did not save. The witness fetched each itself; a judgement that relies on one cites the observation it made.</p>
+<table>
+<tr><th>page</th><th>page.live</th><th>statement</th><th>link</th></tr>
+<tr><td><a href="https://example.com/changelog" rel="noopener noreferrer">https://example.com/changelog</a></td><td>SUPPORTED</td><td>the page was live when observed</td><td><a href="https://evidence.example/r/42d1fa95374493ed11e26682237a4aa890ecacfa4b5ebd4b24a04033d1eba6c9?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/42d1fa95374493ed11e26682237a4aa890ecacfa4b5ebd4b24a04033d1eba6c9?token=SHARETOKEN0123456789</a></td></tr>
+</table>
+<h2>Totals</h2>
+<ul>
+<li>claims: 5 listed, 3 selected (importance high or higher, at most 25); left out: high 0, medium 1, low 1</li>
+<li>argus verdicts: CONTRADICTED 1, EVIDENCED 1, NO EVIDENCE PUBLISHED 1</li>
+<li>witness, judge.supports: SUPPORTED 2</li>
+<li>witness, match.text: SUPPORTED 2</li>
+<li>witness, page.live: SUPPORTED 1</li>
+<li>witness, quote.in-source: NOT_SUPPORTED 1, SUPPORTED 3</li>
+<li>calls not sent or not answered: 1 (each says why in its claim below or in witness.jsonl)</li>
+<li>credits spent: 53 (quote checks 4, judged claims 22, page observations 0, keeps 9, shares 18)</li>
+<li>evidence bytes kept: 0 credits, no evidence bytes are kept</li>
+</ul>
+<h2>Claims</h2>
+<h3>C-003</h3>
+<p>Claim: There is no free trial.</p>
+<ul>
+<li>rank: 1 of 5 listed</li>
+<li>importance: high</li>
+<li>why: A reader deciding whether to buy would act on the price being free or not.</li>
+<li>where: sources/example.com-pricing.html, line 3</li>
+<li>argus verdict: CONTRADICTED</li>
+</ul>
+<table>
+<tr><th>call</th><th>outcome</th><th>statement</th><th>link</th></tr>
+<tr><td>quote.in-source (&#34;There is no free trial.&#34;)</td><td>NOT SUPPORTED</td><td>quote-absent: the quote is not in the source</td><td><a href="https://evidence.example/r/4da3a23376647977ead0c62f11bf8465c544cfdca32c9f6c1ced93c6ea70132f?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/4da3a23376647977ead0c62f11bf8465c544cfdca32c9f6c1ced93c6ea70132f?token=SHARETOKEN0123456789</a></td></tr>
+<tr><td>judge.supports</td><td>SUPPORTED</td><td>judged-contradicted: the evidence contradicts: There is no free trial.</td><td><a href="https://evidence.example/r/bf8881d91e02ca016b7a3266e3aabd03ccee64e4b377f023047564803a75bd2e?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/bf8881d91e02ca016b7a3266e3aabd03ccee64e4b377f023047564803a75bd2e?token=SHARETOKEN0123456789</a></td></tr>
+</table>
+<h3>C-002</h3>
+<p>Claim: Support answers within one business day. [...] Open source projects use it free of charge.</p>
+<ul>
+<li>rank: 2 of 5 listed</li>
+<li>importance: high</li>
+<li>why: It says what support and open source users get, and at what price.</li>
+<li>where: sources/example.com-index.html, line 4</li>
+<li>argus verdict: NO EVIDENCE PUBLISHED</li>
+</ul>
+<table>
+<tr><th>call</th><th>outcome</th><th>statement</th><th>link</th></tr>
+<tr><td>quote.in-source (&#34;Support answers within one business day.&#34;)</td><td>SUPPORTED</td><td>quote-found: the quote is in the source</td><td><a href="https://evidence.example/r/a1593d68a81330d8036e64fee67bbb320138b4a8794271fd11d733996f7868ab?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/a1593d68a81330d8036e64fee67bbb320138b4a8794271fd11d733996f7868ab?token=SHARETOKEN0123456789</a></td></tr>
+<tr><td>quote.in-source (&#34;Open source projects use it free of charge.&#34;)</td><td>SUPPORTED</td><td>quote-found: the quote is in the source</td><td><a href="https://evidence.example/r/0f0b35f7b93ca07214e6e13f694fe105995d64bb2a9ab7d83b7d6a75ed6c492c?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/0f0b35f7b93ca07214e6e13f694fe105995d64bb2a9ab7d83b7d6a75ed6c492c?token=SHARETOKEN0123456789</a></td></tr>
+<tr><td>judge.supports</td><td>not sent</td><td>not sent: no evidence published, so there is nothing to judge (its only evidence would be its own sentence)</td><td></td></tr>
+</table>
+<h3>C-001</h3>
+<p>Claim: We ship every Friday.</p>
+<ul>
+<li>rank: 3 of 5 listed</li>
+<li>importance: high</li>
+<li>why: It is the central promise about how often the product changes.</li>
+<li>where: sources/example.com-index.html, line 2</li>
+<li>argus verdict: EVIDENCED</li>
+</ul>
+<table>
+<tr><th>call</th><th>outcome</th><th>statement</th><th>link</th></tr>
+<tr><td>quote.in-source (&#34;We ship every Friday.&#34;)</td><td>SUPPORTED</td><td>quote-found: the quote is in the source</td><td><a href="https://evidence.example/r/94eba8ce892e2c1533de0a026e384a6bf6418fea73e7040728a3a831f1688eef?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/94eba8ce892e2c1533de0a026e384a6bf6418fea73e7040728a3a831f1688eef?token=SHARETOKEN0123456789</a></td></tr>
+<tr><td>judge.supports</td><td>SUPPORTED</td><td>judged-supports: the evidence supports: We ship every Friday.</td><td><a href="https://evidence.example/r/fc6f54bf4c9f3a76a267718448167ebde956eeac82b0651300557dc832e0879c?token=SHARETOKEN0123456789" rel="noopener noreferrer">https://evidence.example/r/fc6f54bf4c9f3a76a267718448167ebde956eeac82b0651300557dc832e0879c?token=SHARETOKEN0123456789</a></td></tr>
+</table>
+</body>
+</html>

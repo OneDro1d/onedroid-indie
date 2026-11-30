@@ -31,6 +31,7 @@ type fakeWitness struct {
 	mu      sync.Mutex
 	calls   []string         // JSON-RPC methods in order
 	args    []map[string]any // claim_check arguments in order
+	tools   []string         // tools/call names in order
 	authBad bool
 	anyTool bool // also answer claim_job (through reply)
 }
@@ -72,10 +73,12 @@ func (f *fakeWitness) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	case "tools/call":
-		if req.Params.Name != "claim_check" && !(f.anyTool && (req.Params.Name == "claim_job" || req.Params.Name == "claim_agent_keys")) {
+		if req.Params.Name != "claim_check" && !(f.anyTool && (req.Params.Name == "claim_job" || req.Params.Name == "claim_agent_keys" ||
+			req.Params.Name == "claim_keep" || req.Params.Name == "claim_share_create")) {
 			f.t.Errorf("fake witness: tool %q", req.Params.Name)
 		}
 		f.mu.Lock()
+		f.tools = append(f.tools, req.Params.Name)
 		f.args = append(f.args, req.Params.Arguments)
 		f.mu.Unlock()
 		result = f.reply(req.Params.Arguments)

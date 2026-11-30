@@ -88,8 +88,15 @@ func (c *Client) agentBlock(cl Claim) (map[string]any, error) {
 	}
 	refs := make([]string, 0, len(cl.Evidence))
 	for _, e := range cl.Evidence {
-		sum := sha256.Sum256(e.Bytes)
-		refs = append(refs, hex.EncodeToString(sum[:]))
+		switch e.Kind {
+		case KindURL:
+			refs = append(refs, e.URL) // the requested URL, as sent (README_CLAIM decision 43)
+		case KindObservation:
+			refs = append(refs, e.ObservationID)
+		default:
+			sum := sha256.Sum256(e.Bytes)
+			refs = append(refs, hex.EncodeToString(sum[:]))
+		}
 	}
 	var nb [16]byte
 	if _, err := rand.Read(nb[:]); err != nil {
