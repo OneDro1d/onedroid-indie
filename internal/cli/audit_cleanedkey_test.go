@@ -111,7 +111,7 @@ func TestNoPartOfAnOwnKeyIsShownHoweverTheFolderWasReached(t *testing.T) {
 	ways := []string{
 		"cd \\\nKEY", "cd\\\n KEY", "cd 2>&1 KEY", "cd &>/dev/null KEY", "\"cd\" KEY", "cd $(true; echo KEY)",
 		"cd $'a\\'b'/../KEY", "D=KEY; cd $D", "for d in KEY; do cd $d; done", "mkdir -p KEY && cd \"$_\"", "chdir KEY",
-		"eval 'cd KEY'", "cd \"KEY\"", "true; cd KEY", "cd KEY && ls", "builtin cd KEY", "pushd KEY",
+		"g KEY", "mkcd KEY", ". ./go.sh KEY", "c''d KEY", "c\\d KEY", "popd KEY", "eval 'cd KEY'", "cd \"KEY\"", "true; cd KEY", "cd KEY && ls", "builtin cd KEY", "pushd KEY",
 	}
 	for _, key := range keys {
 		folder := strings.TrimSuffix(strings.NewReplacer("//", "/", "/./", "/").Replace(key), "/")
@@ -160,12 +160,12 @@ func TestMemoScrubsATextOnce(t *testing.T) {
 	}
 }
 
-// A key in a command that moves no folder is no reason to hide one: a folder with no key in any command that moves is
-// still named, and how to cite the run there. That is what the message is for.
+// With no key in any command of the session a folder is still named, and how to cite the run there: that is what the
+// message is for.
 func TestAFolderWithoutAKeyIsStillShown(t *testing.T) {
 	key := "Xk9mZ2vQw7//" + "Lp3Rt8Yb5N"
 	dir, _ := auditSession(t, []auditCall{
-		{id: "toolu_k", cmd: "echo " + key, out: "x\n"},
+		{id: "toolu_k", cmd: "cd sub && echo x", out: "x\n"},
 		{id: "toolu_1", cmd: "cd plain && echo a", out: "a\n"},
 	})
 	chdirTest(t, dir)

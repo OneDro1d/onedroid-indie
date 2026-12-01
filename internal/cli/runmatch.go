@@ -5,7 +5,6 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/verdict"
@@ -30,6 +29,7 @@ type runSet struct {
 	elseSeq           int64
 	elseDir, elseCite string
 	cmds              map[string]string // every command of the session's transcript
+	leftOut           bool              // and some were left out of it
 	unknownSeq        int64             // the newest run of the same text whose folder is not known: it proves nothing, but it ran (0: none)
 	unknownRan        string            // that call's whole command, as it ran
 	unknownCd         bool              // the cited text names a folder the call's does not
@@ -45,21 +45,19 @@ func (rs runSet) unknown(show func(string) string) string {
 	return s
 }
 
-// reMover is a command word that changes the folder. Not only where it can be one (`"cd"`, `cd\` and a line break, a
-// `cd` inside `$(...)` or eval): a command that holds it anywhere may have.
-var reMover = regexp.MustCompile(`\b(?:cd|chdir|pushd)\b`)
-
 // folderHidden says whether the folders of this session's runs must not be shown. A folder is a computed path
 // (filepath.Clean, or the shell's own), and a key in it that this changed (`A//B`, `A/`) no longer matches the person's
-// registered key, so scrubbing the path does not hide it. The texts it was computed from decide: every command of the
-// session that holds a word that changes the folder (reMover; the call's own too). The whole command is scrubbed, not
-// the folder's text: a variable, a quote, a line continuation or a substitution can stand between the word and it.
-// So a key or another secret anywhere in such a command hides every folder in this audit: it fails closed. What it does
-// not see is a folder that no command of the session names (the session's first folder, kept over /clear, or moved by a
-// person's own `! cd`).
+// registered key, so scrubbing the path does not hide it. The commands it was computed from decide, and which did is not
+// known for sure (a `cd`, a function, a script that is sourced): every command of the session. When one holds a key or
+// another secret, was redacted already, or is not kept, no folder is shown. It fails closed, and costs only the place in
+// a message. Not seen: a key in no one command whole (cut by a quote, a backslash or two variables), and a folder no
+// command names (the first one, one kept over /clear, a person's own `! cd`).
 func (rs runSet) folderHidden(clean func(string) string) bool {
+	if rs.leftOut {
+		return true
+	}
 	for _, c := range rs.cmds {
-		if reMover.MatchString(c) && clean(c) != c {
+		if strings.Contains(c, "[REDACTED") || clean(c) != c {
 			return true
 		}
 	}
@@ -67,7 +65,7 @@ func (rs runSet) folderHidden(clean func(string) string) bool {
 }
 
 // notShown is said in the place of a folder that folderHidden hides.
-const notShown = "in another folder, which is not shown (a command that names it holds a key or another secret)"
+const notShown = "in another folder, which is not shown (a command of this session holds a key or another secret, or is not kept whole)"
 
 // matchRuns finds the runs of the cited command, meant in dir (the folder the session is in): each call of the
 // session's signed record, up to upTo (0: all), whose whole command in Claude Code's transcript is exactly the cited
@@ -81,7 +79,7 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 	session := entries[0].SessionID
 	cmds, _ := transcriptCommands(session)
 	dirs := transcriptCallDirs(session)
-	rs.cmds = cmds
+	rs.cmds, rs.leftOut = cmds, transcriptLeftOut(session)
 	for _, en := range entries {
 		if en.Kind != record.KindToolCall || en.ToolUseID == "" || (upTo > 0 && en.Sequence > upTo) {
 			continue
