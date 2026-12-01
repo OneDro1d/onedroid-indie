@@ -58,7 +58,7 @@
     "uncovered": {
       "type": "array",
       "minItems": 1,
-      "items": {"type": "string", "pattern": "[A-Za-z0-9]"},
+      "items": {"type": "string", "pattern": "\\S"},
       "description": "Present only on an evidenced row no ruling set whose prove pass found no evidence for these clauses, each word for word from the claim: evidenced in part."
     }
   }

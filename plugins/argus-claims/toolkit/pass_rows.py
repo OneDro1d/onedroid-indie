@@ -35,19 +35,47 @@ CLAIMS_NEEDED = ("an answer needs its batch's claims: (id, claims.jsonl line) fo
 PARTIAL_WORD = re.compile(r"\bPARTIAL\b")  # capitals only: "partially" or "a partial list" is ordinary prose
 COPY_EXACTLY = ("not found in the claim; each clause must be copied exactly from the claim, including any Markdown "
                 "marks (**, backticks, links)")
+APART = "list each part once; copying more words around a clause can keep them apart"
+MAX_CLAUSES = 8  # uncovered clauses on one row
+NODE_BUDGET = 10000  # places tried when choosing one place per clause
 
 
 def _fold(text):
     return " ".join(text.split())
 
 
-def _clause_pattern(clause):
-    """The clause on word boundaries: a clause that starts or ends with a letter or digit can't start or end inside a
-    word ("not" never matches in "notary"), and no clause starts or ends inside a Markdown mark ("no token" is not in
-    "**no token**": the clause is copied with its marks)."""
-    head = (r"(?<![^\W_])" if clause[:1].isalnum() else "") + r"(?<![*_`~\[])"
-    tail = (r"(?![^\W_])" if clause[-1:].isalnum() else "") + r"(?![*_`~\]])"
-    return re.compile(head + re.escape(clause) + tail)
+NO_SPACES = ("CJK UNIFIED", "CJK COMPATIBILITY IDEOGRAPH", "HIRAGANA", "KATAKANA", "THAI", "LAO", "KHMER",
+             "MYANMAR")  # scripts written without spaces between words
+WORD_CHAR = re.compile(r"[^\W_]")
+OPEN_MARKS, CLOSE_MARKS = "*_`~[", "*_`~]"
+
+
+def _no_spaces(ch):
+    return unicodedata.name(ch, "").startswith(NO_SPACES)
+
+
+def _edge_ok(inner, outer, marks):
+    """One edge of a place: `inner` is the clause's edge character, `outer` the claim's character beside it (or "")."""
+    if outer and outer in marks:
+        return False
+    if not outer or not inner.isalnum() or _no_spaces(inner) or _no_spaces(outer):
+        return True
+    return not WORD_CHAR.match(outer)
+
+
+def _places(clause, claim):
+    """Every place (start, end) of the clause in the claim on word boundaries: a clause that starts or ends with a
+    letter or digit can't start or end inside a word ("not" never matches in "notary"), except at an edge where the
+    clause's or the claim's character is of a script written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar).
+    No clause starts or ends inside a Markdown mark ("no token" is not in "**no token**": copy the marks)."""
+    out, i = [], claim.find(clause)
+    while clause and i != -1:
+        j = i + len(clause)
+        if _edge_ok(clause[0], claim[i - 1] if i else "", OPEN_MARKS) and \
+                _edge_ok(clause[-1], claim[j] if j < len(claim) else "", CLOSE_MARKS):
+            out.append((i, j))
+        i = claim.find(clause, i + 1)
+    return out
 
 
 def _uncovered(label, row, grade, claim_text):
@@ -61,41 +89,73 @@ def _uncovered(label, row, grade, claim_text):
     out = []
     note = row.get("note")
     if not value:
-        if isinstance(note, str) and PARTIAL_WORD.search(note):
+        if grade == "artefact" and isinstance(note, str) and PARTIAL_WORD.search(note):
             out.append(f"{label}: uncovered: the note says PARTIAL; list the clauses no reference backs in uncovered")
         return out
     if grade in ("restated", "none"):
         out.append(f"{label}: uncovered: only an artefact row lists clauses; a {grade} row has []")
     if not isinstance(claim_text, str):
         return out
+    if len(value) > MAX_CLAUSES:
+        out.append(f"{label}: uncovered: at most {MAX_CLAUSES} clauses; join neighbouring ones or grade it none")
+        return out
     claim = _fold(claim_text)
-    spans = []
+    places = []
     for i, raw in enumerate(value):
         clause = _fold(raw)
         if not any(ch.isalnum() for ch in clause):
             out.append(f"{label}: uncovered[{i}]: must hold a letter or digit")
-            spans.append(None)
             continue
-        m = _clause_pattern(clause).search(claim)
-        if m is None:
+        found = _places(clause, claim)
+        if not found:
             out.append(f"{label}: uncovered[{i}]: {COPY_EXACTLY}")
-        spans.append((clause, m.span() if m else None))
-    for i, a in enumerate(spans):
-        for j in range(i + 1, len(spans)):
-            b = spans[j]
-            if a is None or b is None:
-                continue
-            inside = a[0] in b[0] or b[0] in a[0]
-            crossing = a[1] and b[1] and a[1][0] < b[1][1] and b[1][0] < a[1][1]
-            if inside or crossing:
-                out.append(f"{label}: uncovered[{j}]: overlaps uncovered[{i}]; list each clause once")
-    if not out:
-        rest = claim
-        for clause, _span in spans:
-            rest = _clause_pattern(clause).sub(" ", rest)
-        if not any(ch.isalnum() for ch in rest):
-            out.append(f"{label}: uncovered: the clauses cover the whole claim; grade it restated or none instead")
+        places.append(found)
+    if out:
+        return out
+    chosen = _disjoint(places)
+    if chosen is None:
+        for i in range(len(places)):
+            for j in range(i + 1, len(places)):
+                if _disjoint([places[i], places[j]]) is None:
+                    return [f"{label}: uncovered[{j}]: overlaps uncovered[{i}]: {APART}"]
+        return [f"{label}: uncovered: the clauses overlap in the claim: {APART}"]
+    if chosen is False:
+        return [f"{label}: uncovered: too many places to compare; list fewer or longer clauses"]
+    rest, last = [], 0
+    for start, end in sorted(chosen):
+        rest.append(claim[last:start])
+        last = end
+    rest.append(claim[last:])
+    if not any(ch.isalnum() for ch in " ".join(rest)):
+        out.append(f"{label}: uncovered: the clauses cover the whole claim; grade it restated or none instead")
     return out
+
+
+def _disjoint(places, budget=NODE_BUDGET):
+    """One place per clause with no two places overlapping: the chosen spans, None when no such choice exists, or
+    False when the search would pass the node budget. Clauses with the fewest places are tried first."""
+    order = sorted(range(len(places)), key=lambda i: len(places[i]))
+    chosen = [None] * len(places)
+    nodes = [0]
+
+    def walk(k):
+        if k == len(order):
+            return True
+        for span in places[order[k]]:
+            nodes[0] += 1
+            if nodes[0] > budget:
+                raise OverflowError
+            if all(c is None or span[1] <= c[0] or c[1] <= span[0] for c in chosen):
+                chosen[order[k]] = span
+                if walk(k + 1):
+                    return True
+                chosen[order[k]] = None
+        return False
+
+    try:
+        return list(chosen) if walk(0) else None
+    except OverflowError:
+        return False
 STATUS_ONLY = 'only a side for a page the claim names that answers 4xx or 5xx may quote ""'
 UNENCODABLE = "{} holds text UTF-8 can't encode (a lone surrogate)"  # review 15 #07: never the text itself
 

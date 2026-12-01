@@ -24,6 +24,7 @@ PROVE_GRADES = ("artefact", "restated", "none")
 DISPROVE_GRADES = ("yes", "no", "unverifiable")
 LOW_RULES = ("confidence-field", "note-text")
 
+PARTIAL_WORD = re.compile(r"\bPARTIAL\b")  # as pass_rows.PARTIAL_WORD: an older run said partly proven in the note
 # The note-text rule of the imported runs, exactly as gen-evidence-page.py has it: the word "low" (word boundary, so
 # not "below" or "allow") together with "confiden".
 LOW_WORD = re.compile(r"\blow\b", re.I)
@@ -66,9 +67,14 @@ def verdict_row(cid, prove_row, disprove_row, ruling=None, low_rule="confidence-
         low = bool(LOW_WORD.search(note)) and bool(CONFIDENCE_WORD.search(note))
 
     # Partly proven: EVIDENCED with clauses the prove pass found no evidence for, and no ruling. The verdict word stays
-    # EVIDENCED. A row from a run before the field existed reads as [] (fully covered).
-    uncovered = prove_row.get("uncovered")
-    partial = verdict == "EVIDENCED" and isinstance(uncovered, list) and bool(uncovered) and not ruled
+    # EVIDENCED. A row from an older run, before the field existed, is partial only when its note says PARTIAL as a
+    # whole capital word; an explicit [] never is.
+    if "uncovered" in prove_row:
+        uncovered = prove_row["uncovered"]
+        some = isinstance(uncovered, list) and bool(uncovered)
+    else:
+        some = bool(PARTIAL_WORD.search(str(prove_row.get("note", ""))))
+    partial = verdict == "EVIDENCED" and some and not ruled
 
     # Sent to the witness's judge: an EVIDENCED or CONTRADICTED row that isn't withdrawn, unless it is an unruled
     # low-confidence contradiction or partly proven. A ruling to EVIDENCED or CONTRADICTED sends it.

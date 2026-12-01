@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -293,6 +294,167 @@ class Merge(unittest.TestCase):
         self.assertEqual(set(by_id), {"C-002"})
         self.assertIn("show evidence for No token; no database, or cut it", by_id["C-002"]["action"])
         self.assertIn(by_id["C-002"]["category"], T.CATEGORIES)
+
+
+class Places(unittest.TestCase):
+    """Overlap is decided by places in the claim, not by the clauses' text."""
+
+    def test_short_clause_also_inside_a_longer_one(self):
+        text = "Supports Go, Java, and Google login for every team."
+        self.assertEqual(errors(answer(["Go", "Google login"]), text), [])
+
+    def test_singular_also_inside_the_plural(self):
+        text = "Free API and APIs for partners, tested daily."
+        self.assertEqual(errors(answer(["API", "APIs for partners"]), text), [])
+
+    def test_word_found_again_later(self):
+        text = "The kit is free and open. Support is free."
+        self.assertEqual(errors(answer(["free", "kit is free and open"]), text), [])
+
+    def test_crossing_clauses(self):
+        found = errors(answer(["token, no private", "private module"]))
+        self.assertTrue(any("overlap" in line for line in found), found)
+
+    def test_nested_clause_found_only_inside(self):
+        found = errors(answer(["no private module", "private module"]))
+        self.assertTrue(any("overlap" in line for line in found), found)
+
+    def test_duplicate_clause(self):
+        found = errors(answer(["No token", "No token"]))
+        self.assertTrue(any("overlap" in line for line in found), found)
+
+    def test_clause_starting_inside_a_word(self):
+        found = errors(answer(["base are needed"]))
+        self.assertTrue(any("copied exactly" in line for line in found), found)
+
+    def test_impartial_in_the_note_with_an_empty_list(self):
+        self.assertEqual(errors(answer([], note="An IMPARTIAL review of the page.")), [])
+
+    def test_too_many_clauses(self):
+        words = "one two three four five six seven eight nine ten"
+        found = errors(answer(words.split()[:9]), words + ".")
+        self.assertTrue(any("at most" in line for line in found), found)
+
+    def test_rest_removes_the_chosen_places(self):
+        text = "The kit is free and open. Support is free."
+        found = errors(answer(["free", "The kit is free and open.", "Support is"]), text)
+        self.assertTrue(any("whole claim" in line for line in found), found)
+
+
+class NoSpaces(unittest.TestCase):
+    """Scripts written without spaces between words: no word boundary is needed at such an edge."""
+
+    def test_found(self):
+        for clause, text in (("免费试用", "支持离线使用和免费试用"),
+                             ("データベースも不要", "トークン不要でデータベースも不要"),
+                             ("ทำงานออฟไลน์", "ใช้ฟรีและทำงานออฟไลน์"),
+                             ("Docker", "支持Docker和免费试用"),
+                             ("30天免费", "包含30天免费试用")):
+            with self.subTest(clause=clause):
+                self.assertEqual(errors(answer([clause]), text), [])
+
+    def test_still_refused(self):
+        for clause, text in (("not", CLAIM), ("a", CLAIM), ("base are needed", CLAIM),
+                             ("платно", "Бесплатно и быстро"), ("무료", "무료로 사용 가능")):
+            with self.subTest(clause=clause):
+                found = errors(answer([clause]), text)
+                self.assertTrue(any("copied exactly" in line for line in found), found)
+
+
+class PartialNoteByGrade(unittest.TestCase):
+    def test_restated_and_none_accepted(self):
+        for evidence in ("restated", "none"):
+            with self.subTest(evidence=evidence):
+                self.assertEqual(errors(answer([], evidence=evidence, note="PARTIAL: the database clause.")), [])
+
+    def test_artefact_refused(self):
+        found = errors(answer([], note="PARTIAL: the database clause."))
+        self.assertTrue(any("PARTIAL" in line for line in found), found)
+
+    def test_overlap_message_suggests_more_words(self):
+        found = errors(answer(["no private module", "private module"]))
+        self.assertTrue(any("copying more words around a clause" in line for line in found), found)
+
+
+class OldRun(unittest.TestCase):
+    """An older run: prove rows without an uncovered field, PARTIAL said only in the note."""
+
+    def test_absent_field_partial_note(self):
+        r = V.verdict_row("C-001", dict(prove(None), note="PARTIAL: no evidence for X"), disprove("no"))
+        self.assertEqual((r["partial"], r["to_judge"]), (True, False))
+
+    def test_absent_field_partial_note_ruled(self):
+        r = V.verdict_row("C-001", dict(prove(None), note="PARTIAL: no evidence for X"), disprove("no"),
+                          ruling={"verdict": "EVIDENCED"})
+        self.assertEqual((r["partial"], r["to_judge"]), (False, True))
+
+    def test_absent_field_plain_note(self):
+        r = V.verdict_row("C-001", dict(prove(None), note="The config file."), disprove("no"))
+        self.assertFalse(r["partial"])
+
+    def test_absent_field_impartial_note(self):
+        r = V.verdict_row("C-001", dict(prove(None), note="IMPARTIAL review"), disprove("no"))
+        self.assertFalse(r["partial"])
+
+    def test_empty_list_partial_note(self):
+        r = V.verdict_row("C-001", dict(prove([]), note="PARTIAL: no evidence for X"), disprove("no"))
+        self.assertFalse(r["partial"])
+
+
+class OldRunMerge(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d = _run(pathlib.Path(self.tmp.name) / "run")
+        (d / "judge.json").unlink()
+        rows = [{"id": c, "evidence": "artefact", "refs": ["sources/a.md#L1"], "note": note}
+                for c, note in (("C-001", "The config file."), ("C-002", "PARTIAL: no evidence for the database"),
+                                ("C-003", "IMPARTIAL review"))]
+        (d / "prove.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        self.out = pathlib.Path(self.tmp.name) / "out"
+        self.out.mkdir()
+        M.merge_run(d, self.out, "r-test", "example.com")
+
+    def lines(self, name):
+        return [json.loads(l) for l in (self.out / name).read_text(encoding="utf-8").splitlines() if l.strip()]
+
+    def test_verdicts(self):
+        found = {r["id"]: r["partial"] for r in self.lines("verdicts.jsonl")}
+        self.assertEqual(found, {"C-001": False, "C-002": True, "C-003": False})
+
+    def test_report_cell(self):
+        text = (self.out / "report.md").read_text(encoding="utf-8")
+        row = next(l for l in text.splitlines() if l.startswith("| C-002 |"))
+        self.assertIn("(evidenced in part, not for the witness's judge; see the note)", row)
+
+    def test_todo(self):
+        items = {i["id"]: i for i in json.loads((self.out / "todo.json").read_text(encoding="utf-8"))}
+        self.assertEqual(set(items), {"C-002"})
+        self.assertIn("show evidence for the part the note names, or cut it", items["C-002"]["action"])
+
+    def test_register(self):
+        register = {r["id"]: r for r in self.lines("register.jsonl")}
+        self.assertNotIn("uncovered", register["C-002"])
+        for row in register.values():
+            R.validate_row(row)
+
+
+class RegisterSchema(unittest.TestCase):
+    def test_non_latin_clauses(self):
+        schema = json.loads((pathlib.Path(TOOLKIT).parent / "schemas" / "register-1.schema.json").read_text("utf-8"))
+        pattern = re.compile(schema["properties"]["uncovered"]["items"]["pattern"])
+        base = {"schema": R.SCHEMA, "run_id": "r-1", "domain": "example.com", "id": "C-001", "text": "t",
+                "source": "https://example.com/", "locator": "a L1", "sha256": "0" * 64, "verdict": "evidenced",
+                "ruled": False, "refs": [], "also_at": []}
+        for clause in ("δωρεάν", "無料"):
+            with self.subTest(clause=clause):
+                R.validate_row(dict(base, uncovered=[clause]))
+                self.assertTrue(pattern.search(clause))
+        for clause in ("   ", ""):
+            with self.subTest(clause=clause):
+                self.assertIsNone(pattern.search(clause))
+                with self.assertRaises(ValueError):
+                    R.validate_row(dict(base, uncovered=[clause]))
 
 
 class Prompts(unittest.TestCase):

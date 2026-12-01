@@ -142,8 +142,9 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
             row["confidence"] = "low"
         if v["verdict"] == V.PRIVATE:
             row["private"] = {k: private[v["id"]][k] for k in PRIVATE_FIELDS}
-        if v["partial"]:
-            row["uncovered"] = list(prove[v["id"]]["uncovered"])
+        clauses = prove[v["id"]].get("uncovered") or []
+        if v["partial"] and clauses:  # an older run's partial row names no clauses: it carries no uncovered
+            row["uncovered"] = list(clauses)
         rows.append(row)
     return rows
 

@@ -62,7 +62,9 @@ def todo_row(row, claim, prove_row, disprove_row):
         category, action, refs = _no_evidence(claim, prove_row, disprove_row)
     elif row.get("partial"):  # evidenced in part, not for the witness's judge: the rest needs evidence or a cut
         category = "publish_artefact"
-        action = f"show evidence for {'; '.join(prove_row['uncovered'])}, or cut it"
+        clauses = prove_row.get("uncovered") or []  # an older run names the part in the note only
+        action = (f"show evidence for {'; '.join(clauses)}, or cut it" if clauses
+                  else "show evidence for the part the note names, or cut it")
         refs = [_ref(r) for r in prove_row.get("refs") or []]
     else:
         return None

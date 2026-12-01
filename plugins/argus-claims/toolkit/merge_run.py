@@ -116,8 +116,9 @@ def report(run_dir, low_rule="confidence-field"):
     for cid in of("EVIDENCED"):
         note = ruling(cid) if cid in ruled else prove[cid].get("note", "")
         if cid in partial:
-            note += (f" (evidenced in part, not for the witness's judge; no evidence for: "
-                     f"{'; '.join(prove[cid]['uncovered'])})")
+            clauses = prove[cid].get("uncovered") or []
+            note += (f" (evidenced in part, not for the witness's judge; no evidence for: {'; '.join(clauses)})"
+                     if clauses else " (evidenced in part, not for the witness's judge; see the note)")
         out.append(f"| {cid} | {_esc(claims[cid]['claim'])} | {_esc(note)} | {_refs(prove[cid].get('refs') or [], 3)} |")
     out += ["", "## Method notes and limits", "",
             "- Three agents (lister, prove, disprove) of one owner. Raw passes: `claims.jsonl`, `prove.jsonl`, `disprove.jsonl` (hashes in the journal).",
