@@ -4,8 +4,13 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/record"
 )
 
 // A call beside one that may change folder proves no folder, so it proves nothing (fail closed). That is kept. But
@@ -45,6 +50,93 @@ func TestACallWithNoProvenFolderIsNotSaidNotToHaveRun(t *testing.T) {
 		if code := run([]string{"claims", "hash", cited}, nil, &o, &e); code == 0 || !strings.Contains(e.String(), "no call in this session ran exactly") {
 			t.Errorf("claims hash %q: %q %q", cited, o.String(), e.String())
 		}
+	}
+}
+
+// hashSays is what `claims hash` answers for a command it gives no hash for.
+func hashSays(t *testing.T, cited string) string {
+	t.Helper()
+	var o, e bytes.Buffer
+	if code := run([]string{"claims", "hash", cited}, nil, &o, &e); code == 0 || o.Len() > 0 {
+		t.Errorf("claims hash %q gives a hash: %q", cited, o.String())
+	}
+	return e.String()
+}
+
+// What ran is named as the record has it, never as it is cited: `cd X && Y` did not run when only Y did, in a folder
+// that is not known (trilix's check of f23d8e3: "`cd /zz-never && pwd` ran", and no such folder exists).
+func TestTheCallNamedIsTheOneThatRan(t *testing.T) {
+	dir, tp := auditSession(t, []auditCall{{id: "toolu_p", cmd: "pwd", out: "/w\n", noCwd: true}})
+	chdirTest(t, dir)
+	for _, folder := range []string{"/zz-never", shellPath(dir)} {
+		cited := "cd " + folder + " && pwd"
+		a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"a","kind":"process","evidence":[{"command":"`+jsonText(cited)+`","output_sha256":"`+sha("/w\n")+`"}]}`))
+		for _, s := range []string{hashSays(t, cited), a["reason"] + a["systemMessage"]} {
+			if !strings.Contains(s, "ran `pwd`, but the folder it ran in is not known") || !strings.Contains(s, "so not that it ran in the folder you cite") {
+				t.Errorf("%q: %q", cited, s)
+			}
+			if strings.Contains(s, "&& pwd` (record") || strings.Contains(s, "&& pwd` ran") {
+				t.Errorf("%q is said to have run: %q", cited, s)
+			}
+		}
+	}
+	if s := hashSays(t, "pwd"); strings.Contains(s, "the folder you cite") {
+		t.Errorf("no folder is cited: %q", s)
+	}
+}
+
+// A command the kit refused is 🔴 also when the same text ran once in a folder that is not known: the reason said for
+// the unknown folder comes after every reason that decides a mark.
+func TestARefusedCommandStaysRedBesideAnUnknownRun(t *testing.T) {
+	dir, tp := auditSession(t, []auditCall{
+		{id: "toolu_n", cmd: "echo a", out: "a\n", noCwd: true},
+		{id: "toolu_r", cmd: "echo a", noCwd: true, refuse: true},
+	})
+	chdirTest(t, dir)
+	a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"a","kind":"process","evidence":[{"command":"echo a","output_sha256":"`+sha("a\n")+`"}]}`))
+	if s := a["reason"] + a["systemMessage"]; !strings.Contains(s, "🔴 C-001") {
+		t.Errorf("a refused command is not 🔴: %v", a)
+	}
+}
+
+// A run in a folder that is known, but that no literal `cd` can name, is not said to be in an unknown one.
+func TestAKnownFolderIsNotSaidToBeUnknown(t *testing.T) {
+	dir, _ := auditSession(t, []auditCall{{id: "toolu_q", cmd: "echo a", out: "a\n", cwd: "it's"}})
+	chdirTest(t, dir)
+	if s := hashSays(t, "echo a"); strings.Contains(s, "is not known") {
+		t.Errorf("%q", s)
+	}
+}
+
+// The whole line, when its leading cd proves nothing, is found as it ran.
+func TestAWholeLineInAnUnknownFolderIsFound(t *testing.T) {
+	line := "cd sub && echo a; echo b"
+	dir, _ := auditSession(t, []auditCall{{id: "toolu_l", cmd: line, out: "a\nb\n", noCwd: true}})
+	chdirTest(t, dir)
+	if s := hashSays(t, line); !strings.Contains(s, "ran `"+line+"`, but the folder it ran in is not known") || strings.Contains(s, "the folder you cite") {
+		t.Errorf("%q", s)
+	}
+}
+
+// Of several runs in unknown folders, the newest is the one named.
+func TestTheNewestUnknownRunIsNamed(t *testing.T) {
+	dir, _ := auditSession(t, []auditCall{
+		{id: "toolu_1", cmd: "echo a", out: "a\n", noCwd: true},
+		{id: "toolu_2", cmd: "echo a", out: "a\n", noCwd: true},
+	})
+	chdirTest(t, dir)
+	entries, err := recorder.SessionEntries(recorder.Store{Dir: recorder.Home()}, os.Getenv("CLAUDE_CODE_SESSION_ID"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var newest int64
+	for _, en := range entries {
+		if en.Kind == record.KindToolCall && en.ToolUseID == "toolu_2" {
+			newest = en.Sequence
+		}
+	}
+	if s := hashSays(t, "echo a"); newest == 0 || !strings.Contains(s, fmt.Sprintf("record #%d ", newest)) {
+		t.Errorf("the newest run is record #%d: %q", newest, s)
 	}
 }
 

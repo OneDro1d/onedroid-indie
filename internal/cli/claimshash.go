@@ -61,7 +61,8 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		if rs.unknownSeq > 0 {
-			fmt.Fprintf(stderr, "onedroid claims hash: `%s` (record #%d) ran, but %s: run it again in a message with no other call, then ask again\n", show, rs.unknownSeq, unknownFolder)
+			ran := rs.unknown(func(c string) string { return shorten(redact.Redact(c), 120) })
+			fmt.Fprintf(stderr, "onedroid claims hash: %s: run what you cite in a message with no other call, then ask again\n", ran)
 			return 1
 		}
 		fmt.Fprintf(stderr, "onedroid claims hash: no call in this session ran exactly `%s` as its own call, in this folder: run it so first (no pipe, no other command in the same call), then ask again\n", show)

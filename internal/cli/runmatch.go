@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -27,7 +28,19 @@ type runSet struct {
 	others            []cmdRun
 	elseSeq           int64
 	elseDir, elseCite string
-	unknownSeq        int64 // the newest run of the same text whose folder is not known: it proves nothing, but it ran (0: none)
+	unknownSeq        int64  // the newest run of the same text whose folder is not known: it proves nothing, but it ran (0: none)
+	unknownRan        string // that call's whole command, as it ran
+	unknownCd         bool   // the cited text names a folder the call's does not
+}
+
+// unknown is what to say of a run whose folder is not known: the call as the record has it, never as it is cited. A cited
+// `cd X && Y` is not said to have run when only Y did.
+func (rs runSet) unknown(show func(string) string) string {
+	s := fmt.Sprintf("record #%d ran `%s`, but the folder it ran in is not known (another call of the same message may have changed folder, or Claude Code's transcript names none)", rs.unknownSeq, show(rs.unknownRan))
+	if rs.unknownCd {
+		s += ", so not that it ran in the folder you cite"
+	}
+	return s
 }
 
 // matchRuns finds the runs of the cited command, meant in dir (the folder the session is in): each call of the
@@ -68,7 +81,9 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 			continue
 		}
 		if rdir == "" && !refused && sameText(cited, dir, ran, succeeded) {
-			rs.unknownSeq = en.Sequence
+			_, text := splitCd(trimEnds(cited), "")
+			rs.unknownSeq, rs.unknownRan = en.Sequence, trimEnds(ran)
+			rs.unknownCd = trimEnds(cited) != trimEnds(ran) && text != trimEnds(cited)
 		}
 	}
 	return rs
@@ -80,9 +95,6 @@ func sameText(cited, dir, ran string, succeeded bool) bool {
 	_, want, _, got := cdSides(cited, dir, ran, "", succeeded)
 	return got == want || trimEnds(cited) == trimEnds(ran)
 }
-
-// unknownFolder is why a call that ran proves nothing, and what to do: said by `claims hash` and the turn audit alike.
-const unknownFolder = "the folder it ran in is not known (another call of the same message may have changed folder, or Claude Code's transcript names none)"
 
 // recordBacks says whether the signed record's text of a call is the transcript's whole command, folded as the record
 // folds it (its start, when the record cut it): the transcript is Claude Code's file, the record is the kit's.
