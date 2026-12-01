@@ -57,8 +57,32 @@ func loadReport(runDir string) (*reportData, error) {
 	if d.lines, err = readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl")); err != nil {
 		return nil, fmt.Errorf("no witness.jsonl (run onedroid audit witness first): %v", err)
 	}
-	d.lines = settleLines(d.claims, d.verdicts, d.lines)
+	d.lines = settleLines(d.claims, d.verdicts, d.lines, reportEvidence(runDir, set, d.lines))
 	return d, nil
+}
+
+// reportEvidence is what each judgement would be sent with now, from the run folder and the observations witness.jsonl
+// holds. Of a run whose saved pages cannot be read it says so, and an answer that names its evidence is then not matched.
+func reportEvidence(runDir string, set auditSettings, lines []witnessLine) evidenceNow {
+	run, err := loadAuditRun(runDir, set)
+	if err != nil {
+		return func(auditClaim, bool) (string, bool) { return "", false }
+	}
+	return linesEvidence(run, lines)
+}
+
+// linesEvidence is the evidenceNow of a run and the page observations in lines: the same for the witness step and the report.
+func linesEvidence(run *auditRunData, lines []witnessLine) evidenceNow {
+	a := &witnessSession{r: run, byKey: map[string]*witnessLine{}}
+	for i := range lines {
+		if l := &lines[i]; l.ClaimID == "" && l.Superseded == "" {
+			a.byKey[l.key()] = l
+		}
+	}
+	return func(c auditClaim, assertion bool) (string, bool) {
+		_, asked, _ := run.judgeClaim(a, c, assertion, run.judgeRefs(c.ID, assertion))
+		return evidencePrint(asked), true
+	}
 }
 
 // reportNode is the report as a list of blocks, written as Markdown and as HTML.
@@ -85,7 +109,7 @@ func (d *reportData) nodes() []reportNode {
 	var pages [][]string
 	for _, l := range d.lines {
 		if l.Method == "match.text" {
-			pages = append(pages, []string{l.Page, outcomeCell(l), l.Statement, linkCell(l)})
+			pages = append(pages, []string{l.Page, outcomeCell(l), pageStatement(l, l.Statement), linkCell(l)})
 		}
 	}
 	n = append(n, reportNode{kind: "h2", text: "Pages"})
@@ -103,7 +127,7 @@ func (d *reportData) nodes() []reportNode {
 			if !l.answered() {
 				st = l.Note
 			}
-			cited = append(cited, []string{l.Page, outcomeCell(l), st, linkCell(l)})
+			cited = append(cited, []string{l.Page, outcomeCell(l), pageStatement(l, st), linkCell(l)})
 		}
 	}
 	if len(cited) > 0 {
@@ -168,7 +192,7 @@ func (d *reportData) nodes() []reportNode {
 		totals = append(totals, "witness, "+m+": "+strings.Join(parts, ", "))
 	}
 	if superseded > 0 {
-		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict, a claim's words or the selection changed; not counted above, their credits are counted below)", superseded))
+		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict, a claim's words, its evidence or the selection changed; not counted above, their credits are counted below)", superseded))
 	}
 	totals = append(totals,
 		fmt.Sprintf("calls not sent or not answered: %d (each says why in its claim below or in witness.jsonl)", notSent),
@@ -251,7 +275,18 @@ func outcomeCell(l witnessLine) string {
 	if !l.answered() {
 		return "not answered: " + l.Note
 	}
+	if l.Superseded != "" {
+		return "earlier answer"
+	}
 	return outcomeName(l.Outcome)
+}
+
+// pageStatement is st, and for an earlier answer why it is one and what it was.
+func pageStatement(l witnessLine, st string) string {
+	if l.Superseded == "" {
+		return st
+	}
+	return l.Superseded + ": " + outcomeName(l.Outcome) + ", " + st
 }
 
 func linkCell(l witnessLine) string {

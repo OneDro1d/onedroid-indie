@@ -843,7 +843,7 @@ The most this audit can cost, before it starts: 25 claim(s) x (1 quote check + 1
     check made (`judge.supports` takes no url item).
   - **The page a claim is made on is never its own evidence:** from it only the cited lines go, exactly, and never the
     claim's own words. The item is named `<file>.txt#L<a>-L<b> sha256:<whole saved copy>`, the same bytes
-    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:776`).
+    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:871`).
 - **A NO EVIDENCE PUBLISHED claim is not judged,** since its only evidence would be its own sentence; its line says so.
 - **A claim the run's `verdicts.jsonl` marks `"to_judge": false` is not judged either:** a low-confidence contradiction, or
   a partly proven claim, that no person has ruled on. Its words are still looked for in the page (`quote.in-source`), its
@@ -865,10 +865,19 @@ information, or information I am legally allowed to publish." every time. A loca
   is now, so a report made after a ruling with no new witness step is right too: it says the question has not been asked.
   Up to v0.3.0 the old answer was shown under the new verdict; a new report of such a run corrects it
   (`internal/cli/auditanswers.go`).
+- The evidence is part of the question too. A judged line keeps a fingerprint of what it was sent with (`evidence`: each
+  observation's id; each cited range's place and the SHA-256 of its lines as the run holds them, in any order). If the pass
+  now cites other places, or the cited lines changed, the claim is judged again and the old answer stays as an `earlier
+  answer`, "answered for other evidence". This is decided once the pages are observed, so the estimate counts a judgement
+  that a page observed now, or sent again, may change, and says "at most". A line written before the field existed is
+  taken by its verdict and words alone. The fingerprint is taken before a file run's redaction, so a change in what is redacted is not a change of evidence. If the
+  run's saved pages cannot be read, the report shows no answer that names its evidence as the current one.
 - A rate limit (HTTP 429) is waited out and the call sent again with the same idempotency key, at most 5 tries
   (`internal/claimcheck/ratelimit.go`).
-- A rerun also finishes what a refusal left: an unkept answer, a missing share link, a missing record copy (the witness
-  replays the same record for 0 credits).
+- A rerun also finishes what a refusal left: an unkept answer, a missing share link, a missing record copy. The witness
+  replays the same record for 0 credits while it remembers the call, 24 hours. After that it may make a new record at its
+  price, and then both answers are listed. The estimate, which the ceiling limits, counts each quote check and judgement sent
+  again, and each judgement that a page sent again may change; page observations, keeps and shares are not in it. If the call is refused, or the step is stopped before it, the answer the line had stays.
 
 **From another agent or a script.** Any program that can run a command can start an audit. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
@@ -881,7 +890,7 @@ information, or information I am legally allowed to publish." every time. A loca
    gives no answer, so the run is refused, with "not agreed; nothing was sent".
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
    the file (`remoteKey`, `internal/cli/claimsremote.go:75`), on an account with enough credits. `onedroid audit witness`
-   refuses without one (`internal/cli/auditwitness.go:547`). Nothing looks for the key before Claude Code starts, so a
+   refuses without one (`internal/cli/auditwitness.go:576`). Nothing looks for the key before Claude Code starts, so a
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.

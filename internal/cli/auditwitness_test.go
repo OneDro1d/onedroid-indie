@@ -63,6 +63,10 @@ type awFake struct {
 	shares      int
 	refuseKeep  func(n int) bool // n-th claim_keep (1-based): true refuses it
 	keeps       int
+	salt        string          // makes the witness's records other ones from here on
+	newObs      string          // makes the observations of the pages it fetches other ones from here on
+	replayFree  map[string]bool // not nil: an answer made before costs 0 credits, as the witness's replay does
+	byEvidence  bool            // the record id of a judgement depends on its evidence bytes, as the witness's does
 }
 
 func awID(parts ...string) string {
@@ -220,6 +224,19 @@ func (f *awFake) record(name string, a map[string]any) awCall {
 // obsOf is the observation id the fake gives a page it fetched.
 func obsOf(url string) string { return "obs-" + awID(url)[:12] }
 
+func (f *awFake) obs(url string) string { return obsOf(url + f.newObs) }
+
+// objects is the bytes a judgement was sent with, "" unless byEvidence.
+func (f *awFake) objects(c awCall) string {
+	s := f.salt
+	for _, e := range c.Evidence {
+		if f.byEvidence && c.Method == "judge.supports" {
+			s += string(e.Bytes) + "|"
+		}
+	}
+	return s
+}
+
 func (f *awFake) answerCheck(c awCall) map[string]any {
 	outcome, finding, credits := "SUPPORTED", "", 0
 	var evidence []any
@@ -229,14 +246,14 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 		finding, statement = "match", "the saved copy matches the live page"
 		for _, e := range c.Evidence {
 			if e.Kind == "url" {
-				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{obsOf(e.URL)}})
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{f.obs(e.URL)}})
 			}
 		}
 	case "page.live":
 		finding, statement = "live", "the page was live when observed"
 		for _, e := range c.Evidence {
 			if e.Kind == "url" {
-				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{obsOf(e.URL)}})
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{f.obs(e.URL)}})
 			}
 		}
 	case "quote.in-source":
@@ -267,10 +284,16 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 	stmt := map[string]any{"_type": "https://in-toto.io/Statement/v1", "predicateType": "https://onedroid.ai/claim/v1", "predicate": pred}
 	payload, _ := json.Marshal(stmt)
 	ans := map[string]any{
-		"record_id": awID(c.Method, statement, c.Quote, fmt.Sprint(c.Assertion), string(payload)),
+		"record_id": awID(c.Method, statement, c.Quote, fmt.Sprint(c.Assertion), string(payload)+f.objects(c)),
 		"envelope": map[string]any{"payloadType": "application/vnd.in-toto+json", "payload": base64.StdEncoding.EncodeToString(payload),
 			"signatures": []any{map[string]any{"keyid": "k1", "sig": "c2ln"}}},
 		"price": map[string]any{"credits": credits},
+	}
+	if id := ans["record_id"].(string); f.replayFree != nil {
+		if f.replayFree[id] {
+			ans["price"] = map[string]any{"credits": 0}
+		}
+		f.replayFree[id] = true
 	}
 	if vis == "private" {
 		ans["disclosure"] = map[string]any{"salt": "c2FsdA", "body": map[string]any{"statement": statement}}
