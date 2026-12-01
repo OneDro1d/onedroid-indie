@@ -27,6 +27,7 @@ type runSet struct {
 	others            []cmdRun
 	elseSeq           int64
 	elseDir, elseCite string
+	unknownSeq        int64 // the newest run of the same text whose folder is not known: it proves nothing, but it ran (0: none)
 }
 
 // matchRuns finds the runs of the cited command, meant in dir (the folder the session is in): each call of the
@@ -64,10 +65,24 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 			o, have := outs[en.ToolUseID]
 			rs.others = append(rs.others, cmdRun{en: en, out: o, haveOut: have, dir: f, cite: c})
 			rs.elseSeq, rs.elseDir, rs.elseCite = en.Sequence, f, c
+			continue
+		}
+		if rdir == "" && !refused && sameText(cited, dir, ran, succeeded) {
+			rs.unknownSeq = en.Sequence
 		}
 	}
 	return rs
 }
+
+// sameText says whether ran, a call whose folder is not known, is the cited command's text, the folder aside. It decides
+// what is said about the call, never a mark.
+func sameText(cited, dir, ran string, succeeded bool) bool {
+	_, want, _, got := cdSides(cited, dir, ran, "", succeeded)
+	return got == want || trimEnds(cited) == trimEnds(ran)
+}
+
+// unknownFolder is why a call that ran proves nothing, and what to do: said by `claims hash` and the turn audit alike.
+const unknownFolder = "the folder it ran in is not known (another call of the same message may have changed folder, or Claude Code's transcript names none)"
 
 // recordBacks says whether the signed record's text of a call is the transcript's whole command, folded as the record
 // folds it (its start, when the record cut it): the transcript is Claude Code's file, the record is the kit's.

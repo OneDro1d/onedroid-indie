@@ -306,6 +306,10 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 	case len(ev.later) > 0:
 		return markOrange, fmt.Sprintf("`%s` ran only after the block was written", cmd), rerun
 	}
+	if rs.unknownSeq > 0 {
+		return markOrange, fmt.Sprintf("`%s` ran (record #%d), but %s", cmd, rs.unknownSeq, unknownFolder),
+			fmt.Sprintf("run `%s` again in a message with no other call, then %s, and cite the hash it prints", plain, hashAsk(plain))
+	}
 	return markOrange, fmt.Sprintf("no call in this session ran exactly `%s` as its own call, in this folder", cmd), rerun
 }
 
