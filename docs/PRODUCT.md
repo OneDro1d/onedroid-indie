@@ -859,7 +859,8 @@ information, or information I am legally allowed to publish." every time. A loca
 
 **Reruns and refusals.**
 - A rerun sends nothing already answered, as long as the question is the same. A verdict that flips after the witness
-  answered (a person rules on the claim) asks another question, so the claim is judged again. The earlier answer is kept
+  answered (a person rules on the claim, or it is graded again) asks another question, and so do other words, so the claim
+  is judged again. The earlier answer is kept
   and stays in the report as an `earlier answer`, with the verdict it was asked under, and is never counted as the current
   one. If the verdict flips back it is used again, with nothing sent. The report decides this itself, from the run as it
   is now, so a report made after a ruling with no new witness step is right too: it says the question has not been asked.
