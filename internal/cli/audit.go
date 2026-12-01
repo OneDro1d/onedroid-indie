@@ -284,6 +284,9 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 	}
 	for _, o := range rs.others { // the cited hash is of the same text run in another folder: say which, and how to cite it
 		if o.haveOut && hashIn(hash, o.out) {
+			if rs.folderHidden(clean) {
+				return markOrange, fmt.Sprintf("the hash is of `%s` as it ran %s (record #%d)", cmd, notShown, o.en.Sequence), rerun
+			}
 			return markOrange, fmt.Sprintf("the hash is of `%s` as it ran in %s (record #%d), not in %s, the folder the session is in", cmd, clean(o.dir), o.en.Sequence, clean(dir)),
 				fmt.Sprintf("cite that run as `%s`", clean(o.cite))
 		}
@@ -295,6 +298,8 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 		return markOrange, fmt.Sprintf("`%s` ran, but the hash it cites is not the sha256 of what that call printed (a hash the shell printed does not count)", cmd), rerun
 	case len(rs.runs) > 0:
 		return markRed, fmt.Sprintf("`%s` was refused by the kit: it never ran", cmd), "withdraw the claim, or run something that is allowed"
+	case rs.elseDir != "" && rs.folderHidden(clean):
+		return markOrange, fmt.Sprintf("`%s` ran %s (record #%d)", cmd, notShown, rs.elseSeq), rerun
 	case rs.elseDir != "": // the same text ran, after a cd in an earlier call: say where, so the agent can cite it right
 		return markOrange, fmt.Sprintf("`%s` ran in %s, not in %s, the folder the session is in", cmd, clean(rs.elseDir), clean(dir)),
 			fmt.Sprintf("cite that run as `%s`, with the hash %s prints", clean(rs.elseCite), hashAsk(clean(rs.elseCite)))
@@ -305,6 +310,10 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 		return markRed, fmt.Sprintf("`%s` was refused by the kit: it never ran", cmd), "withdraw the claim, or run something that is allowed"
 	case len(ev.later) > 0:
 		return markOrange, fmt.Sprintf("`%s` ran only after the block was written", cmd), rerun
+	}
+	if rs.unknownSeq > 0 {
+		return markOrange, rs.unknown(func(c string) string { return shorten(clean(c), 60) }),
+			fmt.Sprintf("run `%s` in a message with no other call, then %s, and cite the hash it prints", plain, hashAsk(plain))
 	}
 	return markOrange, fmt.Sprintf("no call in this session ran exactly `%s` as its own call, in this folder", cmd), rerun
 }

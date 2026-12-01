@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/verdict"
@@ -27,7 +29,43 @@ type runSet struct {
 	others            []cmdRun
 	elseSeq           int64
 	elseDir, elseCite string
+	cmds              map[string]string // every command of the session's transcript
+	unknownSeq        int64             // the newest run of the same text whose folder is not known: it proves nothing, but it ran (0: none)
+	unknownRan        string            // that call's whole command, as it ran
+	unknownCd         bool              // the cited text names a folder the call's does not
 }
+
+// unknown is what to say of a run whose folder is not known: the call as the record has it, never as it is cited. A cited
+// `cd X && Y` is not said to have run when only Y did.
+func (rs runSet) unknown(show func(string) string) string {
+	s := fmt.Sprintf("record #%d ran `%s`, but the folder it ran in is not known (another call of the same message may have changed folder, or Claude Code's transcript names none)", rs.unknownSeq, show(rs.unknownRan))
+	if rs.unknownCd {
+		s += ", so not that it ran in the folder you cite"
+	}
+	return s
+}
+
+// reCdArgs is a `cd` or `pushd` anywhere in a command, with what it is given: to the line's end, or the next `;`, `&`
+// or `|` outside quotes.
+var reCdArgs = regexp.MustCompile(`\b(?:cd|pushd)[ \t](?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\n;&|'"\\])*`)
+
+// folderHidden says whether the folders of this session's runs must not be shown. A folder is a computed path
+// (filepath.Clean, or the shell's own), and a key in it that this changed (`A//B`, `A/`) no longer matches the person's
+// registered key, so scrubbing the path does not hide it. The texts it was computed from decide: every `cd` of the
+// session (the call's own too), whichever moved it there. Any folder the session is in comes from the same ones.
+func (rs runSet) folderHidden(clean func(string) string) bool {
+	for _, c := range rs.cmds {
+		for _, cd := range reCdArgs.FindAllString(c, -1) {
+			if clean(cd) != cd {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// notShown is said in the place of a folder that folderHidden hides.
+const notShown = "in another folder, which is not shown (a command that names it holds a key or another secret)"
 
 // matchRuns finds the runs of the cited command, meant in dir (the folder the session is in): each call of the
 // session's signed record, up to upTo (0: all), whose whole command in Claude Code's transcript is exactly the cited
@@ -41,6 +79,7 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 	session := entries[0].SessionID
 	cmds, _ := transcriptCommands(session)
 	dirs := transcriptCallDirs(session)
+	rs.cmds = cmds
 	for _, en := range entries {
 		if en.Kind != record.KindToolCall || en.ToolUseID == "" || (upTo > 0 && en.Sequence > upTo) {
 			continue
@@ -64,9 +103,22 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 			o, have := outs[en.ToolUseID]
 			rs.others = append(rs.others, cmdRun{en: en, out: o, haveOut: have, dir: f, cite: c})
 			rs.elseSeq, rs.elseDir, rs.elseCite = en.Sequence, f, c
+			continue
+		}
+		if rdir == "" && !refused && sameText(cited, dir, ran, succeeded) {
+			_, text := splitCd(trimEnds(cited), "")
+			rs.unknownSeq, rs.unknownRan = en.Sequence, trimEnds(ran)
+			rs.unknownCd = trimEnds(cited) != trimEnds(ran) && text != trimEnds(cited)
 		}
 	}
 	return rs
+}
+
+// sameText says whether ran, a call whose folder is not known, is the cited command's text, the folder aside. It decides
+// what is said about the call, never a mark.
+func sameText(cited, dir, ran string, succeeded bool) bool {
+	_, want, _, got := cdSides(cited, dir, ran, "", succeeded)
+	return got == want || trimEnds(cited) == trimEnds(ran)
 }
 
 // recordBacks says whether the signed record's text of a call is the transcript's whole command, folded as the record

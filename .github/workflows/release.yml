@@ -40,6 +40,11 @@ jobs:
             exit 1
           fi
 
+      # The tag's CHANGELOG entry goes to the top of the release page (--release-header below). Written outside the
+      # checkout: GoReleaser refuses a tree with a new file in it.
+      - name: Take the tag's CHANGELOG entry, or refuse the tag
+        run: sh .github/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.27.x'
@@ -54,7 +59,7 @@ jobs:
         with:
           distribution: goreleaser
           version: '~> v2'
-          args: release --clean
+          args: release --clean --release-header=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
