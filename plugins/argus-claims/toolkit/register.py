@@ -6,7 +6,8 @@
 `source`/`locator`/`sha256` name the claim's first location (in source order); every other place it appears is in
 `also_at`. `refs` are the pass behind the verdict: the disprove sides and refs for a contradiction, the prove refs
 otherwise. `verdict` is evidenced, contradicted, no_evidence_published or evidence_private; `confidence: low` appears
-only on a low-confidence contradiction, and `private` (holder, sha256, shown) only on evidence_private. Withdrawn claims
+only on a low-confidence contradiction, `private` (holder, sha256, shown) only on evidence_private, and `uncovered`
+(the clauses with no evidence) only on a partly proven evidenced row that no ruling set. Withdrawn claims
 are left out. Within @1 fields may only be added, never renamed or removed. Stdlib only.
 """
 import argparse
@@ -26,7 +27,7 @@ SCHEMA = "argus-claims/register@1"
 # 2026-11-01, after the freeze; both only add to @1, and the PR says so.
 REQUIRED = ("schema", "run_id", "domain", "id", "text", "source", "locator", "sha256", "verdict", "ruled", "refs",
             "also_at")
-OPTIONAL = ("confidence", "private")
+OPTIONAL = ("confidence", "private", "uncovered")  # uncovered: only on a partly proven (unruled) evidenced row
 VERDICT_WORDS = {"EVIDENCED": "evidenced", "CONTRADICTED": "contradicted",
                  "NO EVIDENCE PUBLISHED": "no_evidence_published", V.PRIVATE: "evidence_private"}
 PRIVATE_FIELDS = ("holder", "sha256", "shown")  # seen_by stays in the run record, as on the page
@@ -141,6 +142,9 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
             row["confidence"] = "low"
         if v["verdict"] == V.PRIVATE:
             row["private"] = {k: private[v["id"]][k] for k in PRIVATE_FIELDS}
+        clauses = prove[v["id"]].get("uncovered") or []
+        if v["partial"] and clauses:  # an older run's partial row names no clauses: it carries no uncovered
+            row["uncovered"] = list(clauses)
         rows.append(row)
     return rows
 
@@ -178,6 +182,11 @@ def validate_row(row):
             _fail(row, "private")
     if not isinstance(row["ruled"], bool):
         _fail(row, "ruled")
+    if "uncovered" in row:
+        clauses = row["uncovered"]
+        if row["verdict"] != "evidenced" or row["ruled"] or not isinstance(clauses, list) or not clauses \
+                or not all(isinstance(c, str) and any(ch.isalnum() for ch in c) for c in clauses):
+            _fail(row, "uncovered")
     if not isinstance(row["refs"], list):
         _fail(row, "refs")
     for ref in row["refs"]:

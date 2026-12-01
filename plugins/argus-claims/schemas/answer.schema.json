@@ -19,7 +19,8 @@
               "id",
               "evidence",
               "refs",
-              "note"
+              "note",
+              "uncovered"
             ],
             "properties": {
               "id": {
@@ -54,6 +55,12 @@
               },
               "note": {
                 "type": "string"
+              },
+              "uncovered": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           },

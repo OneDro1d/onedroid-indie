@@ -20,6 +20,7 @@ import todo as T  # noqa: E402
 import verdict as V  # noqa: E402
 
 WORDS = ("EVIDENCED", "CONTRADICTED", "NO EVIDENCE PUBLISHED")
+IN_FULL, IN_PART = "EVIDENCED in full", "EVIDENCED in part"
 
 
 def _esc(text):
@@ -58,11 +59,20 @@ def report(run_dir, low_rule="confidence-field"):
     claims, prove, disprove = (V.load_jsonl(d / f) for f in ("claims.jsonl", "prove.jsonl", "disprove.jsonl"))
     rows = [r for r in V.load_run(d, low_rule) if not r["withdrawn"]]
     pub, date = run["publisher"], str(run["fetched_at"])[:10]
+    partial = {r["id"] for r in rows if r["partial"]}
+
+    def column(r):  # with any partial row, EVIDENCED is shown in full and in part; otherwise the report is unchanged
+        if partial and r["verdict"] == "EVIDENCED":
+            return IN_PART if r["id"] in partial else IN_FULL
+        return r["verdict"]
+
     counts = collections.Counter(r["verdict"] for r in rows)
+    shown = collections.Counter(column(r) for r in rows)
     words = WORDS + ((V.PRIVATE,) if counts[V.PRIVATE] else ())
+    columns = tuple(x for w in words for x in ((IN_FULL, IN_PART) if partial and w == "EVIDENCED" else (w,)))
     by_class = collections.defaultdict(collections.Counter)
     for r in rows:
-        by_class[claims[r["id"]]["checkability"]][r["verdict"]] += 1
+        by_class[claims[r["id"]]["checkability"]][column(r)] += 1
     src_rows = [l for l in (d / "claims.md").read_text(encoding="utf-8").splitlines() if is_source_row(l)]
 
     def of(verdict):
@@ -82,11 +92,11 @@ def report(run_dir, low_rule="confidence-field"):
            "", f"## Sources (fetched {date})", "", "| Source URL | Local file | HTTP | Bytes | sha256 |", "|---|---|---|---|---|", *src_rows, "",
            f"Also read: public repo at `{run.get('repo_commit') or 'none'}`; unauthenticated GETs to the hosts named in run.json: {', '.join(run.get('hosts', []))}.",
            "", "## Result", "", "| Verdict | Claims |", "|---|---|"]
-    out += [f"| {w} | {counts.get(w, 0)} |" for w in words]
+    out += [f"| {w} | {shown.get(w, 0)} |" for w in columns]
     out += [f"| total | {len(rows)} |", "",
             "By the lister's checkability class (A = checkable from the pages, B = needs outside evidence or live product access, C = value statement embedding a fact):",
-            "", "| Class | " + " | ".join(words) + " |", "|---" * (len(words) + 1) + "|"]
-    out += [f"| {cls} | " + " | ".join(str(by_class[cls].get(w, 0)) for w in words) + " |" for cls in sorted(by_class)]
+            "", "| Class | " + " | ".join(columns) + " |", "|---" * (len(columns) + 1) + "|"]
+    out += [f"| {cls} | " + " | ".join(str(by_class[cls].get(w, 0)) for w in columns) + " |" for cls in sorted(by_class)]
     out += ["", "## CONTRADICTED (fix these; each quotes both sides)", "", "| id | claim | contradiction (disprove pass) | refs |", "|---|---|---|---|"]
     low = {r["id"] for r in rows if r["low_confidence"]}
     for cid in of("CONTRADICTED"):
@@ -105,6 +115,10 @@ def report(run_dir, low_rule="confidence-field"):
     out += ["", "## EVIDENCED (the artefact that backs each)", "", "| id | claim | artefact | refs |", "|---|---|---|---|"]
     for cid in of("EVIDENCED"):
         note = ruling(cid) if cid in ruled else prove[cid].get("note", "")
+        if cid in partial:
+            clauses = prove[cid].get("uncovered") or []
+            note += (f" (evidenced in part, not for the witness's judge; no evidence for: {'; '.join(clauses)})"
+                     if clauses else " (evidenced in part, not for the witness's judge; see the note)")
         out.append(f"| {cid} | {_esc(claims[cid]['claim'])} | {_esc(note)} | {_refs(prove[cid].get('refs') or [], 3)} |")
     out += ["", "## Method notes and limits", "",
             "- Three agents (lister, prove, disprove) of one owner. Raw passes: `claims.jsonl`, `prove.jsonl`, `disprove.jsonl` (hashes in the journal).",

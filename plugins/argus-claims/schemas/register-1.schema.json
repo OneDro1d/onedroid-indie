@@ -54,6 +54,12 @@
         "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "shown": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
       }
+    },
+    "uncovered": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "pattern": "\\S"},
+      "description": "Present only on an evidenced row no ruling set whose prove pass found no evidence for these clauses, each word for word from the claim: evidenced in part."
     }
   }
 }

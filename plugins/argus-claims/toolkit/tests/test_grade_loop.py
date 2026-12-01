@@ -48,10 +48,10 @@ IDS = itertools.count(1)
 
 # Rows. Line numbers: sources/page.html L1 "We build houses.", L2 "Since 1990."; repo/README.md L3 "We build houses.",
 # L4 "Licensed under MIT."; repo/claim.md L1 is C-001's own sentence.
-PROVE_OK = {"id": "C-001", "evidence": "artefact", "refs": [{"ref": "sources/page.html#L1", "quote": "We build houses."}],
+PROVE_OK = {"id": "C-001", "evidence": "artefact", "uncovered": [], "refs": [{"ref": "sources/page.html#L1", "quote": "We build houses."}],
             "note": "The page says so."}
 PROVE_BAD_LINE = dict(PROVE_OK, refs=[{"ref": "sources/page.html#L2", "quote": "We build houses."}])
-PROVE_NONE = {"id": "C-002", "evidence": "none", "refs": [], "note": "Nothing found."}
+PROVE_NONE = {"id": "C-002", "evidence": "none", "uncovered": [], "refs": [], "note": "Nothing found."}
 DIS_NO = {"id": "C-001", "contradiction": "no", "refs": [{"ref": "sources/page.html#L2", "quote": "Since 1990."}],
           "note": "Consistent."}
 SIDE_A = {"ref": "sources/page.html#L2", "quote": "Since 1990."}
@@ -354,7 +354,7 @@ class G3Checks(Fixture):
 
     def test_a_ref_holding_colon_space_is_named_by_place_not_text(self):
         row = dict(PROVE_OK, refs=[{"ref": "sources/page.html: x#L1", "quote": "We build houses."}])
-        self.assertEqual(P.errors("prove", {"rows": [row]}, ["C-001"]), [])
+        self.assertEqual(P.errors("prove", {"rows": [row]}, ["C-001"], self.pairs(["C-001"])), [])
         self.grade("prove", [answer([row]), answer([PROVE_OK])])
         self.assertEqual(self.lines(), ["C-001: refs[0]: G3: no-such-file"])
 
@@ -387,7 +387,7 @@ class G3Checks(Fixture):
 
     def test_a_fetch_during_the_follow_up_counts(self):
         """A new snapshot per answer: the URL was not fetched at the first answer, and is after the follow-up."""
-        row = {"id": "C-003", "evidence": "artefact",
+        row = {"id": "C-003", "evidence": "artefact", "uncovered": [],
                "refs": [{"ref": "https://acme.example/new#200", "quote": "Founded in 1990 by the Acme family."}],
                "note": "The about page says so."}
         result = self.grade("prove", [answer([row]), asks(("http_get", {"url": "https://acme.example/new"})),
@@ -713,7 +713,7 @@ class ReviewEleven(Fixture):
 class ReviewElevenRoundTwo(Fixture):
     """Round 2's findings on the fixes."""
 
-    NEW_ROW = {"id": "C-003", "evidence": "artefact",
+    NEW_ROW = {"id": "C-003", "evidence": "artefact", "uncovered": [],
                "refs": [{"ref": "https://acme.example/new#200", "quote": "Founded in 1990 by the Acme family."}],
                "note": "The about page says so."}
 

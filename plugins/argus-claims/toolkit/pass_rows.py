@@ -2,7 +2,7 @@
 """VR-04 on a grading answer ("the grader's inputs"; ; 00-overview VR-04).
 
     errors(kind, answer, batch_ids, claims=None) -> [message, ...] kind = "prove" | "disprove"; [] = valid
-    claims = the batch's (id, claims.jsonl line) pairs, as grade_request.claims gives them; required for a disprove
+    claims = the batch's (id, claims.jsonl line) pairs, as grade_request.claims gives them; required for both passes
     answer: a side may quote "" only for a page the claim's own text names (gates._page_gone), read from its own row
 
 Every problem it can see in one pass is reported, in a fixed order (the answer, the ids, then each row's fields in schema
@@ -25,13 +25,137 @@ import gates as G  # noqa: E402
 EVIDENCE = ("artefact", "restated", "none")
 CONTRADICTION = ("yes", "no", "unverifiable")
 CONFIDENCE = ("high", "medium", "low")
-FIELDS = {"prove": ("id", "evidence", "refs", "note"),
+FIELDS = {"prove": ("id", "evidence", "refs", "note", "uncovered"),
           "disprove": ("id", "contradiction", "confidence", "refs", "sides", "note")}
 HIDDEN = {"Cc", "Cf", "Zl", "Zp"}  # control and invisible format characters, line and paragraph separators
 FORMS = "sources/<file>#L<n>[-<m>], repo/<path>#L<n>[-<m>], <https URL>#<status>"
 LABEL = re.compile(r"(?:^|\s)L[0-9]+\| ")  # a corpus or repo_read line label as a copy writes it (review 9 #15)
-CLAIMS_NEEDED = ("a disprove answer needs its batch's claims: (id, claims.jsonl line) for every batch id "
+CLAIMS_NEEDED = ("an answer needs its batch's claims: (id, claims.jsonl line) for every batch id "
                  "(grade_request.claims)")
+PARTIAL_WORD = re.compile(r"\bPARTIAL\b")  # capitals only: "partially" or "a partial list" is ordinary prose
+COPY_EXACTLY = ("not found in the claim; each clause must be copied exactly from the claim, including any Markdown "
+                "marks (**, backticks, links)")
+APART = "list each part once; copying more words around a clause can keep them apart"
+MAX_CLAUSES = 8  # uncovered clauses on one row
+NODE_BUDGET = 10000  # places tried when choosing one place per clause
+
+
+def _fold(text):
+    return " ".join(text.split())
+
+
+NO_SPACES = ("CJK UNIFIED", "CJK COMPATIBILITY IDEOGRAPH", "HIRAGANA", "KATAKANA", "HALFWIDTH KATAKANA", "THAI",
+             "LAO", "KHMER", "MYANMAR")  # scripts written without spaces between words
+WORD_CHAR = re.compile(r"[^\W_]")
+OPEN_MARKS, CLOSE_MARKS = "*_`~[", "*_`~]"
+
+
+def _no_spaces(ch):
+    return unicodedata.name(ch, "").startswith(NO_SPACES)
+
+
+def _edge_ok(inner, outer, marks):
+    """One edge of a place: `inner` is the clause's edge character, `outer` the claim's character beside it (or "")."""
+    if outer and outer in marks:
+        return False
+    if not outer or not inner.isalnum() or _no_spaces(inner) or _no_spaces(outer):
+        return True
+    return not WORD_CHAR.match(outer)
+
+
+def _places(clause, claim):
+    """Every place (start, end) of the clause in the claim on word boundaries: a clause that starts or ends with a
+    letter or digit can't start or end inside a word ("not" never matches in "notary"), except at an edge where the
+    clause's or the claim's character is of a script written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar).
+    No clause starts or ends inside a Markdown mark ("no token" is not in "**no token**": copy the marks)."""
+    out, i = [], claim.find(clause)
+    while clause and i != -1:
+        j = i + len(clause)
+        if _edge_ok(clause[0], claim[i - 1] if i else "", OPEN_MARKS) and \
+                _edge_ok(clause[-1], claim[j] if j < len(claim) else "", CLOSE_MARKS):
+            out.append((i, j))
+        i = claim.find(clause, i + 1)
+    return out
+
+
+def _uncovered(label, row, grade, claim_text):
+    """The uncovered clauses: a list of clauses copied from the claim, none overlapping, never the whole claim, and
+    only on an artefact row. Messages never echo a clause."""
+    if "uncovered" not in row:
+        return [f"{label}: uncovered: missing"]
+    value = row["uncovered"]
+    if not isinstance(value, list) or not all(isinstance(c, str) for c in value):
+        return [f"{label}: uncovered: must be a list of clauses copied from the claim ([] when every clause is backed)"]
+    out = []
+    note = row.get("note")
+    if not value:
+        if grade == "artefact" and isinstance(note, str) and PARTIAL_WORD.search(note):
+            out.append(f"{label}: uncovered: the note says PARTIAL; list the clauses no reference backs in uncovered")
+        return out
+    if grade in ("restated", "none"):
+        out.append(f"{label}: uncovered: only an artefact row lists clauses; a {grade} row has []")
+    if not isinstance(claim_text, str):
+        return out
+    if len(value) > MAX_CLAUSES:
+        out.append(f"{label}: uncovered: at most {MAX_CLAUSES} clauses; join neighbouring ones or grade it none")
+        return out
+    claim = _fold(claim_text)
+    places = []
+    for i, raw in enumerate(value):
+        clause = _fold(raw)
+        if not any(ch.isalnum() for ch in clause):
+            out.append(f"{label}: uncovered[{i}]: must hold a letter or digit")
+            continue
+        found = _places(clause, claim)
+        if not found:
+            out.append(f"{label}: uncovered[{i}]: {COPY_EXACTLY}")
+        places.append(found)
+    if out:
+        return out
+    chosen = _disjoint(places)
+    if chosen is None:
+        for i in range(len(places)):
+            for j in range(i + 1, len(places)):
+                if _disjoint([places[i], places[j]]) is None:
+                    return [f"{label}: uncovered[{j}]: overlaps uncovered[{i}]: {APART}"]
+        return [f"{label}: uncovered: the clauses overlap in the claim: {APART}"]
+    if chosen is False:
+        return [f"{label}: uncovered: too many places to compare; list fewer or longer clauses"]
+    rest, last = [], 0
+    for start, end in sorted(chosen):
+        rest.append(claim[last:start])
+        last = end
+    rest.append(claim[last:])
+    if not any(ch.isalnum() for ch in " ".join(rest)):
+        out.append(f"{label}: uncovered: the clauses cover the whole claim; grade it restated or none instead")
+    return out
+
+
+def _disjoint(places, budget=NODE_BUDGET):
+    """One place per clause with no two places overlapping: the chosen spans, None when no such choice exists, or
+    False when the search would pass the node budget. Clauses with the fewest places are tried first."""
+    order = sorted(range(len(places)), key=lambda i: len(places[i]))
+    chosen = [None] * len(places)
+    nodes = [0]
+
+    def walk(k):
+        if k == len(order):
+            return True
+        for span in places[order[k]]:
+            nodes[0] += 1
+            if nodes[0] > budget:
+                raise OverflowError
+            if all(c is None or span[1] <= c[0] or c[1] <= span[0] for c in chosen):
+                chosen[order[k]] = span
+                if walk(k + 1):
+                    return True
+                chosen[order[k]] = None
+        return False
+
+    try:
+        return list(chosen) if walk(0) else None
+    except OverflowError:
+        return False
 STATUS_ONLY = 'only a side for a page the claim names that answers 4xx or 5xx may quote ""'
 UNENCODABLE = "{} holds text UTF-8 can't encode (a lone surrogate)"  # review 15 #07: never the text itself
 
@@ -158,6 +282,8 @@ def _row(kind, label, row, claim_text=None):
         out.append(f"{label}: note: must hold a letter or digit")
     elif not _encodable(note):
         out.append(f"{label}: note: {UNENCODABLE.format('').strip()}")  # "C-001: note: holds text UTF-8 can't ..."
+    if kind == "prove":
+        out += _uncovered(label, row, grade, claim_text)
     extra = set(row) - set(FIELDS[kind])
     schema = set(FIELDS["prove"]) | set(FIELDS["disprove"])
     for field in sorted(extra & schema):  # our own field names may be named
@@ -191,9 +317,7 @@ def errors(kind, answer, batch_ids, claims=None):
         raise ValueError(f"kind must be prove or disprove, not {kind!r}")
     batch_ids = list(batch_ids)
     texts = None if claims is None else _claim_texts(claims)
-    if claims is not None and texts is None and kind == "prove":
-        raise ValueError("claims must be a list of (id, claims.jsonl line) pairs")
-    if kind == "disprove" and (texts is None or any(cid not in texts for cid in batch_ids)):
+    if texts is None or any(cid not in texts for cid in batch_ids):
         raise ValueError(CLAIMS_NEEDED)
     if not isinstance(answer, dict) or not isinstance(answer.get("rows"), list):
         return ["answer: must be an object with only rows, a list of rows"]

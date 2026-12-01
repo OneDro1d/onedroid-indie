@@ -3,7 +3,8 @@
 
     python3 -I todo.py <run_dir> [--low-rule confidence-field|note-text] [--out todo.json]
 
-Withdrawn, evidenced and evidence-private claims need nothing. Stdlib only. Nothing here says true or false.
+Withdrawn, evidence-private and fully evidenced claims need nothing; a claim evidenced in part gets an item for its
+uncovered clauses. Stdlib only. Nothing here says true or false.
 """
 import argparse
 import json
@@ -59,6 +60,12 @@ def todo_row(row, claim, prove_row, disprove_row):
         category, action, refs = _contradiction(disprove_row)
     elif row["verdict"] == "NO EVIDENCE PUBLISHED":
         category, action, refs = _no_evidence(claim, prove_row, disprove_row)
+    elif row.get("partial"):  # evidenced in part, not for the witness's judge: the rest needs evidence or a cut
+        category = "publish_artefact"
+        clauses = prove_row.get("uncovered") or []  # an older run names the part in the note only
+        action = (f"show evidence for {'; '.join(clauses)}, or cut it" if clauses
+                  else "show evidence for the part the note names, or cut it")
+        refs = [_ref(r) for r in prove_row.get("refs") or []]
     else:
         return None
     return {"id": row["id"], "category": category, "action": action, "refs": refs}

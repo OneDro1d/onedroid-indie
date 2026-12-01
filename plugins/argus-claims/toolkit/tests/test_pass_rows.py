@@ -25,15 +25,15 @@ def claim_line(cid, text):
 
 
 def errors(kind, answer, ids, claims=None):
-    """VR-04 as the loop calls it: a disprove answer always with its batch's claims rows (here, claims naming no page)."""
-    if kind == "disprove" and claims is None:
+    """The check as the loop calls it: an answer always with its batch's claims rows (here, claims naming no page)."""
+    if claims is None and isinstance(ids, (list, tuple)):
         claims = [(cid, claim_line(cid, "A claim that names no page.")) for cid in ids if isinstance(cid, str)]
     return P.errors(kind, answer, ids, claims)
 
 
 def prove(**over):
-    rows = [{"id": "C-001", "evidence": "artefact", "refs": [dict(SRC)], "note": "The LICENSE file."},
-            {"id": "C-002", "evidence": "none", "refs": [], "note": "Nothing beyond the claim."}]
+    rows = [{"id": "C-001", "evidence": "artefact", "refs": [dict(SRC)], "note": "The LICENSE file.", "uncovered": []},
+            {"id": "C-002", "evidence": "none", "refs": [], "note": "Nothing beyond the claim.", "uncovered": []}]
     for cid, fields in over.items():
         rows[IDS.index(cid.replace("_", "-"))].update(fields)
     return {"rows": rows}
@@ -102,7 +102,7 @@ class Shape(unittest.TestCase):
         self.assertEqual(errors("prove", prove(C_001={"confidence": "high"}), IDS),
                          ["C-001: confidence: not a field of a prove row"])
         self.assertEqual(errors("prove", prove(C_001={"line": 3}), IDS),
-                         ["C-001: only the fields id, evidence, refs, note are allowed"])
+                         ["C-001: only the fields id, evidence, refs, note, uncovered are allowed"])
         bad = prove()
         del bad["rows"][0]["note"]
         self.assert_error("prove", bad, "C-001", "note")
@@ -318,7 +318,7 @@ class ReviewEight(unittest.TestCase):
 
     def test_the_count_and_the_order_in_one_pass(self):  # findings 6 and 10
         rows = prove()["rows"]
-        self.assertEqual(errors("prove", {"rows": rows + [{"evidence": "none", "refs": [], "note": "x"}]}, IDS),
+        self.assertEqual(errors("prove", {"rows": rows + [{"evidence": "none", "refs": [], "note": "x", "uncovered": []}]}, IDS),
                          ["answer: 3 rows for 2 batch ids", "row 3: id: must be text"])
         three = ["C-001", "C-002", "C-003"]
         found = errors("prove", {"rows": [rows[1], rows[0], dict(rows[1], id="C-009")]}, three)
@@ -349,7 +349,7 @@ class Schemas(unittest.TestCase):
         self.assertEqual(prove_row["properties"]["evidence"]["enum"], list(P.EVIDENCE))
         self.assertEqual(disprove_row["properties"]["contradiction"]["enum"], list(P.CONTRADICTION))
         self.assertEqual(disprove_row["properties"]["confidence"]["enum"], list(P.CONFIDENCE))
-        self.assertEqual(sorted(prove_row["required"]), ["evidence", "id", "note", "refs"])
+        self.assertEqual(sorted(prove_row["required"]), ["evidence", "id", "note", "refs", "uncovered"])
         self.assertEqual(sorted(disprove_row["required"]), ["contradiction", "id", "note", "refs"])
 
     def test_every_object_is_closed(self):
@@ -420,7 +420,7 @@ class ReviewNine(unittest.TestCase):
                        [("C-001", "[" * 100000), good[1]]):  # mutation round 16: too deep to read is refused, no raise
             with self.subTest(claims=claims), self.assertRaises(ValueError) as e:
                 P.errors("disprove", answer, IDS, claims)
-            self.assertEqual(str(e.exception), "a disprove answer needs its batch's claims: (id, claims.jsonl line) "
+            self.assertEqual(str(e.exception), "an answer needs its batch's claims: (id, claims.jsonl line) "
                                                "for every batch id (grade_request.claims)")
         self.assertEqual(P.errors("disprove", answer, IDS, good), [])
         self.assertEqual(P.errors("disprove", answer, IDS, tuple(good) + (("C-003", claim_line("C-003", "x")),)), [])
@@ -472,8 +472,10 @@ class ReviewNine(unittest.TestCase):
         for bad in ({"C-001": "x"}, "x", 3, [("C-001", 3)], [("C-001",)], [None]):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 errors("prove", prove(), IDS, bad)
-        self.assertEqual(errors("prove", prove(), IDS, []), [])
-        self.assertEqual(errors("prove", prove(), IDS, None), [])
+        for missing in ([], None):  # a prove answer needs its claims too: its uncovered clauses are read against them
+            with self.subTest(missing=missing), self.assertRaises(ValueError):
+                P.errors("prove", prove(), IDS, missing)
+        self.assertEqual(errors("prove", prove(), IDS), [])
 
 
 class ReviewFifteen(unittest.TestCase):
