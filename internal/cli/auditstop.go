@@ -158,6 +158,20 @@ func scrubber(s recorder.Store) func(string) string {
 	}
 }
 
+// memo keeps what f gave for a text: one audit scrubs the same commands for every claim row that comes to them
+// (folderHidden), and a long session has thousands.
+func memo(f func(string) string) func(string) string {
+	seen := map[string]string{}
+	return func(t string) string {
+		if r, ok := seen[t]; ok {
+			return r
+		}
+		r := f(t)
+		seen[t] = r
+		return r
+	}
+}
+
 // scrubAudit takes every secret out of the audit before anyone sees or stores it: a cited file line is shown, and the
 // line may hold a credential or the developer's own registered key (the message goes to the terminal, the send-back
 // to the agent, the audit to audits/<session>.jsonl). What the audit cut short was scrubbed before the cut.

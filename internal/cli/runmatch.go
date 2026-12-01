@@ -45,20 +45,22 @@ func (rs runSet) unknown(show func(string) string) string {
 	return s
 }
 
-// reCdArgs is a `cd` or `pushd` anywhere in a command, with what it is given: to the line's end, or the next `;`, `&`
-// or `|` outside quotes.
-var reCdArgs = regexp.MustCompile(`\b(?:cd|pushd)[ \t](?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\n;&|'"\\])*`)
+// reMover is a command word that changes the folder. Not only where it can be one (`"cd"`, `cd\` and a line break, a
+// `cd` inside `$(...)` or eval): a command that holds it anywhere may have.
+var reMover = regexp.MustCompile(`\b(?:cd|chdir|pushd)\b`)
 
 // folderHidden says whether the folders of this session's runs must not be shown. A folder is a computed path
 // (filepath.Clean, or the shell's own), and a key in it that this changed (`A//B`, `A/`) no longer matches the person's
-// registered key, so scrubbing the path does not hide it. The texts it was computed from decide: every `cd` of the
-// session (the call's own too), whichever moved it there. Any folder the session is in comes from the same ones.
+// registered key, so scrubbing the path does not hide it. The texts it was computed from decide: every command of the
+// session that holds a word that changes the folder (reMover; the call's own too). The whole command is scrubbed, not
+// the folder's text: a variable, a quote, a line continuation or a substitution can stand between the word and it.
+// So a key or another secret anywhere in such a command hides every folder in this audit: it fails closed. What it does
+// not see is a folder that no command of the session names (the session's first folder, kept over /clear, or moved by a
+// person's own `! cd`).
 func (rs runSet) folderHidden(clean func(string) string) bool {
 	for _, c := range rs.cmds {
-		for _, cd := range reCdArgs.FindAllString(c, -1) {
-			if clean(cd) != cd {
-				return true
-			}
+		if reMover.MatchString(c) && clean(c) != c {
+			return true
 		}
 	}
 	return false
