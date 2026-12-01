@@ -2,6 +2,39 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.4.0 (1 Dec 2026)
+
+`onedroid audit` no longer shows an answer under a question it was not asked. If you ran an audit with v0.3.0 and a person
+ruled on a claim afterwards, make its report again with this version: `onedroid audit report RUN` sends nothing. Linux and
+macOS, as before.
+
+- **A wrong green in v0.3.0, fixed.** A claim was judged as a contradiction, the witness answered that the evidence does
+  contradict it, and then a person ruled the claim EVIDENCED. A rerun sent nothing, and the report printed that answer's
+  SUPPORTED under EVIDENCED. Now an answer counts only for the verdict and the words it was asked about. Anything else is
+  kept and shown as an `earlier answer`, is never counted as the current one, and the report says what has not been asked.
+- **The evidence is part of the question.** A judged line keeps a fingerprint of the evidence it was sent with. If the
+  passes now cite other places, or the cited lines changed, the claim is judged again. A line written by v0.3.0 has no
+  fingerprint and is taken by its verdict and words.
+- **A rerun no longer takes an answer out of `witness.jsonl`** when a call is refused, the step is stopped, or the witness
+  makes a new record instead of replaying the old one (both are then listed). One case is left as it was: the lines of a
+  claim the run no longer holds are not carried over.
+- **The estimate counts what a rerun may ask again.** A page observed now, or sent again, can change what a judgement is
+  sent with; such judgements are in the estimate, which then says "at most", and the ceiling refuses before anything is
+  sent. A rerun that the witness would have replayed for free can therefore be refused at a low `--max-credits`.
+- **Partly proven is not proven.** The prove pass lists the clauses of a claim that no reference backs (`uncovered`, copied
+  from the claim). Such a claim keeps the verdict EVIDENCED, is shown and counted as evidenced in part, and is not sent to
+  the witness's judge unless a person rules on it. Clauses are found in scripts written without spaces too. `grade accept`
+  refuses a prove answer with no `uncovered` field; answers that were accepted before are read as they are. The prove
+  prompt changed: a flip rate or baseline from before it measures another prompt.
+- **A contradiction graded with low confidence** is no longer sent to the witness's judge unless a person rules on it. Its
+  verdict is still CONTRADICTED and the report marks it "(low confidence)". Its words are still checked word for word.
+- **The demo's printed `rm -rf` and dashboard lines quote their paths.** Up to v0.3.0 a TMPDIR with an apostrophe in it ended
+  the quote, and the pasted line could name another folder.
+- **Towards Windows** (still not supported; use WSL): short (8.3) and Git Bash paths, the hook command, the received claims
+  file, and a lock file that is just being deleted. 13 tests still fail there.
+- `docs/PRODUCT.md` and the README say how to run `onedroid audit` from another agent or a script, and that its consent
+  check sees a terminal, not a person.
+
 ## v0.3.0 (30 Nov 2026)
 
 `onedroid audit` checks the claims a web page or a local file makes. Linux and macOS, as before.
