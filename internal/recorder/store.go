@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -72,16 +73,32 @@ func (s Store) ensure() error {
 	return os.Chmod(s.sessions(), 0o700)
 }
 
+// createLock makes the lock file; a test replaces it, and the system it runs on.
+var (
+	createLock = func(path string) (*os.File, error) {
+		return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	}
+	lockOS = runtime.GOOS
+)
+
 // lock takes the session's lock file, waiting at most wait. A lock older than stale is a crashed
 // writer's and is taken over. Portable: an exclusive create, not flock, so the kit builds for
-// Windows too.
+// Windows too. There, a file that another process is just deleting answers "access denied" rather than
+// "exists": that is waited for like a held lock, and is the error only if it does not end.
 func lock(path string, wait, stale time.Duration) (func(), error) {
 	deadline := time.Now().Add(wait)
 	for {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		f, err := createLock(path)
 		if err == nil {
 			f.Close()
 			return func() { os.Remove(path) }, nil
+		}
+		if lockOS == "windows" && errors.Is(err, os.ErrPermission) {
+			if time.Now().After(deadline) {
+				return nil, err
+			}
+			time.Sleep(2 * time.Millisecond)
+			continue
 		}
 		if !errors.Is(err, os.ErrExist) {
 			return nil, err

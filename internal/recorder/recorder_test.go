@@ -225,7 +225,10 @@ func TestConcurrentSequence(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			fire(t, s, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "true"}})
+			b := `{"session_id":"11111111-2222-3333-4444-555555555555","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"}}`
+			if _, err := HookChecked(s, "PreToolUse", strings.NewReader(b), time.Now()); err != nil {
+				t.Errorf("not recorded: %v", err)
+			}
 		}()
 	}
 	wg.Wait()
