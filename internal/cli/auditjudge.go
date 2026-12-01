@@ -59,27 +59,3 @@ func (v auditVerdictRow) label() string {
 	}
 	return v.Verdict
 }
-
-// notJudged plans the judge.supports line of a claim that is not sent. An answer from an earlier run of the witness step
-// stays as it is, whether or not its record was kept or copied here: the record exists, and nothing is sent to make it again.
-func (a *witnessSession) notJudged(id, why string, earlier map[string]witnessLine) {
-	l := witnessLine{ClaimID: id, Method: "judge.supports", Note: "not sent: " + why}
-	if old, ok := earlier[l.key()]; ok && old.answered() {
-		l = old
-	}
-	a.lines = append(a.lines, &l)
-	a.byKey[l.key()] = &l
-}
-
-// carryLive keeps the answered page.live lines of an earlier run whose only claim is not judged any more: they are records
-// the person paid for.
-func (a *witnessSession) carryLive(earlier map[string]witnessLine, order []witnessLine) {
-	for _, o := range order {
-		old := earlier[o.key()]
-		if old.Method != "page.live" || !old.answered() || a.byKey[old.key()] != nil {
-			continue
-		}
-		a.lines = append(a.lines, &old)
-		a.byKey[old.key()] = &old
-	}
-}

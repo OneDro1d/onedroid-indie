@@ -843,7 +843,7 @@ The most this audit can cost, before it starts: 25 claim(s) x (1 quote check + 1
     check made (`judge.supports` takes no url item).
   - **The page a claim is made on is never its own evidence:** from it only the cited lines go, exactly, and never the
     claim's own words. The item is named `<file>.txt#L<a>-L<b> sha256:<whole saved copy>`, the same bytes
-    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:822`).
+    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:790`).
 - **A NO EVIDENCE PUBLISHED claim is not judged,** since its only evidence would be its own sentence; its line says so.
 - **A claim the run's `verdicts.jsonl` marks `"to_judge": false` is not judged either:** a low-confidence contradiction, or
   a partly proven claim, that no person has ruled on. Its words are still looked for in the page (`quote.in-source`), its
@@ -858,7 +858,11 @@ information, or information I am legally allowed to publish." every time. A loca
 `--public`, and a file audit fetches no page.
 
 **Reruns and refusals.**
-- A rerun sends nothing already answered.
+- A rerun sends nothing already answered, as long as the question is the same. A verdict that flips after the witness
+  answered (a person rules on the claim) asks another question, so the claim is judged again. The earlier answer is kept
+  and stays in the report as an `earlier answer`, with the verdict it was asked under, and is never counted as the current
+  one. If the verdict flips back it is used again, with nothing sent (`internal/cli/auditanswers.go`). Up to v0.3.0 the
+  old answer was shown under the new verdict.
 - A rate limit (HTTP 429) is waited out and the call sent again with the same idempotency key, at most 5 tries
   (`internal/claimcheck/ratelimit.go`).
 - A rerun also finishes what a refusal left: an unkept answer, a missing share link, a missing record copy (the witness
@@ -875,7 +879,7 @@ information, or information I am legally allowed to publish." every time. A loca
    gives no answer, so the run is refused, with "not agreed; nothing was sent".
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
    the file (`remoteKey`, `internal/cli/claimsremote.go:75`), on an account with enough credits. `onedroid audit witness`
-   refuses without one (`internal/cli/auditwitness.go:573`). Nothing looks for the key before Claude Code starts, so a
+   refuses without one (`internal/cli/auditwitness.go:547`). Nothing looks for the key before Claude Code starts, so a
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.
@@ -912,7 +916,8 @@ against the graders.
   graders; on the run above it disagreed on 9 of 21 claims.
 - Native Windows is not supported (its CI job runs but may fail).
 
-Tested by `internal/cli/auditcmd_test.go`, `auditwitness_test.go`, `auditjudge_test.go`, `auditselect_test.go`, `auditreport_test.go`,
+Tested by `internal/cli/auditcmd_test.go`, `auditwitness_test.go`, `auditjudge_test.go`, `auditanswers_test.go`,
+`auditselect_test.go`, `auditreport_test.go`,
 `internal/claimcheck/ratelimit_test.go` and the plugin's own suite (`plugins/argus-claims/toolkit/tests`, Python 3.12).
 
 ## 3. Token burn and cost

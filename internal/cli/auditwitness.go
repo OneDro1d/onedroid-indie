@@ -37,11 +37,11 @@ const (
 	auditJudgeDefaultPrice  = 11 // credits a judge.supports costs when the price list cannot be read
 	auditObservationDefault = 5  // credits one page observation costs when the price list cannot be read
 	auditFreeObservations   = 50 // page observations a day the witness gives free
-	auditWindowLines       = 20 // lines either side of a cited line sent as evidence when there is no observation
-	auditMaxItems          = 5  // evidence items of one judge.supports
-	auditMaxObject         = 4 << 20
-	auditPriceBody         = 1 << 20
-	quoteFragmentSep       = " [...] "
+	auditWindowLines        = 20 // lines either side of a cited line sent as evidence when there is no observation
+	auditMaxItems           = 5  // evidence items of one judge.supports
+	auditMaxObject          = 4 << 20
+	auditPriceBody          = 1 << 20
+	quoteFragmentSep        = " [...] "
 )
 
 // auditCallTimeout bounds one claim's whole exchange with the witness (check, keep and share); a test shortens it.
@@ -50,11 +50,11 @@ var auditCallTimeout = 6 * time.Minute
 var (
 	// The graders write a range as #L<n>-L<m> (prompts/prove.md and disprove.md), and #L<n>-<m> is read too. The first
 	// real run (29 Nov 2026) found that only the second form was read, so every range from a grader was refused.
-	reAuditSrcRef   = regexp.MustCompile(`^sources/([^#\s]+)#L([0-9]+)(?:-L?([0-9]+))?$`)
-	reAuditRepoRef  = regexp.MustCompile(`^repo/([^#]+)#L([0-9]+)(?:-L?([0-9]+))?$`)
-	reAuditURLRef   = regexp.MustCompile(`^(https://[^\s#]+)#[0-9]{3}$`)
-	reAuditLocator  = regexp.MustCompile(`^sources/([^\s]+)\s+(.*)$`)
-	reAuditFirstLn  = regexp.MustCompile(`L([0-9]+)`)
+	reAuditSrcRef  = regexp.MustCompile(`^sources/([^#\s]+)#L([0-9]+)(?:-L?([0-9]+))?$`)
+	reAuditRepoRef = regexp.MustCompile(`^repo/([^#]+)#L([0-9]+)(?:-L?([0-9]+))?$`)
+	reAuditURLRef  = regexp.MustCompile(`^(https://[^\s#]+)#[0-9]{3}$`)
+	reAuditLocator = regexp.MustCompile(`^sources/([^\s]+)\s+(.*)$`)
+	reAuditFirstLn = regexp.MustCompile(`L([0-9]+)`)
 )
 
 type auditClaim struct {
@@ -103,6 +103,7 @@ type witnessLine struct {
 	ShareCredits   int      `json:"share_credits,omitempty"`
 	ObservationIDs []string `json:"observation_ids"`
 	Note           string   `json:"note"`
+	Superseded     string   `json:"superseded,omitempty"` // an earlier answer, to another question than the line asks now (auditanswers.go)
 }
 
 func (l witnessLine) key() string {
@@ -318,7 +319,9 @@ type witnessSession struct {
 	stdout  io.Writer
 	lines   []*witnessLine
 	byKey   map[string]*witnessLine
-	prev    map[string]witnessLine // answered lines planned again only to fetch the run's missing copy of their record
+	prev    map[string]witnessLine   // answered lines planned again only to fetch the run's missing copy of their record
+	earlier map[string][]witnessLine // the answered lines of an earlier run of this step, by key, until a line takes them
+	order   []string                 // the keys of earlier, in the file's order
 	stopped string
 	failed  int
 	sent    int
@@ -340,41 +343,12 @@ func (a *witnessSession) save() error {
 	return safefile.WriteAtomic(filepath.Join(a.r.dir, "witness.jsonl"), buf.Bytes(), 0o600)
 }
 
-// line returns the planned line for l: the answered one from an earlier run when there is one, else l itself. An answer
-// that was not kept is planned again: the file does not hold the signed record a keep needs, and the resend carries the
-// same idempotency key, so the witness answers the first record again rather than making a second.
-func (a *witnessSession) line(l witnessLine, earlier map[string]witnessLine) *witnessLine {
-	if old, ok := earlier[l.key()]; ok && old.answered() && !strings.HasPrefix(old.Note, "answered, not kept") {
-		if a.recordSaved(old.RecordID) {
-			p := old
-			a.lines = append(a.lines, &p)
-			a.byKey[p.key()] = &p
-			return &p
-		}
-		// answered and kept, but the run holds no copy of its signed record (a run from before records/ existed):
-		// sent again, the witness replays the same record for 0 credits, and its keep and link stand
-		a.prev[old.key()] = old
-	}
-	a.lines = append(a.lines, &l)
-	a.byKey[l.key()] = &l
-	return &l
-}
-
 // recordPath is RUN/records/<record id>.json, "" for an id that is not 64 hex characters.
 func (a *witnessSession) recordPath(id string) string {
 	if !reRecordID.MatchString(id) {
 		return ""
 	}
 	return filepath.Join(a.r.dir, "records", id+".json")
-}
-
-func (a *witnessSession) recordSaved(id string) bool {
-	p := a.recordPath(id)
-	if p == "" {
-		return false
-	}
-	_, err := os.Stat(p)
-	return err == nil
 }
 
 // saveRecord writes the signed envelope and, for a private record, its disclosure exactly as the witness answered them:
@@ -605,15 +579,9 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		return 3
 	}
 
-	earlier := map[string]witnessLine{}
-	old, err := readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl"))
-	if err == nil {
-		for _, l := range old {
-			earlier[l.key()] = l
-		}
-	}
 	a := &witnessSession{r: run, client: client, public: set.isPublic(), days: set.ShareDays, key: key, stdout: stdout, byKey: map[string]*witnessLine{},
 		prev: map[string]witnessLine{}}
+	a.loadEarlier(runDir)
 	if set.Public && !a.public {
 		fmt.Fprintln(stderr, "onedroid audit witness: the run says public but the confirmation was not given, so the records are private")
 	}
@@ -633,7 +601,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				continue
 			}
 			file := file
-			l := a.line(witnessLine{Page: u, File: file, Method: "match.text", Assertion: true}, earlier)
+			l := a.line(witnessLine{Page: u, File: file, Method: "match.text", Assertion: true})
 			pageJobs = append(pageJobs, job{l, func() (*claimcheck.Claim, string) { return run.pageClaim(file, u) }})
 		}
 	}
@@ -641,13 +609,13 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		c := c
 		v := run.verdicts[c.ID]
 		if v.Withdrawn {
-			a.notJudged(c.ID, "the claim is withdrawn", earlier)
+			a.notJudged(c, v, "the claim is withdrawn")
 			continue
 		}
 		frags := splitFragments(c.Claim)
 		for i, frag := range frags {
 			i, frag := i, frag
-			l := a.line(witnessLine{ClaimID: c.ID, Method: "quote.in-source", Fragment: i + 1, Assertion: true, Text: frag}, earlier)
+			l := a.line(witnessLine{ClaimID: c.ID, Method: "quote.in-source", Fragment: i + 1, Assertion: true, Text: frag})
 			quoteJobs = append(quoteJobs, job{l, func() (*claimcheck.Claim, string) { return run.quoteClaim(c, frag) }})
 		}
 		var refs []auditRef
@@ -664,11 +632,11 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			} else if v.Verdict != "NO EVIDENCE PUBLISHED" {
 				why = "its verdict is " + v.Verdict + ", so there is nothing to judge"
 			}
-			a.notJudged(c.ID, why, earlier)
+			a.notJudged(c, v, why)
 			continue
 		}
 		if !v.toJudge() {
-			a.notJudged(c.ID, v.whyNotJudged(), earlier)
+			a.notJudged(c, v, v.whyNotJudged())
 			continue
 		}
 		for _, ref := range refs {
@@ -678,15 +646,15 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				liveURLs = append(liveURLs, m[1])
 			}
 		}
-		l := a.line(witnessLine{ClaimID: c.ID, Method: "judge.supports", Assertion: assertion, Text: c.Claim}, earlier)
+		l := a.line(witnessLine{ClaimID: c.ID, Method: "judge.supports", Assertion: assertion, Text: c.Claim})
 		judgeJobs = append(judgeJobs, job{l, func() (*claimcheck.Claim, string) { return run.judgeClaim(a, c, assertion, refs) }})
 	}
 	for _, u := range liveURLs {
 		u := u
-		l := a.line(witnessLine{Page: u, Method: "page.live", Assertion: true}, earlier)
+		l := a.line(witnessLine{Page: u, Method: "page.live", Assertion: true})
 		liveJobs = append(liveJobs, job{l, func() (*claimcheck.Claim, string) { return run.liveClaim(u), "" }})
 	}
-	a.carryLive(earlier, old)
+	a.carryRest()
 
 	// the estimate, before anything is sent
 	pendingQuote, pendingJudge, pendingPages := 0, 0, 0
