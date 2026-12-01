@@ -57,6 +57,7 @@ func loadReport(runDir string) (*reportData, error) {
 	if d.lines, err = readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl")); err != nil {
 		return nil, fmt.Errorf("no witness.jsonl (run onedroid audit witness first): %v", err)
 	}
+	d.lines = settleLines(d.claims, d.verdicts, d.lines)
 	return d, nil
 }
 
@@ -167,7 +168,7 @@ func (d *reportData) nodes() []reportNode {
 		totals = append(totals, "witness, "+m+": "+strings.Join(parts, ", "))
 	}
 	if superseded > 0 {
-		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict or a claim's words changed; listed under the claim, not counted above, their credits are counted below)", superseded))
+		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict, a claim's words or the selection changed; not counted above, their credits are counted below)", superseded))
 	}
 	totals = append(totals,
 		fmt.Sprintf("calls not sent or not answered: %d (each says why in its claim below or in witness.jsonl)", notSent),

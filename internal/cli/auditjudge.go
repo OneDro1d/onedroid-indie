@@ -36,6 +36,25 @@ func (v auditVerdictRow) partlyProven() bool {
 	return v.Verdict == "EVIDENCED" && v.Partial && !v.Ruled
 }
 
+// whyNotSent is why the claim is not judged, "" when it is. The verdict word is the outer guard: a claim with any verdict but
+// EVIDENCED and CONTRADICTED has a reason whatever to_judge says.
+func (v auditVerdictRow) whyNotSent() string {
+	switch {
+	case v.Withdrawn:
+		return "the claim is withdrawn"
+	case v.Verdict == "EVIDENCED" || v.Verdict == "CONTRADICTED":
+		if v.toJudge() {
+			return ""
+		}
+		return v.whyNotJudged()
+	case v.Verdict == "":
+		return "the claim has no verdict"
+	case v.Verdict == "NO EVIDENCE PUBLISHED":
+		return "no evidence published, so there is nothing to judge (its only evidence would be its own sentence)"
+	}
+	return "its verdict is " + v.Verdict + ", so there is nothing to judge"
+}
+
 // whyNotJudged is the reason on the line of a claim whose to_judge is not true.
 func (v auditVerdictRow) whyNotJudged() string {
 	switch {

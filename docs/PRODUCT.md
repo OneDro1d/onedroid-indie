@@ -843,7 +843,7 @@ The most this audit can cost, before it starts: 25 claim(s) x (1 quote check + 1
     check made (`judge.supports` takes no url item).
   - **The page a claim is made on is never its own evidence:** from it only the cited lines go, exactly, and never the
     claim's own words. The item is named `<file>.txt#L<a>-L<b> sha256:<whole saved copy>`, the same bytes
-    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:790`).
+    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:776`).
 - **A NO EVIDENCE PUBLISHED claim is not judged,** since its only evidence would be its own sentence; its line says so.
 - **A claim the run's `verdicts.jsonl` marks `"to_judge": false` is not judged either:** a low-confidence contradiction, or
   a partly proven claim, that no person has ruled on. Its words are still looked for in the page (`quote.in-source`), its
@@ -861,8 +861,10 @@ information, or information I am legally allowed to publish." every time. A loca
 - A rerun sends nothing already answered, as long as the question is the same. A verdict that flips after the witness
   answered (a person rules on the claim) asks another question, so the claim is judged again. The earlier answer is kept
   and stays in the report as an `earlier answer`, with the verdict it was asked under, and is never counted as the current
-  one. If the verdict flips back it is used again, with nothing sent (`internal/cli/auditanswers.go`). Up to v0.3.0 the
-  old answer was shown under the new verdict.
+  one. If the verdict flips back it is used again, with nothing sent. The report decides this itself, from the run as it
+  is now, so a report made after a ruling with no new witness step is right too: it says the question has not been asked.
+  Up to v0.3.0 the old answer was shown under the new verdict; a new report of such a run corrects it
+  (`internal/cli/auditanswers.go`).
 - A rate limit (HTTP 429) is waited out and the call sent again with the same idempotency key, at most 5 tries
   (`internal/claimcheck/ratelimit.go`).
 - A rerun also finishes what a refusal left: an unkept answer, a missing share link, a missing record copy (the witness

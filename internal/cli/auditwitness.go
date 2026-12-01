@@ -608,36 +608,22 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	for _, c := range run.claims {
 		c := c
 		v := run.verdicts[c.ID]
-		if v.Withdrawn {
-			a.notJudged(c, v, "the claim is withdrawn")
-			continue
-		}
-		frags := splitFragments(c.Claim)
-		for i, frag := range frags {
-			i, frag := i, frag
-			l := a.line(witnessLine{ClaimID: c.ID, Method: "quote.in-source", Fragment: i + 1, Assertion: true, Text: frag})
-			quoteJobs = append(quoteJobs, job{l, func() (*claimcheck.Claim, string) { return run.quoteClaim(c, frag) }})
-		}
-		var refs []auditRef
-		assertion := true
-		switch v.Verdict {
-		case "EVIDENCED":
-			refs = run.prove[c.ID].Refs
-		case "CONTRADICTED":
-			assertion, refs = false, passRefs(run.disprove[c.ID])
-		default:
-			why := "no evidence published, so there is nothing to judge (its only evidence would be its own sentence)"
-			if v.Verdict == "" {
-				why = "the claim has no verdict"
-			} else if v.Verdict != "NO EVIDENCE PUBLISHED" {
-				why = "its verdict is " + v.Verdict + ", so there is nothing to judge"
+		quotes, judge := claimQuestions(c, v)
+		for _, q := range quotes {
+			q := q
+			if q.why != "" {
+				continue
 			}
-			a.notJudged(c, v, why)
+			l := a.line(q.q)
+			quoteJobs = append(quoteJobs, job{l, func() (*claimcheck.Claim, string) { return run.quoteClaim(c, q.q.Text) }})
+		}
+		if judge.why != "" {
+			a.notJudged(judge)
 			continue
 		}
-		if !v.toJudge() {
-			a.notJudged(c, v, v.whyNotJudged())
-			continue
+		assertion, refs := judge.q.Assertion, run.prove[c.ID].Refs
+		if !assertion {
+			refs = passRefs(run.disprove[c.ID])
 		}
 		for _, ref := range refs {
 			// a file audit fetches nothing: the addresses in a person's private file are not sent to be fetched
@@ -646,7 +632,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				liveURLs = append(liveURLs, m[1])
 			}
 		}
-		l := a.line(witnessLine{ClaimID: c.ID, Method: "judge.supports", Assertion: assertion, Text: c.Claim})
+		l := a.line(judge.q)
 		judgeJobs = append(judgeJobs, job{l, func() (*claimcheck.Claim, string) { return run.judgeClaim(a, c, assertion, refs) }})
 	}
 	for _, u := range liveURLs {

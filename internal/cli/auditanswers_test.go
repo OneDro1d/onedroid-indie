@@ -322,13 +322,13 @@ func TestAuditWitnessACarriedPageIsNotEvidence(t *testing.T) {
 // The first answer to the question is the current one, any other stays listed, and what an earlier answer was asked is said
 // once: a later change of the words does not rewrite it.
 func TestAuditWitnessTakeKeepsOneAnswerAndTheFirstReason(t *testing.T) {
-	q := witnessLine{ClaimID: "C-003", Method: "judge.supports", Assertion: true, Text: "new words"}
-	a := &witnessSession{earlier: map[string][]witnessLine{q.key(): {
+	q := auditQuestion{q: witnessLine{ClaimID: "C-003", Method: "judge.supports", Assertion: true, Text: "new words"}, answer: true}
+	a := &witnessSession{earlier: map[string][]witnessLine{q.q.key(): {
 		{ClaimID: "C-003", Method: "judge.supports", Outcome: "SUPPORTED", RecordID: "1", Text: "old words", Superseded: "answered when the verdict was CONTRADICTED"},
 		{ClaimID: "C-003", Method: "judge.supports", Outcome: "SUPPORTED", RecordID: "2", Assertion: true, Text: "new words"},
 		{ClaimID: "C-003", Method: "judge.supports", Outcome: "SUPPORTED", RecordID: "3", Assertion: true, Text: "new words"},
 	}}}
-	m, rest := a.take(q, true)
+	m, rest := a.take(q)
 	if m == nil || m.RecordID != "2" || len(rest) != 2 {
 		t.Fatalf("current %+v, rest %+v", m, rest)
 	}
@@ -337,5 +337,256 @@ func TestAuditWitnessTakeKeepsOneAnswerAndTheFirstReason(t *testing.T) {
 	}
 	if rest[1].RecordID != "3" || rest[1].Superseded == "" {
 		t.Fatalf("a second answer is current too: %+v", rest[1])
+	}
+}
+
+// An answer marked as an earlier one is current again when it matches, but never over a line that is the answer already.
+func TestAuditWitnessSettlePrefersTheLineThatIsNotMarked(t *testing.T) {
+	q := auditQuestion{q: witnessLine{ClaimID: "C-003", Method: "judge.supports", Assertion: true, Text: "w"}, answer: true}
+	l := func(id, superseded string) witnessLine {
+		return witnessLine{ClaimID: "C-003", Method: "judge.supports", Assertion: true, Text: "w", Outcome: "SUPPORTED", RecordID: id, Superseded: superseded}
+	}
+	for _, tc := range []struct {
+		olds []witnessLine
+		want string
+	}{
+		{[]witnessLine{l("1", "x"), l("2", "")}, "2"},
+		{[]witnessLine{l("1", ""), l("2", "x")}, "1"},
+		{[]witnessLine{l("1", "x"), l("2", "x")}, "1"},
+		{[]witnessLine{l("1", ""), l("2", "")}, "1"},
+	} {
+		m, rest := q.settle(tc.olds)
+		if m == nil || m.RecordID != tc.want || m.Superseded != "" || len(rest) != 1 || rest[0].Superseded == "" {
+			t.Errorf("%+v: current %+v, rest %+v; want %s", tc.olds, m, rest, tc.want)
+		}
+	}
+}
+
+// reportOnly makes the report with no new witness step, and checks that it changed nothing in witness.jsonl.
+func (e *awEnv) reportOnly(t *testing.T) (string, string) {
+	t.Helper()
+	p := filepath.Join(e.run, "witness.jsonl")
+	before := readFile(t, p)
+	c3, totals := e.report(t)
+	if readFile(t, p) != before {
+		t.Fatal("the report changed witness.jsonl")
+	}
+	return c3, totals
+}
+
+// A ruling comes after the witness step and only the report is made again: the case of every run folder v0.3.0 made. The
+// report decides from the verdicts it prints, whatever witness.jsonl says.
+func TestAuditReportAloneNeverPairsAnAnswerWithAnotherVerdict(t *testing.T) {
+	const ruledContradicted = `"verdict":"CONTRADICTED","low_confidence":false,"withdrawn":false,"ruled":true,"to_judge":true`
+	for _, tc := range []struct{ name, first, then, earlier, now string }{
+		{"CONTRADICTED judged, ruled EVIDENCED", ajContradicted, ajRuledEvidenced, "CONTRADICTED", notAskedYet},
+		{"EVIDENCED judged, ruled CONTRADICTED", ajEvidenced, ruledContradicted, "EVIDENCED", notAskedYet},
+		{"EVIDENCED judged, now a low contradiction", ajEvidenced, ajLow + `,"to_judge":false`, "EVIDENCED", "not sent: a low-confidence contradiction"},
+		{"EVIDENCED judged, now no evidence", ajEvidenced, ajNoEvidence, "EVIDENCED", "not sent: no evidence published"},
+		{"CONTRADICTED judged, now no evidence", ajContradicted, ajNoEvidence, "CONTRADICTED", "not sent: no evidence published"},
+		{"CONTRADICTED judged, now partly proven", ajContradicted, ajPartial + `,"to_judge":false`, "CONTRADICTED", "not sent: a partly proven claim"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &awFake{}
+			e := awStart(t, f, true, true)
+			e.evidencedC3(t)
+			e.setVerdicts(t, ajEvidenced, ajNoEvidence, tc.first)
+			e.step(t)
+			first, _ := e.judge(t)
+			e.setVerdicts(t, ajEvidenced, ajNoEvidence, tc.then)
+			c3, totals := e.reportOnly(t)
+			if strings.Contains(c3, "| judge.supports | SUPPORTED |") {
+				t.Fatalf("the old answer stands under the new verdict:\n%s", c3)
+			}
+			if !strings.Contains(c3, "| judge.supports | earlier answer | answered when the verdict was "+tc.earlier+": SUPPORTED, ") || !strings.Contains(c3, first.Link) {
+				t.Fatalf("the old answer is not shown as an earlier one:\n%s", c3)
+			}
+			if !strings.Contains(c3, "| judge.supports | not sent | "+tc.now) {
+				t.Fatalf("the report does not say %q:\n%s", tc.now, c3)
+			}
+			if !strings.Contains(totals, "witness, judge.supports: SUPPORTED 1\n") || !strings.Contains(totals, "earlier answers: 1 (") || !strings.Contains(totals, "judged claims 22,") {
+				t.Fatalf("the totals:\n%s", totals)
+			}
+		})
+	}
+}
+
+// changeWords gives C-003 other words, as a new listing under the same id does.
+func (e *awEnv) changeWords(t *testing.T) {
+	t.Helper()
+	p := filepath.Join(e.run, "claims.jsonl")
+	if err := os.WriteFile(p, []byte(strings.ReplaceAll(readFile(t, p), "There is no free trial.", "There is a paid trial.")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAuditReportAloneNeverPairsAnAnswerWithOtherWords(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	e.changeWords(t)
+	c3, totals := e.reportOnly(t)
+	if strings.Contains(c3, "SUPPORTED |") || strings.Count(c3, "| earlier answer | answered for other words: ") != 2 ||
+		strings.Count(c3, "| not sent | "+notAskedYet) != 2 {
+		t.Fatalf("C-003 in the report:\n%s", c3)
+	}
+	for _, want := range []string{"witness, judge.supports: SUPPORTED 1\n", "witness, quote.in-source: SUPPORTED 3\n", "earlier answers: 2 ("} {
+		if !strings.Contains(totals, want) {
+			t.Fatalf("the totals lack %q:\n%s", want, totals)
+		}
+	}
+	// withdrawn as well: the old words' records stay earlier ones, nothing is owed, and a witness step says the same
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, `"verdict":"CONTRADICTED","withdrawn":true,"to_judge":false`)
+	for _, step := range []bool{false, true} {
+		if step {
+			checks := len(f.checksOf(""))
+			e.step(t)
+			if len(f.checksOf("")) != checks {
+				t.Fatal("a withdrawn claim was sent")
+			}
+		}
+		c3, _ = e.reportOnly(t)
+		if strings.Contains(c3, "SUPPORTED |") || strings.Count(c3, "| earlier answer | answered for other words: ") != 2 ||
+			strings.Contains(c3, notAskedYet) || !strings.Contains(c3, "not sent: the claim is withdrawn") {
+			t.Fatalf("withdrawn (witness step %v):\n%s", step, c3)
+		}
+	}
+	for _, l := range e.lines(t) {
+		if l.ClaimID == "C-003" && l.answered() && l.Superseded != "answered for other words" {
+			t.Fatalf("the witness step left it current: %+v", l)
+		}
+	}
+}
+
+// The verdict flips back after a new witness step, and only the report is made: the first answer is the current one.
+func TestAuditReportAloneFollowsAVerdictThatFlipsBack(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.evidencedC3(t)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajContradicted)
+	e.step(t)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajRuledEvidenced)
+	e.step(t)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajContradicted)
+	c3, totals := e.reportOnly(t)
+	if !strings.Contains(c3, "| judge.supports | SUPPORTED | judged-contradicted: ") ||
+		!strings.Contains(c3, "| judge.supports | earlier answer | answered when the verdict was EVIDENCED: SUPPORTED, judged-supports: ") ||
+		!strings.Contains(totals, "witness, judge.supports: SUPPORTED 2\n") || strings.Contains(c3, notAskedYet) {
+		t.Fatalf("%s\n%s", c3, totals)
+	}
+}
+
+// What the witness step could not get answered keeps its own reason, while the question is the same; a reason that holds no
+// more is not shown.
+func TestAuditReportAloneShowsTheReasonThatHoldsNow(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.evidencedC3(t)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajContradicted)
+	e.step(t)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajRuledEvidenced)
+	f.refuse = func(n int, c awCall) (int, string) { return 402, "insufficient_credits" }
+	e.witness(t)
+	if c3, _ := e.reportOnly(t); !strings.Contains(c3, "| judge.supports | not answered | not answered: ") || strings.Contains(c3, notAskedYet) {
+		t.Fatalf("the refusal is not shown:\n%s", c3)
+	}
+	// the ruling is taken back: the refused question is nobody's any more
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajContradicted)
+	if c3, _ := e.reportOnly(t); strings.Contains(c3, "not answered") || !strings.Contains(c3, "| judge.supports | SUPPORTED | judged-contradicted: ") {
+		t.Fatalf("after the ruling is taken back:\n%s", c3)
+	}
+	// refused under EVIDENCED, then the words change: that refusal was about other words
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajRuledEvidenced)
+	e.changeWords(t)
+	if c3, _ := e.reportOnly(t); strings.Contains(c3, "| not answered | ") || !strings.Contains(c3, "| judge.supports | not sent | "+notAskedYet) {
+		t.Fatalf("after the words changed:\n%s", c3)
+	}
+
+	// never judged for want of evidence, then ruled EVIDENCED: the old reason would be false
+	f = &awFake{}
+	e = awStart(t, f, true, true)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajNoEvidence)
+	e.step(t)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajRuledEvidenced)
+	if c3, _ := e.reportOnly(t); strings.Contains(c3, "no evidence published") || !strings.Contains(c3, "| judge.supports | not sent | "+notAskedYet) {
+		t.Fatalf("after the ruling:\n%s", c3)
+	}
+	// and the other way: refused once, now not for the judge
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, ajLow+`,"to_judge":false`)
+	if c3, _ := e.reportOnly(t); strings.Contains(c3, "no evidence published") || !strings.Contains(c3, "| judge.supports | not sent | not sent: a low-confidence contradiction") {
+		t.Fatalf("a low contradiction:\n%s", c3)
+	}
+}
+
+// A withdrawn claim keeps the answers to what it said: they are not earlier answers, and nothing is asked for it.
+func TestAuditReportAloneKeepsAWithdrawnClaimsAnswers(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	e.setVerdicts(t, ajEvidenced, ajNoEvidence, `"verdict":"CONTRADICTED","withdrawn":true,"to_judge":false`)
+	c3, totals := e.reportOnly(t)
+	if strings.Count(c3, "SUPPORTED |") != 2 || strings.Contains(c3, "earlier answer") || strings.Contains(c3, "not sent") || strings.Contains(totals, "earlier answers") ||
+		!strings.Contains(c3, "- argus verdict: CONTRADICTED (withdrawn)\n") {
+		t.Fatalf("%s\n%s", c3, totals)
+	}
+}
+
+// An answer for a claim the run does not hold, or a fragment its words do not have, is never counted as one of this run's.
+func TestAuditReportAloneCountsNoAnswerThatIsNobodys(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	_, before := e.report(t)
+	s := readFile(t, filepath.Join(e.run, "witness.jsonl"))
+	s += `{"claim_id":"C-099","method":"judge.supports","assertion":true,"outcome":"SUPPORTED","record_id":"` + awID("a") + `","credits":0}` + "\n"
+	s += `{"claim_id":"C-003","method":"quote.in-source","fragment":2,"assertion":true,"outcome":"SUPPORTED","record_id":"` + awID("b") + `","credits":0}` + "\n"
+	if err := os.WriteFile(filepath.Join(e.run, "witness.jsonl"), []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c3, totals := e.reportOnly(t)
+	if !strings.Contains(totals, "earlier answers: 2 (") || !strings.Contains(c3, "| quote.in-source | earlier answer | answered for other words: SUPPORTED") {
+		t.Fatalf("%s\n%s", c3, totals)
+	}
+	for _, l := range strings.Split(before, "\n") {
+		if strings.HasPrefix(l, "- witness, ") && !strings.Contains(totals, l+"\n") {
+			t.Fatalf("%q is not in the totals any more:\n%s", l, totals)
+		}
+	}
+}
+
+// What the report says of a question that has no answer on file.
+func TestAuditReportSettleLinesWithoutAnAnswer(t *testing.T) {
+	c := auditClaim{ID: "C-003", Claim: "There is no free trial."}
+	const refused = "not answered: HTTP 402"
+	for _, tc := range []struct {
+		name  string
+		v     auditVerdictRow
+		lines []witnessLine
+		judge string
+		quote string // "": no line
+	}{
+		{"no verdict", auditVerdictRow{}, nil, "not sent: the claim has no verdict", notAskedYet},
+		{"nothing was asked", auditVerdictRow{Verdict: "EVIDENCED"}, nil, notAskedYet, notAskedYet},
+		{"withdrawn before anything was asked", auditVerdictRow{Verdict: "EVIDENCED", Withdrawn: true}, nil, "not sent: the claim is withdrawn", ""},
+		{"withdrawn after a refusal", auditVerdictRow{Verdict: "EVIDENCED", Withdrawn: true},
+			[]witnessLine{{ClaimID: "C-003", Method: "quote.in-source", Fragment: 1, Assertion: true, Text: c.Claim, Note: refused}}, "not sent: the claim is withdrawn", ""},
+		{"refused under this verdict", auditVerdictRow{Verdict: "CONTRADICTED"},
+			[]witnessLine{{ClaimID: "C-003", Method: "judge.supports", Text: c.Claim, Note: refused}}, refused, notAskedYet},
+		{"refused under the other verdict", auditVerdictRow{Verdict: "CONTRADICTED"},
+			[]witnessLine{{ClaimID: "C-003", Method: "judge.supports", Assertion: true, Text: c.Claim, Note: refused}}, notAskedYet, notAskedYet},
+		{"refused for other words", auditVerdictRow{Verdict: "CONTRADICTED"},
+			[]witnessLine{{ClaimID: "C-003", Method: "judge.supports", Text: "x", Note: refused}}, notAskedYet, notAskedYet},
+	} {
+		var judge, quote string
+		for _, l := range settleLines([]auditClaim{c}, map[string]auditVerdictRow{"C-003": tc.v}, tc.lines) {
+			if l.Method == "judge.supports" {
+				judge += l.Note
+			} else {
+				quote += l.Note
+			}
+		}
+		if judge != tc.judge || quote != tc.quote {
+			t.Errorf("%s: judge %q, quote %q; want %q, %q", tc.name, judge, quote, tc.judge, tc.quote)
+		}
 	}
 }
