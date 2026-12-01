@@ -230,10 +230,7 @@ func cells(items []string) [][]string {
 
 func verdictOf(d *reportData, id string) string {
 	if v, ok := d.verdicts[id]; ok && v.Verdict != "" {
-		if v.Withdrawn {
-			return v.Verdict + " (withdrawn)"
-		}
-		return v.Verdict
+		return v.label()
 	}
 	return "none"
 }

@@ -31,7 +31,7 @@ import (
 // It reads RUN/claims.jsonl, verdicts.jsonl, prove.jsonl, disprove.jsonl and RUN/corpus/ (the toolkit's `corpus export`),
 // writes RUN/onedroid-claims.jsonl (the claims as Indie claim rows) and RUN/witness.jsonl (one line per call), and sends,
 // in this order: match.text for each page, quote.in-source for each claim (one per fragment), judge.supports for each
-// evidenced or contradicted claim. Every record is kept; a private one also gets a share link.
+// evidenced or contradicted claim that is for the judge (auditjudge.go). Every record is kept; a private one also gets a share link.
 
 const (
 	auditJudgeDefaultPrice  = 11 // credits a judge.supports costs when the price list cannot be read
@@ -75,12 +75,6 @@ type auditPass struct {
 	ID    string     `json:"id"`
 	Refs  []auditRef `json:"refs"`
 	Sides []auditRef `json:"sides"`
-}
-
-type auditVerdictRow struct {
-	ID        string `json:"id"`
-	Verdict   string `json:"verdict"`
-	Withdrawn bool   `json:"withdrawn"`
 }
 
 type auditIndexRow struct {
@@ -612,7 +606,8 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	}
 
 	earlier := map[string]witnessLine{}
-	if old, err := readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl")); err == nil {
+	old, err := readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl"))
+	if err == nil {
 		for _, l := range old {
 			earlier[l.key()] = l
 		}
@@ -646,7 +641,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		c := c
 		v := run.verdicts[c.ID]
 		if v.Withdrawn {
-			a.line(witnessLine{ClaimID: c.ID, Method: "judge.supports", Note: "not sent: the claim is withdrawn"}, earlier)
+			a.notJudged(c.ID, "the claim is withdrawn", earlier)
 			continue
 		}
 		frags := splitFragments(c.Claim)
@@ -669,7 +664,11 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			} else if v.Verdict != "NO EVIDENCE PUBLISHED" {
 				why = "its verdict is " + v.Verdict + ", so there is nothing to judge"
 			}
-			a.line(witnessLine{ClaimID: c.ID, Method: "judge.supports", Note: "not sent: " + why}, earlier)
+			a.notJudged(c.ID, why, earlier)
+			continue
+		}
+		if !v.toJudge() {
+			a.notJudged(c.ID, v.whyNotJudged(), earlier)
 			continue
 		}
 		for _, ref := range refs {
@@ -687,6 +686,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		l := a.line(witnessLine{Page: u, Method: "page.live", Assertion: true}, earlier)
 		liveJobs = append(liveJobs, job{l, func() (*claimcheck.Claim, string) { return run.liveClaim(u), "" }})
 	}
+	a.carryLive(earlier, old)
 
 	// the estimate, before anything is sent
 	pendingQuote, pendingJudge, pendingPages := 0, 0, 0
