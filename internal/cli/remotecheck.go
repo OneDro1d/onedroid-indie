@@ -426,8 +426,8 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 	clean := func(t string) string { return strings.ReplaceAll(red(t), rs.key, "[key]") }
 
 	// The transcript grows during the session: read it afresh, and leave the witness's cache as it was.
-	saved := fullCmds
-	fullCmds = map[string]map[string]string{}
+	saved, savedLeftOut := fullCmds, fullCmdsLeftOut
+	fullCmds, fullCmdsLeftOut = map[string]map[string]string{}, map[string]bool{}
 	entries, _ := recorder.SessionEntries(s, session)
 	outs := transcriptOutputs(session)
 	var jobs []remoteJob
@@ -448,7 +448,7 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 		jobs = append(jobs, remoteJob{line: i, claim: *claim, key: key})
 		remarks[i] = note
 	}
-	fullCmds = saved
+	fullCmds, fullCmdsLeftOut = saved, savedLeftOut
 	if len(jobs) == 0 {
 		return a
 	}

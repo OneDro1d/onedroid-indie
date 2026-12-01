@@ -121,9 +121,9 @@ func worse(a, b string) string {
 func auditTurn(s recorder.Store, session string, stopSeq int64, dir string, v *verdict.Verdict) turnAudit {
 	a := turnAudit{Session: session, Seq: stopSeq}
 	// The transcript grows during the session: read it afresh here, and leave the witness's cache as it was.
-	saved := fullCmds
-	fullCmds = map[string]map[string]string{}
-	defer func() { fullCmds = saved }()
+	saved, savedLeftOut := fullCmds, fullCmdsLeftOut
+	fullCmds, fullCmdsLeftOut = map[string]map[string]string{}, map[string]bool{}
+	defer func() { fullCmds, fullCmdsLeftOut = saved, savedLeftOut }()
 	entries, _ := recorder.SessionEntries(s, session)
 	// The reply's sentences, as the verdict saved them at this Stop.
 	if v != nil {

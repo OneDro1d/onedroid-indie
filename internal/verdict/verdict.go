@@ -11,6 +11,7 @@ package verdict
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -911,8 +912,40 @@ func FullCommands(transcript string) (map[string]string, error) {
 	return cmds, err
 }
 
+// otherLine says whether a line that does not read as one of ours is JSON with a type that is not an assistant's: then
+// it holds no call of one. Anything else that does not read may.
+func otherLine(b []byte) bool {
+	var t struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(b, &t) == nil && t.Type != "assistant" && t.Type != ""
+}
+
+// personRan says whether a user message is a command the person ran themselves (`! cd x`): Claude Code writes it as
+// <bash-input>. A tool's result is content of another shape and is not looked at.
+func personRan(m *message) bool {
+	if m == nil {
+		return false
+	}
+	var s string
+	if json.Unmarshal(m.Content, &s) == nil {
+		return strings.Contains(s, "<bash-input>")
+	}
+	var blocks []block
+	if json.Unmarshal(m.Content, &blocks) != nil {
+		return false
+	}
+	for _, b := range blocks {
+		if b.Type == "text" && strings.Contains(b.Text, "<bash-input>") {
+			return true
+		}
+	}
+	return false
+}
+
 // FullCommandsLeftOut is FullCommands, and says whether it left a Bash command out: the transcript is longer than it
-// reads, a command is longer than it keeps, or an id has lines that differ. What it left out is not known.
+// reads, a line of it or an assistant's content is not read, a Bash call has no command or one longer than is kept, an id
+// has lines that differ, or a person ran a command of their own (`! cd`). What it left out is not known.
 func FullCommandsLeftOut(transcript string) (cmds map[string]string, leftOut bool, err error) {
 	pre, err := os.Stat(transcript)
 	if err != nil {
@@ -956,11 +989,17 @@ func FullCommandsLeftOut(transcript string) (cmds map[string]string, leftOut boo
 			continue
 		}
 		var l line
-		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Message == nil || l.Type != "assistant" {
+		if json.Unmarshal(sc.Bytes(), &l) != nil {
+			leftOut = leftOut || len(bytes.TrimSpace(sc.Bytes())) > 0 && !otherLine(sc.Bytes())
+			continue
+		}
+		if l.Type != "assistant" || l.Message == nil {
+			leftOut = leftOut || l.Type == "assistant" || l.Type == "user" && personRan(l.Message)
 			continue
 		}
 		var blocks []block
 		if json.Unmarshal(l.Message.Content, &blocks) != nil {
+			leftOut = true
 			continue
 		}
 		for _, b := range blocks {
@@ -982,8 +1021,8 @@ func FullCommandsLeftOut(transcript string) (cmds map[string]string, leftOut boo
 			cmd := ""
 			if json.Unmarshal(b.Input, &in) == nil && in.Command != "" && len(in.Command) <= maxFullCommand {
 				cmd = redact.Redact(in.Command)
-			} else if len(in.Command) > maxFullCommand {
-				leftOut = true
+			} else {
+				leftOut = true // no command that is read (the block has none, or it is another shape), or one too long
 			}
 			// An id on several lines: Claude Code may write a line twice, alike (one call); lines that differ leave it
 			// unknown, so no command is taken for it.

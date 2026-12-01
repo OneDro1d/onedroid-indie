@@ -51,7 +51,7 @@ func (rs runSet) unknown(show func(string) string) string {
 // known for sure (a `cd`, a function, a script that is sourced): every command of the session. When one holds a key or
 // another secret, was redacted already, or is not kept, no folder is shown. It fails closed, and costs only the place in
 // a message. Not seen: a key in no one command whole (cut by a quote, a backslash or two variables), and a folder no
-// command names (the first one, one kept over /clear, a person's own `! cd`).
+// command names (the first one, or one kept over /clear).
 func (rs runSet) folderHidden(clean func(string) string) bool {
 	if rs.leftOut {
 		return true
