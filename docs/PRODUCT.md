@@ -845,6 +845,11 @@ The most this audit can cost, before it starts: 25 claim(s) x (1 quote check + 1
     claim's own words. The item is named `<file>.txt#L<a>-L<b> sha256:<whole saved copy>`, the same bytes
     `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:822`).
 - **A NO EVIDENCE PUBLISHED claim is not judged,** since its only evidence would be its own sentence; its line says so.
+- **A claim the run's `verdicts.jsonl` marks `"to_judge": false` is not judged either:** a low-confidence contradiction, or
+  a partly proven claim, that no person has ruled on. Its words are still looked for in the page (`quote.in-source`), its
+  line says why, and the report prints the verdict as `CONTRADICTED (low confidence)` or `EVIDENCED (partly proven)`.
+  Only EVIDENCED and CONTRADICTED claims are ever judged, whatever the file says. Anything but `true` there is not sent; a
+  run made before the field existed has none, and is sent as it was (`internal/cli/auditjudge.go`).
 
 **Records.** Private by default. Each record is kept, gets a share link (30 days, `--share-days`), and is copied with
 its disclosure to `records/<record id>.json` in the run folder (0600 in a 0700 folder), so it can be verified with
@@ -870,7 +875,7 @@ information, or information I am legally allowed to publish." every time. A loca
    gives no answer, so the run is refused, with "not agreed; nothing was sent".
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
    the file (`remoteKey`, `internal/cli/claimsremote.go:75`), on an account with enough credits. `onedroid audit witness`
-   refuses without one (`internal/cli/auditwitness.go:579`). Nothing looks for the key before Claude Code starts, so a
+   refuses without one (`internal/cli/auditwitness.go:573`). Nothing looks for the key before Claude Code starts, so a
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.
@@ -907,9 +912,8 @@ against the graders.
   graders; on the run above it disagreed on 9 of 21 claims.
 - Native Windows is not supported (its CI job runs but may fail).
 
-Tested by `internal/cli/auditcmd_test.go`, `auditwitness_test.go`, `auditselect_test.go`, `auditreport_test.go`,
-`internal/claimcheck/ratelimit_test.go` and the plugin's own suite (`plugins/argus-claims/toolkit/tests`, 1307 tests,
-Python 3.12).
+Tested by `internal/cli/auditcmd_test.go`, `auditwitness_test.go`, `auditjudge_test.go`, `auditselect_test.go`, `auditreport_test.go`,
+`internal/claimcheck/ratelimit_test.go` and the plugin's own suite (`plugins/argus-claims/toolkit/tests`, Python 3.12).
 
 ## 3. Token burn and cost
 
