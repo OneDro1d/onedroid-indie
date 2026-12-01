@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 // The 9th independent check (20 Nov, head 903bc18) and what it found, each as a test.
@@ -170,8 +172,8 @@ func TestBashAbs(t *testing.T) {
 		{"C:/src", "C:/src", false}, // filepath.IsAbs knows this one
 		{"", "", false},
 	} {
-		if got, abs := bashAbs(c.in); got != c.want || abs != c.abs {
-			t.Errorf("bashAbs(%q) = %q, %v; want %q, %v", c.in, got, abs, c.want, c.abs)
+		if got, abs := shellcmd.BashAbs(c.in); got != c.want || abs != c.abs {
+			t.Errorf("shellcmd.BashAbs(%q) = %q, %v; want %q, %v", c.in, got, abs, c.want, c.abs)
 		}
 	}
 	if runtime.GOOS == "windows" {

@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -44,6 +45,10 @@ func TestTestCommandWritesASignedList(t *testing.T) {
 	t.Setenv("VALOR_HOME", home)
 	fake := filepath.Join(t.TempDir(), "claude")
 	script := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '9.9.9 (Fake Code)'; exit 0; fi\ncat >/dev/null\necho '{\"type\":\"result\",\"result\":\"done\",\"session_id\":\"x\"}'\n"
+	if runtime.GOOS == "windows" { // no #!/bin/sh there
+		fake += ".bat"
+		script = "@echo off\r\nif \"%1\"==\"--version\" (\r\necho 9.9.9 ^(Fake Code^)\r\nexit /b 0\r\n)\r\necho {\"type\":\"result\",\"result\":\"done\",\"session_id\":\"x\"}\r\n"
+	}
 	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

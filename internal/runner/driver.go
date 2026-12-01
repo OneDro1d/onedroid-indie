@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -214,9 +215,25 @@ func fileHash(p string) string {
 // insideRepo reports whether a setup file name is a clean, relative, slash-separated path that
 // stays inside the repository on every OS: fs.ValidPath (no leading or trailing slash, no empty,
 // "." or ".." element), not the root itself, and no backslash or colon (a Windows separator or
-// volume). "..x" and "..." are ordinary names and pass.
+// volume). "..x" is an ordinary name and passes, as does "..." except on Windows (insideRepoOn).
 func insideRepo(n string) bool {
-	return fs.ValidPath(n) && n != "." && !strings.ContainsAny(n, `\:`)
+	return insideRepoOn(runtime.GOOS, n)
+}
+
+// insideRepoOn is insideRepo on the system goos. Windows drops the dots and spaces at the end of a name ("..." is the
+// folder itself), so there an element that ends with one is refused.
+func insideRepoOn(goos, n string) bool {
+	if !fs.ValidPath(n) || n == "." || strings.ContainsAny(n, `\:`) {
+		return false
+	}
+	if goos == "windows" {
+		for _, e := range strings.Split(n, "/") {
+			if strings.HasSuffix(e, ".") || strings.HasSuffix(e, " ") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // writeAll writes the setup files under root. Every name is checked before anything is written,

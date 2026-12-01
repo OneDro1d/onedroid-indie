@@ -19,11 +19,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 // reSubmit is a Bash command that runs `onedroid claims submit` (the binary by name or by path) with a heredoc.
@@ -598,7 +600,13 @@ func submittedFile(command, cwd string) (string, bool) {
 	if p[0] == '\'' || p[0] == '"' {
 		p = p[1 : len(p)-1]
 	}
-	if !filepath.IsAbs(p) {
+	abs := filepath.IsAbs(p)
+	if runtime.GOOS == "windows" { // /c/x is C:\x to Git Bash, which runs the command: never a path inside cwd
+		if b, ok := shellcmd.BashAbs(p); ok {
+			p, abs = b, true
+		}
+	}
+	if !abs {
 		if cwd == "" {
 			return "", false
 		}

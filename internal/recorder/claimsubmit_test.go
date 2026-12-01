@@ -2,7 +2,11 @@
 
 package recorder
 
-import "testing"
+import (
+	"path/filepath"
+	"runtime"
+	"testing"
+)
 
 func TestSubmittedRows(t *testing.T) {
 	row := `{"id":"C-001","text":"t","kind":"rule","evidence":[{"file":"a.go","line":1}]}`
@@ -45,8 +49,13 @@ func TestSubmittedFile(t *testing.T) {
 		{"onedroid claims submit onedroid-claims.jsonl", "", "", false},                             // relative, no cwd
 	} {
 		path, ok := submittedFile(c.cmd, c.cwd)
-		if ok != c.ok || path != c.path {
-			t.Errorf("submittedFile(%q, %q) = %q, %v; want %q, %v", c.cmd, c.cwd, path, ok, c.path, c.ok)
+		if want := filepath.FromSlash(c.path); ok != c.ok || path != want {
+			t.Errorf("submittedFile(%q, %q) = %q, %v; want %q, %v", c.cmd, c.cwd, path, ok, want, c.ok)
+		}
+	}
+	if runtime.GOOS == "windows" { // a Git Bash path is never inside the session's folder
+		if path, ok := submittedFile("onedroid claims submit /c/src/onedroid-claims.jsonl", `C:\p`); !ok || path != `C:\src\onedroid-claims.jsonl` {
+			t.Errorf("a /c path is read as %q, %v", path, ok)
 		}
 	}
 }
