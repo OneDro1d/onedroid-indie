@@ -103,6 +103,7 @@ type witnessLine struct {
 	ShareCredits   int      `json:"share_credits,omitempty"`
 	ObservationIDs []string `json:"observation_ids"`
 	Note           string   `json:"note"`
+	Evidence       string   `json:"evidence,omitempty"`   // judge.supports: the fingerprint of the evidence it was sent with (evidencePrint)
 	Superseded     string   `json:"superseded,omitempty"` // an earlier answer, to another question than the line asks now (auditanswers.go)
 }
 
@@ -322,9 +323,11 @@ type witnessSession struct {
 	prev    map[string]witnessLine   // answered lines planned again only to fetch the run's missing copy of their record
 	earlier map[string][]witnessLine // the answered lines of an earlier run of this step, by key, until a line takes them
 	order   []string                 // the keys of earlier, in the file's order
-	stopped string
-	failed  int
-	sent    int
+
+	evidence evidenceNow // what each judgement would be sent with, by the observations the file held when the step began
+	stopped  string
+	failed   int
+	sent     int
 }
 
 func (a *witnessSession) clean(s string) string { return strings.ReplaceAll(s, a.key, "[key]") }
@@ -449,14 +452,28 @@ func (a *witnessSession) share(l *witnessLine) {
 	l.ShareCredits, l.Link, l.Note = sh.Credits, sh.Link, ""
 }
 
+// unsent: the call was not made or not answered. A line sent again only for the run's missing copy of its record keeps the
+// answer it had, so a refusal never takes an answer out of the file.
+func (a *witnessSession) unsent(l *witnessLine, note string) {
+	a.failed++
+	if p, ok := a.prev[l.key()]; ok {
+		*l = p
+		l.Superseded = ""
+		if !strings.HasPrefix(l.Note, "kept, no share link") {
+			l.Note = "answered, no copy of the record kept here: " + note
+		}
+		return
+	}
+	l.Note = note
+}
+
 // send makes one claim_check, keeps the record and, when it is private, shares it; the line gets the answer or the reason.
 func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	if l.answered() {
 		return
 	}
 	if a.stopped != "" {
-		l.Note = "not sent: " + a.stopped
-		a.failed++
+		a.unsent(l, "not sent: "+a.stopped)
 		return
 	}
 	cl.Public = a.public
@@ -468,8 +485,7 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 		if errors.As(err, &se) && (se.Status == 401 || se.Status == 402 || se.Status == 403) {
 			a.stopped = fmt.Sprintf("the witness refused an earlier call (HTTP %d%s)", se.Status, codeSuffix(se.Code))
 		}
-		l.Note = "not answered: " + a.clean(shortenMiddle(err.Error(), 300))
-		a.failed++
+		a.unsent(l, "not answered: "+a.clean(shortenMiddle(err.Error(), 300)))
 		return
 	}
 	a.sent++
@@ -609,6 +625,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		c := c
 		v := run.verdicts[c.ID]
 		quotes, judge := claimQuestions(c, v)
+		judge = judge.withEvidence(c, a.evidence)
 		for _, q := range quotes {
 			q := q
 			if q.why != "" {
@@ -621,11 +638,8 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			a.notJudged(judge)
 			continue
 		}
-		assertion, refs := judge.q.Assertion, run.prove[c.ID].Refs
-		if !assertion {
-			refs = passRefs(run.disprove[c.ID])
-		}
-		for _, ref := range refs {
+		assertion := judge.q.Assertion
+		for _, ref := range run.judgeRefs(c.ID, assertion) {
 			// a file audit fetches nothing: the addresses in a person's private file are not sent to be fetched
 			if m := reAuditURLRef.FindStringSubmatch(ref.Ref); set.Kind == "url" && m != nil && !seenLive[m[1]] && run.pageFileOf(m[1]) == "" {
 				seenLive[m[1]] = true
@@ -633,7 +647,12 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			}
 		}
 		l := a.line(judge.q)
-		judgeJobs = append(judgeJobs, job{l, func() (*claimcheck.Claim, string) { return run.judgeClaim(a, c, assertion, refs) }})
+		judgeJobs = append(judgeJobs, job{l, func() (*claimcheck.Claim, string) {
+			cl, asked, why := run.judgeClaim(a, c, assertion, run.judgeRefs(c.ID, assertion))
+			l.Evidence = evidencePrint(asked)
+			a.reuse(l)
+			return cl, why
+		}})
 	}
 	for _, u := range liveURLs {
 		u := u
@@ -688,7 +707,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 					j.l.Note = "not sent: " + why
 					a.failed++
 				} else {
-					a.send(j.l, *cl)
+					a.send(j.l, *cl) // nothing is sent when the judgement's line found its answer (reuse)
 				}
 				if err := a.save(); err != nil {
 					fmt.Fprintln(stderr, "onedroid audit witness:", err)
@@ -711,6 +730,15 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		return 1
 	}
 	return 0
+}
+
+// judgeRefs are the places a claim's judgement cites: the prove pass's for a claim said to be supported, the disprove pass's
+// for one said to be contradicted.
+func (r *auditRunData) judgeRefs(id string, assertion bool) []auditRef {
+	if assertion {
+		return r.prove[id].Refs
+	}
+	return passRefs(r.disprove[id])
 }
 
 func passRefs(p auditPass) []auditRef {
@@ -772,10 +800,28 @@ func (r *auditRunData) quoteClaim(c auditClaim, frag string) (*claimcheck.Claim,
 		Label:    fmt.Sprintf("audit %s %s quote.in-source", r.id, c.ID)}, ""
 }
 
-// judgeClaim is judge.supports: the claim's words as the statement, at most five evidence items from the refs.
-func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion bool, refs []auditRef) (*claimcheck.Claim, string) {
+// itemPrint is one evidence item in a fingerprint: what it is, and the sha256 of its bytes when it has any. The bytes are the
+// run's own, before a file run's redaction, which the report cannot repeat.
+func itemPrint(what, text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return what + " sha256:" + hex.EncodeToString(sum[:])
+}
+
+// rawWindow is lines from to to of a saved page's corpus text as the run holds it, "" when it cannot be read.
+func (r *auditRunData) rawWindow(file string, from, to int) string {
+	b, err := os.ReadFile(filepath.Join(r.dir, "corpus", file+".txt"))
+	if err != nil {
+		return ""
+	}
+	return lineWindow(string(b), from, to)
+}
+
+// judgeClaim is judge.supports: the claim's words as the statement, at most five evidence items from the refs, and what each
+// item is (evidencePrint).
+func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion bool, refs []auditRef) (*claimcheck.Claim, []string, string) {
+	var asked []string
 	if n := len([]rune(c.Claim)); n > 4000 {
-		return nil, fmt.Sprintf("the claim is over 4000 characters (%d); it is never cut", n)
+		return nil, nil, fmt.Sprintf("the claim is over 4000 characters (%d); it is never cut", n)
 	}
 	var items []claimcheck.Evidence
 	seenObs, seenRef := map[string]bool{}, map[string]bool{}
@@ -811,12 +857,14 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 				sum := sha256.Sum256(b)
 				name := fmt.Sprintf("%s.txt#L%d-L%d sha256:%s", shorten(file, 80), from, to, hex.EncodeToString(sum[:]))
 				items = append(items, r.objectEvidence("evidence", name, []byte(lineWindow(string(b), from, to))))
+				asked = append(asked, itemPrint(fmt.Sprintf("%s#L%d-L%d", file, from, to), r.rawWindow(file, from, to)))
 				continue
 			}
 			if obs := a.pageObservation(file); obs != "" {
 				if !seenObs[obs] {
 					seenObs[obs] = true
 					items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindObservation, ObservationID: obs})
+					asked = append(asked, "observation "+obs)
 				}
 				continue
 			}
@@ -827,6 +875,7 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			}
 			from, to := windowOf(m[2], m[3], len(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")))
 			items = append(items, r.objectEvidence("evidence", fmt.Sprintf("%s:%d-%d", file, from, to), []byte(lineWindow(string(b), from, to))))
+			asked = append(asked, itemPrint(fmt.Sprintf("%s:%d-%d", file, from, to), r.rawWindow(file, from, to)))
 			continue
 		}
 		if m := reAuditRepoRef.FindStringSubmatch(ref.Ref); m != nil {
@@ -837,6 +886,7 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			}
 			from, to := windowOf(m[2], m[3], len(strings.Split(strings.TrimSuffix(text, "\n"), "\n")))
 			items = append(items, r.objectEvidence("evidence", fmt.Sprintf("repo/%s:%d-%d", m[1], from, to), []byte(r.redact(lineWindow(text, from, to)))))
+			asked = append(asked, itemPrint(fmt.Sprintf("repo/%s:%d-%d", m[1], from, to), lineWindow(text, from, to)))
 			continue
 		}
 		if m := reAuditURLRef.FindStringSubmatch(ref.Ref); m != nil {
@@ -849,6 +899,7 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			if !seenObs[obs] {
 				seenObs[obs] = true
 				items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindObservation, ObservationID: obs})
+				asked = append(asked, "observation "+obs)
 			}
 			continue
 		}
@@ -859,10 +910,10 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 		if len(why) > 0 {
 			reason += " (" + strings.Join(why, "; ") + ")"
 		}
-		return nil, reason
+		return nil, nil, reason
 	}
 	return &claimcheck.Claim{Method: "judge.supports", MethodMajor: 1, Params: map[string]any{}, Assertion: assertion, Statement: c.Claim,
-		Evidence: items, Label: fmt.Sprintf("audit %s %s judge.supports", r.id, c.ID)}, ""
+		Evidence: items, Label: fmt.Sprintf("audit %s %s judge.supports", r.id, c.ID)}, asked, ""
 }
 
 // exactRange is the lines a cited range names, not widened, within 1..n.

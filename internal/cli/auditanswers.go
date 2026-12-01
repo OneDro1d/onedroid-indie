@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +21,31 @@ type auditQuestion struct {
 	q      witnessLine // what is asked: claim, method, fragment, assertion, words
 	answer bool        // an answer to it can be the current one (no verdict but EVIDENCED and CONTRADICTED has a judge's answer)
 	why    string      // why it is not sent, "" when it is
+	cmp    bool        // what would be sent now was looked up (withEvidence)
+	noCmp  bool        // ... and could not be read: no answer that names its evidence matches (the fingerprint is then "")
+}
+
+// evidencePrint is the fingerprint of an evidence list, "" for none: what each item is (an observation by its id, lines of a
+// file by their place and the sha256 of their bytes before anything is redacted), in the order it is sent.
+func evidencePrint(asked []string) string {
+	if len(asked) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strings.Join(asked, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// evidenceNow is the fingerprint of the evidence a claim's judgement would be sent with now; ok false when it cannot be read.
+type evidenceNow func(c auditClaim, assertion bool) (print string, ok bool)
+
+// withEvidence adds what the judgement would be sent with now. A nil f compares no evidence.
+func (q auditQuestion) withEvidence(c auditClaim, f evidenceNow) auditQuestion {
+	if f == nil || !q.answer {
+		return q
+	}
+	p, ok := f(c, q.q.Assertion)
+	q.q.Evidence, q.cmp, q.noCmp = p, true, !ok
+	return q
 }
 
 // claimQuestions are the quote checks of the claim's words, in order, and the judgement.
@@ -29,7 +56,7 @@ func claimQuestions(c auditClaim, v auditVerdictRow) (quotes []auditQuestion, ju
 	}
 	for i, frag := range splitFragments(c.Claim) {
 		q := witnessLine{ClaimID: c.ID, Method: "quote.in-source", Fragment: i + 1, Assertion: true, Text: frag}
-		quotes = append(quotes, auditQuestion{q, true, withdrawn})
+		quotes = append(quotes, auditQuestion{q: q, answer: true, why: withdrawn})
 	}
 	return quotes, auditQuestion{
 		q:      witnessLine{ClaimID: c.ID, Method: "judge.supports", Assertion: v.Verdict == "EVIDENCED", Text: c.Claim},
@@ -38,16 +65,25 @@ func claimQuestions(c auditClaim, v auditVerdictRow) (quotes []auditQuestion, ju
 	}
 }
 
-// answers: l, an answered line, was asked what q asks. (A line with no words recorded is taken by its assertion.)
+// answers: l, an answered line, was asked what q asks. (A line with no words or no evidence recorded, written by an earlier
+// version, is taken by what it has.)
 func (l witnessLine) answers(q witnessLine) bool {
+	return l.sameWords(q) && (l.Evidence == "" || l.Evidence == q.Evidence)
+}
+
+func (l witnessLine) sameWords(q witnessLine) bool {
 	return l.Assertion == q.Assertion && (l.Text == "" || l.Text == q.Text)
 }
 
 // askedWhen says what an earlier answer was asked, as far as its line tells.
-func (l witnessLine) askedWhen(q witnessLine) string {
+func (l witnessLine) askedWhen(q auditQuestion) string {
 	switch {
-	case l.Method != "judge.supports" || l.Text != "" && l.Text != q.Text:
+	case l.Method != "judge.supports" || l.Text != "" && l.Text != q.q.Text:
 		return "answered for other words"
+	case q.noCmp && l.Assertion == q.q.Assertion && l.Evidence != "":
+		return "the run's saved pages cannot be read now, so what it was asked is not known to be what the run says"
+	case q.cmp && l.Assertion == q.q.Assertion && l.Evidence != "" && l.Evidence != q.q.Evidence:
+		return "answered for other evidence"
 	case l.Assertion:
 		return "answered when the verdict was EVIDENCED"
 	}
@@ -74,7 +110,7 @@ func (q auditQuestion) settle(olds []witnessLine) (*witnessLine, []witnessLine) 
 			continue
 		}
 		if o.Superseded == "" {
-			o.Superseded = o.askedWhen(q.q)
+			o.Superseded = o.askedWhen(q)
 		}
 		rest = append(rest, o)
 	}
@@ -101,6 +137,7 @@ func (q auditQuestion) notSent() *witnessLine {
 func (a *witnessSession) loadEarlier(runDir string) {
 	a.earlier = map[string][]witnessLine{}
 	old, err := readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl"))
+	a.evidence = linesEvidence(a.r, old)
 	if err != nil {
 		return
 	}
@@ -138,7 +175,7 @@ func (a *witnessSession) plan(l *witnessLine, rest []witnessLine) *witnessLine {
 // that was not kept is planned again: the file does not hold the signed record a keep needs, and the resend carries the
 // same idempotency key, so the witness answers the first record again rather than making a second.
 func (a *witnessSession) line(l witnessLine) *witnessLine {
-	old, rest := a.take(auditQuestion{l, true, ""})
+	old, rest := a.take(auditQuestion{q: l, answer: true, cmp: l.Method == "judge.supports"})
 	if old != nil && !strings.HasPrefix(old.Note, "answered, not kept") {
 		if a.recordSaved(old.RecordID) {
 			return a.plan(old, rest)
@@ -190,6 +227,28 @@ func (a *witnessSession) carryRest() {
 	}
 }
 
+// reuse is asked right before a judgement is sent, when what is sent is known for certain: the plan was made before the pages
+// were observed. An earlier answer to exactly this question is the answer, and nothing is sent; one that was not kept, or whose
+// signed record the run has no copy of, is sent again, and the witness replays it.
+func (a *witnessSession) reuse(l *witnessLine) {
+	for i, o := range a.lines {
+		if o == l || o.key() != l.key() || !o.answered() || !o.answers(*l) {
+			continue
+		}
+		a.lines = append(a.lines[:i:i], a.lines[i+1:]...)
+		if strings.HasPrefix(o.Note, "answered, not kept") {
+			return
+		}
+		if !a.recordSaved(o.RecordID) {
+			a.prev[l.key()] = *o
+			return
+		}
+		*l = *o
+		l.Superseded = ""
+		return
+	}
+}
+
 func (a *witnessSession) recordSaved(id string) bool {
 	p := a.recordPath(id)
 	if p == "" {
@@ -201,11 +260,11 @@ func (a *witnessSession) recordSaved(id string) bool {
 
 // ---------- the report ----------
 
-const notAskedYet = "not sent: the witness step has not asked this (a verdict or the claim's words changed since, or it did not finish); run onedroid audit witness"
+const notAskedYet = "not sent: the witness step has not asked this (a verdict, the claim's words or its evidence changed since, or it did not finish); run onedroid audit witness"
 
 // settleLines is witness.jsonl as the report shows it: for each claim, what the run asks now, with the answer to it or the
 // reason there is none, and every other answer marked as an earlier one. The file is not changed.
-func settleLines(claims []auditClaim, verdicts map[string]auditVerdictRow, lines []witnessLine) []witnessLine {
+func settleLines(claims []auditClaim, verdicts map[string]auditVerdictRow, lines []witnessLine, ev evidenceNow) []witnessLine {
 	var out []witnessLine
 	answered, open := map[string][]witnessLine{}, map[string]*witnessLine{}
 	var order []string
@@ -225,7 +284,7 @@ func settleLines(claims []auditClaim, verdicts map[string]auditVerdictRow, lines
 	}
 	for _, c := range claims {
 		quotes, judge := claimQuestions(c, verdicts[c.ID])
-		for _, q := range append(quotes, judge) {
+		for _, q := range append(quotes, judge.withEvidence(c, ev)) {
 			k := q.q.key()
 			now, rest := q.settle(answered[k])
 			delete(answered, k)
@@ -253,7 +312,7 @@ func (q auditQuestion) unanswered(l *witnessLine) *witnessLine {
 		}
 		return q.notSent()
 	}
-	if l != nil && l.Assertion == q.q.Assertion && l.Text == q.q.Text {
+	if l != nil && l.Assertion == q.q.Assertion && l.Text == q.q.Text && l.Evidence == q.q.Evidence {
 		return l
 	}
 	n := q.q

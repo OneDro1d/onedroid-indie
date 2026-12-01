@@ -63,6 +63,7 @@ type awFake struct {
 	shares      int
 	refuseKeep  func(n int) bool // n-th claim_keep (1-based): true refuses it
 	keeps       int
+	byEvidence  bool // the record id of a judgement depends on its evidence bytes, as the witness's does
 }
 
 func awID(parts ...string) string {
@@ -220,6 +221,17 @@ func (f *awFake) record(name string, a map[string]any) awCall {
 // obsOf is the observation id the fake gives a page it fetched.
 func obsOf(url string) string { return "obs-" + awID(url)[:12] }
 
+// objects is the bytes a judgement was sent with, "" unless byEvidence.
+func (f *awFake) objects(c awCall) string {
+	s := ""
+	for _, e := range c.Evidence {
+		if f.byEvidence && c.Method == "judge.supports" {
+			s += string(e.Bytes) + "|"
+		}
+	}
+	return s
+}
+
 func (f *awFake) answerCheck(c awCall) map[string]any {
 	outcome, finding, credits := "SUPPORTED", "", 0
 	var evidence []any
@@ -267,7 +279,7 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 	stmt := map[string]any{"_type": "https://in-toto.io/Statement/v1", "predicateType": "https://onedroid.ai/claim/v1", "predicate": pred}
 	payload, _ := json.Marshal(stmt)
 	ans := map[string]any{
-		"record_id": awID(c.Method, statement, c.Quote, fmt.Sprint(c.Assertion), string(payload)),
+		"record_id": awID(c.Method, statement, c.Quote, fmt.Sprint(c.Assertion), string(payload)+f.objects(c)),
 		"envelope": map[string]any{"payloadType": "application/vnd.in-toto+json", "payload": base64.StdEncoding.EncodeToString(payload),
 			"signatures": []any{map[string]any{"keyid": "k1", "sig": "c2ln"}}},
 		"price": map[string]any{"credits": credits},

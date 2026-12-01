@@ -578,7 +578,7 @@ func TestAuditReportSettleLinesWithoutAnAnswer(t *testing.T) {
 			[]witnessLine{{ClaimID: "C-003", Method: "judge.supports", Text: "x", Note: refused}}, notAskedYet, notAskedYet},
 	} {
 		var judge, quote string
-		for _, l := range settleLines([]auditClaim{c}, map[string]auditVerdictRow{"C-003": tc.v}, tc.lines) {
+		for _, l := range settleLines([]auditClaim{c}, map[string]auditVerdictRow{"C-003": tc.v}, tc.lines, nil) {
 			if l.Method == "judge.supports" {
 				judge += l.Note
 			} else {
