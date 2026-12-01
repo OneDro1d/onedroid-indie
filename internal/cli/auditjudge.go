@@ -36,6 +36,25 @@ func (v auditVerdictRow) partlyProven() bool {
 	return v.Verdict == "EVIDENCED" && v.Partial && !v.Ruled
 }
 
+// whyNotSent is why the claim is not judged, "" when it is. The verdict word is the outer guard: a claim with any verdict but
+// EVIDENCED and CONTRADICTED has a reason whatever to_judge says.
+func (v auditVerdictRow) whyNotSent() string {
+	switch {
+	case v.Withdrawn:
+		return "the claim is withdrawn"
+	case v.Verdict == "EVIDENCED" || v.Verdict == "CONTRADICTED":
+		if v.toJudge() {
+			return ""
+		}
+		return v.whyNotJudged()
+	case v.Verdict == "":
+		return "the claim has no verdict"
+	case v.Verdict == "NO EVIDENCE PUBLISHED":
+		return "no evidence published, so there is nothing to judge (its only evidence would be its own sentence)"
+	}
+	return "its verdict is " + v.Verdict + ", so there is nothing to judge"
+}
+
 // whyNotJudged is the reason on the line of a claim whose to_judge is not true.
 func (v auditVerdictRow) whyNotJudged() string {
 	switch {
@@ -58,28 +77,4 @@ func (v auditVerdictRow) label() string {
 		return v.Verdict + " (partly proven)"
 	}
 	return v.Verdict
-}
-
-// notJudged plans the judge.supports line of a claim that is not sent. An answer from an earlier run of the witness step
-// stays as it is, whether or not its record was kept or copied here: the record exists, and nothing is sent to make it again.
-func (a *witnessSession) notJudged(id, why string, earlier map[string]witnessLine) {
-	l := witnessLine{ClaimID: id, Method: "judge.supports", Note: "not sent: " + why}
-	if old, ok := earlier[l.key()]; ok && old.answered() {
-		l = old
-	}
-	a.lines = append(a.lines, &l)
-	a.byKey[l.key()] = &l
-}
-
-// carryLive keeps the answered page.live lines of an earlier run whose only claim is not judged any more: they are records
-// the person paid for.
-func (a *witnessSession) carryLive(earlier map[string]witnessLine, order []witnessLine) {
-	for _, o := range order {
-		old := earlier[o.key()]
-		if old.Method != "page.live" || !old.answered() || a.byKey[old.key()] != nil {
-			continue
-		}
-		a.lines = append(a.lines, &old)
-		a.byKey[old.key()] = &old
-	}
 }

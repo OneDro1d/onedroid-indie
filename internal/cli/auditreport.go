@@ -57,6 +57,7 @@ func loadReport(runDir string) (*reportData, error) {
 	if d.lines, err = readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl")); err != nil {
 		return nil, fmt.Errorf("no witness.jsonl (run onedroid audit witness first): %v", err)
 	}
+	d.lines = settleLines(d.claims, d.verdicts, d.lines)
 	return d, nil
 }
 
@@ -126,17 +127,21 @@ func (d *reportData) nodes() []reportNode {
 		vparts = append(vparts, fmt.Sprintf("%s %d", k, verdicts[k]))
 	}
 	perMethod := map[string]map[string]int{}
-	notSent, keeps, shares := 0, 0, 0
+	notSent, keeps, shares, superseded := 0, 0, 0, 0
 	byMethod := map[string]int{}
 	for _, l := range d.lines {
 		if !l.answered() {
 			notSent++
 			continue
 		}
-		if perMethod[l.Method] == nil {
-			perMethod[l.Method] = map[string]int{}
+		if l.Superseded != "" {
+			superseded++ // an answer to another question than the report's verdict asks is never counted as one to it
+		} else {
+			if perMethod[l.Method] == nil {
+				perMethod[l.Method] = map[string]int{}
+			}
+			perMethod[l.Method][l.Outcome]++
 		}
-		perMethod[l.Method][l.Outcome]++
 		byMethod[l.Method] += l.Credits
 		keeps += l.KeepCredits
 		shares += l.ShareCredits
@@ -161,6 +166,9 @@ func (d *reportData) nodes() []reportNode {
 			parts = append(parts, fmt.Sprintf("%s %d", o, perMethod[m][o]))
 		}
 		totals = append(totals, "witness, "+m+": "+strings.Join(parts, ", "))
+	}
+	if superseded > 0 {
+		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict, a claim's words or the selection changed; not counted above, their credits are counted below)", superseded))
 	}
 	totals = append(totals,
 		fmt.Sprintf("calls not sent or not answered: %d (each says why in its claim below or in witness.jsonl)", notSent),
@@ -208,6 +216,10 @@ func (d *reportData) nodes() []reportNode {
 			}
 			if l.Note != "" {
 				stmt += " [" + l.Note + "]"
+			}
+			if l.Superseded != "" {
+				rows = append(rows, []string{what, "earlier answer", l.Superseded + ": " + outcomeName(l.Outcome) + ", " + stmt, linkCell(l)})
+				continue
 			}
 			rows = append(rows, []string{what, outcomeName(l.Outcome), stmt, linkCell(l)})
 		}
