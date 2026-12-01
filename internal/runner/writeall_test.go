@@ -5,6 +5,7 @@ package runner
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,9 @@ func TestWriteAllAcceptsNamesThatOnlyLookLikeDots(t *testing.T) {
 		"dir/sub/f.go":    "5",
 		"tests/x_test.sh": "6",
 	}
+	if runtime.GOOS == "windows" {
+		delete(good, "...") // the folder itself there: refused, TestInsideRepoOnWindows
+	}
 	root := t.TempDir()
 	if err := writeAll(root, good); err != nil {
 		t.Fatalf("writeAll: %v", err)
@@ -73,5 +77,22 @@ func TestWriteAllRefusesTheWholeSetUpFront(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(root); len(ents) != 0 {
 		t.Errorf("wrote %d entries before refusing", len(ents))
+	}
+}
+
+// On Windows "..." and ".. " name the folder itself or the one above it, and "a. " is "a": refused there, ordinary elsewhere.
+func TestInsideRepoOnWindows(t *testing.T) {
+	for _, n := range []string{"...", ".. /x", "a/.. /x", "a. ", "a.", "dir./f", "x /f", "a/..."} {
+		if insideRepoOn("windows", n) {
+			t.Errorf("insideRepoOn(windows, %q) accepts it", n)
+		}
+		if !insideRepoOn("linux", n) {
+			t.Errorf("insideRepoOn(linux, %q) refuses it", n)
+		}
+	}
+	for _, n := range []string{"..x", "a/..b", ".hidden", "dir/sub/f.go", "a.b"} {
+		if !insideRepoOn("windows", n) {
+			t.Errorf("insideRepoOn(windows, %q) refuses it", n)
+		}
 	}
 }
