@@ -44,8 +44,8 @@ def _fold(text):
     return " ".join(text.split())
 
 
-NO_SPACES = ("CJK UNIFIED", "CJK COMPATIBILITY IDEOGRAPH", "HIRAGANA", "KATAKANA", "THAI", "LAO", "KHMER",
-             "MYANMAR")  # scripts written without spaces between words
+NO_SPACES = ("CJK UNIFIED", "CJK COMPATIBILITY IDEOGRAPH", "HIRAGANA", "KATAKANA", "HALFWIDTH KATAKANA", "THAI",
+             "LAO", "KHMER", "MYANMAR")  # scripts written without spaces between words
 WORD_CHAR = re.compile(r"[^\W_]")
 OPEN_MARKS, CLOSE_MARKS = "*_`~[", "*_`~]"
 

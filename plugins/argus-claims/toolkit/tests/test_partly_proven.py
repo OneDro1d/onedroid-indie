@@ -335,6 +335,11 @@ class Places(unittest.TestCase):
         found = errors(answer(words.split()[:9]), words + ".")
         self.assertTrue(any("at most" in line for line in found), found)
 
+    def test_too_many_places_to_compare(self):
+        text = " ".join(["x"] * 15) + "."
+        found = errors(answer(["x x"] * 8), text)
+        self.assertTrue(any("too many places" in line for line in found), found)
+
     def test_rest_removes_the_chosen_places(self):
         text = "The kit is free and open. Support is free."
         found = errors(answer(["free", "The kit is free and open.", "Support is"]), text)
@@ -349,9 +354,14 @@ class NoSpaces(unittest.TestCase):
                              ("データベースも不要", "トークン不要でデータベースも不要"),
                              ("ทำงานออฟไลน์", "ใช้ฟรีและทำงานออฟไลน์"),
                              ("Docker", "支持Docker和免费试用"),
-                             ("30天免费", "包含30天免费试用")):
+                             ("30天免费", "包含30天免费试用"),
+                             ("ﾃﾞｰﾀ", "ｶﾗｳﾄﾞﾃﾞｰﾀ")):
             with self.subTest(clause=clause):
                 self.assertEqual(errors(answer([clause]), text), [])
+
+    def test_found_when_only_the_clause_edge_has_no_spaces(self):
+        # The clause starts with Han and the claim has a Latin letter beside it: the clause's own side decides.
+        self.assertEqual(errors(answer(["免费"]), "Docker免费试用"), [])
 
     def test_still_refused(self):
         for clause, text in (("not", CLAIM), ("a", CLAIM), ("base are needed", CLAIM),
@@ -390,6 +400,10 @@ class OldRun(unittest.TestCase):
 
     def test_absent_field_plain_note(self):
         r = V.verdict_row("C-001", dict(prove(None), note="The config file."), disprove("no"))
+        self.assertFalse(r["partial"])
+
+    def test_absent_field_lower_case_partial_note(self):
+        r = V.verdict_row("C-001", dict(prove(None), note="The page gives a partial list of features."), disprove("no"))
         self.assertFalse(r["partial"])
 
     def test_absent_field_impartial_note(self):
