@@ -99,6 +99,33 @@ func TestARefusedCommandStaysRedBesideAnUnknownRun(t *testing.T) {
 	}
 }
 
+// The call is named as it ran, so with text nobody cited (a leading cd): a key of the person's own in it, registered after
+// the call, is hidden, and hidden before the text is cut short (a part of a key no longer matches it).
+func TestTheCallNamedShowsNoOwnKey(t *testing.T) {
+	key := "Xk9mZ2vQw7Lp" + "3Rt8Yb5N"
+	for _, pad := range []int{0, 45, 60, 105, 112} { // whole, over the audit's cut (60) and over claims hash's (120)
+		line := "cd " + strings.Repeat("d", pad) + "/" + key + " && echo a"
+		dir, tp := auditSession(t, []auditCall{{id: "toolu_k", cmd: line, out: "a\n", noCwd: true}})
+		chdirTest(t, dir)
+		if code := run([]string{"keys", "add", "mine"}, strings.NewReader(key+"\n"), discard{}, discard{}); code != 0 {
+			t.Fatalf("keys add: %d", code)
+		}
+		a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"a","kind":"process","evidence":[{"command":"echo a","output_sha256":"`+sha("a\n")+`"}]}`))
+		for _, s := range []string{hashSays(t, "echo a"), a["reason"] + a["systemMessage"]} {
+			if strings.Contains(s, key[:4]) {
+				t.Errorf("pad %d: the key, or its start, is shown: %q", pad, s)
+			}
+			want := "the folder it ran in is not known"
+			if pad == 0 { // an absolute folder: the sentence for another folder, which showed it too
+				want = " ran in /[REDACTED"
+			}
+			if !strings.Contains(s, want) {
+				t.Errorf("pad %d: %q", pad, s)
+			}
+		}
+	}
+}
+
 // A run in a folder that is known, but that no literal `cd` can name, is not said to be in an unknown one.
 func TestAKnownFolderIsNotSaidToBeUnknown(t *testing.T) {
 	dir, _ := auditSession(t, []auditCall{{id: "toolu_q", cmd: "echo a", out: "a\n", cwd: "it's"}})

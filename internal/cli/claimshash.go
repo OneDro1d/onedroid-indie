@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
-	"github.com/OneDro1d/onedroid-indie/redact"
 )
 
 // claimsHash: `onedroid claims hash '<command>'` prints the sha256 of what the session's last run of exactly that
@@ -52,16 +51,17 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid claims hash: cannot tell which folder this is (", err, "): cd into a folder that exists, then ask again")
 		return 1
 	}
-	show := shorten(redact.Redact(cited), 120)
+	clean := scrubber(s) // the person's own keys too, and before anything is cut short: a cut secret no longer matches
+	show := shorten(clean(cited), 120)
 	// the same decision as the turn audit's (matchRuns): the newest run of exactly this text, in this folder
 	rs := matchRuns(entries, transcriptOutputs(session), cited, dir, 0)
 	if len(rs.runs) == 0 {
 		if rs.elseDir != "" {
-			fmt.Fprintf(stderr, "onedroid claims hash: `%s` ran in %s, not in %s (a cd in an earlier call moved it): ask for it, and cite it, as `%s`\n", show, rs.elseDir, dir, redact.Redact(rs.elseCite))
+			fmt.Fprintf(stderr, "onedroid claims hash: `%s` ran in %s, not in %s (a cd in an earlier call moved it): ask for it, and cite it, as `%s`\n", show, clean(rs.elseDir), clean(dir), clean(rs.elseCite))
 			return 1
 		}
 		if rs.unknownSeq > 0 {
-			ran := rs.unknown(func(c string) string { return shorten(redact.Redact(c), 120) })
+			ran := rs.unknown(func(c string) string { return shorten(clean(c), 120) })
 			fmt.Fprintf(stderr, "onedroid claims hash: %s: run what you cite in a message with no other call, then ask again\n", ran)
 			return 1
 		}
@@ -84,7 +84,7 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "%s\n(the sha256 of what `%s` printed at record #%d, as Claude Code recorded it: cite it as its output_sha256)\n",
 		hex.EncodeToString(sum[:]), show, r.en.Sequence)
 	if rs.elseSeq > r.en.Sequence { // a newer run of the same text, after a cd: this hash is not of that one
-		fmt.Fprintf(stdout, "(a later run of it, record #%d, ran in %s: for that one, ask for and cite `%s`)\n", rs.elseSeq, rs.elseDir, redact.Redact(rs.elseCite))
+		fmt.Fprintf(stdout, "(a later run of it, record #%d, ran in %s: for that one, ask for and cite `%s`)\n", rs.elseSeq, clean(rs.elseDir), clean(rs.elseCite))
 	}
 	return 0
 }
