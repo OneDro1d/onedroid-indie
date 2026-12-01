@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for toolkit/lister.py: turning the model's proposals into claims.jsonl.
+
+The model only proposes; this code decides.
+"""
+import importlib.util
+import os
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLKIT = os.path.dirname(HERE)
+MARKER_RULE = {"kind": "markers", "files": "*", "start": "claims-register:start", "end": "claims-register:end"}
+
+
+def _load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(TOOLKIT, file))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+L = _load("locate", "locate.py")
+LI = _load("lister", "lister.py")
+
+
+PAGE_A = "# Home\nWe test every build.\nRuns are sealed before they start.\nOur runner is MIT licensed.\n"
+PAGE_B = "# Pricing\nThe free tier has 100 runs.\nRuns are sealed before they start.\n"
+
+
+def sources():
+    return [("https://ex.com/a.md", L.Source("a.md", PAGE_A)), ("https://ex.com/b.md", L.Source("b.md", PAGE_B))]
+
+
+PREVIOUS = [
+    {"id": "C-001", "claim": "We test every build.", "sources": [], "kind": "process", "checkability": "B", "status": "new"},
+    {"id": "C-003", "claim": "Our runner is Apache licensed.", "sources": [], "kind": "licence", "checkability": "A", "status": "new"},
+    {"id": "C-007", "claim": "The free tier has 50 runs.", "sources": [], "kind": "number", "checkability": "A", "status": "new"},
+]
+
+
+class Assemble(unittest.TestCase):
+    def test_kept_reworded_new_absent(self):
+        out = LI.assemble(PREVIOUS, sources(), {
+            "reworded": [{"prev_id": "C-003", "text": "Our runner is MIT licensed."}],
+            "new": [{"text": "Runs are sealed before they start.", "kind": "process", "checkability": "A"}],
+        }, id_high_water=9)
+        by_id = {c["id"]: c for c in out["claims"]}
+        self.assertEqual(by_id["C-001"]["status"], "kept")
+        self.assertEqual((by_id["C-003"]["status"], by_id["C-003"]["claim"], by_id["C-003"]["kind"]),
+                         ("reworded", "Our runner is MIT licensed.", "licence"))
+        self.assertEqual(by_id["C-010"]["status"], "new")
+        self.assertEqual(len(by_id["C-010"]["sources"]), 2)          # one claim, every place it occurs
+        self.assertEqual(out["absent"], ["C-007"])
+        self.assertEqual(out["id_high_water"], 10)
+        self.assertEqual([c["id"] for c in out["claims"]], ["C-001", "C-003", "C-010"])
+
+    def test_new_ids_start_above_the_high_water_not_above_the_previous_max(self):
+        out = LI.assemble(PREVIOUS, sources(), {"new": [
+            {"text": "Runs are sealed before they start.", "kind": "process", "checkability": "A"}]}, id_high_water=40)
+        self.assertIn("C-041", {c["id"] for c in out["claims"]})
+        with self.assertRaises(ValueError):
+            LI.assemble(PREVIOUS, sources(), {}, id_high_water=5)    # below an id in the previous run: never reuse
+
+    def test_new_ids_in_source_order_then_line(self):
+        out = LI.assemble([], sources(), {"new": [
+            {"text": "The free tier has 100 runs.", "kind": "number", "checkability": "A"},
+            {"text": "Our runner is MIT licensed.", "kind": "licence", "checkability": "A"},
+            {"text": "We test every build.", "kind": "process", "checkability": "B"},
+        ]}, id_high_water=0)
+        self.assertEqual([c["claim"] for c in out["claims"]],
+                         ["We test every build.", "Our runner is MIT licensed.", "The free tier has 100 runs."])
+
+    def test_paraphrase_is_rejected_not_listed(self):
+        out = LI.assemble([], sources(), {"new": [
+            {"text": "Every build is tested by us.", "kind": "process", "checkability": "B"}]}, id_high_water=0)
+        self.assertEqual(out["claims"], [])
+        self.assertEqual(out["rejects"], [{"proposed_text": "Every build is tested by us.", "reason": "not-verbatim"}])
+
+    def test_new_text_equal_to_a_carried_claim_is_a_duplicate(self):
+        out = LI.assemble(PREVIOUS, sources(), {"new": [
+            {"text": "We  test every\nbuild.", "kind": "process", "checkability": "B"}]}, id_high_water=9)
+        self.assertEqual([r["reason"] for r in out["rejects"]], ["duplicate"])
+
+    def test_two_new_proposals_with_the_same_text_are_one_claim(self):
+        out = LI.assemble([], sources(), {"new": [
+            {"text": "Runs are sealed before they start.", "kind": "process", "checkability": "A"},
+            {"text": "Runs are sealed  before they start.", "kind": "process", "checkability": "A"}]}, id_high_water=0)
+        self.assertEqual(len(out["claims"]), 1)
+
+    def test_reworded_must_name_a_missing_previous_claim(self):
+        out = LI.assemble(PREVIOUS, sources(), {"reworded": [
+            {"prev_id": "C-001", "text": "Runs are sealed before they start."},     # C-001 is still kept
+            {"prev_id": "C-999", "text": "Runs are sealed before they start."}]}, id_high_water=9)
+        self.assertEqual([r["reason"] for r in out["rejects"]], ["not-a-candidate", "not-a-candidate"])
+
+    def test_two_rewordings_of_one_id_keep_the_closer_one(self):
+        out = LI.assemble(PREVIOUS, sources(), {"reworded": [
+            {"prev_id": "C-007", "text": "Runs are sealed before they start."},
+            {"prev_id": "C-007", "text": "The free tier has 100 runs."}]}, id_high_water=9)
+        by_id = {c["id"]: c for c in out["claims"]}
+        self.assertEqual(by_id["C-007"]["claim"], "The free tier has 100 runs.")
+        self.assertEqual(by_id["C-010"]["claim"], "Runs are sealed before they start.")   # the other becomes new
+        self.assertEqual(by_id["C-010"]["status"], "new")
+
+    def test_proposal_inside_an_excluded_block_is_rejected(self):
+        text = "Line one.\n<!-- claims-register:start -->\nWe never sell data.\n<!-- claims-register:end -->\n"
+        srcs = [("https://ex.com/i.md", L.Source("i.md", text, rules=[MARKER_RULE]))]
+        out = LI.assemble([], srcs, {"new": [{"text": "We never sell data.", "kind": "conduct", "checkability": "B"}]},
+                          id_high_water=0)
+        self.assertEqual(out["rejects"][0]["reason"], "in-excluded-block")
+
+    def test_a_paraphrase_of_an_excluded_line_is_only_not_verbatim(self):
+        text = "Line one.\n<!-- claims-register:start -->\nWe never sell data.\n<!-- claims-register:end -->\n"
+        srcs = [("https://ex.com/i.md", L.Source("i.md", text, rules=[MARKER_RULE]))]
+        out = LI.assemble([], srcs, {"new": [{"text": "We do not sell data.", "kind": "conduct", "checkability": "B"}]},
+                          id_high_water=0)
+        self.assertEqual(out["rejects"][0]["reason"], "not-verbatim")
+
+    def test_a_rewording_from_an_excluded_block_is_named_too(self):
+        text = "Line one.\n<!-- claims-register:start -->\nWe never sell data.\n<!-- claims-register:end -->\n"
+        srcs = [("https://ex.com/i.md", L.Source("i.md", text, rules=[MARKER_RULE]))]
+        previous = [{"id": "C-001", "claim": "We don't sell data.", "sources": [], "kind": "conduct", "checkability": "B", "status": "new"}]
+        out = LI.assemble(previous, srcs, {"reworded": [{"prev_id": "C-001", "text": "We never sell data."}]}, id_high_water=1)
+        self.assertEqual(out["rejects"][0]["reason"], "in-excluded-block")
+
+    def test_an_empty_rewording_is_rejected_not_a_crash(self):
+        out = LI.assemble(PREVIOUS, sources(), {"reworded": [{"prev_id": "C-003", "text": "  "}]}, id_high_water=7)
+        self.assertEqual(out["rejects"][0]["reason"], "empty")
+
+    def test_bad_kind_or_checkability_is_rejected(self):
+        out = LI.assemble([], sources(), {"new": [
+            {"text": "We test every build.", "kind": "opinion", "checkability": "A"},
+            {"text": "Our runner is MIT licensed.", "kind": "licence", "checkability": "D"}]}, id_high_water=0)
+        self.assertEqual([r["reason"] for r in out["rejects"]], ["bad-kind", "bad-checkability"])
+
+
+if __name__ == "__main__":
+    unittest.main()
