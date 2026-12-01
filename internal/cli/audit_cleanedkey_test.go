@@ -23,7 +23,7 @@ func keyPart(s, key string) string {
 
 // A folder is computed from the call's `cd` (filepath.Clean), and a key that Clean changes no longer matches the key
 // the person registered: `cd /srv/A//B && echo a` was said to have run "in /srv/A/B" (trilix's check of f6c531f, 1 Dec
-// 2026; the same in v0.4.0). No part of a key is in what `claims hash` and the turn audit print, whatever its shape.
+// 2026; the same in v0.4.0). No part of a key is in what `claims hash` and the turn audit print, for the shapes below.
 func TestNoPartOfAnOwnKeyIsShownInAFolder(t *testing.T) {
 	a, b := "Xk9mZ2vQ"+"w7", "Lp3Rt"+"8Yb5N"
 	keys := map[string]string{
@@ -103,12 +103,69 @@ func TestNoPartOfAnOwnKeyIsShownFromAnEarlierCd(t *testing.T) {
 	}
 }
 
-// A folder with no key in it is still named, and how to cite the run there: that is what the message is for. A key
-// elsewhere in an earlier call is no reason to hide a folder it is not in.
+// The ways into a folder that are more than `cd <word>` (trilix's check of 2cf6507): each is a command of an earlier
+// call, or the start of the call itself.
+func TestNoPartOfAnOwnKeyIsShownHoweverTheFolderWasReached(t *testing.T) {
+	a, b := "Xk9mZ2vQ"+"w7", "Lp3Rt"+"8Yb5N"
+	keys := []string{a + "//" + b, a + b + "/", a + "/./" + b}
+	ways := []string{
+		"cd \\\nKEY", "cd\\\n KEY", "cd 2>&1 KEY", "cd &>/dev/null KEY", "\"cd\" KEY", "cd $(true; echo KEY)",
+		"cd $'a\\'b'/../KEY", "D=KEY; cd $D", "for d in KEY; do cd $d; done", "mkdir -p KEY && cd \"$_\"", "chdir KEY",
+		"eval 'cd KEY'", "cd \"KEY\"", "true; cd KEY", "cd KEY && ls", "builtin cd KEY", "pushd KEY",
+	}
+	for _, key := range keys {
+		folder := strings.TrimSuffix(strings.NewReplacer("//", "/", "/./", "/").Replace(key), "/")
+		for _, w := range ways {
+			for _, hash := range []string{sha("a\n"), sha("z\n")} {
+				line := strings.ReplaceAll(w, "KEY", key)
+				dir, tp := auditSession(t, []auditCall{
+					{id: "toolu_c", cmd: line, out: ""},
+					{id: "toolu_1", cmd: "echo a", out: "a\n", cwd: folder},
+				})
+				chdirTest(t, dir)
+				if code := run([]string{"keys", "add", "mine"}, strings.NewReader(key+"\n"), discard{}, discard{}); code != 0 {
+					t.Fatalf("keys add: %d", code)
+				}
+				var o, e bytes.Buffer
+				run([]string{"claims", "hash", "echo a"}, nil, &o, &e)
+				au := stopWith(t, dir, tp, block(`{"id":"C-001","text":"a","kind":"process","evidence":[{"command":"echo a","output_sha256":"`+hash+`"}]}`))
+				for from, s := range map[string]string{"claims hash": o.String() + e.String(), "the audit": au["reason"] + au["systemMessage"]} {
+					if s == "" {
+						t.Errorf("%q: %s says nothing", line, from)
+					}
+					if p := keyPart(s, key); p != "" {
+						t.Errorf("%q: %s shows %q of the key: %q", line, from, p, s)
+					}
+				}
+			}
+		}
+	}
+}
+
+// One audit scrubs a text once, however many rows come to it, and each text gets its own answer.
+func TestMemoScrubsATextOnce(t *testing.T) {
+	calls := map[string]int{}
+	f := memo(func(s string) string { calls[s]++; return s + "!" })
+	for i := 0; i < 3; i++ {
+		for _, s := range []string{"a", "b", ""} {
+			if got := f(s); got != s+"!" {
+				t.Errorf("memo(%q) = %q", s, got)
+			}
+		}
+	}
+	for s, n := range calls {
+		if n != 1 {
+			t.Errorf("%q was scrubbed %d times", s, n)
+		}
+	}
+}
+
+// A key in a command that moves no folder is no reason to hide one: a folder with no key in any command that moves is
+// still named, and how to cite the run there. That is what the message is for.
 func TestAFolderWithoutAKeyIsStillShown(t *testing.T) {
 	key := "Xk9mZ2vQw7//" + "Lp3Rt8Yb5N"
 	dir, _ := auditSession(t, []auditCall{
-		{id: "toolu_k", cmd: "cd sub && echo " + key, out: "x\n"},
+		{id: "toolu_k", cmd: "echo " + key, out: "x\n"},
 		{id: "toolu_1", cmd: "cd plain && echo a", out: "a\n"},
 	})
 	chdirTest(t, dir)
