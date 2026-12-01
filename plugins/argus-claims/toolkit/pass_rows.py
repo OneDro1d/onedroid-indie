@@ -2,7 +2,7 @@
 """VR-04 on a grading answer ("the grader's inputs"; ; 00-overview VR-04).
 
     errors(kind, answer, batch_ids, claims=None) -> [message, ...] kind = "prove" | "disprove"; [] = valid
-    claims = the batch's (id, claims.jsonl line) pairs, as grade_request.claims gives them; required for a disprove
+    claims = the batch's (id, claims.jsonl line) pairs, as grade_request.claims gives them; required for both passes
     answer: a side may quote "" only for a page the claim's own text names (gates._page_gone), read from its own row
 
 Every problem it can see in one pass is reported, in a fixed order (the answer, the ids, then each row's fields in schema
@@ -25,13 +25,77 @@ import gates as G  # noqa: E402
 EVIDENCE = ("artefact", "restated", "none")
 CONTRADICTION = ("yes", "no", "unverifiable")
 CONFIDENCE = ("high", "medium", "low")
-FIELDS = {"prove": ("id", "evidence", "refs", "note"),
+FIELDS = {"prove": ("id", "evidence", "refs", "note", "uncovered"),
           "disprove": ("id", "contradiction", "confidence", "refs", "sides", "note")}
 HIDDEN = {"Cc", "Cf", "Zl", "Zp"}  # control and invisible format characters, line and paragraph separators
 FORMS = "sources/<file>#L<n>[-<m>], repo/<path>#L<n>[-<m>], <https URL>#<status>"
 LABEL = re.compile(r"(?:^|\s)L[0-9]+\| ")  # a corpus or repo_read line label as a copy writes it (review 9 #15)
-CLAIMS_NEEDED = ("a disprove answer needs its batch's claims: (id, claims.jsonl line) for every batch id "
+CLAIMS_NEEDED = ("an answer needs its batch's claims: (id, claims.jsonl line) for every batch id "
                  "(grade_request.claims)")
+PARTIAL_WORD = re.compile(r"\bPARTIAL\b")  # capitals only: "partially" or "a partial list" is ordinary prose
+COPY_EXACTLY = ("not found in the claim; each clause must be copied exactly from the claim, including any Markdown "
+                "marks (**, backticks, links)")
+
+
+def _fold(text):
+    return " ".join(text.split())
+
+
+def _clause_pattern(clause):
+    """The clause on word boundaries: a clause that starts or ends with a letter or digit can't start or end inside a
+    word ("not" never matches in "notary"), and no clause starts or ends inside a Markdown mark ("no token" is not in
+    "**no token**": the clause is copied with its marks)."""
+    head = (r"(?<![^\W_])" if clause[:1].isalnum() else "") + r"(?<![*_`~\[])"
+    tail = (r"(?![^\W_])" if clause[-1:].isalnum() else "") + r"(?![*_`~\]])"
+    return re.compile(head + re.escape(clause) + tail)
+
+
+def _uncovered(label, row, grade, claim_text):
+    """The uncovered clauses: a list of clauses copied from the claim, none overlapping, never the whole claim, and
+    only on an artefact row. Messages never echo a clause."""
+    if "uncovered" not in row:
+        return [f"{label}: uncovered: missing"]
+    value = row["uncovered"]
+    if not isinstance(value, list) or not all(isinstance(c, str) for c in value):
+        return [f"{label}: uncovered: must be a list of clauses copied from the claim ([] when every clause is backed)"]
+    out = []
+    note = row.get("note")
+    if not value:
+        if isinstance(note, str) and PARTIAL_WORD.search(note):
+            out.append(f"{label}: uncovered: the note says PARTIAL; list the clauses no reference backs in uncovered")
+        return out
+    if grade in ("restated", "none"):
+        out.append(f"{label}: uncovered: only an artefact row lists clauses; a {grade} row has []")
+    if not isinstance(claim_text, str):
+        return out
+    claim = _fold(claim_text)
+    spans = []
+    for i, raw in enumerate(value):
+        clause = _fold(raw)
+        if not any(ch.isalnum() for ch in clause):
+            out.append(f"{label}: uncovered[{i}]: must hold a letter or digit")
+            spans.append(None)
+            continue
+        m = _clause_pattern(clause).search(claim)
+        if m is None:
+            out.append(f"{label}: uncovered[{i}]: {COPY_EXACTLY}")
+        spans.append((clause, m.span() if m else None))
+    for i, a in enumerate(spans):
+        for j in range(i + 1, len(spans)):
+            b = spans[j]
+            if a is None or b is None:
+                continue
+            inside = a[0] in b[0] or b[0] in a[0]
+            crossing = a[1] and b[1] and a[1][0] < b[1][1] and b[1][0] < a[1][1]
+            if inside or crossing:
+                out.append(f"{label}: uncovered[{j}]: overlaps uncovered[{i}]; list each clause once")
+    if not out:
+        rest = claim
+        for clause, _span in spans:
+            rest = _clause_pattern(clause).sub(" ", rest)
+        if not any(ch.isalnum() for ch in rest):
+            out.append(f"{label}: uncovered: the clauses cover the whole claim; grade it restated or none instead")
+    return out
 STATUS_ONLY = 'only a side for a page the claim names that answers 4xx or 5xx may quote ""'
 UNENCODABLE = "{} holds text UTF-8 can't encode (a lone surrogate)"  # review 15 #07: never the text itself
 
@@ -158,6 +222,8 @@ def _row(kind, label, row, claim_text=None):
         out.append(f"{label}: note: must hold a letter or digit")
     elif not _encodable(note):
         out.append(f"{label}: note: {UNENCODABLE.format('').strip()}")  # "C-001: note: holds text UTF-8 can't ..."
+    if kind == "prove":
+        out += _uncovered(label, row, grade, claim_text)
     extra = set(row) - set(FIELDS[kind])
     schema = set(FIELDS["prove"]) | set(FIELDS["disprove"])
     for field in sorted(extra & schema):  # our own field names may be named
@@ -191,9 +257,7 @@ def errors(kind, answer, batch_ids, claims=None):
         raise ValueError(f"kind must be prove or disprove, not {kind!r}")
     batch_ids = list(batch_ids)
     texts = None if claims is None else _claim_texts(claims)
-    if claims is not None and texts is None and kind == "prove":
-        raise ValueError("claims must be a list of (id, claims.jsonl line) pairs")
-    if kind == "disprove" and (texts is None or any(cid not in texts for cid in batch_ids)):
+    if texts is None or any(cid not in texts for cid in batch_ids):
         raise ValueError(CLAIMS_NEEDED)
     if not isinstance(answer, dict) or not isinstance(answer.get("rows"), list):
         return ["answer: must be an object with only rows, a list of rows"]

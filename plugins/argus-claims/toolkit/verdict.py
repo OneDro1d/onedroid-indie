@@ -65,13 +65,18 @@ def verdict_row(cid, prove_row, disprove_row, ruling=None, low_rule="confidence-
         note = str(disprove_row.get("note", ""))
         low = bool(LOW_WORD.search(note)) and bool(CONFIDENCE_WORD.search(note))
 
+    # Partly proven: EVIDENCED with clauses the prove pass found no evidence for, and no ruling. The verdict word stays
+    # EVIDENCED. A row from a run before the field existed reads as [] (fully covered).
+    uncovered = prove_row.get("uncovered")
+    partial = verdict == "EVIDENCED" and isinstance(uncovered, list) and bool(uncovered) and not ruled
+
     # Sent to the witness's judge: an EVIDENCED or CONTRADICTED row that isn't withdrawn, unless it is an unruled
-    # low-confidence contradiction. A ruling to EVIDENCED or CONTRADICTED sends it.
+    # low-confidence contradiction or partly proven. A ruling to EVIDENCED or CONTRADICTED sends it.
     # Verdict rows only; the register never carries it.
-    to_judge = verdict in ("EVIDENCED", "CONTRADICTED") and not withdrawn and (ruled or not low)
+    to_judge = verdict in ("EVIDENCED", "CONTRADICTED") and not withdrawn and (ruled or not (low or partial))
 
     return {"id": cid, "verdict": verdict, "low_confidence": low, "withdrawn": withdrawn, "ruled": ruled,
-            "rule": low_rule, "to_judge": to_judge}
+            "rule": low_rule, "partial": partial, "to_judge": to_judge}
 
 
 def verdicts(claim_ids, prove, disprove, judge=None, low_rule="confidence-field", private=None):
@@ -97,6 +102,7 @@ def counts(rows):
     if c.get(PRIVATE):
         out[PRIVATE] = c[PRIVATE]
     out["low"] = sum(1 for r in shown if r["low_confidence"])
+    out["partial"] = sum(1 for r in shown if r.get("partial"))
     out["total"] = len(shown)
     out["withdrawn"] = len(rows) - len(shown)
     return out

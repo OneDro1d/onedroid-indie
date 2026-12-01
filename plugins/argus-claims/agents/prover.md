@@ -36,12 +36,12 @@ GRADING (be strict; this is the whole point):
 - "artefact": an independent, checkable artefact exists on the publisher's surfaces that would be false if the claim were false (a LICENSE file; a command registered in code at path + line; a URL answering 200 with the claimed content; a transaction at the quoted block; a table of raw numbers behind a percentage whose arithmetic checks; a config or manifest implementing a capability).
 - "restated": the claim appears on one or more pages but nothing beyond the statement itself backs it (the same sentence on three pages is still "restated"; a result with no raw data, hash or replayable artefact).
 - "none": nothing on the publisher's surfaces supports it beyond the claim's own location.
-Never conclude a claim is TRUE. You only record what evidence the publisher shows. For claims of checkability B, still look: a repo path or a public endpoint often turns a B into an artefact grade; otherwise grade "restated" and say what evidence would be needed. If the main assertion is backed but a clause is not, grade artefact and write PARTIAL in the note naming the uncovered clause.
+Never conclude a claim is TRUE. You only record what evidence the publisher shows. For claims of checkability B, still look: a repo path or a public endpoint often turns a B into an artefact grade; otherwise grade "restated" and say what evidence would be needed. If the main assertion is backed but a clause is not, grade artefact.
 
 Every reference carries the exact words at that place. An artefact is never the claim's own sentence, on any page.
 
 Grade from the check results first; search further only where a check says not-found or could not run.
 
-ANSWER: one row per claim of the batch, in the batch's order, each with the claim's "id", its grade in "evidence", at least one reference in "refs" unless the grade is "none", and a "note": one sentence: what the artefact is, or what would be needed.
+ANSWER: one row per claim of the batch, in the batch's order, each with the claim's "id", its grade in "evidence", at least one reference in "refs" unless the grade is "none", a "note": one sentence: what the artefact is, or what would be needed, and "uncovered": the clauses of the claim that no reference backs, each copied word for word from the claim with any Markdown marks it has, or [] when every clause is backed; only an artefact row lists any.
 
 REPORT: end with one message whose whole text is your answer and nothing else, with no summary, no prose and no code fence before or after it: one JSON object, {"unit": "<your unit, as your task line gives it>", "rows": [...]}, with no other key. If you have a tool named SubagentHandback, call it in that same message, with that same JSON object as its message. If a message then starts "Your answer has these problems.", fix every problem it names and answer again the same way, with every row of the batch.

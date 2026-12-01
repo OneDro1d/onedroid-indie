@@ -105,13 +105,19 @@ class ToJudge(unittest.TestCase):
                     for confidence in (None, "low", "high"):
                         for ruling in rulings:
                             for private in (None, PRIVATE):
-                                d = disprove(contradiction, confidence)
-                                r = V.verdict_row("C-001", prove(evidence), d, ruling=ruling, low_rule=low_rule,
-                                                  private=private)
-                                self.assertIn("to_judge", r)
-                                self.assertIs(type(r["to_judge"]), bool, (low_rule, evidence, contradiction,
-                                                                          confidence, ruling, private))
-                                n += 1
+                                for uncovered in (None, [], ["No token"]):
+                                    d = disprove(contradiction, confidence)
+                                    p = prove(evidence)
+                                    if uncovered is not None:
+                                        p["uncovered"] = uncovered
+                                    r = V.verdict_row("C-001", p, d, ruling=ruling, low_rule=low_rule,
+                                                      private=private)
+                                    case = (low_rule, evidence, contradiction, confidence, ruling, private, uncovered)
+                                    self.assertIn("to_judge", r)
+                                    self.assertIs(type(r["to_judge"]), bool, case)
+                                    self.assertIn("partial", r)
+                                    self.assertIs(type(r["partial"]), bool, case)
+                                    n += 1
         self.assertGreater(n, 100)
 
 

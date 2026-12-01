@@ -57,7 +57,7 @@ def cid(n):
 
 
 def prove_row(i, note="Nothing found."):
-    return {"id": i, "evidence": "none", "refs": [], "note": note}
+    return {"id": i, "evidence": "none", "uncovered": [], "refs": [], "note": note}
 
 
 def disprove_row(i):
@@ -65,7 +65,7 @@ def disprove_row(i):
 
 
 def g3_row(i):  # VR-04-clean, but G3 fails it: the quote isn't at that line
-    return {"id": i, "evidence": "artefact", "refs": [{"ref": "sources/page.html#L2", "quote": "We build houses."}],
+    return {"id": i, "evidence": "artefact", "uncovered": [], "refs": [{"ref": "sources/page.html#L2", "quote": "We build houses."}],
             "note": "The page says so."}
 
 
