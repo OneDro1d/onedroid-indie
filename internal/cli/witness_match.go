@@ -132,6 +132,9 @@ func matchCommand(summary, claimed string) (found, cut, afterCut bool) {
 // fullCmds caches Claude Code's transcript commands by transcript path.
 var fullCmds = map[string]map[string]string{}
 
+// fullCmdsLeftOut says, by the same path, that the read of it left a command out (verdict.FullCommandsLeftOut).
+var fullCmdsLeftOut = map[string]bool{}
+
 // transcriptCommands returns the full Bash commands of the session's Claude Code transcript, by tool_use id.
 func transcriptCommands(session string) (map[string]string, error) {
 	path, err := verdict.TranscriptPath(session)
@@ -141,12 +144,18 @@ func transcriptCommands(session string) (map[string]string, error) {
 	if m, ok := fullCmds[path]; ok {
 		return m, nil
 	}
-	m, err := verdict.FullCommands(path)
+	m, leftOut, err := verdict.FullCommandsLeftOut(path)
 	if err != nil {
 		return nil, err
 	}
-	fullCmds[path] = m
+	fullCmds[path], fullCmdsLeftOut[path] = m, leftOut
 	return m, nil
+}
+
+// transcriptLeftOut says whether transcriptCommands left a command of the session out.
+func transcriptLeftOut(session string) bool {
+	path, err := verdict.TranscriptPath(session)
+	return err == nil && fullCmdsLeftOut[path]
 }
 
 // transcriptCallDirs returns the folder each Bash call of the session ran in, by tool_use id, from Claude Code's

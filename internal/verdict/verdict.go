@@ -907,36 +907,44 @@ func scanAssistant(transcript string, fn func(l line, b block)) (cut bool, err e
 // space folded; a witness reads the rest, and the line structure, from this (folding it to compare with the record).
 // The transcript is Claude Code's, not the signed record: the caller says so.
 func FullCommands(transcript string) (map[string]string, error) {
+	cmds, _, err := FullCommandsLeftOut(transcript)
+	return cmds, err
+}
+
+// FullCommandsLeftOut is FullCommands, and says whether it left a Bash command out: the transcript is longer than it
+// reads, a command is longer than it keeps, or an id has lines that differ. What it left out is not known.
+func FullCommandsLeftOut(transcript string) (cmds map[string]string, leftOut bool, err error) {
 	pre, err := os.Stat(transcript)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !pre.Mode().IsRegular() {
-		return nil, fmt.Errorf("the transcript is not a regular file")
+		return nil, false, fmt.Errorf("the transcript is not a regular file")
 	}
 	f, err := os.Open(transcript)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("the transcript is not a regular file")
+		return nil, false, fmt.Errorf("the transcript is not a regular file")
 	}
 	// A long session outgrows the limit: read its end, where the latest calls are, and drop a first line the cut split.
 	skipFirst := false
 	if fi.Size() > MaxTranscriptBytes {
 		if _, err := f.Seek(fi.Size()-MaxTranscriptBytes-1, io.SeekStart); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		var prev [1]byte
 		if _, err := io.ReadFull(f, prev[:]); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		skipFirst = prev[0] != '\n'
+		leftOut = true
 	}
 	out := map[string]string{}
 	seen, conflict := map[string]bool{}, map[string]bool{}
@@ -958,10 +966,14 @@ func FullCommands(transcript string) (map[string]string, error) {
 		for _, b := range blocks {
 			if b.Type == "tool_use" && b.ID != "" && b.Name != "Bash" { // the id of another tool's call too: unknown
 				conflict[b.ID] = true
+				if out[b.ID] != "" {
+					leftOut = true
+				}
 				delete(out, b.ID)
 				continue
 			}
 			if b.Type != "tool_use" || b.Name != "Bash" || b.ID == "" || conflict[b.ID] {
+				leftOut = leftOut || b.Type == "tool_use" && b.Name == "Bash" // its id is another call's, or it has none
 				continue
 			}
 			var in struct {
@@ -970,12 +982,14 @@ func FullCommands(transcript string) (map[string]string, error) {
 			cmd := ""
 			if json.Unmarshal(b.Input, &in) == nil && in.Command != "" && len(in.Command) <= maxFullCommand {
 				cmd = redact.Redact(in.Command)
+			} else if len(in.Command) > maxFullCommand {
+				leftOut = true
 			}
 			// An id on several lines: Claude Code may write a line twice, alike (one call); lines that differ leave it
 			// unknown, so no command is taken for it.
 			if seen[b.ID] {
 				if out[b.ID] != cmd {
-					conflict[b.ID] = true
+					conflict[b.ID], leftOut = true, true
 					delete(out, b.ID)
 				}
 				continue
@@ -986,7 +1000,7 @@ func FullCommands(transcript string) (map[string]string, error) {
 			}
 		}
 	}
-	return out, sc.Err()
+	return out, leftOut, sc.Err()
 }
 
 var (
