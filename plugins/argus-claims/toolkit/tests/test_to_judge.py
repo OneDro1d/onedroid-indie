@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for the derived to_judge key on verdict rows: which rows go to a reviewer.
+"""Tests for the derived to_judge key on verdict rows: which rows go to the witness's judge.
 
 to_judge = verdict in (EVIDENCED, CONTRADICTED) and not withdrawn and (ruled or not low_confidence).
 It lives on verdict rows only, never on the public register. All data here is made up.
@@ -27,7 +27,7 @@ V = _load("verdict", "verdict.py")
 M = _load("merge_run", "merge_run.py")
 
 PRIVATE = {"holder": "Example Co", "sha256": "b" * 64, "shown": "2026-01-02", "seen_by": "a reviewer"}
-NOTE_LINE = "low-confidence contradiction, not sent to the witness"
+NOTE_LINE = "low-confidence contradiction, not for the witness's judge"
 
 
 def prove(evidence):
