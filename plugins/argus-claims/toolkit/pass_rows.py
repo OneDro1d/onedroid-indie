@@ -44,8 +44,8 @@ def _fold(text):
     return " ".join(text.split())
 
 
-NO_SPACES = ("CJK UNIFIED", "CJK COMPATIBILITY IDEOGRAPH", "HIRAGANA", "KATAKANA", "HALFWIDTH KATAKANA", "THAI",
-             "LAO", "KHMER", "MYANMAR")  # scripts written without spaces between words
+NO_SPACES = ("CJK UNIFIED", "CJK COMPATIBILITY IDEOGRAPH", "IDEOGRAPHIC", "HIRAGANA", "KATAKANA", "HALFWIDTH KATAKANA",
+             "BOPOMOFO", "THAI", "LAO", "KHMER", "MYANMAR")  # scripts written without spaces between words
 WORD_CHAR = re.compile(r"[^\W_]")
 OPEN_MARKS, CLOSE_MARKS = "*_`~[", "*_`~]"
 
@@ -66,7 +66,7 @@ def _edge_ok(inner, outer, marks):
 def _places(clause, claim):
     """Every place (start, end) of the clause in the claim on word boundaries: a clause that starts or ends with a
     letter or digit can't start or end inside a word ("not" never matches in "notary"), except at an edge where the
-    clause's or the claim's character is of a script written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar).
+    clause's or the claim's character is of a script written without spaces (NO_SPACES).
     No clause starts or ends inside a Markdown mark ("no token" is not in "**no token**": copy the marks)."""
     out, i = [], claim.find(clause)
     while clause and i != -1:

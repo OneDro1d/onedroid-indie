@@ -363,6 +363,18 @@ class NoSpaces(unittest.TestCase):
         # The clause starts with Han and the claim has a Latin letter beside it: the clause's own side decides.
         self.assertEqual(errors(answer(["免费"]), "Docker免费试用"), [])
 
+    def test_found_beside_the_marks_and_letters_named_otherwise(self):
+        # The repeat mark 々 and the zero 〇 are named IDEOGRAPHIC, not CJK; bopomofo is a script of its own. Each is
+        # tried as the clause's own edge and as the character beside it, with a Latin letter on the other side.
+        for clause, text in (("様々", "様々API対応"), ("API", "様々API対応"),
+                             ("々な", "API々な機能"), ("API", "API々な機能"),
+                             ("二〇", "二〇API対応"), ("API", "二〇API対応"),
+                             ("〇年", "API〇年版"), ("API", "API〇年版"),
+                             ("ㄅㄆ", "ㄅㄆAPI"), ("API", "ㄅㄆAPI"),
+                             ("ㄇㄈ", "APIㄇㄈ"), ("API", "APIㄇㄈ")):
+            with self.subTest(clause=clause, text=text):
+                self.assertEqual(errors(answer([clause]), text), [])
+
     def test_still_refused(self):
         for clause, text in (("not", CLAIM), ("a", CLAIM), ("base are needed", CLAIM),
                              ("платно", "Бесплатно и быстро"), ("무료", "무료로 사용 가능")):
