@@ -56,6 +56,10 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// the same decision as the turn audit's (matchRuns): the newest run of exactly this text, in this folder
 	rs := matchRuns(entries, transcriptOutputs(session), cited, dir, 0)
 	if len(rs.runs) == 0 {
+		if rs.elseDir != "" && rs.folderHidden(clean) {
+			fmt.Fprintf(stderr, "onedroid claims hash: `%s` (record #%d) ran %s: run it in this folder as its own call, then ask again\n", show, rs.elseSeq, notShown)
+			return 1
+		}
 		if rs.elseDir != "" {
 			fmt.Fprintf(stderr, "onedroid claims hash: `%s` ran in %s, not in %s (a cd in an earlier call moved it): ask for it, and cite it, as `%s`\n", show, clean(rs.elseDir), clean(dir), clean(rs.elseCite))
 			return 1
@@ -84,6 +88,10 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "%s\n(the sha256 of what `%s` printed at record #%d, as Claude Code recorded it: cite it as its output_sha256)\n",
 		hex.EncodeToString(sum[:]), show, r.en.Sequence)
 	if rs.elseSeq > r.en.Sequence { // a newer run of the same text, after a cd: this hash is not of that one
+		if rs.folderHidden(clean) {
+			fmt.Fprintf(stdout, "(a later run of it, record #%d, ran %s: this hash is not of that one)\n", rs.elseSeq, notShown)
+			return 0
+		}
 		fmt.Fprintf(stdout, "(a later run of it, record #%d, ran in %s: for that one, ask for and cite `%s`)\n", rs.elseSeq, clean(rs.elseDir), clean(rs.elseCite))
 	}
 	return 0

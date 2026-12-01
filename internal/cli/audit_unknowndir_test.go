@@ -117,7 +117,7 @@ func TestTheCallNamedShowsNoOwnKey(t *testing.T) {
 			}
 			want := "the folder it ran in is not known"
 			if pad == 0 { // an absolute folder: the sentence for another folder, which showed it too
-				want = " ran in /[REDACTED"
+				want = " ran in another folder, which is not shown"
 			}
 			if !strings.Contains(s, want) {
 				t.Errorf("pad %d: %q", pad, s)
