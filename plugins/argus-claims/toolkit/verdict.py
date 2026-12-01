@@ -65,8 +65,13 @@ def verdict_row(cid, prove_row, disprove_row, ruling=None, low_rule="confidence-
         note = str(disprove_row.get("note", ""))
         low = bool(LOW_WORD.search(note)) and bool(CONFIDENCE_WORD.search(note))
 
+    # Sent to the witness's judge: an EVIDENCED or CONTRADICTED row that isn't withdrawn, unless it is an unruled
+    # low-confidence contradiction. A ruling to EVIDENCED or CONTRADICTED sends it.
+    # Verdict rows only; the register never carries it.
+    to_judge = verdict in ("EVIDENCED", "CONTRADICTED") and not withdrawn and (ruled or not low)
+
     return {"id": cid, "verdict": verdict, "low_confidence": low, "withdrawn": withdrawn, "ruled": ruled,
-            "rule": low_rule}
+            "rule": low_rule, "to_judge": to_judge}
 
 
 def verdicts(claim_ids, prove, disprove, judge=None, low_rule="confidence-field", private=None):
