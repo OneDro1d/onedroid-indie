@@ -301,3 +301,366 @@ func TestAuditWitnessReuseTakesOnlyThisClaimsAnswer(t *testing.T) {
 		}
 	}
 }
+
+// rewrite keeps the lines f returns true for, as f leaves them.
+func (e *awEnv) rewrite(t *testing.T, f func(*witnessLine) bool) {
+	t.Helper()
+	var rows []string
+	for _, l := range e.lines(t) {
+		if f(&l) {
+			b, _ := json.Marshal(l)
+			rows = append(rows, string(b))
+		}
+	}
+	e.write(t, "witness.jsonl", strings.Join(rows, "\n")+"\n")
+}
+
+func refuseMethod(method string) func(int, awCall) (int, string) {
+	return func(_ int, c awCall) (int, string) {
+		if c.Method == method {
+			return 500, "x"
+		}
+		return 0, ""
+	}
+}
+
+// An answer that was not kept is sent again and the call is refused: it stays, with its note and its credits, whether the plan
+// matched it or only the look right before sending did. The rerun after that keeps it, and what it cost is said once.
+func TestAuditWitnessARefusedResendOfAnUnkeptAnswerKeepsIt(t *testing.T) {
+	for _, pageGone := range []bool{false, true} {
+		f := &awFake{byEvidence: true, keepCredits: 1, replayFree: map[string]bool{}}
+		e := awStart(t, f, true, true)
+		e.step(t)
+		first, _ := e.judge(t)
+		e.rewrite(t, func(l *witnessLine) bool {
+			if l.ClaimID == "C-003" && l.Method == "judge.supports" {
+				l.Note, l.Link, l.KeepCredits = "answered, not kept: x", "", 0
+			}
+			return !(pageGone && l.Method == "match.text")
+		})
+		f.refuse = refuseMethod("judge.supports")
+		if code := e.witness(t); code != 1 {
+			t.Fatalf("page gone %v: exit %d", pageGone, code)
+		}
+		l, earlier := e.judge(t)
+		if l.RecordID != first.RecordID || l.Outcome != first.Outcome || l.Credits != 11 || l.Note != "answered, not kept: x" || l.Superseded != "" || len(earlier) != 0 {
+			t.Fatalf("page gone %v: current %+v, earlier %+v", pageGone, l, earlier)
+		}
+		if c3, totals := e.reportOnly(t); !strings.Contains(c3, "[answered, not kept: x]") || !strings.Contains(totals, "judged claims 22,") {
+			t.Fatalf("page gone %v:\n%s\n%s", pageGone, c3, totals)
+		}
+		f.refuse = nil
+		if n := e.step(t); n != 1 {
+			t.Fatalf("page gone %v: %d judge calls", pageGone, n)
+		}
+		l, earlier = e.judge(t)
+		if l.RecordID != first.RecordID || l.Note != "" || l.Link == "" || l.Credits != 11 || l.KeepCredits != 1 || len(earlier) != 0 {
+			t.Fatalf("page gone %v, kept: %+v, earlier %+v", pageGone, l, earlier)
+		}
+	}
+}
+
+// The page is observed on the second step: the judgement sent with the saved lines is an earlier answer in that step, not one
+// later, and the estimate and the ceiling count the call it may cost.
+func TestAuditWitnessAJudgementIsDecidedAfterThePagesAreObserved(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	f.refuse = refuseMethod("match.text")
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	first, _ := e.judge(t)
+	if !first.answered() {
+		t.Fatalf("%+v", first)
+	}
+	f.refuse = nil
+	set := readFile(t, filepath.Join(e.runs, "a-fixture.onedroid.json"))
+	var s auditSettings
+	if err := json.Unmarshal([]byte(set), &s); err != nil {
+		t.Fatal(err)
+	}
+	low := s
+	low.MaxCredits = 10
+	e.setSettings(t, low)
+	before := len(f.checksOf(""))
+	if code := e.witness(t); code != 2 || len(f.checksOf("")) != before {
+		t.Fatalf("over the ceiling: exit %d, %d calls", code, len(f.checksOf(""))-before)
+	}
+	e.setSettings(t, s)
+	if n := e.step(t); n != 1 {
+		t.Fatalf("%d judge calls, want the 1 whose evidence changed", n)
+	}
+	for _, want := range []string{"estimate: at most 0 quote check(s) x 1 + 1 judged claim(s)", "1 of these judged claim(s) have an answer"} {
+		if !strings.Contains(e.stdout.String(), want) {
+			t.Fatalf("no %q in:\n%s", want, e.stdout.String())
+		}
+	}
+	now, earlier := e.judge(t)
+	if now.RecordID == first.RecordID || len(earlier) != 1 || earlier[0].RecordID != first.RecordID || earlier[0].Superseded != otherEvidenceAsked {
+		t.Fatalf("current %+v, earlier %+v", now, earlier)
+	}
+	if c3, _ := e.reportOnly(t); strings.Contains(c3, notAskedYet) || strings.Count(c3, otherEvidence) != 1 {
+		t.Fatalf("the report right after the step:\n%s", c3)
+	}
+	if n := e.step(t); n != 0 || strings.Contains(e.stdout.String(), "at most 0 quote") {
+		t.Fatalf("the step after that: %d calls\n%s", n, e.stdout.String())
+	}
+	// only the run's copy of a page's record is missing: its observation is known, so no judgement is counted
+	page := lineFor(e.lines(t), "", "match.text", 0)
+	if err := os.Remove(filepath.Join(e.run, "records", page.RecordID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.step(t); n != 0 || strings.Contains(e.stdout.String(), "estimate: at most") {
+		t.Fatalf("%d calls\n%s", n, e.stdout.String())
+	}
+}
+
+// The order the places are cited in is not evidence.
+func TestAuditWitnessTheSamePlacesInAnotherOrderAreTheSameEvidence(t *testing.T) {
+	e := awStart(t, &awFake{byEvidence: true}, true, true)
+	e.disproveC3(t, refIndex+","+refPricing)
+	e.step(t)
+	first, _ := e.judge(t)
+	e.disproveC3(t, refPricing+","+refIndex)
+	if c3, _ := e.reportOnly(t); strings.Contains(c3, "earlier answer") || strings.Contains(c3, notAskedYet) {
+		t.Fatalf("%s", c3)
+	}
+	if n := e.step(t); n != 0 {
+		t.Fatalf("%d calls", n)
+	}
+	if l, earlier := e.judge(t); l.RecordID != first.RecordID || len(earlier) != 0 {
+		t.Fatalf("%+v, earlier %+v", l, earlier)
+	}
+}
+
+// A step that is stopped between its first save and the resend of an answer leaves that answer in the file.
+func TestAuditWitnessASaveBeforeTheResendKeepsTheAnswer(t *testing.T) {
+	old := witnessLine{ClaimID: "C-001", Method: "judge.supports", Assertion: true, Text: "w", Outcome: "NOT_SUPPORTED", RecordID: "r", Credits: 11}
+	l := &witnessLine{ClaimID: "C-001", Method: "judge.supports", Assertion: true, Text: "w"}
+	earlier := old
+	earlier.RecordID, earlier.Superseded = "e", otherEvidenceAsked
+	a := &witnessSession{r: &auditRunData{dir: t.TempDir()}, lines: []*witnessLine{l, &earlier}, prev: map[string]witnessLine{l.key(): old}}
+	if err := a.save(); err != nil {
+		t.Fatal(err)
+	}
+	ls, err := readJSONL[witnessLine](filepath.Join(a.r.dir, "witness.jsonl"))
+	if err != nil || len(ls) != 2 || ls[0].RecordID != "r" || ls[0].Credits != 11 || ls[1].RecordID != "e" {
+		t.Fatalf("%v %+v", err, ls)
+	}
+	if l.answered() {
+		t.Fatal("the planned line was changed")
+	}
+	l.Outcome, l.RecordID = "SUPPORTED", "new"
+	if err := a.save(); err != nil {
+		t.Fatal(err)
+	}
+	if ls, _ = readJSONL[witnessLine](filepath.Join(a.r.dir, "witness.jsonl")); ls[0].RecordID != "new" {
+		t.Fatalf("%+v", ls)
+	}
+}
+
+// The witness makes a new record where a replay was expected: both answers are listed, the new one is the current one, and a
+// page's earlier answer is no observation a judgement can cite.
+func TestAuditWitnessAResendThatMakesANewRecordListsBoth(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	first, _ := e.judge(t)
+	page := lineFor(e.lines(t), "", "match.text", 0)
+	for _, id := range []string{first.RecordID, page.RecordID} {
+		if err := os.Remove(filepath.Join(e.run, "records", id+".json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.salt, f.byEvidence = "again", true
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, e.stdout.String())
+	}
+	now, earlier := e.judge(t)
+	if now.RecordID == first.RecordID || len(earlier) != 1 || earlier[0].RecordID != first.RecordID || earlier[0].Superseded != newRecordMade ||
+		earlier[0].spent() != first.spent() || now.Superseded != "" || now.Link == "" || now.Link == first.Link {
+		t.Fatalf("current %+v, earlier %+v", now, earlier)
+	}
+	var pages []witnessLine
+	for _, l := range e.lines(t) {
+		if l.Method == "match.text" && l.Page == page.Page {
+			pages = append(pages, l)
+		}
+	}
+	if len(pages) != 2 || pages[0].Superseded != "" || pages[1].RecordID != page.RecordID || pages[1].Superseded != newRecordMade {
+		t.Fatalf("%+v", pages)
+	}
+	e.reportOnly(t)
+	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
+	if strings.Count(md, "| earlier answer | "+newRecordMade+": SUPPORTED, ") != 2 {
+		t.Fatalf("%s", md)
+	}
+	if n := e.step(t); n != 0 {
+		t.Fatalf("a rerun asked %d", n)
+	}
+	if l, earlier := e.judge(t); l.RecordID != now.RecordID || len(earlier) != 1 {
+		t.Fatalf("%+v, earlier %+v", l, earlier)
+	}
+	// an earlier answer of a page, with another observation, is not what a judgement would cite
+	e.rewrite(t, func(l *witnessLine) bool {
+		if l.Method == "match.text" && l.Superseded != "" {
+			l.ObservationIDs = []string{"obs-other"}
+		}
+		return true
+	})
+	if c3, _ := e.reportOnly(t); strings.Contains(c3, notAskedYet) || !strings.Contains(c3, now.Link) {
+		t.Fatalf("%s", c3)
+	}
+}
+
+// settleJudge, case by case.
+func TestAuditWitnessSettleJudge(t *testing.T) {
+	q := witnessLine{ClaimID: "C-001", Method: "judge.supports", Assertion: true, Text: "w"}
+	ans := func(id, evidence, note string) witnessLine {
+		l := q
+		l.Outcome, l.RecordID, l.Evidence, l.Note = "SUPPORTED", id, evidence, note
+		return l
+	}
+	for _, tc := range []struct {
+		name    string
+		line    witnessLine
+		prev    *witnessLine
+		changed bool
+		answer  string // the record id of the line, "" for one that is to be sent
+		earlier string // the record id of the one earlier answer, "" for none
+		again   bool   // prev still holds an answer
+	}{
+		{"answered for this", ans("a", "now", ""), nil, false, "a", "", false},
+		{"answered by an earlier version", ans("a", "", ""), nil, false, "a", "", false},
+		{"answered for other evidence", ans("a", "old", ""), nil, true, "", "a", false},
+		{"to be sent", q, nil, true, "", "", false},
+		{"sent again, for this", q, ptr(ans("a", "now", "answered, not kept: x")), true, "", "", true},
+		{"sent again, an earlier version's", q, ptr(ans("a", "", "answered, not kept: x")), true, "", "", true},
+		{"sent again, for other evidence", q, ptr(ans("a", "old", "answered, not kept: x")), true, "", "a", false},
+	} {
+		l := tc.line
+		a := &witnessSession{r: &auditRunData{dir: t.TempDir()}, lines: []*witnessLine{&l}, prev: map[string]witnessLine{}}
+		if tc.prev != nil {
+			a.prev[l.key()] = *tc.prev
+		}
+		changed := a.settleJudge(&l, q, "now")
+		earlier := ""
+		for _, o := range a.lines[1:] {
+			earlier += o.RecordID
+			if o.Superseded != otherEvidenceAsked {
+				t.Errorf("%s: %+v", tc.name, o)
+			}
+		}
+		_, again := a.prev[l.key()]
+		if changed != tc.changed || l.RecordID != tc.answer || earlier != tc.earlier || again != tc.again || a.lines[0] != &l {
+			t.Errorf("%s: changed %v, line %+v, earlier %q, again %v", tc.name, changed, l, earlier, again)
+		}
+		if !l.answered() && l.Evidence != "now" {
+			t.Errorf("%s: the line to be sent has no fingerprint: %+v", tc.name, l)
+		}
+	}
+}
+
+func ptr(l witnessLine) *witnessLine { return &l }
+
+// An answer of a claim the run does not hold says so.
+func TestAuditReportSaysAClaimIsNotInTheRun(t *testing.T) {
+	c := auditClaim{ID: "C-001", Claim: "w"}
+	for id, want := range map[string]string{"C-099": claimNotHeld, "C-001": "answered for other words"} {
+		l := witnessLine{ClaimID: id, Method: "quote.in-source", Fragment: 9, Assertion: true, Outcome: "SUPPORTED", RecordID: "r"}
+		got := ""
+		for _, o := range settleLines([]auditClaim{c}, map[string]auditVerdictRow{"C-001": {Verdict: "EVIDENCED"}}, []witnessLine{l}, nil) {
+			if o.RecordID == "r" {
+				got = o.Superseded
+			}
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", id, got, want)
+		}
+	}
+}
+
+// A record that was kept and not shared is sent again for the run's copy: the keep costs nothing the second time, and what it
+// cost the first time stays.
+func TestAuditWitnessAResendKeepsWhatTheKeepCost(t *testing.T) {
+	f := &awFake{byEvidence: true, keepCredits: 3}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	first, _ := e.judge(t)
+	e.rewrite(t, func(l *witnessLine) bool {
+		if l.RecordID == first.RecordID {
+			l.Note, l.Link, l.ShareCredits = "kept, no share link: x", "", 0
+		}
+		return true
+	})
+	if err := os.Remove(filepath.Join(e.run, "records", first.RecordID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	f.keepCredits = 0
+	if n := e.step(t); n != 1 {
+		t.Fatalf("%d judge calls", n)
+	}
+	if l, earlier := e.judge(t); l.KeepCredits != 3 || l.Credits != first.Credits || l.Link == "" || l.Note != "" || len(earlier) != 0 {
+		t.Fatalf("%+v, earlier %+v", l, earlier)
+	}
+}
+
+// A judgement with no fingerprint is never asked again, so the estimate does not count it.
+func TestAuditWitnessTheEstimateCountsNoJudgementOfAnEarlierVersion(t *testing.T) {
+	e := awStart(t, &awFake{byEvidence: true}, true, true)
+	e.step(t)
+	e.rewrite(t, func(l *witnessLine) bool {
+		l.Evidence = ""
+		return l.Method != "match.text"
+	})
+	if n := e.step(t); n != 0 || !strings.Contains(e.stdout.String(), "estimate: 0 quote check(s) x 1 + 0 judged claim(s)") {
+		t.Fatalf("%d calls\n%s", n, e.stdout.String())
+	}
+}
+
+// A web page the run did not save is observed for the first time on the second step: the estimate counts the judgement too.
+func TestAuditWitnessTheEstimateCountsAWebPageObservedNow(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	e.disproveC3(t, refIndex+`,{"ref":"https://example.com/changelog#200","quote":"x"}`)
+	f.refuse = refuseMethod("page.live")
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	first, _ := e.judge(t)
+	if !first.answered() {
+		t.Fatalf("%+v", first)
+	}
+	f.refuse = nil
+	e.step(t)
+	if !strings.Contains(e.stdout.String(), "2 of these judged claim(s) have an answer") { // C-001 cites it too
+		t.Fatalf("%s", e.stdout.String())
+	}
+	if now, earlier := e.judge(t); now.Evidence == first.Evidence || len(earlier) != 1 || earlier[0].RecordID != first.RecordID {
+		t.Fatalf("current %+v, earlier %+v", now, earlier)
+	}
+}
+
+// An unkept answer of an earlier version, and now no cited place can be sent: nothing is sent, and the answer stays and is said.
+func TestAuditWitnessNothingToSendKeepsTheAnswer(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	first, _ := e.judge(t)
+	e.rewrite(t, func(l *witnessLine) bool {
+		if l.RecordID == first.RecordID {
+			l.Evidence, l.Note = "", "answered, not kept: x"
+		}
+		return true
+	})
+	e.disproveC3(t, `{"ref":"elsewhere/a#L1","quote":"x"}`)
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(e.stdout.String(), "C-003 judge.supports: SUPPORTED judged-contradicted") {
+		t.Fatalf("%s", e.stdout.String())
+	}
+	if l, earlier := e.judge(t); l.RecordID != first.RecordID || l.Note != "answered, not kept: x" || len(earlier) != 0 {
+		t.Fatalf("%+v, earlier %+v", l, earlier)
+	}
+}

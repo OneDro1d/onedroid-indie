@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -26,11 +27,13 @@ type auditQuestion struct {
 }
 
 // evidencePrint is the fingerprint of an evidence list, "" for none: what each item is (an observation by its id, lines of a
-// file by their place and the sha256 of their bytes before anything is redacted), in the order it is sent.
+// file by their place and the sha256 of their bytes before anything is redacted). The order is not part of it.
 func evidencePrint(asked []string) string {
 	if len(asked) == 0 {
 		return ""
 	}
+	asked = slices.Clone(asked)
+	slices.Sort(asked)
 	sum := sha256.Sum256([]byte(strings.Join(asked, "\n")))
 	return hex.EncodeToString(sum[:])
 }
@@ -75,6 +78,12 @@ func (l witnessLine) sameWords(q witnessLine) bool {
 	return l.Assertion == q.Assertion && (l.Text == "" || l.Text == q.Text)
 }
 
+const (
+	otherEvidenceAsked = "answered for other evidence"
+	newRecordMade      = "answered before: the witness made a new record when this was sent again"
+	claimNotHeld       = "its claim is not in this run"
+)
+
 // askedWhen says what an earlier answer was asked, as far as its line tells.
 func (l witnessLine) askedWhen(q auditQuestion) string {
 	switch {
@@ -83,7 +92,7 @@ func (l witnessLine) askedWhen(q auditQuestion) string {
 	case q.noCmp && l.Assertion == q.q.Assertion && l.Evidence != "":
 		return "the run's saved pages cannot be read now, so what it was asked is not known to be what the run says"
 	case q.cmp && l.Assertion == q.q.Assertion && l.Evidence != "" && l.Evidence != q.q.Evidence:
-		return "answered for other evidence"
+		return otherEvidenceAsked
 	case l.Assertion:
 		return "answered when the verdict was EVIDENCED"
 	}
@@ -172,16 +181,15 @@ func (a *witnessSession) plan(l *witnessLine, rest []witnessLine) *witnessLine {
 }
 
 // line returns the planned line for l: the answered one from an earlier run when there is one, else l itself. An answer
-// that was not kept is planned again: the file does not hold the signed record a keep needs, and the resend carries the
-// same idempotency key, so the witness answers the first record again rather than making a second.
+// that was not kept, or whose signed record the run has no copy of (a run from before records/ existed), is planned again:
+// the file does not hold the record a keep needs, and the resend carries the same idempotency key, so the witness answers
+// the first record again (0 credits) rather than making a second. Until it does, prev holds the answer.
 func (a *witnessSession) line(l witnessLine) *witnessLine {
 	old, rest := a.take(auditQuestion{q: l, answer: true, cmp: l.Method == "judge.supports"})
-	if old != nil && !strings.HasPrefix(old.Note, "answered, not kept") {
-		if a.recordSaved(old.RecordID) {
+	if old != nil {
+		if old.kept() && a.recordSaved(old.RecordID) {
 			return a.plan(old, rest)
 		}
-		// answered and kept, but the run holds no copy of its signed record (a run from before records/ existed): sent
-		// again, the witness replays the same record for 0 credits, and its keep and link stand
 		a.prev[old.key()] = *old
 	}
 	return a.plan(&l, rest)
@@ -227,6 +235,35 @@ func (a *witnessSession) carryRest() {
 	}
 }
 
+// kept: an answer whose record the witness was told to keep.
+func (l witnessLine) kept() bool { return !strings.HasPrefix(l.Note, "answered, not kept") }
+
+// keepEarlier lists p, an answer l had, right after l.
+func (a *witnessSession) keepEarlier(l *witnessLine, p witnessLine, why string) {
+	p.Superseded = why
+	a.lines = slices.Insert(a.lines, slices.Index(a.lines, l)+1, &p)
+}
+
+// settleJudge decides a judgement's line once the pages are observed, with now the fingerprint of what would be sent: the
+// plan was made from the observations the file held. It says whether the line changed.
+func (a *witnessSession) settleJudge(l *witnessLine, q witnessLine, now string) bool {
+	if p, ok := a.prev[l.key()]; ok { // listed, and taken back by reuse if it is the answer to this
+		a.keepEarlier(l, p, otherEvidenceAsked)
+		delete(a.prev, l.key())
+	}
+	if l.answered() {
+		if l.Evidence == "" || l.Evidence == now {
+			return false
+		}
+		old := *l
+		*l = q
+		a.keepEarlier(l, old, otherEvidenceAsked)
+	}
+	l.Evidence = now
+	a.reuse(l)
+	return true
+}
+
 // reuse is asked right before a judgement is sent, when what is sent is known for certain: the plan was made before the pages
 // were observed. An earlier answer to exactly this question is the answer, and nothing is sent; one that was not kept, or whose
 // signed record the run has no copy of, is sent again, and the witness replays it.
@@ -236,15 +273,13 @@ func (a *witnessSession) reuse(l *witnessLine) {
 			continue
 		}
 		a.lines = append(a.lines[:i:i], a.lines[i+1:]...)
-		if strings.HasPrefix(o.Note, "answered, not kept") {
+		o := *o
+		o.Superseded = ""
+		if !o.kept() || !a.recordSaved(o.RecordID) {
+			a.prev[l.key()] = o
 			return
 		}
-		if !a.recordSaved(o.RecordID) {
-			a.prev[l.key()] = *o
-			return
-		}
-		*l = *o
-		l.Superseded = ""
+		*l = o
 		return
 	}
 }
@@ -297,8 +332,17 @@ func settleLines(claims []auditClaim, verdicts map[string]auditVerdictRow, lines
 			out = append(out, rest...)
 		}
 	}
+	held := map[string]bool{}
+	for _, c := range claims {
+		held[c.ID] = true
+	}
 	for _, k := range order {
-		out = append(out, auditQuestion{}.marked(answered[k])...)
+		for _, l := range answered[k] {
+			if !held[l.ClaimID] && l.Superseded == "" {
+				l.Superseded = claimNotHeld
+			}
+			out = append(out, auditQuestion{}.marked([]witnessLine{l})...)
+		}
 	}
 	return out
 }

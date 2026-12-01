@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -335,6 +336,9 @@ func (a *witnessSession) clean(s string) string { return strings.ReplaceAll(s, a
 func (a *witnessSession) save() error {
 	var buf bytes.Buffer
 	for _, l := range a.lines {
+		if p, ok := a.prev[l.key()]; ok && !l.answered() && l.Superseded == "" {
+			l = &p // sent again, not answered yet: a step that is stopped here leaves the answer in the file
+		}
 		b, err := json.Marshal(l)
 		if err != nil {
 			return err
@@ -452,14 +456,13 @@ func (a *witnessSession) share(l *witnessLine) {
 	l.ShareCredits, l.Link, l.Note = sh.Credits, sh.Link, ""
 }
 
-// unsent: the call was not made or not answered. A line sent again only for the run's missing copy of its record keeps the
-// answer it had, so a refusal never takes an answer out of the file.
+// unsent: the call was not made or not answered. A line that is sent again (its record was not kept, or the run has no copy
+// of it) keeps the answer it had, so a refusal never takes an answer out of the file.
 func (a *witnessSession) unsent(l *witnessLine, note string) {
 	a.failed++
 	if p, ok := a.prev[l.key()]; ok {
 		*l = p
-		l.Superseded = ""
-		if !strings.HasPrefix(l.Note, "kept, no share link") {
+		if l.kept() && !strings.HasPrefix(l.Note, "kept, no share link") {
 			l.Note = "answered, no copy of the record kept here: " + note
 		}
 		return
@@ -498,10 +501,18 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 		l.Note = "answered, no copy of the record kept here: " + a.clean(shortenMiddle(err.Error(), 300))
 		a.failed++
 	}
-	if p, ok := a.prev[l.key()]; ok && p.RecordID == res.RecordID && p.Link != "" && !strings.HasPrefix(p.Note, "kept, no share link") {
-		// the same record as before, already kept and shared: only the run's copy of it was missing. What it cost is
-		// what the first answer said; the replay is free
-		l.Credits, l.KeepCredits, l.ShareCredits, l.Link = p.Credits, p.KeepCredits, p.ShareCredits, p.Link
+	p, again := a.prev[l.key()]
+	if again && p.RecordID != res.RecordID {
+		a.keepEarlier(l, p, newRecordMade)
+		p, again = witnessLine{}, false
+	}
+	delete(a.prev, l.key())
+	if again {
+		l.Credits = p.Credits // what it cost is what the first answer said; the replay is free
+	}
+	if again && p.Link != "" && p.kept() && !strings.HasPrefix(p.Note, "kept, no share link") {
+		// the same record as before, already kept and shared: only the run's copy of it was missing
+		l.KeepCredits, l.ShareCredits, l.Link = p.KeepCredits, p.ShareCredits, p.Link
 		return
 	}
 	ks, err := a.client.Keep(ctx, res, a.public)
@@ -510,7 +521,7 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 		a.failed++
 		return
 	}
-	l.KeepCredits, l.Link = ks.Credits, ks.Link
+	l.KeepCredits, l.Link = max(ks.Credits, p.KeepCredits), ks.Link
 	if a.public {
 		return
 	}
@@ -606,6 +617,9 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	type job struct {
 		l     *witnessLine
 		claim func() (*claimcheck.Claim, string) // nil claim: the string says why not
+		// a judgement's: run once the pages are observed, it decides whether the line is answered. True: it changed the line
+		settle func() bool
+		cites  []string // a judgement's: the addresses of the pages whose observation it would be sent with
 	}
 	var pageJobs, liveJobs, quoteJobs, judgeJobs []job
 	var liveURLs []string // the cited web pages the run did not save: each gets a page.live, whose observation a judge cites
@@ -618,7 +632,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			}
 			file := file
 			l := a.line(witnessLine{Page: u, File: file, Method: "match.text", Assertion: true})
-			pageJobs = append(pageJobs, job{l, func() (*claimcheck.Claim, string) { return run.pageClaim(file, u) }})
+			pageJobs = append(pageJobs, job{l: l, claim: func() (*claimcheck.Claim, string) { return run.pageClaim(file, u) }})
 		}
 	}
 	for _, c := range run.claims {
@@ -632,7 +646,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				continue
 			}
 			l := a.line(q.q)
-			quoteJobs = append(quoteJobs, job{l, func() (*claimcheck.Claim, string) { return run.quoteClaim(c, q.q.Text) }})
+			quoteJobs = append(quoteJobs, job{l: l, claim: func() (*claimcheck.Claim, string) { return run.quoteClaim(c, q.q.Text) }})
 		}
 		if judge.why != "" {
 			a.notJudged(judge)
@@ -647,25 +661,32 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			}
 		}
 		l := a.line(judge.q)
-		judgeJobs = append(judgeJobs, job{l, func() (*claimcheck.Claim, string) {
-			cl, asked, why := run.judgeClaim(a, c, assertion, run.judgeRefs(c.ID, assertion))
-			l.Evidence = evidencePrint(asked)
-			a.reuse(l)
-			return cl, why
-		}})
+		refs := run.judgeRefs(c.ID, assertion)
+		judgeJobs = append(judgeJobs, job{l: l, cites: run.observedPages(c, refs),
+			claim: func() (*claimcheck.Claim, string) {
+				cl, _, why := run.judgeClaim(a, c, assertion, refs)
+				return cl, why
+			},
+			settle: func() bool {
+				_, asked, _ := run.judgeClaim(a, c, assertion, refs)
+				return a.settleJudge(l, judge.q, evidencePrint(asked))
+			}})
 	}
 	for _, u := range liveURLs {
 		u := u
 		l := a.line(witnessLine{Page: u, Method: "page.live", Assertion: true})
-		liveJobs = append(liveJobs, job{l, func() (*claimcheck.Claim, string) { return run.liveClaim(u), "" }})
+		liveJobs = append(liveJobs, job{l: l, claim: func() (*claimcheck.Claim, string) { return run.liveClaim(u), "" }})
 	}
 	a.carryRest()
 
 	// the estimate, before anything is sent
 	pendingQuote, pendingJudge, pendingPages := 0, 0, 0
+	observedNow := map[string]bool{} // the pages observed for the first time now
 	for _, j := range append(append([]job(nil), pageJobs...), liveJobs...) {
 		if !j.l.answered() {
 			pendingPages++
+			_, again := a.prev[j.l.key()]
+			observedNow[j.l.Page] = !again
 		}
 	}
 	for _, j := range quoteJobs {
@@ -673,16 +694,27 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			pendingQuote++
 		}
 	}
+	mayChange := 0 // answered judgements that are asked again if a page observed now changes what they are sent with
 	for _, j := range judgeJobs {
 		if !j.l.answered() {
 			pendingJudge++
+		} else if j.l.Evidence != "" && slices.ContainsFunc(j.cites, func(u string) bool { return observedNow[u] }) {
+			pendingJudge++
+			mayChange++
 		}
 	}
 	prices := auditPriceInfoOf(client, pendingJudge > 0, pendingPages > 0)
 	price, priceNote := prices.judge, prices.judgeNote
 	estimate := pendingQuote + pendingJudge*price
-	fmt.Fprintf(stdout, "estimate: %d quote check(s) x 1 + %d judged claim(s) x %d%s = %d credits (%d of the %d listed claims were selected; ceiling %d)\n",
-		pendingQuote, pendingJudge, price, priceNote, estimate, len(run.claims), run.listed, set.MaxCredits)
+	atMost := ""
+	if mayChange > 0 {
+		atMost = "at most "
+	}
+	fmt.Fprintf(stdout, "estimate: %s%d quote check(s) x 1 + %d judged claim(s) x %d%s = %d credits (%d of the %d listed claims were selected; ceiling %d)\n",
+		atMost, pendingQuote, pendingJudge, price, priceNote, estimate, len(run.claims), run.listed, set.MaxCredits)
+	if mayChange > 0 {
+		fmt.Fprintf(stdout, "%d of these judged claim(s) have an answer: they are asked again only if a page observed now changes what they are sent with\n", mayChange)
+	}
 	fmt.Fprintf(stdout, "page observations (match.text, page.live): %d page(s) x %d credits%s; the first %d observations a day are free, so they count 0 here, and at most %d if none is free\n",
 		pendingPages, prices.observation, prices.observationNote, auditFreeObservations, pendingPages*prices.observation)
 	fmt.Fprintln(stdout, "evidence bytes kept: 0, no evidence bytes kept, so the price list's kept-evidence charge does not apply; a keep or share may cost more, and the report adds up what the answers say")
@@ -694,20 +726,24 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 
 	for _, jobs := range [][]job{pageJobs, liveJobs, quoteJobs, judgeJobs} {
 		for _, j := range jobs {
-			if a.shareMissing(j.l) {
-				a.share(j.l)
-				if err := a.save(); err != nil {
-					fmt.Fprintln(stderr, "onedroid audit witness:", err)
-					return 1
+			for i := 0; i < 2; i++ { // the line as planned, and the line it became when the pages it cites were observed
+				if a.shareMissing(j.l) {
+					a.share(j.l)
+					if err := a.save(); err != nil {
+						fmt.Fprintln(stderr, "onedroid audit witness:", err)
+						return 1
+					}
+				}
+				if i == 1 || j.settle == nil || !j.settle() {
+					break
 				}
 			}
 			if !j.l.answered() {
 				cl, why := j.claim()
 				if cl == nil {
-					j.l.Note = "not sent: " + why
-					a.failed++
+					a.unsent(j.l, "not sent: "+why)
 				} else {
-					a.send(j.l, *cl) // nothing is sent when the judgement's line found its answer (reuse)
+					a.send(j.l, *cl)
 				}
 				if err := a.save(); err != nil {
 					fmt.Fprintln(stderr, "onedroid audit witness:", err)
@@ -739,6 +775,20 @@ func (r *auditRunData) judgeRefs(id string, assertion bool) []auditRef {
 		return r.prove[id].Refs
 	}
 	return passRefs(r.disprove[id])
+}
+
+// observedPages are the addresses of the pages whose observation a judgement citing refs would be sent with.
+func (r *auditRunData) observedPages(c auditClaim, refs []auditRef) []string {
+	var out []string
+	for _, ref := range refs {
+		if m := reAuditSrcRef.FindStringSubmatch(ref.Ref); m != nil && m[1] != claimFile(c) {
+			out = append(out, r.pageURL(m[1]))
+		}
+		if m := reAuditURLRef.FindStringSubmatch(ref.Ref); m != nil {
+			out = append(out, m[1])
+		}
+	}
+	return out
 }
 
 func passRefs(p auditPass) []auditRef {

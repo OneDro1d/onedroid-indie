@@ -75,7 +75,7 @@ func reportEvidence(runDir string, set auditSettings, lines []witnessLine) evide
 func linesEvidence(run *auditRunData, lines []witnessLine) evidenceNow {
 	a := &witnessSession{r: run, byKey: map[string]*witnessLine{}}
 	for i := range lines {
-		if l := &lines[i]; l.ClaimID == "" {
+		if l := &lines[i]; l.ClaimID == "" && l.Superseded == "" {
 			a.byKey[l.key()] = l
 		}
 	}
@@ -109,7 +109,7 @@ func (d *reportData) nodes() []reportNode {
 	var pages [][]string
 	for _, l := range d.lines {
 		if l.Method == "match.text" {
-			pages = append(pages, []string{l.Page, outcomeCell(l), l.Statement, linkCell(l)})
+			pages = append(pages, []string{l.Page, outcomeCell(l), pageStatement(l, l.Statement), linkCell(l)})
 		}
 	}
 	n = append(n, reportNode{kind: "h2", text: "Pages"})
@@ -127,7 +127,7 @@ func (d *reportData) nodes() []reportNode {
 			if !l.answered() {
 				st = l.Note
 			}
-			cited = append(cited, []string{l.Page, outcomeCell(l), st, linkCell(l)})
+			cited = append(cited, []string{l.Page, outcomeCell(l), pageStatement(l, st), linkCell(l)})
 		}
 	}
 	if len(cited) > 0 {
@@ -275,7 +275,18 @@ func outcomeCell(l witnessLine) string {
 	if !l.answered() {
 		return "not answered: " + l.Note
 	}
+	if l.Superseded != "" {
+		return "earlier answer"
+	}
 	return outcomeName(l.Outcome)
+}
+
+// pageStatement is st, and for an earlier answer why it is one and what it was.
+func pageStatement(l witnessLine, st string) string {
+	if l.Superseded == "" {
+		return st
+	}
+	return l.Superseded + ": " + outcomeName(l.Outcome) + ", " + st
 }
 
 func linkCell(l witnessLine) string {

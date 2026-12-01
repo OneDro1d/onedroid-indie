@@ -63,7 +63,9 @@ type awFake struct {
 	shares      int
 	refuseKeep  func(n int) bool // n-th claim_keep (1-based): true refuses it
 	keeps       int
-	byEvidence  bool // the record id of a judgement depends on its evidence bytes, as the witness's does
+	salt        string          // makes the witness's records other ones from here on
+	replayFree  map[string]bool // not nil: an answer made before costs 0 credits, as the witness's replay does
+	byEvidence  bool            // the record id of a judgement depends on its evidence bytes, as the witness's does
 }
 
 func awID(parts ...string) string {
@@ -223,7 +225,7 @@ func obsOf(url string) string { return "obs-" + awID(url)[:12] }
 
 // objects is the bytes a judgement was sent with, "" unless byEvidence.
 func (f *awFake) objects(c awCall) string {
-	s := ""
+	s := f.salt
 	for _, e := range c.Evidence {
 		if f.byEvidence && c.Method == "judge.supports" {
 			s += string(e.Bytes) + "|"
@@ -283,6 +285,12 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 		"envelope": map[string]any{"payloadType": "application/vnd.in-toto+json", "payload": base64.StdEncoding.EncodeToString(payload),
 			"signatures": []any{map[string]any{"keyid": "k1", "sig": "c2ln"}}},
 		"price": map[string]any{"credits": credits},
+	}
+	if id := ans["record_id"].(string); f.replayFree != nil {
+		if f.replayFree[id] {
+			ans["price"] = map[string]any{"credits": 0}
+		}
+		f.replayFree[id] = true
 	}
 	if vis == "private" {
 		ans["disclosure"] = map[string]any{"salt": "c2FsdA", "body": map[string]any{"statement": statement}}
