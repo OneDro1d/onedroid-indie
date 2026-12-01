@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -405,13 +406,67 @@ func TestAuditWitnessAJudgementIsDecidedAfterThePagesAreObserved(t *testing.T) {
 	if n := e.step(t); n != 0 || strings.Contains(e.stdout.String(), "at most 0 quote") {
 		t.Fatalf("the step after that: %d calls\n%s", n, e.stdout.String())
 	}
-	// only the run's copy of a page's record is missing: its observation is known, so no judgement is counted
+	// only the run's copy of a page's record is missing: the page is sent again, so the judgement that cites it is counted, and
+	// the witness's replay gives the same observation, so it is not asked
 	page := lineFor(e.lines(t), "", "match.text", 0)
 	if err := os.Remove(filepath.Join(e.run, "records", page.RecordID+".json")); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.step(t); n != 0 || strings.Contains(e.stdout.String(), "estimate: at most") {
+	if n := e.step(t); n != 0 || !strings.Contains(e.stdout.String(), "estimate: at most 0 quote check(s) x 1 + 1 judged claim(s)") {
 		t.Fatalf("%d calls\n%s", n, e.stdout.String())
+	}
+}
+
+// A page is sent again (the run has no copy of its record, or it was not kept) and the witness makes a new record with another
+// observation: a judgement that cites it is asked again, so the estimate and the ceiling count it before anything is sent.
+func TestAuditWitnessTheCeilingHoldsWhenAResentPageIsANewRecord(t *testing.T) {
+	for _, method := range []string{"match.text", "page.live"} {
+		for _, how := range []string{"no copy", "not kept"} {
+			t.Run(method+" "+how, func(t *testing.T) {
+				f := &awFake{byEvidence: true}
+				e := awStart(t, f, true, true)
+				if method == "page.live" {
+					e.disproveC3(t, `{"ref":"https://example.com/changelog#200","quote":"x"}`)
+				}
+				e.step(t)
+				var s auditSettings
+				if err := json.Unmarshal([]byte(readFile(t, filepath.Join(e.runs, "a-fixture.onedroid.json"))), &s); err != nil {
+					t.Fatal(err)
+				}
+				high := s
+				s.MaxCredits = 10
+				e.setSettings(t, s)
+				e.rewrite(t, func(l *witnessLine) bool {
+					if l.Method == method && how == "not kept" {
+						l.Note = "answered, not kept: x"
+					}
+					if l.Method == method && how == "no copy" {
+						if err := os.Remove(filepath.Join(e.run, "records", l.RecordID+".json")); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return true
+				})
+				f.salt, f.newObs = "again", "again"
+				before := len(f.checksOf(""))
+				if code := e.witness(t); code != 2 || len(f.checksOf("")) != before {
+					t.Fatalf("over the ceiling: exit %d, %d calls\n%s", code, len(f.checksOf(""))-before, e.stdout.String())
+				}
+				// with room for it the judgement is asked again, and no more of them than the estimate said
+				e.setSettings(t, high)
+				n := e.step(t)
+				m := regexp.MustCompile(`estimate: at most 0 quote check\(s\) x 1 \+ (\d+) judged claim\(s\) x 11`).FindStringSubmatch(e.stdout.String())
+				if n == 0 || m == nil {
+					t.Fatalf("%d judge calls\n%s", n, e.stdout.String())
+				}
+				if most, _ := strconv.Atoi(m[1]); n > most {
+					t.Fatalf("%d judge calls, the estimate said at most %d", n, most)
+				}
+				if _, earlier := e.judge(t); len(earlier) != 1 || earlier[0].Superseded != otherEvidenceAsked {
+					t.Fatalf("earlier %+v", earlier)
+				}
+			})
+		}
 	}
 }
 
@@ -601,6 +656,52 @@ func TestAuditWitnessAResendKeepsWhatTheKeepCost(t *testing.T) {
 		t.Fatalf("%d judge calls", n)
 	}
 	if l, earlier := e.judge(t); l.KeepCredits != 3 || l.Credits != first.Credits || l.Link == "" || l.Note != "" || len(earlier) != 0 {
+		t.Fatalf("%+v, earlier %+v", l, earlier)
+	}
+}
+
+// Sent again because the run has no copy of its record, and this time the keep is refused: what the first keep cost stays.
+func TestAuditWitnessARefusedSecondKeepKeepsWhatTheFirstCost(t *testing.T) {
+	f := &awFake{byEvidence: true, keepCredits: 3}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	first, _ := e.judge(t)
+	e.rewrite(t, func(l *witnessLine) bool {
+		if l.RecordID == first.RecordID {
+			l.Note, l.Link, l.ShareCredits = "kept, no share link: x", "", 0
+		}
+		return true
+	})
+	if err := os.Remove(filepath.Join(e.run, "records", first.RecordID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	f.refuseKeep = func(int) bool { return true }
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if l, _ := e.judge(t); l.KeepCredits != 3 || l.kept() || l.RecordID != first.RecordID {
+		t.Fatalf("refused: %+v", l)
+	}
+	f.refuseKeep, f.keepCredits = nil, 0
+	e.step(t)
+	if l, earlier := e.judge(t); l.KeepCredits != 3 || l.Note != "" || len(earlier) != 0 {
+		t.Fatalf("%+v, earlier %+v", l, earlier)
+	}
+	// a new record that is not kept has cost nothing to keep: the first one's line says what that cost
+	if err := os.Remove(filepath.Join(e.run, "records", first.RecordID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	e.rewrite(t, func(l *witnessLine) bool {
+		if l.RecordID == first.RecordID {
+			l.Note, l.Link = "kept, no share link: x", ""
+		}
+		return true
+	})
+	f.salt, f.refuseKeep = "again", func(int) bool { return true }
+	if code := e.witness(t); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if l, earlier := e.judge(t); l.RecordID == first.RecordID || l.KeepCredits != 0 || len(earlier) != 1 || earlier[0].KeepCredits != 3 {
 		t.Fatalf("%+v, earlier %+v", l, earlier)
 	}
 }

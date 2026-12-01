@@ -183,7 +183,8 @@ func (a *witnessSession) plan(l *witnessLine, rest []witnessLine) *witnessLine {
 // line returns the planned line for l: the answered one from an earlier run when there is one, else l itself. An answer
 // that was not kept, or whose signed record the run has no copy of (a run from before records/ existed), is planned again:
 // the file does not hold the record a keep needs, and the resend carries the same idempotency key, so the witness answers
-// the first record again (0 credits) rather than making a second. Until it does, prev holds the answer.
+// the first record again (0 credits) rather than making a second, as long as it remembers the call (24 hours); after that it
+// makes a new record, at its price. Until it answers, prev holds the answer.
 func (a *witnessSession) line(l witnessLine) *witnessLine {
 	old, rest := a.take(auditQuestion{q: l, answer: true, cmp: l.Method == "judge.supports"})
 	if old != nil {
@@ -266,7 +267,7 @@ func (a *witnessSession) settleJudge(l *witnessLine, q witnessLine, now string) 
 
 // reuse is asked right before a judgement is sent, when what is sent is known for certain: the plan was made before the pages
 // were observed. An earlier answer to exactly this question is the answer, and nothing is sent; one that was not kept, or whose
-// signed record the run has no copy of, is sent again, and the witness replays it.
+// signed record the run has no copy of, is sent again, and the witness replays it or makes a new record (line).
 func (a *witnessSession) reuse(l *witnessLine) {
 	for i, o := range a.lines {
 		if o == l || o.key() != l.key() || !o.answered() || !o.answers(*l) {

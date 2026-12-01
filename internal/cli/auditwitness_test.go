@@ -64,6 +64,7 @@ type awFake struct {
 	refuseKeep  func(n int) bool // n-th claim_keep (1-based): true refuses it
 	keeps       int
 	salt        string          // makes the witness's records other ones from here on
+	newObs      string          // makes the observations of the pages it fetches other ones from here on
 	replayFree  map[string]bool // not nil: an answer made before costs 0 credits, as the witness's replay does
 	byEvidence  bool            // the record id of a judgement depends on its evidence bytes, as the witness's does
 }
@@ -223,6 +224,8 @@ func (f *awFake) record(name string, a map[string]any) awCall {
 // obsOf is the observation id the fake gives a page it fetched.
 func obsOf(url string) string { return "obs-" + awID(url)[:12] }
 
+func (f *awFake) obs(url string) string { return obsOf(url + f.newObs) }
+
 // objects is the bytes a judgement was sent with, "" unless byEvidence.
 func (f *awFake) objects(c awCall) string {
 	s := f.salt
@@ -243,14 +246,14 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 		finding, statement = "match", "the saved copy matches the live page"
 		for _, e := range c.Evidence {
 			if e.Kind == "url" {
-				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{obsOf(e.URL)}})
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{f.obs(e.URL)}})
 			}
 		}
 	case "page.live":
 		finding, statement = "live", "the page was live when observed"
 		for _, e := range c.Evidence {
 			if e.Kind == "url" {
-				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{obsOf(e.URL)}})
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{f.obs(e.URL)}})
 			}
 		}
 	case "quote.in-source":

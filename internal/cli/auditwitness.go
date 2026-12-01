@@ -518,6 +518,7 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	ks, err := a.client.Keep(ctx, res, a.public)
 	if err != nil {
 		l.Note = "answered, not kept: " + a.clean(shortenMiddle(err.Error(), 300))
+		l.KeepCredits = p.KeepCredits // what an earlier keep of this record cost
 		a.failed++
 		return
 	}
@@ -681,12 +682,13 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 
 	// the estimate, before anything is sent
 	pendingQuote, pendingJudge, pendingPages := 0, 0, 0
-	observedNow := map[string]bool{} // the pages observed for the first time now
+	// the pages sent now: observed for the first time, or sent again (no copy of the record, not kept). One sent again is usually
+	// replayed with the same observation, but the witness remembers a call for a day only, and then observes the page again
+	observedNow := map[string]bool{}
 	for _, j := range append(append([]job(nil), pageJobs...), liveJobs...) {
 		if !j.l.answered() {
 			pendingPages++
-			_, again := a.prev[j.l.key()]
-			observedNow[j.l.Page] = !again
+			observedNow[j.l.Page] = true
 		}
 	}
 	for _, j := range quoteJobs {

@@ -869,14 +869,15 @@ information, or information I am legally allowed to publish." every time. A loca
   observation's id; each cited range's place and the SHA-256 of its lines as the run holds them, in any order). If the pass
   now cites other places, or the cited lines changed, the claim is judged again and the old answer stays as an `earlier
   answer`, "answered for other evidence". This is decided once the pages are observed, so the estimate counts a judgement
-  that a page observed now may change, and says "at most". A line written before the field existed is taken by its verdict and words alone. The
-  fingerprint is taken before a file run's redaction, so a change in what is redacted is not a change of evidence. If the
+  that a page observed now, or sent again, may change, and says "at most". A line written before the field existed is
+  taken by its verdict and words alone. The fingerprint is taken before a file run's redaction, so a change in what is redacted is not a change of evidence. If the
   run's saved pages cannot be read, the report shows no answer that names its evidence as the current one.
 - A rate limit (HTTP 429) is waited out and the call sent again with the same idempotency key, at most 5 tries
   (`internal/claimcheck/ratelimit.go`).
-- A rerun also finishes what a refusal left: an unkept answer, a missing share link, a missing record copy (the witness
-  replays the same record for 0 credits). If that call is refused, or the step is stopped
-  before it, the answer the line had stays. If the witness makes a new record instead, both answers are listed.
+- A rerun also finishes what a refusal left: an unkept answer, a missing share link, a missing record copy. The witness
+  replays the same record for 0 credits while it remembers the call, 24 hours. After that it may make a new record at its
+  price, and then both answers are listed. The estimate, which the ceiling limits, counts each quote check and judgement sent
+  again, and each judgement that a page sent again may change; page observations, keeps and shares are not in it. If the call is refused, or the step is stopped before it, the answer the line had stays.
 
 **From another agent or a script.** Any program that can run a command can start an audit. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
