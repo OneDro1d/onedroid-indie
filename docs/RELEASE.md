@@ -59,7 +59,9 @@ credentials in 233 commits. Run it again for any commits added since.
    ```
 
    `dist/` is in `.gitignore`.
-5. **Tag and push.** The commit you tag must **not** carry `[skip ci]` in its message: GitHub
+5. **Tag and push.** `CHANGELOG.md` must have an entry for the tag (`## v0.1.0 (date)`): the workflow puts it at the
+   top of the release page, above the list of commits, and refuses a tag without one
+   (`.github/release-notes.sh v0.1.0` prints it). The commit you tag must **not** carry `[skip ci]` in its message: GitHub
    skips a tag-push run for a commit that says so. Use a short release commit without it, or tag
    a merge commit whose message lacks it.
 
