@@ -88,9 +88,12 @@ def report(run_dir, low_rule="confidence-field"):
             "", "| Class | " + " | ".join(words) + " |", "|---" * (len(words) + 1) + "|"]
     out += [f"| {cls} | " + " | ".join(str(by_class[cls].get(w, 0)) for w in words) + " |" for cls in sorted(by_class)]
     out += ["", "## CONTRADICTED (fix these; each quotes both sides)", "", "| id | claim | contradiction (disprove pass) | refs |", "|---|---|---|---|"]
+    low = {r["id"] for r in rows if r["low_confidence"]}
     for cid in of("CONTRADICTED"):
         row = disprove[cid]
         note = (f"⚠️ {disputed[cid]} " if cid in disputed else "") + row.get("note", "")
+        if cid in low and cid not in ruled:
+            note += " (low-confidence contradiction, not sent to the witness)"
         out.append(f"| {cid} | {_esc(claims[cid]['claim'])} | {_esc(ruling(cid) if cid in ruled else note)} | {_refs(V.contradiction_refs(row), 4)} |")
     out += ["", "## NO EVIDENCE PUBLISHED (publish the artefact, reword, or drop)", "", "| id | class | claim | why (prove / disprove notes) |", "|---|---|---|---|"]
     for cid in of("NO EVIDENCE PUBLISHED"):
