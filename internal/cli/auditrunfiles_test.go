@@ -36,6 +36,33 @@ func TestAuditWitnessALinkedClaimsFileIsNeverRead(t *testing.T) {
 	}
 }
 
+// The run folder itself may be a link (trilix's H6 on #48): it is refused before anything is read or sent, and the
+// message says what happened and what to give instead, not that the folder is "not a folder of the run".
+func TestAuditALinkedRunFolderIsRefusedSayingSo(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	real := filepath.Join(t.TempDir(), filepath.Base(e.run))
+	if err := os.Rename(e.run, real); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, e.run); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	for _, cmd := range []string{"witness", "report"} {
+		var out, errs strings.Builder
+		code := run([]string{"audit", cmd, e.run}, strings.NewReader(""), &out, &errs)
+		if code != 3 || !strings.Contains(errs.String(), "the run folder "+e.run+" is a link") ||
+			!strings.Contains(errs.String(), real) || strings.Contains(errs.String(), "not a folder of the run") {
+			t.Fatalf("%s: exit %d, stderr:\n%s", cmd, code, errs.String())
+		}
+	}
+	for _, m := range []string{"match.text", "quote.in-source", "judge.supports", "page.live"} {
+		if n := len(f.checksOf(m)); n != 0 {
+			t.Fatalf("%d %s call(s) sent through a linked run folder", n, m)
+		}
+	}
+}
+
 // The askback folder is the run's too: a linked askback/ folder is not read through, so the report does not take another
 // run's revisions as this run's.
 func TestAuditReportALinkedAskbackFolderIsNeverRead(t *testing.T) {

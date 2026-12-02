@@ -559,6 +559,18 @@ func (a *witnessSession) progress(l *witnessLine) {
 	}
 }
 
+// linkedRunFolder is why a run folder that is itself a link is refused, "" when it is not one. A link is never followed
+// into a run (openRunFile): the session that writes the run could point it at another run. The settings file stays beside
+// the path given, so following the link would also read the wrong settings. Known limit: the real path must be given.
+func linkedRunFolder(runDir string) string {
+	fi, err := os.Lstat(runDir)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return ""
+	}
+	target, _ := filepath.EvalSymlinks(runDir)
+	return fmt.Sprintf("the run folder %s is a link (to %s); a run is never read through a link, since the session that writes it could point it at another run: give the real folder, with its <id>.onedroid.json beside it", runDir, target)
+}
+
 // auditWitness is `onedroid audit witness RUN`. Exit 0: every call that should be sent got an answer. 1: some were not
 // sent or failed (each line says why). 2 or 3: refused before anything was sent.
 func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int {
@@ -569,6 +581,10 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	runDir, err := filepath.Abs(args[0])
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
+		return 3
+	}
+	if why := linkedRunFolder(runDir); why != "" {
+		fmt.Fprintln(stderr, "onedroid audit witness:", why)
 		return 3
 	}
 	if fi, err := os.Stat(runDir); err != nil || !fi.IsDir() {
