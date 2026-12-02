@@ -207,7 +207,7 @@ func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
 			dst[p.ID] = p
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(runDir, "corpus", "index.json"))
+	b, err := readRunFile(runDir, "corpus", "index.json")
 	if err != nil {
 		return nil, fmt.Errorf("no corpus/index.json (the run's corpus export has not been made): %v", err)
 	}
@@ -261,7 +261,7 @@ func claimLine(c auditClaim) int {
 	return 1
 }
 
-// corpusText is RUN/corpus/<file>.txt, redacted for a local file run.
+// corpusText is RUN/corpus/<file>.txt, redacted for a local file run; never read through a link (readRunFile).
 func (r *auditRunData) corpusText(file string) ([]byte, error) {
 	if b, ok := r.corpus[file]; ok {
 		return b, nil
@@ -269,12 +269,12 @@ func (r *auditRunData) corpusText(file string) ([]byte, error) {
 	if file == "" || file != path.Base(file) {
 		return nil, fmt.Errorf("no corpus text for %q", file)
 	}
-	b, err := os.ReadFile(filepath.Join(r.dir, "corpus", file+".txt"))
+	b, err := readRunFile(r.dir, "corpus", file+".txt")
+	if errors.Is(err, errRunFileTooBig) {
+		return nil, fmt.Errorf("the corpus text of %s is over %d bytes", file, auditMaxObject)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("no corpus text for %s", file)
-	}
-	if len(b) > auditMaxObject {
-		return nil, fmt.Errorf("the corpus text of %s is over %d bytes", file, auditMaxObject)
 	}
 	b = []byte(r.redact(string(b)))
 	r.corpus[file] = b
@@ -827,52 +827,81 @@ func (r *auditRunData) objectEvidence(slot, name string, b []byte) claimcheck.Ev
 	return claimcheck.Evidence{Slot: slot, Name: shorten(name, 200), MediaType: "text/plain", Bytes: b}
 }
 
-// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm regular file within the object cap. The
-// run folder is the session's to write, so no link is ever followed, at the folder or at the file: a planted link would
-// send any file on the machine to the witness. sources must be a real folder and the page a regular file, each checked
-// with Lstat and then again on what was opened (os.SameFile), so a link swapped in between the look and the open is
-// refused too; the bytes are read from that open file, up to the cap. Known limit: a page swapped for a FIFO in that gap
-// makes the open wait (no leak, the run hangs), as os.Root has no portable non-blocking open.
-func (r *auditRunData) savedHTML(file string) ([]byte, bool) {
-	ext := strings.ToLower(path.Ext(file))
-	if file == "" || file != path.Base(file) || (ext != ".html" && ext != ".htm") {
-		return nil, false
+// errRunFileTooBig is readRunFile's answer for a file over the object cap.
+var errRunFileTooBig = fmt.Errorf("over %d bytes", auditMaxObject)
+
+// readRunFile is RUN/<folder>/<file> when the folder is a real folder of the run and the file a regular file in it within
+// the object cap. The run folder is the session's to write, so no link is ever followed, at the folder or at the file: a
+// planted link would send any file on the machine to the witness (#42 for sources/, #43 for corpus/). The folder and the
+// file are each checked with Lstat and then again on what was opened (os.SameFile), so a link swapped in between the look
+// and the open is refused too; the bytes are read from that open file, up to the cap. Known limit: a file swapped for a
+// FIFO in that gap makes the open wait (no leak, the run hangs), as os.Root has no portable non-blocking open.
+func readRunFile(runDir, folder, file string) ([]byte, error) {
+	if file == "" || file != path.Base(file) || file == "." || file == ".." {
+		return nil, fmt.Errorf("%q is not a file name", file)
 	}
-	root, err := os.OpenRoot(r.dir + string(filepath.Separator) + ".")
+	root, err := os.OpenRoot(runDir + string(filepath.Separator) + ".")
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	defer root.Close()
-	pre, err := root.Lstat("sources")
-	if err != nil || !pre.IsDir() {
-		return nil, false
-	}
-	// "sources/." opens it as a middle element, which os.Root opens O_DIRECTORY|O_NOFOLLOW where it can
-	src, err := root.OpenRoot("sources" + string(filepath.Separator) + ".")
+	pre, err := root.Lstat(folder)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
-	defer src.Close()
-	if st, err := src.Lstat("."); err != nil || !os.SameFile(pre, st) {
-		return nil, false
+	if !pre.IsDir() {
+		return nil, fmt.Errorf("%s is not a folder of the run (a link is never followed)", folder)
 	}
-	look, err := src.Lstat(file)
-	if err != nil || !look.Mode().IsRegular() || look.Size() > auditMaxObject {
-		return nil, false
-	}
-	f, err := src.Open(file)
+	// "<folder>/." opens it as a middle element, which os.Root opens O_DIRECTORY|O_NOFOLLOW where it can
+	dir, err := root.OpenRoot(folder + string(filepath.Separator) + ".")
 	if err != nil {
-		return nil, false
+		return nil, err
+	}
+	defer dir.Close()
+	if st, err := dir.Lstat("."); err != nil || !os.SameFile(pre, st) {
+		return nil, fmt.Errorf("%s changed while it was opened", folder)
+	}
+	look, err := dir.Lstat(file)
+	if err != nil {
+		return nil, err
+	}
+	if !look.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s/%s is not a regular file (a link is never followed)", folder, file)
+	}
+	if look.Size() > auditMaxObject {
+		return nil, errRunFileTooBig
+	}
+	f, err := dir.Open(file)
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || !os.SameFile(look, st) || st.Size() > auditMaxObject {
-		return nil, false
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || !os.SameFile(look, st) {
+		return nil, fmt.Errorf("%s/%s changed while it was opened", folder, file)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, auditMaxObject+1))
-	if err != nil || len(b) > auditMaxObject {
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > auditMaxObject {
+		return nil, errRunFileTooBig
+	}
+	return b, nil
+}
+
+// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm regular file within the object cap,
+// never read through a link (readRunFile).
+func (r *auditRunData) savedHTML(file string) ([]byte, bool) {
+	ext := strings.ToLower(path.Ext(file))
+	if ext != ".html" && ext != ".htm" {
 		return nil, false
 	}
-	return b, true
+	b, err := readRunFile(r.dir, "sources", file)
+	return b, err == nil
 }
 
 // pageClaim is match.text: the saved page as submitted, and the live page the witness fetches itself. The saved HTML goes
@@ -926,9 +955,10 @@ func itemPrint(what, text string) string {
 	return what + " sha256:" + hex.EncodeToString(sum[:])
 }
 
-// rawWindow is lines from to to of a saved page's corpus text as the run holds it, "" when it cannot be read.
+// rawWindow is lines from to to of a saved page's corpus text as the run holds it, "" when it cannot be read; never read
+// through a link (readRunFile).
 func (r *auditRunData) rawWindow(file string, from, to int) string {
-	b, err := os.ReadFile(filepath.Join(r.dir, "corpus", file+".txt"))
+	b, err := readRunFile(r.dir, "corpus", file+".txt")
 	if err != nil {
 		return ""
 	}
