@@ -827,14 +827,68 @@ func (r *auditRunData) objectEvidence(slot, name string, b []byte) claimcheck.Ev
 	return claimcheck.Evidence{Slot: slot, Name: shorten(name, 200), MediaType: "text/plain", Bytes: b}
 }
 
-// pageClaim is match.text: the page's corpus text as submitted, and the live page the witness fetches itself.
+// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm regular file within the object cap. The
+// run folder is the session's to write, so no link is ever followed, at the folder or at the file: a planted link would
+// send any file on the machine to the witness. sources must be a real folder and the page a regular file, each checked
+// with Lstat and then again on what was opened (os.SameFile), so a link swapped in between the look and the open is
+// refused too; the bytes are read from that open file, up to the cap. Known limit: a page swapped for a FIFO in that gap
+// makes the open wait (no leak, the run hangs), as os.Root has no portable non-blocking open.
+func (r *auditRunData) savedHTML(file string) ([]byte, bool) {
+	ext := strings.ToLower(path.Ext(file))
+	if file == "" || file != path.Base(file) || (ext != ".html" && ext != ".htm") {
+		return nil, false
+	}
+	root, err := os.OpenRoot(r.dir + string(filepath.Separator) + ".")
+	if err != nil {
+		return nil, false
+	}
+	defer root.Close()
+	pre, err := root.Lstat("sources")
+	if err != nil || !pre.IsDir() {
+		return nil, false
+	}
+	// "sources/." opens it as a middle element, which os.Root opens O_DIRECTORY|O_NOFOLLOW where it can
+	src, err := root.OpenRoot("sources" + string(filepath.Separator) + ".")
+	if err != nil {
+		return nil, false
+	}
+	defer src.Close()
+	if st, err := src.Lstat("."); err != nil || !os.SameFile(pre, st) {
+		return nil, false
+	}
+	look, err := src.Lstat(file)
+	if err != nil || !look.Mode().IsRegular() || look.Size() > auditMaxObject {
+		return nil, false
+	}
+	f, err := src.Open(file)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || !os.SameFile(look, st) || st.Size() > auditMaxObject {
+		return nil, false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, auditMaxObject+1))
+	if err != nil || len(b) > auditMaxObject {
+		return nil, false
+	}
+	return b, true
+}
+
+// pageClaim is match.text: the saved page as submitted, and the live page the witness fetches itself. The saved HTML goes
+// as text/html, which the witness reduces to its text the way it does the live page; the corpus text goes as text/plain
+// only when there is no saved HTML to send.
 func (r *auditRunData) pageClaim(file, u string) (*claimcheck.Claim, string) {
 	b, err := r.corpusText(file)
 	if err != nil {
 		return nil, err.Error()
 	}
+	submitted := r.objectEvidence("submitted", file+".txt", b)
+	if raw, ok := r.savedHTML(file); ok {
+		submitted = claimcheck.Evidence{Slot: "submitted", Name: shorten(file, 200), MediaType: "text/html", Bytes: raw}
+	}
 	return &claimcheck.Claim{Method: "match.text", MethodMajor: 1, Params: map[string]any{}, Assertion: true,
-		Evidence: []claimcheck.Evidence{r.objectEvidence("submitted", file+".txt", b), {Slot: "page", Kind: claimcheck.KindURL, URL: u, Capture: "page"}},
+		Evidence: []claimcheck.Evidence{submitted, {Slot: "page", Kind: claimcheck.KindURL, URL: u, Capture: "page"}},
 		Label:    fmt.Sprintf("audit %s %s match.text", r.id, file)}, ""
 }
 
@@ -851,8 +905,17 @@ func (r *auditRunData) quoteClaim(c auditClaim, frag string) (*claimcheck.Claim,
 	if err != nil {
 		return nil, err.Error()
 	}
+	source := r.objectEvidence("source", file+".txt", b)
+	// a web page's quote is looked for in the same saved HTML that match.text sends, as text/html: the witness reduces it
+	// to the visible text, as it does the live page, so a quote found only inside <style> or <script> no longer counts. A
+	// local file keeps its corpus text (redacted, and with no live page to compare it with).
+	if strings.HasPrefix(r.pageURL(file), "http") {
+		if raw, ok := r.savedHTML(file); ok {
+			source = claimcheck.Evidence{Slot: "source", Name: shorten(file, 200), MediaType: "text/html", Bytes: raw}
+		}
+	}
 	return &claimcheck.Claim{Method: "quote.in-source", MethodMajor: 1, Params: map[string]any{"quote": frag}, Assertion: true,
-		Evidence: []claimcheck.Evidence{r.objectEvidence("source", file+".txt", b)},
+		Evidence: []claimcheck.Evidence{source},
 		Label:    fmt.Sprintf("audit %s %s quote.in-source", r.id, c.ID)}, ""
 }
 
@@ -908,8 +971,8 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 					continue
 				}
 				from, to := exactRange(m[2], m[3], len(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")))
-				// the name ties the window to the whole saved copy: its sha256 is the object match.text sent, so a reader
-				// takes those lines of that file and gets this item's sha256
+				// the name ties the window to the whole saved copy: its sha256 is that of the saved corpus text, so a
+				// reader takes those lines of that text and gets this item's sha256
 				sum := sha256.Sum256(b)
 				name := fmt.Sprintf("%s.txt#L%d-L%d sha256:%s", shorten(file, 80), from, to, hex.EncodeToString(sum[:]))
 				items = append(items, r.objectEvidence("evidence", name, []byte(lineWindow(string(b), from, to))))

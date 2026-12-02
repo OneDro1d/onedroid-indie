@@ -32,6 +32,7 @@ const (
 
 type awEv struct {
 	Slot, Kind, Name, URL, ID string
+	MediaType                 string
 	Bytes                     []byte
 }
 
@@ -213,7 +214,7 @@ func (f *awFake) record(name string, a map[string]any) awCall {
 			m, _ := e.(map[string]any)
 			s := func(k string) string { v, _ := m[k].(string); return v }
 			b, _ := base64.StdEncoding.DecodeString(s("content_b64"))
-			c.Evidence = append(c.Evidence, awEv{Slot: s("slot"), Kind: s("kind"), Name: s("name"), URL: s("url"), ID: s("id"), Bytes: b})
+			c.Evidence = append(c.Evidence, awEv{Slot: s("slot"), Kind: s("kind"), Name: s("name"), URL: s("url"), ID: s("id"), MediaType: s("media_type"), Bytes: b})
 		}
 	}
 	f.mu.Lock()
@@ -503,13 +504,17 @@ func TestAuditWitnessWireShapesOfThePageAndQuoteChecks(t *testing.T) {
 	e := awStart(t, f, true, true)
 	e.witness(t)
 	pages := f.checksOf("match.text")
-	index, err := os.ReadFile(filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	index, err := os.ReadFile(filepath.Join(e.run, "sources", "example.com-index.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !bytes.Contains(index, []byte("<style>")) {
+		t.Fatal("the fixture's saved page should carry a <style> block")
+	}
 	p := pages[0]
 	if len(p.Evidence) != 2 || p.Evidence[0].Slot != "submitted" || p.Evidence[0].Kind != "object" ||
-		!bytes.Equal(p.Evidence[0].Bytes, index) || p.Evidence[0].Name != "example.com-index.html.txt" {
+		!bytes.Equal(p.Evidence[0].Bytes, index) || p.Evidence[0].Name != "example.com-index.html" ||
+		p.Evidence[0].MediaType != "text/html" {
 		t.Fatalf("match.text submitted item: %+v", p.Evidence)
 	}
 	if pg := p.Evidence[1]; pg.Slot != "page" || pg.Kind != "url" || pg.URL != "https://example.com/" {
@@ -519,11 +524,21 @@ func TestAuditWitnessWireShapesOfThePageAndQuoteChecks(t *testing.T) {
 		t.Fatalf("assertion %v", p.Assertion)
 	}
 	q := f.checksOf("quote.in-source")
+	pricing, err := os.ReadFile(filepath.Join(e.run, "sources", "example.com-pricing.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a web page's quote is looked for in the same saved HTML match.text sends, as text/html
+	sourceOf := map[string][]byte{"We ship every Friday.": index, "Support answers within one business day.": index,
+		"Open source projects use it free of charge.": index, "There is no free trial.": pricing}
 	var quotes []string
 	for _, c := range q {
 		quotes = append(quotes, c.Quote)
 		if len(c.Evidence) != 1 || c.Evidence[0].Slot != "source" || c.Evidence[0].Kind != "object" {
 			t.Fatalf("quote evidence %+v", c.Evidence)
+		}
+		if ev := c.Evidence[0]; ev.MediaType != "text/html" || !bytes.Equal(ev.Bytes, sourceOf[c.Quote]) || strings.HasSuffix(ev.Name, ".txt") {
+			t.Fatalf("quote %q: source item %s %s, want its page's saved HTML as text/html", c.Quote, ev.Name, ev.MediaType)
 		}
 		if c.Statement != "" {
 			t.Fatalf("a mechanical method takes no statement: %q", c.Statement)
@@ -541,6 +556,161 @@ func TestAuditWitnessWireShapesOfThePageAndQuoteChecks(t *testing.T) {
 	// the word "free" is in the pricing page, but the claim's own page is the pricing page: "no free trial" is not there
 	if l := lineFor(ls, "C-003", "quote.in-source", 1); l == nil || l.Outcome != "NOT_SUPPORTED" || l.Finding != "quote-absent" {
 		t.Fatalf("C-003's quote line: %+v", l)
+	}
+}
+
+// A web page with no saved HTML still goes as its corpus text, as text/plain.
+func TestAuditWitnessPageWithoutSavedHTMLSendsCorpusText(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	if err := os.RemoveAll(filepath.Join(e.run, "sources")); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	pages := f.checksOf("match.text")
+	if len(pages) == 0 {
+		t.Fatal("no match.text call")
+	}
+	if ev := pages[0].Evidence[0]; ev.Kind != "object" || ev.MediaType != "text/plain" || ev.Name != "example.com-index.html.txt" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %+v", ev)
+	}
+}
+
+// The run folder is the session's to write: a saved page that is a link is never followed, so whatever it points at is
+// never sent to the witness. The page check and the quote checks fall back to the corpus text.
+func TestAuditWitnessASavedPageThatIsALinkIsNeverFollowed(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	outside := filepath.Join(t.TempDir(), "outside.html")
+	if err := os.WriteFile(outside, []byte("<p>OUTSIDE-SECRET-7f3a</p>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved := filepath.Join(e.run, "sources", "example.com-index.html")
+	if err := os.Remove(saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, saved); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	for _, m := range []string{"match.text", "quote.in-source", "judge.supports"} {
+		for _, c := range f.checksOf(m) {
+			for _, ev := range c.Evidence {
+				if bytes.Contains(ev.Bytes, []byte("OUTSIDE-SECRET-7f3a")) {
+					t.Fatalf("%s sent the link's target: %s", m, ev.Name)
+				}
+			}
+		}
+	}
+	if ev := f.checksOf("match.text")[0].Evidence[0]; ev.MediaType != "text/plain" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %s %s", ev.Name, ev.MediaType)
+	}
+}
+
+// The saved-pages folder itself may be a link to a folder outside the run: nothing is read through it (trilix's holdout on
+// #42, 2 Dec 2026). The page check and the quote checks fall back to the corpus text.
+func TestAuditWitnessALinkedSourcesFolderIsNeverRead(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	outside := t.TempDir()
+	sources := filepath.Join(e.run, "sources")
+	entries, err := os.ReadDir(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range entries {
+		b := readFile(t, filepath.Join(sources, en.Name()))
+		if err := os.WriteFile(filepath.Join(outside, en.Name()), []byte(b+"<p>OUTSIDE-SECRET-9c1d</p>"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.RemoveAll(sources); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, sources); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	e.witness(t)
+	for _, m := range []string{"match.text", "quote.in-source", "judge.supports"} {
+		for _, c := range f.checksOf(m) {
+			for _, ev := range c.Evidence {
+				if bytes.Contains(ev.Bytes, []byte("OUTSIDE-SECRET-9c1d")) {
+					t.Fatalf("%s sent a file read through the linked sources folder: %s %s", m, ev.Name, ev.MediaType)
+				}
+			}
+		}
+	}
+	if ev := f.checksOf("match.text")[0].Evidence[0]; ev.MediaType != "text/plain" {
+		t.Fatalf("match.text submitted item: %s %s", ev.Name, ev.MediaType)
+	}
+}
+
+// A saved page that is a link to another saved page, inside the run, is not read either: a saved page is a regular file
+// or nothing.
+func TestAuditWitnessASavedPageLinkedInsideTheRunIsNotRead(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	saved := filepath.Join(e.run, "sources", "example.com-index.html")
+	if err := os.Remove(saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("example.com-pricing.html", saved); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	if ev := f.checksOf("match.text")[0].Evidence[0]; ev.MediaType != "text/plain" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %s %s", ev.Name, ev.MediaType)
+	}
+}
+
+// A local file's quote check keeps its corpus text: no live page, and a file run's text is redacted.
+func TestAuditWitnessALocalFilesQuoteKeepsItsCorpusText(t *testing.T) {
+	for _, c := range []struct{ url, want string }{{"https://example.com/", "text/html"}, {"", "text/plain"}} {
+		r := &auditRunData{dir: t.TempDir(), corpus: map[string][]byte{"page.html": []byte("We build houses.\n")},
+			index: map[string]auditIndexRow{}}
+		if c.url != "" {
+			u := c.url
+			r.index["page.html"] = auditIndexRow{File: "page.html", URL: &u}
+		}
+		if err := os.MkdirAll(filepath.Join(r.dir, "sources"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(r.dir, "sources", "page.html"), []byte("<p>We build houses.</p>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var claim auditClaim
+		if err := json.Unmarshal([]byte(`{"id":"C-001","claim":"We build houses.","sources":[{"url":"x","locator":"sources/page.html L1"}]}`), &claim); err != nil {
+			t.Fatal(err)
+		}
+		cl, why := r.quoteClaim(claim, "We build houses.")
+		if cl == nil {
+			t.Fatalf("%q: no claim: %s", c.url, why)
+		}
+		if got := cl.Evidence[0].MediaType; got != c.want {
+			t.Errorf("page url %q: quote source %s, want %s", c.url, got, c.want)
+		}
+	}
+}
+
+// A saved HTML over the object cap falls back to the corpus text; it does not fail the call.
+func TestAuditWitnessSavedHTMLOverTheCapFallsBackToCorpusText(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	big := bytes.Repeat([]byte("a"), auditMaxObject+1)
+	if err := os.WriteFile(filepath.Join(e.run, "sources", "example.com-index.html"), big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	pages := f.checksOf("match.text")
+	if len(pages) == 0 {
+		t.Fatal("no match.text call")
+	}
+	if ev := pages[0].Evidence[0]; ev.MediaType != "text/plain" || ev.Name != "example.com-index.html.txt" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %+v", ev)
 	}
 }
 
@@ -586,16 +756,10 @@ func TestAuditWitnessJudgeCitesThePageObservationByItsID(t *testing.T) {
 	if c3.Assertion != false || len(c3.Evidence) != 2 {
 		t.Fatalf("C-003: %+v", c3)
 	}
-	// the name ties the window to the whole saved copy, the same bytes match.text sent for that page
-	var pricingSent []byte
-	for _, p := range f.checksOf("match.text") {
-		if p.Evidence[1].URL == "https://example.com/pricing" {
-			pricingSent = p.Evidence[0].Bytes
-		}
-	}
-	whole := sha256.Sum256(pricingSent)
+	// the name ties the window to the whole saved corpus text
+	whole := sha256.Sum256([]byte(pricing))
 	wantName := "example.com-pricing.html.txt#L3-L3 sha256:" + hex.EncodeToString(whole[:])
-	if ev := c3.Evidence[0]; ev.Kind != "object" || ev.Name != wantName || string(ev.Bytes) != lineWindow(pricing, 3, 3) || string(pricingSent) != pricing {
+	if ev := c3.Evidence[0]; ev.Kind != "object" || ev.Name != wantName || string(ev.Bytes) != lineWindow(pricing, 3, 3) {
 		t.Fatalf("C-003's own-page side: %+v (want %q, line 3: %q)", ev, wantName, lineWindow(pricing, 3, 3))
 	}
 	if ev := c3.Evidence[1]; ev.Kind != "observation" || ev.ID != indexObs {
