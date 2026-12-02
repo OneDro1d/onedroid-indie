@@ -15,10 +15,12 @@ import hashlib
 import json
 import os
 import pathlib
+
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import verdict as V  # noqa: E402
 
 SCHEMA = "argus-claims/register@1"
@@ -214,7 +216,7 @@ def main(argv=None):
         validate_row(r)
     text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
     if a.out:
-        pathlib.Path(a.out).write_text(text, encoding="utf-8")
+        CT.write_text(a.out, text, "utf-8")
     else:
         sys.stdout.write(text)
     return 0

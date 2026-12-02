@@ -12,9 +12,11 @@ import collections
 import json
 import os
 import pathlib
+
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import register as R  # noqa: E402
 import todo as T  # noqa: E402
 import verdict as V  # noqa: E402
@@ -148,7 +150,7 @@ def build_files(run_dir, run_id, domain, low_rule="confidence-field"):
 def merge_run(run_dir, out_dir, run_id, domain, low_rule="confidence-field"):
     files, rows = build_files(run_dir, run_id, domain, low_rule)
     for name, data in files.items():
-        (pathlib.Path(out_dir) / name).write_bytes(data)
+        CT.write_bytes(pathlib.Path(out_dir) / name, data)
     return V.counts(rows)
 
 

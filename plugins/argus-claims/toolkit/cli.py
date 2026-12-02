@@ -111,7 +111,9 @@ def _holdable(value):
 def _target(run_arg):
     """The folder init writes: the parent as the OS resolves it (symlinks and `..` followed), then the last part. So
     `link/../run` is the folder every other command reads, and `new/..` is the folder it ends in (review 13 rounds 2
-    and 3), not one that only exists on paper."""
+    and 3), not one that only exists on paper. Under ARGUS_CLAIMS_RUNS_ROOT (onedroid audit sets it) the folder must be a
+    direct child of that root: the same check preflight makes for every other command."""
+    session.check_run_root(run_arg)
     path = pathlib.Path(run_arg)
     prefix = pathlib.Path(path.anchor or ".")
     for part in path.parts[1:] if path.anchor else path.parts:

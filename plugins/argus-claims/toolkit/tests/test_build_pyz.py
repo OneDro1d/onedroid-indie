@@ -19,7 +19,8 @@ SPEC_MODULES = {"claims_harness", "corpus", "fetch", "gate", "gates", "grade_req
                 "movement", "register", "todo", "verdict",  # "Today that is ..."
                 "check_blocks", "grade_loop", "grade_run", "grade_tools", "pass_rows", "transport",  # + slice 3c
                 "session", "mcp_server", "lister", "rank",  # + step 2
-                "askback", "openrouter"}  # + D104 A, the breaker, on another maker's model
+                "askback", "openrouter",  # + D104 A, the breaker, on another maker's model
+                "containment"}  # + the audit's run-root and sources checks and the symlink-safe writers
 COMMANDS = (("init",), ("fetch",), ("check",), ("gates",), ("merge",), ("version",),  # step 1
             ("list", "next"), ("list", "accept"), ("grade", "next"), ("grade", "accept"),
             ("grade", "finish"), ("holdout", "draw"), ("holdout", "accept"), ("tools", "serve"),

@@ -24,6 +24,7 @@ import logging
 import math
 import os
 import pathlib
+
 import re
 import sys
 import threading
@@ -34,6 +35,7 @@ except ImportError:  # pragma: no cover - not on Linux
     fcntl = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import check_blocks as B  # noqa: E402
 import corpus as C  # noqa: E402
 import grade_loop as LOOP  # noqa: E402
@@ -320,7 +322,7 @@ def append_calls(run, run_id, rows, once=False):
             rows = fresh
         data = b"".join(_dump(dict(rec, run_id=run_id, created_at=stamp)) + b"\n" for rec in rows)
         if data:
-            with open(run / "model-calls.jsonl", "ab") as fh:
+            with open(run / "model-calls.jsonl", "ab", opener=CT.nofollow_opener) as fh:  # never through a link
                 fh.write(data)
 
 

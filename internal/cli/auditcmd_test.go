@@ -50,6 +50,7 @@ func acStart(t *testing.T, python, claude string, claudeExit int) *acEnv {
 	if claude != "" {
 		fakeScript(t, e.bin, "claude", `for a in "$@"; do printf '%s\n' "$a"; done > "`+e.args+`"
 pwd > "`+e.args+`.pwd"
+printf '%s\n' "ARGUS_CLAIMS_RUNS_ROOT=$ARGUS_CLAIMS_RUNS_ROOT" "ARGUS_CLAIMS_SOURCES=$ARGUS_CLAIMS_SOURCES" > "`+e.args+`.env"
 exit `+string(rune('0'+claudeExit)))
 	}
 	t.Setenv("PATH", e.bin)
@@ -79,6 +80,34 @@ func (e *acEnv) claudeArgs(t *testing.T) []string {
 		t.Fatalf("claude did not run: %v", err)
 	}
 	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+}
+
+// claudeEnv is the environment the fake claude was started with, as a map.
+func (e *acEnv) claudeEnv(t *testing.T) map[string]string {
+	t.Helper()
+	b, err := os.ReadFile(e.args + ".env")
+	if err != nil {
+		t.Fatalf("claude did not record its environment: %v", err)
+	}
+	m := map[string]string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if k, v, ok := strings.Cut(l, "="); ok {
+			m[k] = v
+		}
+	}
+	return m
+}
+
+// wantContainment checks the two variables that tie the toolkit to this run's folder and sources file.
+func (e *acEnv) wantContainment(t *testing.T, runs, id string) {
+	t.Helper()
+	env := e.claudeEnv(t)
+	if env["ARGUS_CLAIMS_RUNS_ROOT"] != runs {
+		t.Errorf("ARGUS_CLAIMS_RUNS_ROOT = %q, want %q", env["ARGUS_CLAIMS_RUNS_ROOT"], runs)
+	}
+	if want := filepath.Join(runs, id+".sources.json"); env["ARGUS_CLAIMS_SOURCES"] != want {
+		t.Errorf("ARGUS_CLAIMS_SOURCES = %q, want %q", env["ARGUS_CLAIMS_SOURCES"], want)
+	}
 }
 
 func (e *acEnv) claudeRan() bool {
@@ -188,12 +217,13 @@ func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
 		"Bash(onedroid audit report *)",
-		"Edit(/" + runs + "/**)",
+		"Edit(/" + runs + "/r1/**)",
 		"--",
 		"/argus-claims:run new r1 example.com example.com " + filepath.Join(runs, "r1.sources.json") + " none none none"}
 	if strings.Join(a, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
 	}
+	e.wantContainment(t, runs, "r1")
 	if pwd := strings.TrimSpace(readFile(t, e.args+".pwd")); pwd != e.project {
 		// the shell may report the folder through a symbolic link
 		if real, _ := filepath.EvalSymlinks(e.project); pwd != real {
@@ -416,13 +446,14 @@ func TestAuditResumeStartsClaudeOnTheRunWithTheSameTools(t *testing.T) {
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
 		"Bash(onedroid audit report *)",
-		"Edit(/" + runs + "/**)",
+		"Edit(/" + runs + "/r1/**)",
 		"-p",
 		"--",
 		"/argus-claims:run resume r1 none"}
 	if a := e.claudeArgs(t); strings.Join(a, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
 	}
+	e.wantContainment(t, runs, "r1")
 }
 
 func TestAuditResumeRefusesAMissingRunOrConsent(t *testing.T) {

@@ -38,11 +38,13 @@ import json
 import math
 import os
 import pathlib
+
 import re
 import sys
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import gate as K  # noqa: E402
 import locate as L  # noqa: E402
 import merge_run as M  # noqa: E402
@@ -710,7 +712,7 @@ def main(argv=None):
     rules = json.loads(pathlib.Path(a.rules).read_text(encoding="utf-8")) if a.rules else None
     result = run_gates(a.run_dir, a.baseline, a.flip_rate, rules, low_rule=a.low_rule, previous=a.previous)
     if a.out:
-        pathlib.Path(a.out).write_text(json.dumps(result, indent=1) + "\n", encoding="ascii")
+        CT.write_text(a.out, json.dumps(result, indent=1) + "\n", "ascii")
     for g in result["gates"]:
         print(g["result"].upper().ljust(5), g["id"], json.dumps(g["detail"] or g["numbers"]))
     print(result["outcome"])
