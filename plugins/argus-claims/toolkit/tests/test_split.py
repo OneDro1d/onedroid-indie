@@ -294,6 +294,109 @@ class Coverage(unittest.TestCase):
                 self.assertNotIn(f'"{word}"', text, name)
 
 
+class OneFactRules(Base):
+    """The rules R1 to R5 of the second review: one named test each, plus one per new class and one for "dangling"."""
+    FRACTIONS = ("half", "quarter", "third", "twice", "double", "triple", "percent", "per cent")
+    HEDGES = ("may", "might", "could", "can", "will", "would", "should", "expected", "planned")
+
+    def test_r1_every_word_outside_the_joiners_is_held_by_the_children_with_multiplicity(self):
+        parent = "the team builds houses and sells cars"
+        self.assertEqual(split.check_children(parent, ["the team builds houses", "the team builds houses"]), "coverage sells")
+        self.assertEqual(split.check_children(parent, ["the team builds houses", "the team"]), "coverage sells")
+        # a joiner may be dropped
+        self.assertIsNone(split.check_children(parent, ["the team builds houses", "sells cars"]))
+        # the same word used twice: its second use may not be dropped
+        twice = "Tickets sold 5 on Monday and 5 on Friday"
+        self.assertEqual(split.check_children(twice, ["Tickets sold 5 on Monday", "on Friday"]), "coverage 5")
+        again = "the box holds red pens and red cups"
+        self.assertEqual(split.check_children(again, ["the box holds red pens", "red pens"]), "coverage cups")
+        self.assertEqual(split.check_children("the box holds pens that are red while the bin holds red cups",
+                                              ["the box holds pens that are red", "the bin holds"]), "coverage red")
+
+    def test_r1_through_split_accept_keeps_the_claim_whole(self):
+        run = selected_run(self.root, ["the team builds houses and sells cars"])
+        self.assertEqual(self.split(run, C_001=["the team builds houses", "the team builds houses"])[0], 0)
+        self.assertEqual(rows_of(run)[0]["split"], "not split: coverage sells")
+
+    def test_r2_the_reviser_check_has_fractions_and_hedges_and_counts_numbers_with_multiplicity(self):
+        parent = "The plan has 5 seats and 5 rooms"
+        kids = ["The plan has 5 seats.", "The plan has rooms."]
+        self.assertEqual(coverage.dropped(parent, kids), "5")
+        self.assertEqual(split.check_children(parent, kids, verbatim=False), "coverage 5")
+        self.assertIsNone(split.check_children(parent, ["The plan has 5 seats.", "The plan has 5 rooms."], verbatim=False))
+        self.assertTrue({"fractions", "hedges"} <= set(coverage.CLASSES))
+
+    def test_r2_class_fractions(self):
+        for word in self.FRACTIONS:
+            with self.subTest(word):
+                parent = f"Output stays {word} stable today"
+                kids = ["Output stays stable", "It is today"]
+                self.assertIn(("fractions", word), coverage.required(parent))
+                self.assertEqual(coverage.dropped(parent, kids), word)
+                self.assertEqual(split.check_children(parent, kids, verbatim=False), f"coverage {word}")
+                self.assertIsNone(coverage.dropped(parent, [f"Output stays {word} stable", "It is today"]))
+
+    def test_r2_class_hedges(self):
+        for word in self.HEDGES:
+            with self.subTest(word):
+                parent = f"The service {word} restart nightly"
+                kids = ["The service restarts", "It runs nightly"]
+                self.assertIn(("hedges", word), coverage.required(parent))
+                self.assertEqual(coverage.dropped(parent, kids), word)
+                self.assertEqual(split.check_children(parent, kids, verbatim=False), f"coverage {word}")
+                self.assertIsNone(coverage.dropped(parent, [f"The service {word} restart", "It runs nightly"]))
+
+    def test_r3_a_child_must_start_and_end_on_word_boundaries_of_the_claim(self):
+        parent = "Acme ships all 15 seats"
+        msg = "a child is not a span of the claim"
+        self.assertEqual(split.check_children(parent, ["Acme ships all 15 seats", "5 seats"]), msg)
+        self.assertEqual(split.check_children(parent, ["Acme ship", "all 15 seats"]), msg)
+        self.assertEqual(split.check_children(parent, ["cme ships", "all 15 seats"]), msg)
+        self.assertEqual(split.check_children(parent, ["Acme ships all 1", "all 15 seats"]), msg)
+        self.assertIsNone(split.check_children(parent, ["Acme ships", "all 15 seats"]))
+        run = selected_run(self.root, [parent])
+        self.assertEqual(self.split(run, C_001=["Acme ships all 15 seats", "5 seats"])[0], 0)
+        self.assertEqual(rows_of(run)[0]["split"], f"not split: {msg}")
+
+    def test_r4_a_child_may_not_end_on_a_word_that_limits_it(self):
+        cases = {
+            "negation": ("The agent does not store prompts", ["The agent does not", "store prompts"], "not"),
+            "negation suffix": ("The agent doesn't store prompts", ["The agent doesn't", "store prompts"], "n't"),
+            "qualifier": ("Sessions last up to eight hours", ["Sessions last up to", "up to eight hours"], "up to"),
+            "comparison": ("Builds are faster than before", ["Builds are faster than", "faster than before"], "than"),
+            "time bound": ("Support runs before 2030", ["Support runs before", "before 2030"], "before"),
+            "fraction": ("Latency dropped by half", ["Latency dropped by half", "Latency dropped"], "half"),
+            "hedge": ("The service may restart nightly", ["The service may", "restart nightly"], "may"),
+        }
+        for name, (parent, kids, word) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(split.check_children(parent, kids), f"dangling {word}")
+
+    def test_r4_the_refusal_text_is_dangling_and_the_claim_stays_whole(self):
+        run = selected_run(self.root, ["The agent does not store prompts"])
+        self.assertEqual(self.split(run, C_001=["The agent does not", "store prompts"])[0], 0)
+        self.assertEqual(rows_of(run)[0]["split"], "not split: dangling not")
+        self.assertNotIn("children", rows_of(run)[0])
+
+    def test_r4_a_child_ending_on_a_word_in_its_middle_is_fine(self):
+        self.assertIsNone(split.check_children("The agent does not store prompts and keeps logs",
+                                               ["The agent does not store prompts", "keeps logs"]))
+        self.assertIsNone(split.check_children("Sessions last up to eight hours", ["Sessions last up to eight hours",
+                                                                                   "Sessions last"]))
+
+    def test_r5_an_ordinal_suffix_after_a_number_counts_as_that_number_held(self):
+        parent = "Acme won the 1st prize and the 2nd prize"
+        self.assertIn("1st", [w for _c, w in coverage.required(parent)])
+        self.assertIsNone(split.check_children(parent, ["Acme won the 1st prize", "the 2nd prize"]))
+        self.assertEqual(coverage.dropped(parent, ["Acme won the prize", "the 2nd prize"]), "1st")
+        self.assertEqual(coverage.dropped("Acme ranks 1st today", ["Acme ranks 1", "today"]), "1st")
+        self.assertIsNone(coverage.dropped("Acme ranks 1st today", ["Acme ranks 1st", "today"]))
+        self.assertEqual(split.check_children("Acme ranks 3rd and 4th today", ["Acme ranks 3rd", "today"]), "coverage 4th")
+        run = selected_run(self.root, [parent])
+        self.assertEqual(self.split(run, C_001=["Acme won the 1st prize", "the 2nd prize"])[0], 0)
+        self.assertEqual([r["id"] for r in rows_of(run)], ["C-001", "C-001.1", "C-001.2"])
+
+
 class Report(Base):
     """A1.4 and the Python half of "the Go and Python reports agree"."""
     PARENT_LINE = "ranking saw the parent claim, not its children"
