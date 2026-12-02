@@ -411,6 +411,29 @@ class OneFactRules(Base):
             with self.subTest(name):
                 self.assertEqual(split.check_children(parent, kids), f"dangling {word}")
 
+    def test_f7_may_is_the_month_after_a_preposition_or_before_a_day_or_year_else_the_hedge(self):
+        self.assertIsNone(split.check_children("Version 2 ships in May with 11 languages",
+                                               ["Version 2 ships in May", "with 11 languages"]))
+        self.assertIsNone(split.check_children("May ship in March", ["It may ship.", "It may ship in March."],
+                                               verbatim=False))
+        self.assertEqual(split.check_children("The service may restart nightly", ["The service may", "restart nightly"]),
+                         "dangling may")
+        self.assertIn(("dates", "May"), coverage.required("It ships on May 5"))
+        self.assertIn(("dates", "May"), coverage.required("It ships May 2027"))
+        self.assertIn(("hedges", "may"), coverage.required("May ship in March"))
+        self.assertNotIn(("dates", "May"), coverage.required("May ship in March"))
+        self.assertNotIn(("hedges", "may"), coverage.required("It ships in May"))
+
+    def test_f8_by_is_a_time_bound_only_before_a_date(self):
+        self.assertIsNone(split.check_children("We cut cost by 10% and ship faster", ["We cut cost 10%.", "We ship faster."],
+                                               verbatim=False))
+        self.assertEqual(split.check_children("It ships by March and runs offline", ["It ships in March.", "It runs offline."],
+                                              verbatim=False), "coverage by")
+        self.assertNotIn(("time bounds", "by"), coverage.required("The record is signed by the witness"))
+        for parent in ("Ships by the end of May", "Ships by 2027", "Ships by Friday", "Ships by 30 June"):
+            with self.subTest(parent):
+                self.assertIn(("time bounds", "by"), coverage.required(parent))
+
     def test_r5_an_ordinal_suffix_after_a_number_counts_as_that_number_held(self):
         parent = "Acme won the 1st prize and the 2nd prize"
         self.assertIn("1st", [w for _c, w in coverage.required(parent)])
