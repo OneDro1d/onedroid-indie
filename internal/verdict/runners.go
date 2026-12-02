@@ -18,15 +18,21 @@ import (
 //     the start and the top-level directory: the whole suite below them still runs. A module or test name narrows
 //     too: that is read in selection (selection.go).
 //   - jest: `jest --help` of jest 29 (-t/--testNamePattern, --testPathPattern, --findRelatedTests, -o/--onlyChanged,
-//     --testRegex, --testMatch, --shard, --selectProjects, --filter).
+//     -f/--onlyFailures, --changedSince, --lastCommit, --testRegex, --testMatch, --shard, --selectProjects, --filter)
+//     and jest 30's --testPathPatterns.
 //   - vitest: `vitest --help` of vitest 1 (-t/--testNamePattern, --dir, --shard, --changed).
+//     jest reads its command line with yargs and vitest with cac: both take the kebab-case spelling of a camelCase flag
+//     (--test-name-pattern), so both spellings are listed. A runner's list keeps every filter the shared list knew for it.
 var narrowFlagsByRunner = map[string][]string{
 	"go":       {"-run", "--run", "-skip", "--skip", "-short", "--short"},
 	"pytest":   {"-k", "-m", "--deselect", "--lf", "--last-failed", "--ignore", "--ignore-glob"},
 	"unittest": {"-k", "-p", "--pattern"},
-	"jest": {"-t", "--testNamePattern", "--testPathPattern", "--findRelatedTests", "--onlyChanged", "--filter",
-		"--testRegex", "--testMatch", "--shard", "--selectProjects"},
-	"vitest": {"-t", "--testNamePattern", "--dir", "--shard", "--changed"},
+	"jest": {"-t", "--testNamePattern", "--test-name-pattern", "--testPathPattern", "--test-path-pattern",
+		"--testPathPatterns", "--test-path-patterns", "--findRelatedTests", "--find-related-tests", "-o", "--onlyChanged",
+		"--only-changed", "-f", "--onlyFailures", "--only-failures", "--changedSince", "--changed-since", "--lastCommit",
+		"--last-commit", "--filter", "--testRegex", "--test-regex", "--testMatch", "--test-match", "--shard",
+		"--selectProjects", "--select-projects"},
+	"vitest": {"-t", "--testNamePattern", "--test-name-pattern", "--dir", "--shard", "--changed"},
 }
 
 // narrowFlags select part of a test run when the runner is not one of narrowFlagsByRunner (a script that runs a runner
