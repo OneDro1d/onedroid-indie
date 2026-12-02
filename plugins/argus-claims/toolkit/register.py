@@ -5,7 +5,9 @@
 
 `source`/`locator`/`sha256` name the claim's first location (in source order); every other place it appears is in
 `also_at`. `refs` are the pass behind the verdict: the disprove sides and refs for a contradiction, the prove refs
-otherwise. `verdict` is evidenced, contradicted, no_evidence_published or evidence_private; `confidence: low` appears
+otherwise. `verdict` is evidenced, contradicted, no_evidence_published, evidence_private or unproven (an evidenced claim
+the witness could not tell whose author then marked it unproven, with `missing`, the fact named; askback/revised.jsonl
+decides it, at merge and again at `revise accept`); `confidence: low` appears
 only on a low-confidence contradiction, `private` (holder, sha256, shown) only on evidence_private, and `uncovered`
 (the clauses with no evidence) only on a partly proven evidenced row that no ruling set. Withdrawn claims
 are left out. Within @1 fields may only be added, never renamed or removed. Stdlib only.
@@ -29,9 +31,16 @@ SCHEMA = "argus-claims/register@1"
 # 2026-11-01, after the freeze; both only add to @1, and the PR says so.
 REQUIRED = ("schema", "run_id", "domain", "id", "text", "source", "locator", "sha256", "verdict", "ruled", "refs",
             "also_at")
-OPTIONAL = ("confidence", "private", "uncovered")  # uncovered: only on a partly proven (unruled) evidenced row
+OPTIONAL = ("confidence", "private", "uncovered", "missing")  # uncovered: only on a partly proven (unruled) evidenced row
 VERDICT_WORDS = {"EVIDENCED": "evidenced", "CONTRADICTED": "contradicted",
                  "NO EVIDENCE PUBLISHED": "no_evidence_published", V.PRIVATE: "evidence_private"}
+# D104 A, added within @1 on 2 Dec 2026 like evidence_private: an evidenced claim the witness could not tell, sent back
+# to its author, who marked it unproven. It is the claim's state after the ask-back, never a grading verdict, so it is
+# not in VERDICT_WORDS; `missing` is the fact the second agent named, when it named one.
+UNPROVEN = "unproven"
+VERDICT_ENUM = tuple(VERDICT_WORDS.values()) + (UNPROVEN,)  # schemas/register-1.schema.json lists these, in this order
+VERDICTS = frozenset(VERDICT_ENUM)
+REVISED = pathlib.PurePath("askback", "revised.jsonl")
 PRIVATE_FIELDS = ("holder", "sha256", "shown")  # seen_by stays in the run record, as on the page
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 CLAIM_ID = re.compile(r"^C-[0-9]{3,}$")
@@ -149,7 +158,37 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
         if v["partial"] and clauses:  # an older run's partial row names no clauses: it carries no uncovered
             row["uncovered"] = list(clauses)
         rows.append(row)
-    return rows
+    return apply_revisions(rows, revisions(d))
+
+
+def revisions(run_dir):
+    """{claim id: its author's answer} from askback/revised.jsonl, the first row a claim (a claim goes back once); {}
+    without the file."""
+    p = pathlib.Path(run_dir) / REVISED
+    out = {}
+    if p.is_file():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                out.setdefault(row.get("id"), row)
+    return out
+
+
+def apply_revisions(rows, revised):
+    """The register rows with the ask-back's outcome: an evidenced row whose author marked the claim unproven gets the
+    verdict unproven, and `missing` when a fact was named. Its `uncovered` goes: the claim as a whole is now unproven, not
+    evidenced in part. Every other row is returned as it is. The author's answer is what decides, never a later wording."""
+    out = []
+    for row in rows:
+        rev = revised.get(row["id"])
+        if rev and rev.get("action") == "unproven" and row["verdict"] == "evidenced":
+            row = {k: v for k, v in row.items() if k != "uncovered"}
+            row["verdict"] = UNPROVEN
+            missing = rev.get("missing")
+            if isinstance(missing, str) and missing.strip():
+                row["missing"] = missing
+        out.append(row)
+    return out
 
 
 def public_source(url):
@@ -180,8 +219,11 @@ def validate_row(row):
         _fail(row, "source")
     if not isinstance(row["sha256"], str) or not HEX64.match(row["sha256"]):
         _fail(row, "sha256")
-    if row["verdict"] not in VERDICT_WORDS.values():
+    if row["verdict"] not in VERDICTS:
         _fail(row, "verdict")
+    if "missing" in row and (row["verdict"] != UNPROVEN or not isinstance(row["missing"], str)
+                             or not any(ch.isalnum() for ch in row["missing"])):
+        _fail(row, "missing")
     if "confidence" in row and row["confidence"] != "low":
         _fail(row, "confidence")
     if ("private" in row) != (row["verdict"] == "evidence_private"):

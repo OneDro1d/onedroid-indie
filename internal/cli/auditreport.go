@@ -293,8 +293,15 @@ func cells(items []string) [][]string {
 	return out
 }
 
+// unprovenLabel is the verdict of an evidenced claim the witness could not tell whose author, asked, marked it unproven
+// (D104 A): its state after the ask-back, which the totals count, as the register's verdict "unproven" does.
+const unprovenLabel = "UNPROVEN (its author's answer)"
+
 func verdictOf(d *reportData, id string) string {
 	if v, ok := d.verdicts[id]; ok && v.Verdict != "" {
+		if rev, sent := d.revised[id]; sent && rev.Action == "unproven" && v.Verdict == "EVIDENCED" {
+			return unprovenLabel
+		}
 		return v.label()
 	}
 	return "none"

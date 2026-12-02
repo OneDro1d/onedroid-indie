@@ -36,6 +36,7 @@ import time
 import corpus as C
 import gates as G
 import openrouter
+import register as R
 import session as S
 import grade_tools as T
 
@@ -485,6 +486,22 @@ def revise_rows(run, value, items):
     return [got[i["id"]] for i in items]
 
 
+def _register_outcome(run):
+    """register.jsonl with the authors' answers applied (register.apply_revisions): an author's unproven is the claim's
+    state in the register a reader uses, not the evidenced that grading wrote before the witness was asked. Every row is
+    checked against register@1 before the file is written; a run with no register yet has nothing to change."""
+    path = run / "register.jsonl"
+    if not path.is_file():
+        return
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    new = R.apply_revisions(rows, R.revisions(run))
+    if new == rows:
+        return
+    for row in new:
+        R.validate_row(row)
+    S._write(run, path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in new).encode())
+
+
 def revise_accept(run_arg, report_path):
     """The reviser's answer, checked, appended to askback/revised.jsonl and history.jsonl; the lease removed."""
     meta = S.preflight(run_arg)
@@ -516,6 +533,7 @@ def revise_accept(run_arg, report_path):
         for name, lines in (("revised.jsonl", checked), ("history.jsonl", history)):
             old = (folder / name).read_bytes() if (folder / name).is_file() else b""
             S._write(run, folder / name, old + "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines).encode())
+        _register_outcome(run)
         if path.exists():
             path.unlink()
     counts = {a: sum(1 for r in checked if r["action"] == a) for a in ACTIONS}

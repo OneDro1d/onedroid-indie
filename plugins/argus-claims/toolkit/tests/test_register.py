@@ -33,7 +33,7 @@ class PublishedSchemaInStep(unittest.TestCase):
         self.assertEqual(schema["required"], list(R.REQUIRED))
         self.assertEqual(list(schema["properties"]), list(R.REQUIRED) + list(R.OPTIONAL))
         self.assertEqual(schema["properties"]["schema"]["const"], R.SCHEMA)
-        self.assertEqual(schema["properties"]["verdict"]["enum"], list(R.VERDICT_WORDS.values()))
+        self.assertEqual(schema["properties"]["verdict"]["enum"], list(R.VERDICT_ENUM))  # grading's words, then unproven
         self.assertEqual(schema["properties"]["confidence"]["const"], "low")
 
 
