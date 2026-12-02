@@ -36,7 +36,8 @@ func fakeScript(t *testing.T, dir, name, body string) {
 }
 
 // acStart makes the PATH folder with the fake tools named in want (python3 prints its version, claude records its
-// arguments and exits with claudeExit), and a project folder to run in.
+// arguments, writes the run's audit-report.md as a finished run does unless FAKE_CLAUDE_NO_REPORT is set, and exits with
+// claudeExit), and a project folder to run in.
 func acStart(t *testing.T, python, claude string, claudeExit int) *acEnv {
 	t.Helper()
 	t.Setenv("ONEDROID_WITNESS_KEY", "")
@@ -51,6 +52,12 @@ func acStart(t *testing.T, python, claude string, claudeExit int) *acEnv {
 		fakeScript(t, e.bin, "claude", `for a in "$@"; do printf '%s\n' "$a"; done > "`+e.args+`"
 pwd > "`+e.args+`.pwd"
 printf '%s\n' "ARGUS_CLAIMS_RUNS_ROOT=$ARGUS_CLAIMS_RUNS_ROOT" "ARGUS_CLAIMS_SOURCES=$ARGUS_CLAIMS_SOURCES" > "`+e.args+`.env"
+if [ -z "$FAKE_CLAUDE_NO_REPORT" ]; then
+  eval "last=\${$#}"
+  set -- $last
+  /bin/mkdir -p "$ARGUS_CLAIMS_RUNS_ROOT/$3"
+  printf 'report\n' > "$ARGUS_CLAIMS_RUNS_ROOT/$3/audit-report.md"
+fi
 exit `+string(rune('0'+claudeExit)))
 	}
 	t.Setenv("PATH", e.bin)
@@ -245,6 +252,50 @@ func TestAuditPrintRunsHeadlessAndTheExitCodeIsClaudes(t *testing.T) {
 	}
 	if i := indexOf(a, "-p"); i < indexOf(a, "--allowedTools") {
 		t.Fatalf("-p is among the tools: %v", a)
+	}
+}
+
+// #39: Claude Code ends with 0 when its session ends normally, whatever state the run is in. A run that stopped before its
+// report (a grading unit ended PASS_INCOMPLETE, say) must not exit 0: --print is what a script or an agent reads.
+func TestAuditARunThatStopsBeforeItsReportDoesNotExitZero(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	t.Setenv("FAKE_CLAUDE_NO_REPORT", "1")
+	code, _, errs := audit(t, "", "https://example.com/", "--print", "--run", "r9")
+	if code != auditExitIncomplete {
+		t.Fatalf("exit %d, want %d\n%s", code, auditExitIncomplete, errs)
+	}
+	for _, want := range []string{"run r9 stopped before its report", "onedroid audit resume r9",
+		"A grading unit that ended (VR-04 after its retry, or over its turn limit) is not graded again by a resume"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errs)
+		}
+	}
+}
+
+// A resume that stops again is incomplete too, even when an earlier session left a report: only a report this session
+// wrote counts.
+func TestAuditResumeThatStopsAgainDoesNotExitZero(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	runs := filepath.Join(e.project, auditRunsFolder)
+	if err := os.MkdirAll(filepath.Join(runs, "r8"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, body := range map[string]string{filepath.Join(runs, "r8", "run.json"): "{}\n", filepath.Join(runs, "r8.onedroid.json"): "{}\n",
+		filepath.Join(runs, "r8", "audit-report.md"): "an earlier report\n"} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("FAKE_CLAUDE_NO_REPORT", "1")
+	code, _, errs := audit(t, "", "resume", "r8", "--print")
+	if code != auditExitIncomplete || !strings.Contains(errs, "run r8 stopped before its report") {
+		t.Fatalf("exit %d, want %d\n%s", code, auditExitIncomplete, errs)
+	}
+	os.Unsetenv("FAKE_CLAUDE_NO_REPORT")
+	if code, _, errs := audit(t, "", "resume", "r8", "--print"); code != 0 {
+		t.Fatalf("a resume that writes the report: exit %d\n%s", code, errs)
 	}
 }
 

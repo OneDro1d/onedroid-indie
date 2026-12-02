@@ -285,6 +285,10 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	return 0
 }
 
+// auditExitIncomplete is the exit code of `onedroid audit` and `audit resume` when Claude Code ended normally (0) but this
+// session wrote no audit-report.md: the run stopped before its report (#39), and a script can tell it from a finished one.
+const auditExitIncomplete = 4
+
 // auditResume is `onedroid audit resume RUN-ID [--print]`: it starts Claude Code again on a run that stopped (its leases
 // ran out, a permission was missing, the session ended), from the step the run's own status names. It needs the run's
 // folder and settings under ./argus-claims-runs, and the consent given when the run was started; it asks nothing new.
