@@ -567,7 +567,10 @@ func linkedRunFolder(runDir string) string {
 	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		return ""
 	}
-	target, _ := filepath.EvalSymlinks(runDir)
+	target, err := filepath.EvalSymlinks(runDir)
+	if err != nil { // a dangling link: name what it points at as written
+		target, _ = os.Readlink(runDir)
+	}
 	return fmt.Sprintf("the run folder %s is a link (to %s); a run is never read through a link, since the session that writes it could point it at another run: give the real folder, with its <id>.onedroid.json beside it", runDir, target)
 }
 

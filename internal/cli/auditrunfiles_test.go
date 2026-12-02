@@ -63,6 +63,19 @@ func TestAuditALinkedRunFolderIsRefusedSayingSo(t *testing.T) {
 	}
 }
 
+// A dangling run folder link is refused the same way, and the message still names where it points (trilix's H9).
+func TestLinkedRunFolderNamesADanglingTarget(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "a-run")
+	if err := os.Symlink(filepath.Join(dir, "gone"), link); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	why := linkedRunFolder(link)
+	if !strings.Contains(why, "is a link (to "+filepath.Join(dir, "gone")+")") {
+		t.Fatalf("message: %q", why)
+	}
+}
+
 // The askback folder is the run's too: a linked askback/ folder is not read through, so the report does not take another
 // run's revisions as this run's.
 func TestAuditReportALinkedAskbackFolderIsNeverRead(t *testing.T) {
