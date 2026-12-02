@@ -122,6 +122,11 @@ func auditCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // auditTarget is what is audited: its kind, what goes into the run's sources, the domain and the default publisher.
+// fileDomain is the domain a local file's run is given. The toolkit's init wants a host name with a dot
+// (grade_request.py HOST); ".invalid" is reserved for names that never resolve (RFC 2606), so it can't be mistaken for a
+// real publisher's domain. It was "local", which init refused, so a file audit stopped at its first step.
+const fileDomain = "local.invalid"
+
 type auditTarget struct {
 	kind, source, domain, publisher string
 }
@@ -146,7 +151,7 @@ func parseAuditTarget(arg string) (auditTarget, error) {
 	if err != nil || !fi.Mode().IsRegular() {
 		return auditTarget{}, fmt.Errorf("%q is neither an https address nor a file", arg)
 	}
-	return auditTarget{kind: "file", source: abs, domain: "local", publisher: filepath.Base(abs)}, nil
+	return auditTarget{kind: "file", source: abs, domain: fileDomain, publisher: filepath.Base(abs)}, nil
 }
 
 func validPublisher(p string) bool {

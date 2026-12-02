@@ -281,8 +281,15 @@ func TestAuditAFileRunHasDomainLocalAndPublisherFromTheFileName(t *testing.T) {
 		t.Fatalf("a file run with no flag: %v", set)
 	}
 	a := e.claudeArgs(t)
-	if got := a[len(a)-1]; !strings.HasPrefix(got, `/argus-claims:run new f1 local "draft notes.md" `) {
-		t.Fatalf("prompt %q: the domain is local and a publisher with a space is quoted", got)
+	if got := a[len(a)-1]; !strings.HasPrefix(got, `/argus-claims:run new f1 local.invalid "draft notes.md" `) {
+		t.Fatalf("prompt %q: the domain is local.invalid and a publisher with a space is quoted", got)
+	}
+	// The toolkit's init refuses a domain that isn't a host name with a dot (grade_request.py HOST, the lookahead for
+	// the 253-character limit left out: RE2 has none). "local" failed it, so `onedroid audit <file>` stopped at init in
+	// every release up to v0.4.0 (found by the real run of 2 Dec 2026, a-20261202T141440).
+	host := regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$`)
+	if !host.MatchString(fileDomain) {
+		t.Fatalf("the file domain %q is not a host name the toolkit accepts", fileDomain)
 	}
 	if code, _, _ := audit(t, "", "no-such-file.md"); code != 2 {
 		t.Fatalf("a file that is not there: %d", code)
