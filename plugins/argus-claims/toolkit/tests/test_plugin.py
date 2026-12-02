@@ -461,6 +461,10 @@ class Breaker(unittest.TestCase):
         # code refuses holds at least these six, so it can't shrink unseen
         self.assertTrue({"anthropic", "nace-ai", "baseten", "perplexity", "morph", "google"} <= set(askback.NOT_BREAKER_MAKERS))
         self.assertNotIn(maker, askback.NOT_BREAKER_MAKERS)
+        # the allow-list never holds a refused maker, a router or an alias, and holds the default's maker
+        self.assertFalse(set(askback.BREAKER_MAKERS) & (set(askback.NOT_BREAKER_MAKERS) | {"openrouter"}))
+        self.assertTrue(all(askback.MODEL_ID.fullmatch(m + "/x") for m in askback.BREAKER_MAKERS))
+        self.assertIn(maker, askback.BREAKER_MAKERS)
 
     def test_its_body_names_the_question_and_the_answer(self):
         text = read_bytes("agents/breaker.md").decode("utf-8")

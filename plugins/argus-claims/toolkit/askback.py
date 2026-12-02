@@ -30,6 +30,7 @@ Only EVIDENCED claims are asked: a yes on a contradiction says the contradiction
 import json
 import os
 import pathlib
+import re
 import time
 
 import corpus as C
@@ -44,6 +45,10 @@ MODEL_ENV = "ARGUS_CLAIMS_BREAKER_MODEL"
 # used and named only when there is no key) and the witness's judges' (its price list, 2 Dec 2026). The default and
 # a model named in ARGUS_CLAIMS_BREAKER_MODEL are both refused when their maker is one of these.
 NOT_BREAKER_MAKERS = ("anthropic", "nace-ai", "baseten", "perplexity", "morph", "google")
+# What the breaker may be: a plain model id ("maker/model", lower case, no alias "~", no variant ":free", no router
+# such as openrouter/auto, which could pick any maker) of one of these makers. Anything else is refused by default.
+BREAKER_MAKERS = ("openai", "x-ai", "mistralai", "meta-llama", "deepseek", "qwen", "moonshotai", "z-ai")
+MODEL_ID = re.compile(r"[a-z0-9-]+/[a-z0-9._-]+")
 AGENT_MODEL = "claude-sonnet-5-5"  # agents/breaker.md, when there is no OpenRouter key
 SPEND = "spend.jsonl"
 # The breaker's rules, word for word in agents/breaker.md too (tests/test_plugin.py holds them equal): one home for
@@ -298,12 +303,13 @@ def accept(run_arg, report_path, model=AGENT_MODEL):
 
 
 def breaker_model():
-    """The OpenRouter model to ask; BREAKER_MODEL_REFUSED when its maker is the graders' or a witness judge's."""
+    """The OpenRouter model to ask; BREAKER_MODEL_REFUSED unless it is a plain model id of a maker in BREAKER_MAKERS
+    (never the graders' maker, a witness judge's, a router or an alias)."""
     model = os.environ.get(MODEL_ENV, "").strip() or BREAKER_MODEL
-    maker = model.split("/", 1)[0].lower()
-    if maker in NOT_BREAKER_MAKERS:
-        raise S.Refusal("BREAKER_MODEL_REFUSED", f"{model}: the breaker must be another maker than the graders and "
-                                                 f"the witness's judges ({', '.join(NOT_BREAKER_MAKERS)})")
+    if not MODEL_ID.fullmatch(model) or model.split("/", 1)[0] not in BREAKER_MAKERS:
+        raise S.Refusal("BREAKER_MODEL_REFUSED", f"{model!r}: the breaker must be a plain OpenRouter model id "
+                                                 f"(maker/model) of one of {', '.join(BREAKER_MAKERS)}: not the "
+                                                 "graders' maker, a witness judge's, a router or an alias")
     return model
 
 

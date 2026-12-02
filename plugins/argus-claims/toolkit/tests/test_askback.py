@@ -419,7 +419,13 @@ class AskThroughOpenRouter(unittest.TestCase):
         self.assertEqual(out["model"], "x-ai/grok-4.7")
 
     def test_a_named_model_of_the_graders_or_a_judges_maker_is_refused(self):
-        for model in ("anthropic/claude-sonnet-5.5", "google/gemini-4-neon", "Nace-AI/drex-max"):
+        for model in ("anthropic/claude-sonnet-5.5", "google/gemini-4-neon", "Nace-AI/drex-max",
+                      "openrouter/auto",  # a router may pick any maker, the graders' too (trilix's probe)
+                      "~anthropic/claude-sonnet-latest",  # an alias
+                      "openai/gpt-6.2-sol:free",  # a variant
+                      "somenewmaker/model-1",  # a maker not on the list: refused by default
+                      "gpt-6.2-sol"):  # no maker
+
             with self.subTest(model=model):
                 fake = FakeOpenRouter()
                 with self.assertRaises(askback.S.Refusal) as caught:

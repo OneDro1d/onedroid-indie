@@ -810,8 +810,9 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
 4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more model.
    With `OPENROUTER_API_KEY` set, `askback ask` sends it through OpenRouter to a model of another maker than the graders
    (Anthropic) and than the witness's judges: `openai/gpt-6.2-sol`, or the model named in
-   `ARGUS_CLAIMS_BREAKER_MODEL`, refused (BREAKER_MODEL_REFUSED) when its maker is Anthropic or one of the witness's
-   judges' (`plugins/argus-claims/toolkit/openrouter.py`; the key goes only into the request's
+   `ARGUS_CLAIMS_BREAKER_MODEL`, refused (BREAKER_MODEL_REFUSED) unless it is a plain model id of an allowed maker
+   (`askback.BREAKER_MAKERS`: never Anthropic, a witness judge's maker, a router such as `openrouter/auto`, an alias
+   or a variant) (`plugins/argus-claims/toolkit/openrouter.py`; the key goes only into the request's
    Authorization header). What each ask cost is added to `askback/spend.jsonl`. Without a key the run launches the
    breaker agent instead (`plugins/argus-claims/agents/breaker.md`, claude-sonnet-5-5: another model than the graders,
    but the same maker). Both get the same rules, and the report names the model that answered. It sees only the claim
