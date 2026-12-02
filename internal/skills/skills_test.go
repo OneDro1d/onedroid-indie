@@ -17,7 +17,8 @@ func TestClaimsSkill(t *testing.T) {
 	for _, want := range []string{"name: onedroid-claims", "description:", "onedroid claims submit onedroid-claims.jsonl",
 		"Write tool", "onedroid claims submit <<'EOF'", `"file"`, `"command"`,
 		"Do not write record pointers", "relative to the repository's top folder", "output_sha256", "one line saying what you did",
-		"🟢 proven, 🔴 disproven, 🟠 unproven", "When Indie sends claims back", "still works"} {
+		"🟢 proven, 🔴 disproven, 🟠 unproven", "When Indie sends claims back", "still works",
+		"One fact per row"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the claims skill does not say %q", want)
 		}
