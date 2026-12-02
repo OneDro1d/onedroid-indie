@@ -827,19 +827,48 @@ func (r *auditRunData) objectEvidence(slot, name string, b []byte) claimcheck.Ev
 	return claimcheck.Evidence{Slot: slot, Name: shorten(name, 200), MediaType: "text/plain", Bytes: b}
 }
 
-// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm file within the object cap. A link is
-// never followed: the run folder is the session's to write, and a planted link would send any file on the machine to the
-// witness.
+// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm regular file within the object cap. The
+// run folder is the session's to write, so no link is ever followed, at the folder or at the file: a planted link would
+// send any file on the machine to the witness. sources must be a real folder and the page a regular file, each checked
+// with Lstat and then again on what was opened (os.SameFile), so a link swapped in between the look and the open is
+// refused too; the bytes are read from that open file, up to the cap. Known limit: a page swapped for a FIFO in that gap
+// makes the open wait (no leak, the run hangs), as os.Root has no portable non-blocking open.
 func (r *auditRunData) savedHTML(file string) ([]byte, bool) {
 	ext := strings.ToLower(path.Ext(file))
 	if file == "" || file != path.Base(file) || (ext != ".html" && ext != ".htm") {
 		return nil, false
 	}
-	p := filepath.Join(r.dir, "sources", file)
-	if info, err := os.Lstat(p); err != nil || !info.Mode().IsRegular() || info.Size() > auditMaxObject {
+	root, err := os.OpenRoot(r.dir + string(filepath.Separator) + ".")
+	if err != nil {
 		return nil, false
 	}
-	b, err := os.ReadFile(p)
+	defer root.Close()
+	pre, err := root.Lstat("sources")
+	if err != nil || !pre.IsDir() {
+		return nil, false
+	}
+	// "sources/." opens it as a middle element, which os.Root opens O_DIRECTORY|O_NOFOLLOW where it can
+	src, err := root.OpenRoot("sources" + string(filepath.Separator) + ".")
+	if err != nil {
+		return nil, false
+	}
+	defer src.Close()
+	if st, err := src.Lstat("."); err != nil || !os.SameFile(pre, st) {
+		return nil, false
+	}
+	look, err := src.Lstat(file)
+	if err != nil || !look.Mode().IsRegular() || look.Size() > auditMaxObject {
+		return nil, false
+	}
+	f, err := src.Open(file)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || !os.SameFile(look, st) || st.Size() > auditMaxObject {
+		return nil, false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, auditMaxObject+1))
 	if err != nil || len(b) > auditMaxObject {
 		return nil, false
 	}
