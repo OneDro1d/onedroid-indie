@@ -135,8 +135,12 @@ type auditRunData struct {
 	redact    func(string) string
 }
 
+// readJSONL is the rows of a run's JSONL file, p being <runDir>/<name> or <runDir>/<folder>/<name>: opened by openRunFile
+// from the folder that holds it, so neither that folder nor the file is ever read through a link (#47). No size cap: the
+// scanner caps each line.
 func readJSONL[T any](p string) ([]T, error) {
-	f, err := os.Open(p)
+	dir := filepath.Dir(p)
+	f, err := openRunFile(filepath.Dir(dir), filepath.Base(dir), filepath.Base(p), -1)
 	if err != nil {
 		return nil, err
 	}
@@ -559,6 +563,21 @@ func (a *witnessSession) progress(l *witnessLine) {
 	}
 }
 
+// linkedRunFolder is why a run folder that is itself a link is refused, "" when it is not one. A link is never followed
+// into a run (openRunFile): the session that writes the run could point it at another run. The settings file stays beside
+// the path given, so following the link would also read the wrong settings. Known limit: the real path must be given.
+func linkedRunFolder(runDir string) string {
+	fi, err := os.Lstat(runDir)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return ""
+	}
+	target, err := filepath.EvalSymlinks(runDir)
+	if err != nil { // a dangling link: name what it points at as written
+		target, _ = os.Readlink(runDir)
+	}
+	return fmt.Sprintf("the run folder %s is a link (to %s); a run is never read through a link, since the session that writes it could point it at another run: give the real folder, with its <id>.onedroid.json beside it", runDir, target)
+}
+
 // auditWitness is `onedroid audit witness RUN`. Exit 0: every call that should be sent got an answer. 1: some were not
 // sent or failed (each line says why). 2 or 3: refused before anything was sent.
 func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int {
@@ -569,6 +588,10 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	runDir, err := filepath.Abs(args[0])
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
+		return 3
+	}
+	if why := linkedRunFolder(runDir); why != "" {
+		fmt.Fprintln(stderr, "onedroid audit witness:", why)
 		return 3
 	}
 	if fi, err := os.Stat(runDir); err != nil || !fi.IsDir() {
@@ -831,18 +854,18 @@ func (r *auditRunData) objectEvidence(slot, name string, b []byte) claimcheck.Ev
 	return claimcheck.Evidence{Slot: slot, Name: shorten(name, 200), MediaType: "text/plain", Bytes: b}
 }
 
-// errRunFileTooBig is readRunFile's answer for a file over the object cap.
+// errRunFileTooBig is openRunFile's and readRunFile's answer for a file over its cap.
 var errRunFileTooBig = fmt.Errorf("over %d bytes", auditMaxObject)
 
-// readRunFile is RUN/<folder>/<file> when the folder is a real folder of the run and the file a regular file in it within
-// the object cap. The run folder is the session's to write, so no link is ever followed, at the folder or at the file: a
-// planted link would send any file on the machine to the witness (#42 for sources/, #43 for corpus/). The folder and the
-// file are each checked with Lstat and then again on what was opened (os.SameFile), so a link swapped in between the look
-// and the open is refused too; the bytes are read from that open file, up to the cap. A hard link, which Lstat cannot see,
-// is refused by its link count on the opened file (unix). Known limits: on Windows the link count is not checked, so a
-// hard link there is read; a file swapped for a FIFO in the gap makes the open wait (no leak, the run hangs), as os.Root
-// has no portable non-blocking open.
-func readRunFile(runDir, folder, file string) ([]byte, error) {
+// openRunFile opens <runDir>/<folder>/<file> when the folder is a real folder there and the file a regular file in it, no
+// bigger than limit (any size when limit < 0). The run folder is the session's to write, so no link is ever followed, at
+// the folder or at the file: a planted link would send any file on the machine to the witness (#42 for sources/, #43 for
+// corpus/, #47 for the run's JSONL files). The folder and the file are each checked with Lstat and then again on what was
+// opened (os.SameFile), so a link swapped in between the look and the open is refused too; the caller reads from that open
+// file. A hard link, which Lstat cannot see, is refused by its link count on the opened file (unix). Known limits: on
+// Windows the link count is not checked, so a hard link there is read; a file swapped for a FIFO in the gap makes the open
+// wait (no leak, the run hangs), as os.Root has no portable non-blocking open.
+func openRunFile(runDir, folder, file string, limit int64) (*os.File, error) {
 	if file == "" || file != path.Base(file) || file == "." || file == ".." {
 		return nil, fmt.Errorf("%q is not a file name", file)
 	}
@@ -874,24 +897,34 @@ func readRunFile(runDir, folder, file string) ([]byte, error) {
 	if !look.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s/%s is not a regular file (a link is never followed)", folder, file)
 	}
-	if look.Size() > auditMaxObject {
+	if limit >= 0 && look.Size() > limit {
 		return nil, errRunFileTooBig
 	}
 	f, err := dir.Open(file)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	st, err := f.Stat()
+	if err == nil && (!st.Mode().IsRegular() || !os.SameFile(look, st)) {
+		err = fmt.Errorf("%s/%s changed while it was opened", folder, file)
+	}
+	if err == nil && hardLinked(st) {
+		err = fmt.Errorf("%s/%s has more than one hard link (it may be a file from outside the run)", folder, file)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil // a file opened from a Root stays open when the Root is closed
+}
+
+// readRunFile is openRunFile's file read whole, up to the object cap (errRunFileTooBig over it).
+func readRunFile(runDir, folder, file string) ([]byte, error) {
+	f, err := openRunFile(runDir, folder, file, auditMaxObject)
 	if err != nil {
 		return nil, err
 	}
-	if !st.Mode().IsRegular() || !os.SameFile(look, st) {
-		return nil, fmt.Errorf("%s/%s changed while it was opened", folder, file)
-	}
-	if hardLinked(st) {
-		return nil, fmt.Errorf("%s/%s has more than one hard link (it may be a file from outside the run)", folder, file)
-	}
+	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, auditMaxObject+1))
 	if err != nil {
 		return nil, err

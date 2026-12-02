@@ -669,6 +669,10 @@ func auditReport(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid audit report:", err)
 		return 3
 	}
+	if why := linkedRunFolder(runDir); why != "" {
+		fmt.Fprintln(stderr, "onedroid audit report:", why)
+		return 3
+	}
 	if fi, err := os.Stat(runDir); err != nil || !fi.IsDir() {
 		fmt.Fprintf(stderr, "onedroid audit report: %s is not a run folder\n", args[0])
 		return 3
