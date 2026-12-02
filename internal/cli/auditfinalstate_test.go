@@ -69,6 +69,31 @@ func TestAddedEvidenceStillNotShownIsUnprovenInTheReport(t *testing.T) {
 	}
 }
 
+// The newest answer is the current one, in Go as in the register (trilix's parity S8 and S9 on #45): with two current
+// judgements the later one counts, and with two second-question answers to one record (askback accept appends) the later
+// one counts. Either way C-001 here is not shown.
+func TestTheNewestJudgementAndSecondAnswerDecideAsInTheRegister(t *testing.T) {
+	notShown := "the price"
+	ev := map[string]auditVerdictRow{"C-001": {ID: "C-001", Verdict: "EVIDENCED"}}
+	rev := map[string]revisedRow{"C-001": {ID: "C-001", Action: "evidence"}}
+	judge := func(outcome, rec string) witnessLine {
+		return witnessLine{ClaimID: "C-001", Method: "judge.supports", Outcome: outcome, RecordID: rec}
+	}
+	for name, d := range map[string]*reportData{
+		"S8 two current judgements, the later can't tell": {verdicts: ev, revised: rev,
+			lines:   []witnessLine{judge("SUPPORTED", "r1"), judge("CANNOT_WITNESS", "r2")},
+			breaker: map[string][]breakerRow{"C-001": {{ID: "C-001", Question: "yes", RecordID: "r1"}}}},
+		"S9 two answers to one record, the later red": {verdicts: ev, revised: rev,
+			lines: []witnessLine{judge("SUPPORTED", "r1")},
+			breaker: map[string][]breakerRow{"C-001": {{ID: "C-001", Question: "yes", RecordID: "r1"},
+				{ID: "C-001", Question: "yes", RecordID: "r1", NotShown: &notShown}}}},
+	} {
+		if got, want := verdictOf(d, "C-001"), "UNPROVEN (the added evidence did not show it)"; got != want {
+			t.Errorf("%s: verdict %q, want %q", name, got, want)
+		}
+	}
+}
+
 // A yes on the second judgement is not enough before the second question has answered it: until then the claim is not
 // shown, as the register says (it is refreshed only when that answer is accepted).
 func TestAddedEvidenceSupportedButNotYetAskedTheSecondQuestionIsUnproven(t *testing.T) {

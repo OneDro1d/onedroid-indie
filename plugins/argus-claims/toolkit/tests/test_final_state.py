@@ -109,6 +109,20 @@ class FinalState(unittest.TestCase):
         self.assertEqual(self.state(), ("evidenced", None))
         self.assertEqual(self.register()["C-001"].get("uncovered"), ["since 1990"])
 
+    def test_the_newest_judgement_and_second_answer_decide_as_in_the_report(self):
+        # trilix's parity S8 and S9 on #45: the newest current judgement, and the newest second answer to a record (askback
+        # accept appends), decide, in the register as in the report (auditreport.go currentJudge / breakerNow).
+        rev = {"C-001": {"id": "C-001", "action": "evidence", "missing": None}}
+        s8 = [TA.witness("C-001", "SUPPORTED", "judged-supported", "r1"),
+              TA.witness("C-001", "CANNOT_WITNESS", "judged-silent", "r2")]
+        s9 = [TA.witness("C-001", "SUPPORTED", "judged-supported", "r1")]
+        green = {"id": "C-001", "question": "yes", "record_id": "r1", "facts": ["a"], "not_shown": None, "note": ""}
+        for name, lines, answers in (("S8", s8, [green]), ("S9", s9, [green, dict(green, not_shown="the price")])):
+            TA.jsonl(self.run / "witness.jsonl", lines)
+            TA.jsonl(self.run / "askback" / "breaker.jsonl", answers)
+            (row,) = askback.R.apply_revisions([TA.register_row("C-001")], rev, askback.R.shown_ids(self.run))
+            self.assertEqual((row["verdict"], row.get("why")), ("unproven", "added-evidence"), name)
+
     # split ------------------------------------------------------------------------------------------------------
 
     def test_a_split_with_one_fact_cant_tell_is_unproven(self):
