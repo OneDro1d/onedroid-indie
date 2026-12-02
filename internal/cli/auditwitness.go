@@ -66,6 +66,10 @@ type auditClaim struct {
 		Locator string `json:"locator"`
 	} `json:"sources"`
 	Parent string `json:"parent,omitempty"` // a fact a claim was split into (auditrevise.go): the claim's id
+	// The lister's kind and checkability class. Class N (kind opinion, goal or forecast) is not a fact: it is never graded
+	// or witnessed, and the report lists it apart. Kind not-for is the publisher's statement of who the product is not for.
+	Kind         string `json:"kind,omitempty"`
+	Checkability string `json:"checkability,omitempty"`
 }
 
 type auditRef struct {
