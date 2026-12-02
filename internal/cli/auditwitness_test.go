@@ -609,6 +609,63 @@ func TestAuditWitnessASavedPageThatIsALinkIsNeverFollowed(t *testing.T) {
 	}
 }
 
+// The saved-pages folder itself may be a link to a folder outside the run: nothing is read through it (trilix's holdout on
+// #42, 2 Dec 2026). The page check and the quote checks fall back to the corpus text.
+func TestAuditWitnessALinkedSourcesFolderIsNeverRead(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	outside := t.TempDir()
+	sources := filepath.Join(e.run, "sources")
+	entries, err := os.ReadDir(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range entries {
+		b := readFile(t, filepath.Join(sources, en.Name()))
+		if err := os.WriteFile(filepath.Join(outside, en.Name()), []byte(b+"<p>OUTSIDE-SECRET-9c1d</p>"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.RemoveAll(sources); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, sources); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	e.witness(t)
+	for _, m := range []string{"match.text", "quote.in-source", "judge.supports"} {
+		for _, c := range f.checksOf(m) {
+			for _, ev := range c.Evidence {
+				if bytes.Contains(ev.Bytes, []byte("OUTSIDE-SECRET-9c1d")) {
+					t.Fatalf("%s sent a file read through the linked sources folder: %s %s", m, ev.Name, ev.MediaType)
+				}
+			}
+		}
+	}
+	if ev := f.checksOf("match.text")[0].Evidence[0]; ev.MediaType != "text/plain" {
+		t.Fatalf("match.text submitted item: %s %s", ev.Name, ev.MediaType)
+	}
+}
+
+// A saved page that is a link to another saved page, inside the run, is not read either: a saved page is a regular file
+// or nothing.
+func TestAuditWitnessASavedPageLinkedInsideTheRunIsNotRead(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	saved := filepath.Join(e.run, "sources", "example.com-index.html")
+	if err := os.Remove(saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("example.com-pricing.html", saved); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	if ev := f.checksOf("match.text")[0].Evidence[0]; ev.MediaType != "text/plain" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %s %s", ev.Name, ev.MediaType)
+	}
+}
+
 // A local file's quote check keeps its corpus text: no live page, and a file run's text is redacted.
 func TestAuditWitnessALocalFilesQuoteKeepsItsCorpusText(t *testing.T) {
 	for _, c := range []struct{ url, want string }{{"https://example.com/", "text/html"}, {"", "text/plain"}} {
