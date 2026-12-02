@@ -524,11 +524,21 @@ func TestAuditWitnessWireShapesOfThePageAndQuoteChecks(t *testing.T) {
 		t.Fatalf("assertion %v", p.Assertion)
 	}
 	q := f.checksOf("quote.in-source")
+	pricing, err := os.ReadFile(filepath.Join(e.run, "sources", "example.com-pricing.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a web page's quote is looked for in the same saved HTML match.text sends, as text/html
+	sourceOf := map[string][]byte{"We ship every Friday.": index, "Support answers within one business day.": index,
+		"Open source projects use it free of charge.": index, "There is no free trial.": pricing}
 	var quotes []string
 	for _, c := range q {
 		quotes = append(quotes, c.Quote)
 		if len(c.Evidence) != 1 || c.Evidence[0].Slot != "source" || c.Evidence[0].Kind != "object" {
 			t.Fatalf("quote evidence %+v", c.Evidence)
+		}
+		if ev := c.Evidence[0]; ev.MediaType != "text/html" || !bytes.Equal(ev.Bytes, sourceOf[c.Quote]) || strings.HasSuffix(ev.Name, ".txt") {
+			t.Fatalf("quote %q: source item %s %s, want its page's saved HTML as text/html", c.Quote, ev.Name, ev.MediaType)
 		}
 		if c.Statement != "" {
 			t.Fatalf("a mechanical method takes no statement: %q", c.Statement)
@@ -564,6 +574,67 @@ func TestAuditWitnessPageWithoutSavedHTMLSendsCorpusText(t *testing.T) {
 	}
 	if ev := pages[0].Evidence[0]; ev.Kind != "object" || ev.MediaType != "text/plain" || ev.Name != "example.com-index.html.txt" || string(ev.Bytes) != index {
 		t.Fatalf("match.text submitted item: %+v", ev)
+	}
+}
+
+// The run folder is the session's to write: a saved page that is a link is never followed, so whatever it points at is
+// never sent to the witness. The page check and the quote checks fall back to the corpus text.
+func TestAuditWitnessASavedPageThatIsALinkIsNeverFollowed(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	outside := filepath.Join(t.TempDir(), "outside.html")
+	if err := os.WriteFile(outside, []byte("<p>OUTSIDE-SECRET-7f3a</p>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved := filepath.Join(e.run, "sources", "example.com-index.html")
+	if err := os.Remove(saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, saved); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	for _, m := range []string{"match.text", "quote.in-source", "judge.supports"} {
+		for _, c := range f.checksOf(m) {
+			for _, ev := range c.Evidence {
+				if bytes.Contains(ev.Bytes, []byte("OUTSIDE-SECRET-7f3a")) {
+					t.Fatalf("%s sent the link's target: %s", m, ev.Name)
+				}
+			}
+		}
+	}
+	if ev := f.checksOf("match.text")[0].Evidence[0]; ev.MediaType != "text/plain" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %s %s", ev.Name, ev.MediaType)
+	}
+}
+
+// A local file's quote check keeps its corpus text: no live page, and a file run's text is redacted.
+func TestAuditWitnessALocalFilesQuoteKeepsItsCorpusText(t *testing.T) {
+	for _, c := range []struct{ url, want string }{{"https://example.com/", "text/html"}, {"", "text/plain"}} {
+		r := &auditRunData{dir: t.TempDir(), corpus: map[string][]byte{"page.html": []byte("We build houses.\n")},
+			index: map[string]auditIndexRow{}}
+		if c.url != "" {
+			u := c.url
+			r.index["page.html"] = auditIndexRow{File: "page.html", URL: &u}
+		}
+		if err := os.MkdirAll(filepath.Join(r.dir, "sources"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(r.dir, "sources", "page.html"), []byte("<p>We build houses.</p>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var claim auditClaim
+		if err := json.Unmarshal([]byte(`{"id":"C-001","claim":"We build houses.","sources":[{"url":"x","locator":"sources/page.html L1"}]}`), &claim); err != nil {
+			t.Fatal(err)
+		}
+		cl, why := r.quoteClaim(claim, "We build houses.")
+		if cl == nil {
+			t.Fatalf("%q: no claim: %s", c.url, why)
+		}
+		if got := cl.Evidence[0].MediaType; got != c.want {
+			t.Errorf("page url %q: quote source %s, want %s", c.url, got, c.want)
+		}
 	}
 }
 

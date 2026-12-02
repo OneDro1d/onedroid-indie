@@ -827,14 +827,16 @@ func (r *auditRunData) objectEvidence(slot, name string, b []byte) claimcheck.Ev
 	return claimcheck.Evidence{Slot: slot, Name: shorten(name, 200), MediaType: "text/plain", Bytes: b}
 }
 
-// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm file within the object cap.
+// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm file within the object cap. A link is
+// never followed: the run folder is the session's to write, and a planted link would send any file on the machine to the
+// witness.
 func (r *auditRunData) savedHTML(file string) ([]byte, bool) {
 	ext := strings.ToLower(path.Ext(file))
 	if file == "" || file != path.Base(file) || (ext != ".html" && ext != ".htm") {
 		return nil, false
 	}
 	p := filepath.Join(r.dir, "sources", file)
-	if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() || info.Size() > auditMaxObject {
+	if info, err := os.Lstat(p); err != nil || !info.Mode().IsRegular() || info.Size() > auditMaxObject {
 		return nil, false
 	}
 	b, err := os.ReadFile(p)
@@ -874,8 +876,17 @@ func (r *auditRunData) quoteClaim(c auditClaim, frag string) (*claimcheck.Claim,
 	if err != nil {
 		return nil, err.Error()
 	}
+	source := r.objectEvidence("source", file+".txt", b)
+	// a web page's quote is looked for in the same saved HTML that match.text sends, as text/html: the witness reduces it
+	// to the visible text, as it does the live page, so a quote found only inside <style> or <script> no longer counts. A
+	// local file keeps its corpus text (redacted, and with no live page to compare it with).
+	if strings.HasPrefix(r.pageURL(file), "http") {
+		if raw, ok := r.savedHTML(file); ok {
+			source = claimcheck.Evidence{Slot: "source", Name: shorten(file, 200), MediaType: "text/html", Bytes: raw}
+		}
+	}
 	return &claimcheck.Claim{Method: "quote.in-source", MethodMajor: 1, Params: map[string]any{"quote": frag}, Assertion: true,
-		Evidence: []claimcheck.Evidence{r.objectEvidence("source", file+".txt", b)},
+		Evidence: []claimcheck.Evidence{source},
 		Label:    fmt.Sprintf("audit %s %s quote.in-source", r.id, c.ID)}, ""
 }
 
