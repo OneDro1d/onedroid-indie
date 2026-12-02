@@ -3,9 +3,12 @@
 package cli
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +24,39 @@ import (
 const reportLinkWarning = "The links below are the witness's. A private record's share link is a secret: whoever has it reads the record " +
 	"until it expires. Do not publish this report unless the records are public."
 
+const (
+	reportNotAFact    = "Not a fact (opinion, goal, forecast)"
+	reportNotFor      = "Who this is not for"
+	reportLimits      = "Limits"
+	reportNotStated   = "not stated by the publisher"
+	reportDefaultOwn  = "the publisher" // who could publish the evidence of a not-shown claim, unless the prover names a third party
+	reportNoEvidence  = "NO EVIDENCE PUBLISHED"
+	reportNotCheckd   = "not checked"
+	reportOneRoundMsg = "A claim the witness could not tell goes back to its author once (one round), with the fact that is missing; there is no second round, so a claim still unclear after it stays unclear."
+	// The argus-claims prove and disprove passes' model when run.json pins none: the plugin's own (toolkit/grade_request.py
+	// MODEL and EFFORT; a test keeps them equal).
+	reportGradersModel  = "claude-opus-5-5"
+	reportGradersEffort = "high"
+)
+
+// reportRequiredHeadings is the gate: every report, in Markdown and in HTML, has each of these as a heading. Checked on the
+// rendered text before anything is written (missingHeading); one missing and the command exits 3 naming it.
+var reportRequiredHeadings = []string{"Pages", "Totals", "Claims", reportNotAFact, reportNotFor, reportLimits}
+
+// reportNodesHook is a test seam: a function of the report's blocks, applied before rendering. Nil in use.
+var reportNodesHook func([]reportNode) []reportNode
+
+// missingHeading is the first required heading the Markdown or the HTML lacks, or "".
+func missingHeading(md, htmlText string) string {
+	lines := strings.Split(md, "\n")
+	for _, h := range reportRequiredHeadings {
+		if !containsStr(lines, "## "+h) || !strings.Contains(htmlText, "<h2>"+html.EscapeString(h)+"</h2>") {
+			return h
+		}
+	}
+	return ""
+}
+
 type reportData struct {
 	id       string
 	settings auditSettings
@@ -32,6 +68,10 @@ type reportData struct {
 	breaker  map[string][]breakerRow // the second question's answers, by claim (auditbreaker.go)
 	revised  map[string]revisedRow   // what a claim's author did when it came back (auditrevise.go)
 	history  map[string][]historyRow // every step after the witness, by claim (a fact's under its claim)
+	notFact  []auditClaim            // opinions, goals and forecasts (checkability N): listed, never graded or witnessed
+	notFor   []auditClaim            // the publisher's statements of who the product is not for (kind not-for)
+	owner    map[string]string       // a not-shown claim's owner, as the prover named it (prove.jsonl)
+	graders  string                  // the passes' models, as run.json pins them, else the plugin's
 }
 
 func loadReport(runDir string) (*reportData, error) {
@@ -43,6 +83,13 @@ func loadReport(runDir string) (*reportData, error) {
 	if d.claims, err = readJSONL[auditClaim](filepath.Join(runDir, "claims.jsonl")); err != nil {
 		return nil, err
 	}
+	if err = d.splitNotAFact(runDir); err != nil {
+		return nil, err
+	}
+	if d.owner, err = loadOwners(runDir); err != nil {
+		return nil, err
+	}
+	d.graders = loadGraders(runDir)
 	if d.sel, d.rank, err = loadSelection(runDir); err != nil {
 		return nil, err
 	}
@@ -72,6 +119,95 @@ func loadReport(runDir string) (*reportData, error) {
 		return nil, fmt.Errorf("askback/breaker.jsonl: %v", err)
 	}
 	return d, nil
+}
+
+// splitNotAFact takes the not-a-fact rows (checkability N) out of d.claims, whatever file holds them, and fills d.notFact
+// and d.notFor from the whole list the lister made (claims-all.jsonl once the run is selected, else claims.jsonl).
+func (d *reportData) splitNotAFact(runDir string) error {
+	all := d.claims
+	if rows, err := readJSONL[auditClaim](filepath.Join(runDir, "claims-all.jsonl")); err == nil {
+		all = rows
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("claims-all.jsonl: %v", err)
+	}
+	for _, c := range all {
+		switch {
+		case c.Checkability == "N":
+			d.notFact = append(d.notFact, c)
+		case c.Kind == "not-for":
+			d.notFor = append(d.notFor, c)
+		}
+	}
+	kept := d.claims[:0:0]
+	for _, c := range d.claims {
+		if c.Checkability != "N" {
+			kept = append(kept, c)
+		}
+	}
+	d.claims = kept
+	return nil
+}
+
+// loadOwners reads each prove row's optional owner: who could publish the evidence (a third party the claim cites). A run
+// with no prove.jsonl has none.
+func loadOwners(runDir string) (map[string]string, error) {
+	rows, err := readJSONL[struct {
+		ID    string `json:"id"`
+		Owner string `json:"owner"`
+	}](filepath.Join(runDir, "prove.jsonl"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("prove.jsonl: %v", err)
+	}
+	out := map[string]string{}
+	for _, r := range rows {
+		if strings.TrimSpace(r.Owner) != "" {
+			out[r.ID] = strings.TrimSpace(r.Owner)
+		}
+	}
+	return out, nil
+}
+
+// loadGraders names the argus-claims passes' models: run.json's "models" when it pins them, else the plugin's own.
+func loadGraders(runDir string) string {
+	type pin struct{ Model, Effort string }
+	var meta struct {
+		Models map[string]pin `json:"models"`
+	}
+	if b, err := os.ReadFile(filepath.Join(runDir, "run.json")); err == nil {
+		_ = json.Unmarshal(b, &meta)
+	}
+	var parts []string
+	for _, kind := range []string{"prove", "disprove"} {
+		m, ok := meta.Models[kind]
+		if !ok || m.Model == "" {
+			m = pin{reportGradersModel, reportGradersEffort}
+		} else if m.Effort == "" {
+			m.Effort = reportGradersEffort
+		}
+		parts = append(parts, fmt.Sprintf("%s %s (effort %s)", kind, m.Model, m.Effort))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// secondAgents is the distinct models that answered the second question, in order of first appearance.
+func (d *reportData) secondAgents() []string {
+	var out []string
+	var ids []string
+	for id := range d.breaker {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		for _, b := range d.breaker[id] {
+			if b.Model != "" && !containsStr(out, b.Model) {
+				out = append(out, b.Model)
+			}
+		}
+	}
+	return out
 }
 
 // reportEvidence is what each judgement would be sent with now, from the run folder and the observations witness.jsonl
@@ -237,6 +373,13 @@ func (d *reportData) nodes() []reportNode {
 			facts = append(facts, fmt.Sprintf("rank: %d of %d listed", r.Rank, d.sel.Listed), "importance: "+r.Importance, "why: "+r.Why)
 		}
 		facts = append(facts, "where: "+where, "argus verdict: "+verdictOf(d, c.ID))
+		if v, ok := d.verdicts[c.ID]; ok && v.Verdict == reportNoEvidence {
+			owner := d.owner[c.ID]
+			if owner == "" {
+				owner = reportDefaultOwn
+			}
+			facts = append(facts, "owner: "+owner+" (who could publish the evidence)")
+		}
 		if b, ok := d.breakerNow(c.ID); ok && b.red() {
 			facts = append(facts, "result: RED (the witness and the second agent disagree)")
 		}
@@ -282,7 +425,71 @@ func (d *reportData) nodes() []reportNode {
 		n = append(n, d.breakerNodes(c.ID)...)
 		n = append(n, d.revisionNodes(c.ID)...)
 	}
+	n = append(n, d.notAFactNodes()...)
+	n = append(n, d.notForNodes()...)
+	n = append(n, d.limitsNodes()...)
+	if reportNodesHook != nil {
+		n = reportNodesHook(n)
+	}
 	return n
+}
+
+func claimWhere(c auditClaim) string {
+	if f := claimFile(c); f != "" {
+		return fmt.Sprintf("sources/%s, line %d", f, claimLine(c))
+	}
+	return "no saved page named"
+}
+
+// notAFactNodes: the opinions, goals and forecasts the lister kept. They are never ranked, graded or sent to the witness.
+func (d *reportData) notAFactNodes() []reportNode {
+	n := []reportNode{{kind: "h2", text: reportNotAFact},
+		{kind: "p", text: "Listed, never ranked, graded or sent to the witness: an opinion, a goal or a forecast says nothing these pages can show or contradict. " +
+			`A commitment of conduct ("we never sell your data") is not here: it is a claim above and can be contradicted.`}}
+	if len(d.notFact) == 0 {
+		return append(n, reportNode{kind: "p", text: "none: the lister found no opinion, goal or forecast on these pages."})
+	}
+	rows := [][]string{{"id", "claim", "reason", "where"}}
+	for _, c := range d.notFact {
+		rows = append(rows, []string{c.ID, c.Claim, c.Kind, claimWhere(c)})
+	}
+	return append(n, reportNode{kind: "table", rows: rows})
+}
+
+// notForNodes: who the product is not for, as the publisher states it; none stated is itself a not-shown line.
+func (d *reportData) notForNodes() []reportNode {
+	n := []reportNode{{kind: "h2", text: reportNotFor}}
+	if len(d.notFor) == 0 {
+		return append(n, reportNode{kind: "ul", rows: cells([]string{reportNotStated + " (not shown: no statement of who this is not for was found on these pages)"})})
+	}
+	n = append(n, reportNode{kind: "p", text: "The publisher states who the product is not for (each is also a claim, with its verdict where it was checked):"})
+	rows := [][]string{{"id", "statement", "verdict", "where"}}
+	for _, c := range d.notFor {
+		v := reportNotCheckd
+		if r, ok := d.verdicts[c.ID]; ok && r.Verdict != "" {
+			v = r.label()
+		}
+		rows = append(rows, []string{c.ID, c.Claim, v, claimWhere(c)})
+	}
+	return append(n, reportNode{kind: "table", rows: rows})
+}
+
+// limitsNodes ends every report: what was read and what was not, what a witness yes means, who graded and judged.
+func (d *reportData) limitsNodes() []reportNode {
+	models := "the argus-claims passes ran on " + d.graders + "; the witness's judge models are chosen by the witness service and are not recorded in this run"
+	if second := d.secondAgents(); len(second) > 0 {
+		models += "; the second agent answered on " + strings.Join(second, ", ")
+	} else {
+		models += "; no second agent answered in this run"
+	}
+	return []reportNode{{kind: "h2", text: reportLimits}, {kind: "ul", rows: cells([]string{
+		"Read: the pages the run saved (sources/ in the run folder), as the run fetched them, and the public repo when there is one. " +
+			"Not read: pages behind a sign-in, pages in other languages than the ones fetched, and pages outside the source list. " +
+			"A claim made only there is not in this report, and its absence is not a finding.",
+		"A witness yes (SUPPORTED) means the evidence shows the claim, not that the evidence is true. No verdict or outcome here says a claim is true or false.",
+		"Models: " + models + ".",
+		reportOneRoundMsg,
+	})}}
 }
 
 func cells(items []string) [][]string {
@@ -297,14 +504,43 @@ func cells(items []string) [][]string {
 // (D104 A): its state after the ask-back, which the totals count, as the register's verdict "unproven" does.
 const unprovenLabel = "UNPROVEN (its author's answer)"
 
+// The other ways the round ends with an evidenced claim not shown (#40), each named for its reason, as the register's `why`.
+var unprovenWhy = map[string]string{
+	"evidence": "UNPROVEN (the added evidence did not show it)",
+	"split":    "UNPROVEN (a fact not shown)",
+	"propose":  "UNPROVEN (only other words proposed)",
+}
+
+// verdictOf is the claim's verdict as the report states and counts it. A claim graded EVIDENCED that went back to its
+// author is unproven when its author said so, and for any other answer unless its current judgement is SUPPORTED (a split:
+// every fact's) and the second question broke none: the same rule as the register's (toolkit register.py apply_revisions).
 func verdictOf(d *reportData, id string) string {
 	if v, ok := d.verdicts[id]; ok && v.Verdict != "" {
-		if rev, sent := d.revised[id]; sent && rev.Action == "unproven" && v.Verdict == "EVIDENCED" {
-			return unprovenLabel
+		if rev, sent := d.revised[id]; sent && v.Verdict == "EVIDENCED" {
+			if rev.Action == "unproven" {
+				return unprovenLabel
+			}
+			if label, known := unprovenWhy[rev.Action]; known && !d.shownAfterRound(id, rev) {
+				return label
+			}
 		}
 		return v.label()
 	}
 	return "none"
+}
+
+// shownAfterRound says whether a claim that went back for evidence, a split or a proposal is shown: its current judgement
+// is SUPPORTED and the second question answered that record and did not break it; a split: every fact is, and there are facts.
+func (d *reportData) shownAfterRound(id string, rev revisedRow) bool {
+	if rev.Action == "split" {
+		return len(rev.Facts) > 0 && len(d.factsOpen(id, rev)) == 0
+	}
+	l, ok := currentJudge(d.lines, id)
+	if !ok || l.Outcome != "SUPPORTED" {
+		return false
+	}
+	b, asked := d.breakerNow(id)
+	return asked && !b.red()
 }
 
 func outcomeCell(l witnessLine) string {
@@ -446,7 +682,12 @@ func auditReport(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid audit report:", err)
 		return 3
 	}
-	for name, content := range map[string]string{"audit-report.md": d.markdown(), "audit-report.html": d.html()} {
+	md, htmlText := d.markdown(), d.html()
+	if h := missingHeading(md, htmlText); h != "" {
+		fmt.Fprintf(stderr, "onedroid audit report: the report lacks the required heading %q; nothing was written\n", h)
+		return 3
+	}
+	for name, content := range map[string]string{"audit-report.md": md, "audit-report.html": htmlText} {
 		if err := safefile.WriteAtomic(filepath.Join(runDir, name), []byte(content), 0o600); err != nil {
 			fmt.Fprintln(stderr, "onedroid audit report:", err)
 			return 1

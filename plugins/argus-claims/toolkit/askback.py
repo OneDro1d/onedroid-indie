@@ -297,6 +297,7 @@ def accept(run_arg, report_path, model=AGENT_MODEL):
         for name, lines in (("breaker.jsonl", answers), ("history.jsonl", history)):
             old = (folder / name).read_bytes() if (folder / name).is_file() else b""
             S._write(run, folder / name, old + "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines).encode())
+        _register_outcome(run)  # the second judgement and its question are in: a claim's state after its round may change
         if path.exists():
             path.unlink()
     return {"rows": len(answers), "red": sum(1 for a in answers if a["question"] == "yes" and a["not_shown"]),
@@ -494,7 +495,7 @@ def _register_outcome(run):
     if not path.is_file():
         return
     rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
-    new = R.apply_revisions(rows, R.revisions(run))
+    new = R.final_rows(rows, run)
     if new == rows:
         return
     for row in new:

@@ -19,8 +19,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import locate  # noqa: E402
 
-KINDS = ("capability", "status", "number", "licence", "process", "conduct", "comparison")
-CHECKABILITY = ("A", "B", "C")
+FACT_KINDS = ("capability", "status", "number", "licence", "process", "conduct", "comparison")
+# Not a fact: an opinion, a goal or a forecast says nothing the publisher's pages can show or contradict. They are listed
+# (checkability N, never A, B or C) so a report can say so, and never ranked, graded or sent to the witness (rank.listed).
+# A commitment of conduct ("we never sell your data") is NOT one of them: it stays a checkable claim, kind conduct.
+NOT_A_FACT_KINDS = ("opinion", "goal", "forecast")
+# Who the product is not for, as the publisher states it: a checkable statement (class A), shown in its own report section.
+NOT_FOR = "not-for"
+KINDS = FACT_KINDS + NOT_A_FACT_KINDS + (NOT_FOR,)
+CHECKABILITY = ("A", "B", "C", "N")
 
 
 def _num(cid):
@@ -48,6 +55,20 @@ def _text(proposal):
 def _rows(proposals, key):
     rows = proposals.get(key) if isinstance(proposals, dict) else None
     return rows if isinstance(rows, list) else []
+
+
+def not_a_fact(row):
+    """A claims.jsonl row that is an opinion, a goal or a forecast (checkability N)."""
+    return isinstance(row, dict) and row.get("checkability") == "N"
+
+
+def _kind_fits(kind, checkability):
+    """Class N belongs to the not-a-fact kinds and to nothing else; not-for is class A; the rest are A, B or C."""
+    if kind in NOT_A_FACT_KINDS:
+        return checkability == "N"
+    if kind == NOT_FOR:
+        return checkability == "A"
+    return checkability in ("A", "B", "C")
 
 
 def _is_empty(text):
@@ -116,7 +137,7 @@ def assemble(previous_claims, sources, proposals, id_high_water):
         if p.get("kind") not in KINDS:
             reject(text, "bad-kind")
             continue
-        if p.get("checkability") not in CHECKABILITY:
+        if p.get("checkability") not in CHECKABILITY or not _kind_fits(p["kind"], p["checkability"]):
             reject(text, "bad-checkability")
             continue
         norm = locate.norm_claim(text)

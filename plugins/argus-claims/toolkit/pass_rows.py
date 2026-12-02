@@ -27,6 +27,8 @@ CONTRADICTION = ("yes", "no", "unverifiable")
 CONFIDENCE = ("high", "medium", "low")
 FIELDS = {"prove": ("id", "evidence", "refs", "note", "uncovered"),
           "disprove": ("id", "contradiction", "confidence", "refs", "sides", "note")}
+OPTIONAL = {"prove": ("owner",), "disprove": ()}  # owner: who could publish the evidence, on a row that finds none
+OWNER_MAX = 80  # characters of a name
 HIDDEN = {"Cc", "Cf", "Zl", "Zp"}  # control and invisible format characters, line and paragraph separators
 FORMS = "sources/<file>#L<n>[-<m>], repo/<path>#L<n>[-<m>], <https URL>#<status>"
 LABEL = re.compile(r"(?:^|\s)L[0-9]+\| ")  # a corpus or repo_read line label as a copy writes it (review 9 #15)
@@ -243,6 +245,20 @@ def _references(label, field, value, minimum=0, exactly=None, claim_text=None):
     return out
 
 
+def _owner(label, owner, grade):
+    """The optional owner of a claim the prove pass finds no evidence for: a short one-line name (of the third party the
+    claim cites), never on an artefact row. The report says "the publisher" when a row names none."""
+    if grade == "artefact":
+        return [f"{label}: owner: only a row that finds no evidence names an owner"]
+    if not isinstance(owner, str) or not any(ch.isalnum() for ch in owner):
+        return [f"{label}: owner: must be a name with a letter or digit, or left out"]
+    if len(owner) > OWNER_MAX or owner != _fold(owner) or any(unicodedata.category(ch) in HIDDEN for ch in owner):
+        return [f"{label}: owner: a name of at most {OWNER_MAX} characters on one line, with no control characters"]
+    if not _encodable(owner):
+        return [f"{label}: owner: {UNENCODABLE.format('').strip()}"]
+    return []
+
+
 def _row(kind, label, row, claim_text=None):
     out = []
     grade_field, grades = ("evidence", EVIDENCE) if kind == "prove" else ("contradiction", CONTRADICTION)
@@ -284,8 +300,10 @@ def _row(kind, label, row, claim_text=None):
         out.append(f"{label}: note: {UNENCODABLE.format('').strip()}")  # "C-001: note: holds text UTF-8 can't ..."
     if kind == "prove":
         out += _uncovered(label, row, grade, claim_text)
-    extra = set(row) - set(FIELDS[kind])
-    schema = set(FIELDS["prove"]) | set(FIELDS["disprove"])
+        if "owner" in row:
+            out += _owner(label, row["owner"], grade)
+    extra = set(row) - set(FIELDS[kind]) - set(OPTIONAL[kind])
+    schema = set(FIELDS["prove"]) | set(FIELDS["disprove"]) | set(OPTIONAL["prove"])
     for field in sorted(extra & schema):  # our own field names may be named
         out.append(f"{label}: {field}: not a field of a {kind} row")
     if extra - schema:  # any other name is the model's text: say which are allowed, not which were sent
