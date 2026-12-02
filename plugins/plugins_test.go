@@ -19,6 +19,7 @@ func TestTreeHoldsTheRunPath(t *testing.T) {
 	for _, name := range []string{
 		".claude-plugin/plugin.json", "hooks/hooks.json", "skills/run/SKILL.md",
 		"agents/lister.md", "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md",
+		"agents/breaker.md",
 		"toolkit/plugin_launch.py", "toolkit/cli.py", "toolkit/pyz_main.py", "toolkit/build_pyz.py",
 		"prompts/prove.md", "prompts/disprove.md", "prompts/preamble.md", "schemas/answer.schema.json",
 		"toolkit/prompts/prove.md",

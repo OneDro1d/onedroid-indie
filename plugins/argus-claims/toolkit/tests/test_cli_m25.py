@@ -69,7 +69,7 @@ class MutationTwentyFive(unittest.TestCase):
     def test_m25_help_texts_of_the_session_doors_commands(self):
         # 17 18 20 21 22 24 25 26 28 29 30 31 34 35 36 37 40 41 42 43 44 46 48 49 52 54
         top = help_of()
-        self.has(top, "{init,list,rank,select,holdout,fetch,check,corpus,gates,merge,grade,tools,plugin,version}")  # + plugin, corpus, rank, select
+        self.has(top, "{init,list,rank,select,holdout,askback,fetch,check,corpus,gates,merge,grade,tools,plugin,version}")  # + plugin, corpus, rank, select, askback
         for text in ("list the lister's shards, then its proposals into claims.jsonl",
                      "holdout the session door's holdout, drawn after both passes",
                      "grade grading through the Claude API (the API door), or a session's units (the session door)",

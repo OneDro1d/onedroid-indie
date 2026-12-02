@@ -16,6 +16,7 @@ the plugin's: plugin check, plugin status, and grade launched --from-hook.
     python3 -I argus-claims.pyz grade accept --from-hook (the SubagentStop hook's JSON on stdin; never exits 2)
     python3 -I argus-claims.pyz grade finish <run>
     python3 -I argus-claims.pyz holdout draw <run> [--header-only] | holdout accept <run> <report.json>
+    python3 -I argus-claims.pyz askback draw <run> [--header-only] | askback accept <run> <report.json> (after the witness)
     python3 -I argus-claims.pyz tools serve --runs-root DIR (an MCP server on stdio)
     python3 -I argus-claims.pyz gates <run> [--baseline DIR] [--previous DIR] [--flip-rate X]
     python3 -I argus-claims.pyz merge <run> [--baseline DIR]
@@ -44,6 +45,7 @@ import threading
 import zipimport
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import askback  # noqa: E402
 import claims_harness  # noqa: E402
 import corpus  # noqa: E402
 import fetch  # noqa: E402
@@ -352,6 +354,19 @@ def cmd_holdout_draw(a):
     return 0
 
 
+def cmd_askback_draw(a):
+    """The claims the breaker is asked about, on a lease, and its task (or its header); unit null: none to ask."""
+    line = _stage("askback draw", lambda _argv: askback.draw(a.run), None)
+    print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_askback_accept(a):
+    """The breaker's answer, checked, into askback/breaker.jsonl."""
+    print(json.dumps(_stage("askback accept", lambda _argv: askback.accept(a.run, a.report), None)))
+    return 0
+
+
 def cmd_holdout_accept(a):
     """: the holdout's report, checked, into holdout.jsonl."""
     print(json.dumps(_stage("holdout accept", lambda _argv: session.holdout_accept(a.run, a.report), None)))
@@ -573,6 +588,16 @@ def parser():
     p.add_argument("run")
     p.add_argument("report", help='a JSON file: {"rows": [{"id", "prove": [...], "disprove": [...]}]}')
     p.set_defaults(func=cmd_holdout_accept)
+    p = sub.add_parser("askback", help="the breaker: the second question each witness answer gets")
+    asks = p.add_subparsers(dest="askback_command", required=True)
+    p = asks.add_parser("draw", help="the claims to ask, on a lease, and the breaker's task")
+    p.add_argument("run")
+    p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
+    p.set_defaults(func=cmd_askback_draw)
+    p = asks.add_parser("accept", help="check the breaker's answer and add it to askback/breaker.jsonl")
+    p.add_argument("run")
+    p.add_argument("report", help='a JSON file: {"rows": [{"id", "facts": [...], "not_shown", "note"}]}')
+    p.set_defaults(func=cmd_askback_accept)
     p = sub.add_parser("fetch", help="fetch the sources through the egress guard (fetch.py)")
     p.add_argument("run")
     p.add_argument("--extra-blocked", action="append", default=[], metavar="CIDR")

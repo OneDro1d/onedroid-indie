@@ -29,6 +29,7 @@ type reportData struct {
 	lines    []witnessLine
 	sel      *auditSelection // nil: the run was never ranked or selected
 	rank     map[string]auditRankItem
+	breaker  map[string][]breakerRow // the second question's answers, by claim (auditbreaker.go)
 }
 
 func loadReport(runDir string) (*reportData, error) {
@@ -58,6 +59,9 @@ func loadReport(runDir string) (*reportData, error) {
 		return nil, fmt.Errorf("no witness.jsonl (run onedroid audit witness first): %v", err)
 	}
 	d.lines = settleLines(d.claims, d.verdicts, d.lines, reportEvidence(runDir, set, d.lines))
+	if d.breaker, err = loadBreaker(runDir); err != nil {
+		return nil, fmt.Errorf("askback/breaker.jsonl: %v", err)
+	}
 	return d, nil
 }
 
@@ -191,6 +195,9 @@ func (d *reportData) nodes() []reportNode {
 		}
 		totals = append(totals, "witness, "+m+": "+strings.Join(parts, ", "))
 	}
+	if line := d.breakerTotals(); line != "" {
+		totals = append(totals, line)
+	}
 	if superseded > 0 {
 		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict, a claim's words, its evidence or the selection changed; not counted above, their credits are counted below)", superseded))
 	}
@@ -216,6 +223,9 @@ func (d *reportData) nodes() []reportNode {
 			facts = append(facts, fmt.Sprintf("rank: %d of %d listed", r.Rank, d.sel.Listed), "importance: "+r.Importance, "why: "+r.Why)
 		}
 		facts = append(facts, "where: "+where, "argus verdict: "+verdictOf(d, c.ID))
+		if b, ok := d.breakerNow(c.ID); ok && b.red() {
+			facts = append(facts, "result: RED (the witness and the second agent disagree)")
+		}
 		n = append(n, reportNode{kind: "ul", rows: cells(facts)})
 		var rows [][]string
 		for _, l := range d.lines {
@@ -252,6 +262,7 @@ func (d *reportData) nodes() []reportNode {
 			continue
 		}
 		n = append(n, reportNode{kind: "table", rows: append([][]string{{"call", "outcome", "statement", "link"}}, rows...)})
+		n = append(n, d.breakerNodes(c.ID)...)
 	}
 	return n
 }
