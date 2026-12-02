@@ -48,11 +48,16 @@ func TestAuditALinkedRunFolderIsRefusedSayingSo(t *testing.T) {
 	if err := os.Symlink(real, e.run); err != nil {
 		t.Skipf("no symlinks here: %v", err)
 	}
+	resolved, err := filepath.EvalSymlinks(real) // Windows may name the temp folder short (RUNNER~1) here, long there
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, cmd := range []string{"witness", "report"} {
 		var out, errs strings.Builder
 		code := run([]string{"audit", cmd, e.run}, strings.NewReader(""), &out, &errs)
+		named := strings.Contains(errs.String(), "(to "+real+")") || strings.Contains(errs.String(), "(to "+resolved+")")
 		if code != 3 || !strings.Contains(errs.String(), "the run folder "+e.run+" is a link") ||
-			!strings.Contains(errs.String(), real) || strings.Contains(errs.String(), "not a folder of the run") {
+			!named || strings.Contains(errs.String(), "not a folder of the run") {
 			t.Fatalf("%s: exit %d, stderr:\n%s", cmd, code, errs.String())
 		}
 	}
