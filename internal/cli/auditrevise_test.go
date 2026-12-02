@@ -115,6 +115,39 @@ func TestACantTellSentBackWithNoMissingFactSaysSo(t *testing.T) {
 }
 
 // The report shows a split claim's facts under it, never on their own, with the result: shown only when every fact is.
+// Run 11's shape (2 Dec 2026): EVIDENCED by the prove pass, the witness could not tell, the author marked it unproven.
+// The claim's verdict in the report, and the count in its totals, must not stay EVIDENCED.
+func TestAnUnprovenAnswerIsTheClaimsVerdictInTheReport(t *testing.T) {
+	f := &awFake{silent: map[string]bool{"We ship every Friday.": true}}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"unproven","facts":[],"refs":[],"wording":null,"note":"Nothing shows a weekly release.","missing":"We ship every Friday.","at":"2026-12-02T15:22:33Z"}`+"\n")
+	writeAskback(t, e.run, "history.jsonl", `{"claim_id":"C-001","at":"2026-12-02T15:22:33Z","kind":"revision","action":"unproven","missing":"We ship every Friday.","note":"Nothing shows a weekly release."}`+"\n")
+	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
+		t.Fatalf("report exit %d %s", code, e.stderr.String())
+	}
+	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
+	c1, _, _ := strings.Cut(md[strings.Index(md, "### C-001"):], "\n### ")
+	for _, want := range []string{
+		"- argus verdict: UNPROVEN (its author's answer)\n",
+		"| judge.supports | CANNOT WITNESS |",
+		"Its author marked it unproven: Nothing shows a weekly release.",
+		"Every attempt, oldest first:",
+	} {
+		if !strings.Contains(c1, want) {
+			t.Errorf("C-001's section lacks %q:\n%s", want, c1)
+		}
+	}
+	if want := "argus verdicts: CONTRADICTED 1, NO EVIDENCE PUBLISHED 1, UNPROVEN (its author's answer) 1"; !strings.Contains(md, want) {
+		t.Errorf("totals lack %q:\n%s", want, md)
+	}
+	if strings.Contains(md, "EVIDENCED 1") {
+		t.Errorf("an unproven claim is still counted EVIDENCED:\n%s", md)
+	}
+}
+
 func TestTheReportShowsTheFactsUnderTheirClaim(t *testing.T) {
 	f := &awFake{}
 	e := awStart(t, f, true, true)

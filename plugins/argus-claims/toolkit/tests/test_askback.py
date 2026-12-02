@@ -33,6 +33,44 @@ def jsonl(path, rows):
     pathlib.Path(path).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
+def register_row(cid, verdict="evidenced"):
+    return {"schema": "argus-claims/register@1", "run_id": "a-test", "domain": "example.com", "id": cid,
+            "text": f"Claim {cid}.", "source": "https://example.com/", "locator": "sources/page.html L1",
+            "sha256": "0" * 64, "verdict": verdict, "ruled": False, "refs": [{"pass": "prove", **REF}], "also_at": []}
+
+
+class RegisterUnproven(unittest.TestCase):
+    """register@1 gains the verdict "unproven" (added within @1, like evidence_private): an evidenced claim whose author
+    marked it unproven after the witness could not tell. `missing` is the fact the second agent named, when it named one."""
+
+    def test_the_author_s_unproven_becomes_the_verdict(self):
+        rows = [register_row("C-001"), register_row("C-002"), register_row("C-003", "contradicted")]
+        revised = {"C-001": {"action": "unproven", "missing": "since 1990"},
+                   "C-002": {"action": "unproven", "missing": None},
+                   "C-003": {"action": "unproven", "missing": "x"}}
+        out = {r["id"]: r for r in askback.R.apply_revisions(rows, revised)}
+        self.assertEqual((out["C-001"]["verdict"], out["C-001"]["missing"]), ("unproven", "since 1990"))
+        self.assertEqual(out["C-002"]["verdict"], "unproven")
+        self.assertNotIn("missing", out["C-002"])  # no fact named: no field
+        self.assertEqual(out["C-003"]["verdict"], "contradicted")  # only an evidenced claim goes to the witness's judge
+        for r in out.values():
+            askback.R.validate_row(r)
+
+    def test_other_actions_leave_the_verdict(self):
+        for action in ("split", "evidence", "propose"):
+            (row,) = askback.R.apply_revisions([register_row("C-001")], {"C-001": {"action": action, "missing": "m"}})
+            self.assertEqual(row["verdict"], "evidenced", action)
+
+    def test_missing_only_on_an_unproven_row(self):
+        row = dict(register_row("C-001"), missing="since 1990")
+        with self.assertRaises(ValueError):
+            askback.R.validate_row(row)
+        with self.assertRaises(ValueError):
+            askback.R.validate_row(dict(register_row("C-001", "unproven"), missing=""))
+        askback.R.validate_row(dict(register_row("C-001", "unproven"), missing="since 1990"))
+        askback.R.validate_row(register_row("C-001", "unproven"))
+
+
 class Breaker(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -251,6 +289,21 @@ class Revise(unittest.TestCase):
         judged = dict((cid, refs) for cid, _w, refs in askback.judged_claims(
             self.run, askback._by_id(self.run / "verdicts.jsonl"), askback._by_id(self.run / "prove.jsonl")))
         self.assertEqual(judged["C-001"], [REF, new])
+
+    def test_an_unproven_answer_is_the_claims_state_in_the_register(self):
+        # run 11's shape: EVIDENCED by the prove pass, the witness could not tell, the author marked it unproven. The
+        # register a reader uses must not keep saying "evidenced" for it.
+        jsonl(self.run / "register.jsonl", [register_row("C-001"), register_row("C-002")])
+        self.draw()
+        code, _out, err = self.accept([self.row(note="Nothing shows it.")])
+        self.assertEqual(code, 0, err)
+        rows = {r["id"]: r for r in map(json.loads, (self.run / "register.jsonl").read_text().splitlines())}
+        self.assertEqual(rows["C-001"]["verdict"], "unproven")
+        self.assertEqual(rows["C-001"]["missing"], "since 1990")
+        self.assertEqual(rows["C-002"]["verdict"], "evidenced")  # a claim nobody sent back is left as it was
+        self.assertNotIn("missing", rows["C-002"])
+        for r in rows.values():
+            askback.R.validate_row(r)
 
     def test_a_proposal_never_replaces_the_claim(self):
         self.draw()

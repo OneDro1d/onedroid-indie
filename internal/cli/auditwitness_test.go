@@ -67,6 +67,7 @@ type awFake struct {
 	newObs      string          // makes the observations of the pages it fetches other ones from here on
 	replayFree  map[string]bool // not nil: an answer made before costs 0 credits, as the witness's replay does
 	byEvidence  bool            // the record id of a judgement depends on its evidence bytes, as the witness's does
+	silent      map[string]bool // statements its judge can't tell (CANNOT_WITNESS, judged-silent)
 }
 
 func awID(parts ...string) string {
@@ -272,6 +273,9 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 		finding, statement = "judged-supports", "the evidence supports: "+c.Statement
 		if c.Assertion == false {
 			finding, statement = "judged-contradicted", "the evidence contradicts: "+c.Statement
+		}
+		if f.silent[c.Statement] {
+			outcome, finding, statement = "CANNOT_WITNESS", "judged-silent", c.Statement
 		}
 		for _, e := range c.Evidence {
 			if e.Kind == "observation" {
