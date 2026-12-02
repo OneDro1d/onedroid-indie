@@ -19,12 +19,12 @@ SPEC_MODULES = {"claims_harness", "corpus", "fetch", "gate", "gates", "grade_req
                 "movement", "register", "todo", "verdict",  # "Today that is ..."
                 "check_blocks", "grade_loop", "grade_run", "grade_tools", "pass_rows", "transport",  # + slice 3c
                 "session", "mcp_server", "lister", "rank",  # + step 2
-                "askback", "openrouter",  # + D104 A, the breaker, on another maker's model
+                "askback", "openrouter", "coverage", "split",  # + D104 A, the breaker, on another maker's model
                 "containment"}  # + the audit's run-root and sources checks and the symlink-safe writers
 COMMANDS = (("init",), ("fetch",), ("check",), ("gates",), ("merge",), ("version",),  # step 1
             ("list", "next"), ("list", "accept"), ("grade", "next"), ("grade", "accept"),
             ("grade", "finish"), ("holdout", "draw"), ("holdout", "accept"), ("tools", "serve"),
-            ("plugin", "check"), ("plugin", "status"), ("grade", "launched"), ("rank", "next"), ("rank", "accept"), ("select",),  # for step 3's
+            ("plugin", "check"), ("plugin", "status"), ("grade", "launched"), ("rank", "next"), ("rank", "accept"), ("split", "next"), ("split", "accept"), ("select",),  # for step 3's
             ("askback", "ask"), ("askback", "draw"), ("askback", "accept"), ("revise", "draw"),
             ("revise", "accept"))  # D104 A
 
@@ -55,7 +55,7 @@ def build(toolkit, out):
 
 RESOURCES = ("prompts/preamble.md", "prompts/prove.md", "prompts/disprove.md", "schemas/answer.schema.json")  # 3c-12
 PLUGIN_FILES = (".claude-plugin/plugin.json", "hooks/hooks.json", "skills/run/SKILL.md", "agents/lister.md",
-                "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md", "agents/breaker.md", "agents/reviser.md")  # amends 's list
+                "agents/ranker.md", "agents/splitter.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md", "agents/breaker.md", "agents/reviser.md")  # amends 's list
 
 
 def copy_toolkit(dest):
@@ -113,7 +113,7 @@ class Build(unittest.TestCase):
         self.assertNotIn(".claude-plugin/marketplace.json", data)  # it doesn't run
         self.assertEqual(sorted(n for n in data if n.startswith("agents/")),
                          ["agents/breaker.md", "agents/disprover.md", "agents/holdout.md", "agents/lister.md",
-                          "agents/prover.md", "agents/ranker.md", "agents/reviser.md"])
+                          "agents/prover.md", "agents/ranker.md", "agents/reviser.md", "agents/splitter.md"])
 
     def test_3_37_a_missing_plugin_file_refuses_the_build(self):  # as
         for rel in PLUGIN_FILES:

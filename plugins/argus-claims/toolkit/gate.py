@@ -46,8 +46,13 @@ def sha(path):
     return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
 
 
+def units(run):
+    """claims.jsonl's rows that are checked and graded: a split claim's row (it has children) is left out."""
+    return [c for c in jsonl(run / "claims.jsonl") if not c.get("children")]
+
+
 def gate_claims(run):
-    ids = [c.get("id") for c in jsonl(run / "claims.jsonl")]
+    ids = [c.get("id") for c in units(run)]
     dup = [i for i, n in collections.Counter(ids).items() if n > 1]
     return (bool(ids) and not dup and None not in ids), f"{len(ids)} ids, duplicates {dup}"
 
@@ -74,7 +79,7 @@ def gate_sources(run):
 
 
 def gate_same_ids(run, name):
-    want = [c["id"] for c in jsonl(run / "claims.jsonl")]
+    want = [c["id"] for c in units(run)]
     got = [r.get("id") for r in jsonl(run / name)]
     return want == got, f"{len(got)} rows, missing {sorted(set(want) - set(got))[:10]}, extra {sorted(set(got) - set(want), key=str)[:10]}"
 
@@ -108,8 +113,8 @@ def gate_holdout(run, path, seed):
 
 
 def gate_previous(run, prev):
-    now = jsonl(run / "claims.jsonl")
-    old = {c["id"] for c in jsonl(prev / "claims.jsonl")}
+    now = units(run)
+    old = {c["id"] for c in units(prev)}
     bad = [c["id"] for c in now if c.get("status") not in STATUSES]
     new_reused = [c["id"] for c in now if c.get("status") == "new" and c["id"] in old]
     carried_unknown = [c["id"] for c in now if c.get("status") in ("kept", "reworded") and c["id"] not in old]
@@ -121,7 +126,7 @@ def gate_previous(run, prev):
 
 def gate_private(run):
     records = json.loads((run / "private-evidence.json").read_text(encoding="utf-8"))
-    claims = {c["id"] for c in jsonl(run / "claims.jsonl")}
+    claims = {c["id"] for c in units(run)}
     prove = {r["id"]: r for r in jsonl(run / "prove.jsonl")}
     disprove = {r["id"]: r for r in jsonl(run / "disprove.jsonl")}
     unknown = [i for i in records if i not in claims]

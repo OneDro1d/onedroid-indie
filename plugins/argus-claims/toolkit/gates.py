@@ -53,7 +53,7 @@ import verdict as V  # noqa: E402
 VERSION = 2  # inputs_sha256, baseline and previous, and the holdout gate on a session run
 NOT_FINGERPRINTED_FILES = frozenset({"gates.json", "verdicts.jsonl", "register.jsonl", "todo.json", "report.md",
                                      "movement.json", "MOVEMENT.md", "model-calls.jsonl"})  # at the run's top
-NOT_FINGERPRINTED_DIRS = frozenset({"grade", "leases", "lister", "rank", "private", ".locks", ".tmp"})  # at the run's top
+NOT_FINGERPRINTED_DIRS = frozenset({"grade", "leases", "lister", "rank", "split", "private", ".locks", ".tmp"})  # at the run's top
 NO_HOLDOUT = "no holdout.jsonl: a session run can't be published without one"
 FLIP_MARGIN = 1.5
 FLIP_FLOOR = 2
@@ -376,7 +376,8 @@ def g3_references(run, rows, rules=(), imported=False):
     if imported:
         return _not_run("imported run: free-form references, gated by hand")
     snap = Snapshot(run, rules)
-    claims, prove, disprove = (V.load_jsonl(pathlib.Path(run) / f) for f in ("claims.jsonl", "prove.jsonl", "disprove.jsonl"))
+    claims = V.load_claims(pathlib.Path(run) / "claims.jsonl")
+    prove, disprove = (V.load_jsonl(pathlib.Path(run) / f) for f in ("prove.jsonl", "disprove.jsonl"))
     shown = [r for r in rows if not r["withdrawn"]]
     unruled = [r for r in shown if not r["ruled"]]
     bad_c = {r["id"]: _contradiction_failure(snap, disprove[r["id"]], claims[r["id"]]["claim"]) for r in shown if r["verdict"] == "CONTRADICTED"}
@@ -419,7 +420,8 @@ def _snapshot_lines(run):
 
 def _grader_verdicts(run, low_rule):
     """The passes' own verdicts, without rulings or private records. Withdrawn claims are left out."""
-    claims, prove, disprove = (V.load_jsonl(run / f) for f in ("claims.jsonl", "prove.jsonl", "disprove.jsonl"))
+    claims = V.load_claims(run / "claims.jsonl")
+    prove, disprove = (V.load_jsonl(run / f) for f in ("prove.jsonl", "disprove.jsonl"))
     gone = {i for i, r in V.load_json(run / "judge.json").items() if r.get("verdict") == V.WITHDRAWN}
     return {r["id"]: r["verdict"] for r in V.verdicts(list(claims), prove, disprove, None, low_rule) if r["id"] not in gone}
 
@@ -437,7 +439,7 @@ def g4_stability(run, baseline, flip_rate, low_rule="confidence-field"):
         return _gate("G4", "soft", "n/a", detail="no snapshots to compare own lines")
 
     now, then = _grader_verdicts(run, low_rule), _grader_verdicts(baseline, low_rule)
-    claims_now, claims_then = V.load_jsonl(run / "claims.jsonl"), V.load_jsonl(baseline / "claims.jsonl")
+    claims_now, claims_then = V.load_claims(run / "claims.jsonl"), V.load_claims(baseline / "claims.jsonl")
     carried = [i for i in now if i in then]
     same_lines = [i for i in carried if (own := _own_lines(claims_now[i], files_now)) is not None
                   and own == _own_lines(claims_then[i], files_then)]
@@ -468,7 +470,7 @@ def g5_lister(run):
     rejects = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     # a selected run: claims.jsonl holds the selection, claims-all.jsonl what the lister proposed and had accepted
     listed = run / "claims-all.jsonl" if (run / "claims-all.jsonl").exists() else run / "claims.jsonl"
-    accepted = sum(1 for c in V.load_jsonl(listed).values() if c.get("status") in ("new", "reworded"))
+    accepted = sum(1 for c in V.load_jsonl(listed).values() if c.get("status") in ("new", "reworded") and not c.get("parent"))
     proposals = accepted + len(rejects)
     numbers = {"proposals": proposals, "rejects": len(rejects),
                "by_reason": dict(sorted(collections.Counter(r["reason"] for r in rejects).items()))}

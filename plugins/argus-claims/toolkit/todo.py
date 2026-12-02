@@ -75,7 +75,8 @@ def todo_row(row, claim, prove_row, disprove_row):
 
 def todo(run_dir, low_rule="confidence-field"):
     d = pathlib.Path(run_dir)
-    claims, prove, disprove = (V.load_jsonl(d / f) for f in ("claims.jsonl", "prove.jsonl", "disprove.jsonl"))
+    claims = V.load_claims(d / "claims.jsonl")
+    prove, disprove = (V.load_jsonl(d / f) for f in ("prove.jsonl", "disprove.jsonl"))
     items = (todo_row(r, claims[r["id"]], prove[r["id"]], disprove[r["id"]]) for r in V.load_run(d, low_rule))
     return [i for i in items if i]
 

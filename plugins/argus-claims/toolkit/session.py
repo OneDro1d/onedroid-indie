@@ -851,7 +851,7 @@ def check_previous(dir_arg, domain):
 
 
 def _claim_number(cid):
-    return int(cid[2:]) if isinstance(cid, str) and R.CLAIM_ID.fullmatch(cid) else None
+    return int(cid[2:].split(".")[0]) if isinstance(cid, str) and R.CLAIM_ID.fullmatch(cid) else None
 
 
 def previous_claims(value):
@@ -1423,6 +1423,8 @@ def plugin_status(run_arg):
         step = "rank"
     elif missing("checks.jsonl") and missing("selection.json"):
         step = "select"
+    elif missing("checks.jsonl") and missing("split.json"):  # one fact per claim, after select and before check
+        step = "split"
     elif missing("checks.jsonl") or check_left(run, meta):  # (review 16 S1)
         step = "check"
     elif missing("prove.jsonl") or missing("disprove.jsonl"):

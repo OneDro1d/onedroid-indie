@@ -867,7 +867,7 @@ def jsonl_line(row):
 
 
 def run_check(run_dir, offline=False, fetch=None):
-    claims = read_jsonl(os.path.join(run_dir, "claims.jsonl"))
+    claims = [c for c in read_jsonl(os.path.join(run_dir, "claims.jsonl")) if not c.get("children")]  # a split claim: its children
     run = load_run(run_dir)
     SAVED_SHA.clear()
     src = load_tree(os.path.join(run_dir, "sources"))

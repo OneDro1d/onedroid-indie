@@ -129,6 +129,54 @@ def load_jsonl(path):
     return rows
 
 
+def is_parent(row):
+    """A claims.jsonl row that was split into facts (one fact per claim): it has "children" and is never graded."""
+    return isinstance(row, dict) and isinstance(row.get("children"), list) and bool(row["children"])
+
+
+def load_claims(path):
+    """claims.jsonl as the units that are checked and graded: a split claim's row is left out, its children stay."""
+    return {cid: row for cid, row in load_jsonl(path).items() if not is_parent(row)}
+
+
+def parent_row(parent, children, low_rule="confidence-field"):
+    """The computed verdict row of a split claim (never graded): EVIDENCED only when every child is; CONTRADICTED when any
+    child is; else NO EVIDENCE PUBLISHED, with "not_shown" naming the first child not shown. Withdrawn children are left
+    out; when every child is withdrawn so is the parent."""
+    shown = [r for r in children if not r["withdrawn"]]
+    if any(r["verdict"] == "CONTRADICTED" for r in shown):
+        verdict, not_shown = "CONTRADICTED", None
+    elif shown and all(r["verdict"] == "EVIDENCED" for r in shown):
+        verdict, not_shown = "EVIDENCED", None
+    else:
+        verdict = "NO EVIDENCE PUBLISHED"
+        not_shown = next((r["id"] for r in shown if r["verdict"] != "EVIDENCED"), None)
+    return {"id": parent, "verdict": verdict, "low_confidence": False, "withdrawn": not shown, "ruled": False,
+            "rule": low_rule, "partial": False, "to_judge": False, "children": [r["id"] for r in children],
+            "not_shown": not_shown}
+
+
+def with_parents(rows, parents, low_rule="confidence-field"):
+    """`rows` (the units' verdict rows, in claims.jsonl order) with each split claim's computed row before its first
+    child. `parents` is {parent id: [child ids]}."""
+    by_id = {r["id"]: r for r in rows}
+    out, done = [], set()
+    for r in rows:
+        parent = next((p for p, kids in parents.items() if r["id"] in kids), None)
+        if parent is not None and parent not in done:
+            done.add(parent)
+            out.append(parent_row(parent, [by_id[k] for k in parents[parent] if k in by_id], low_rule))
+        out.append(r)
+    return out
+
+
+def parents_of(path):
+    """{parent id: [child ids]} of claims.jsonl: the rows that were split."""
+    if not pathlib.Path(path).is_file():
+        return {}
+    return {cid: list(row["children"]) for cid, row in load_jsonl(path).items() if is_parent(row)}
+
+
 def load_json(path):
     """A run's optional JSON file (judge.json, private-evidence.json), {} when it isn't there."""
     p = pathlib.Path(path)
@@ -137,9 +185,15 @@ def load_json(path):
 
 def load_run(run_dir, low_rule="confidence-field"):
     d = pathlib.Path(run_dir)
-    claims = load_jsonl(d / "claims.jsonl")
+    claims = load_claims(d / "claims.jsonl")
     return verdicts(list(claims), load_jsonl(d / "prove.jsonl"), load_jsonl(d / "disprove.jsonl"), load_json(d / "judge.json"),
                     low_rule, load_json(d / "private-evidence.json"))
+
+
+def load_run_all(run_dir, low_rule="confidence-field"):
+    """load_run with each split claim's computed row before its first child: verdicts.jsonl's rows."""
+    d = pathlib.Path(run_dir)
+    return with_parents(load_run(d, low_rule), parents_of(d / "claims.jsonl"), low_rule)
 
 
 def main(argv=None):
@@ -148,7 +202,7 @@ def main(argv=None):
     ap.add_argument("--low-rule", default="confidence-field", choices=LOW_RULES)
     ap.add_argument("--out", help="write verdicts.jsonl here")
     a = ap.parse_args(argv)
-    rows = load_run(a.run_dir, a.low_rule)
+    rows = load_run_all(a.run_dir, a.low_rule)
     if a.out:
         CT.write_text(a.out, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
     print(json.dumps(counts(rows)))

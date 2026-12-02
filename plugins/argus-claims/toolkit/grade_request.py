@@ -38,7 +38,7 @@ KINDS = ("prove", "disprove")
 MODEL, EFFORT, MAX_TOKENS, BATCH = "claude-opus-5-5", "high", 32000, 15
 BETAS = ["server-side-fallback-2026-07-01"]
 CHECK_HEADING = H.format_check_block([]).split("\n")[0]  # "## Check results (claims-harness, mechanical, per claim)"
-CLAIM_ID = re.compile(r"C-[0-9]{3,}")  # claim_id ~ '^C-[0-9]{3,}$'
+CLAIM_ID = re.compile(r"C-[0-9]{3,}(?:\.[0-9]+)*")  # <id>.N: a fact a claim was split into  # claim_id ~ '^C-[0-9]{3,}$'
 HOST = re.compile(r"(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])\Z")
 PUBLISHER_MAX = 120  # claims_audit publisher, 1-120 chars
 INVISIBLE = {"Cc", "Cf", "Zl", "Zp", "Co", "Cn", "Cs"}  # control, format, separators, private use, unassigned, surrogates
@@ -186,6 +186,8 @@ def claims(run_dir):
         if row["id"] in seen:
             raise Refused("CLAIMS_DUPLICATE", f"claims.jsonl line {n} repeats the id of line {seen[row['id']]}")
         seen[row["id"]] = n
+        if row.get("children"):  # a split claim: never checked or graded, its children are
+            continue
         out.append((row["id"], line))
     if not out:
         raise Refused("NO_CLAIMS", "claims.jsonl lists no claims")

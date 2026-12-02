@@ -82,6 +82,7 @@ func (s *auditSelection) sameClaims(claims []auditClaim) bool {
 	if s == nil {
 		return true
 	}
+	claims = withoutFacts(claims) // a claim split into facts counts once: selection.json names the claims, not the facts
 	if len(claims) != len(s.Selected) {
 		return false
 	}
@@ -91,6 +92,28 @@ func (s *auditSelection) sameClaims(claims []auditClaim) bool {
 		}
 	}
 	return true
+}
+
+// withoutFacts is the claims that are not a fact a claim was split into.
+func withoutFacts(claims []auditClaim) []auditClaim {
+	var out []auditClaim
+	for _, c := range claims {
+		if c.Parent == "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// withoutSplitParents is the claims that are graded: not a claim that was split into facts (its facts are graded).
+func withoutSplitParents(claims []auditClaim) []auditClaim {
+	var out []auditClaim
+	for _, c := range claims {
+		if len(c.Children) == 0 {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // totals is the report's totals line: how many claims were listed and how many selected, and how many were left out
@@ -140,4 +163,7 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 }
 
 // rankingSentence is the report's one sentence on how the claims were ranked.
+// rankingSawParent is said wherever claims were split into facts: the ranking and the selection were made on the claims.
+const rankingSawParent = "Ranking saw the parent claim, not its children."
+
 const rankingSentence = "The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one."

@@ -36,7 +36,16 @@ NOT_STATED = "not stated by the publisher"
 # The gate: every report has these sections. Checked on the rendered text before anything is written. A heading is a
 # "## " line that is exactly the name, or the name and a parenthesis (the verdict sections explain themselves in one).
 REQUIRED_HEADINGS = ("CONTRADICTED", "NO EVIDENCE PUBLISHED", "EVIDENCED", NOT_A_FACT, NOT_FOR, LIMITS)
+SPLIT_HEADING = "Split claims (one fact per claim)"
+RANKING_SAW_PARENT = "Ranking saw the parent claim, not its children."  # internal/cli/auditreport.go says the same (a test keeps them equal)
 RENDER_HOOK = None  # test seam: a function of the report's lines, applied before the gate; None in use
+
+
+class _Rows(dict):
+    """A pass's rows by claim id; a split claim has none (it is never graded), so a missing id is an empty row."""
+
+    def __missing__(self, key):
+        return {}
 
 
 class ReportGateError(ValueError):
@@ -111,7 +120,12 @@ def report(run_dir, low_rule="confidence-field"):
     private = V.load_json(d / "private-evidence.json")
     judge = V.load_json(d / "judge.json")
     claims, prove, disprove = (V.load_jsonl(d / f) for f in ("claims.jsonl", "prove.jsonl", "disprove.jsonl"))
-    rows = [r for r in V.load_run(d, low_rule) if not r["withdrawn"]]
+    prove, disprove = _Rows(prove), _Rows(disprove)
+    every = [r for r in V.load_run_all(d, low_rule) if not r["withdrawn"]]
+    by_id = {r["id"]: r for r in every}
+    kids = {k for r in every for k in r.get("children", [])}
+    facts = [r for r in every if "children" not in r]  # what was graded
+    rows = [r for r in every if r["id"] not in kids]  # the claims: a split claim counts once, its facts are under it
     pub, date = run["publisher"], str(run["fetched_at"])[:10]
     partial = {r["id"] for r in rows if r["partial"]}
 
@@ -150,7 +164,11 @@ def report(run_dir, low_rule="confidence-field"):
            "The verdicts here are the grading verdicts, written at merge, before the witness was asked. A claim's final state after the witness and the ask-back is in `audit-report.md` and `register.jsonl`.",
            "", "| Grading verdict | Claims |", "|---|---|"]
     out += [f"| {w} | {shown.get(w, 0)} |" for w in columns]
-    out += [f"| total | {len(rows)} |", "",
+    out += [f"| total | {len(rows)} |", ""]
+    if kids:
+        out += [f"{len(rows)} claims, {len(facts)} facts checked. A split claim counts once; its facts are listed under it below.",
+                RANKING_SAW_PARENT, ""]
+    out += [
             "By the lister's checkability class (A = checkable from the pages, B = needs outside evidence or live product access, C = value statement embedding a fact):",
             "", "| Class | " + " | ".join(columns) + " |", "|---" * (len(columns) + 1) + "|"]
     out += [f"| {cls} | " + " | ".join(str(by_class[cls].get(w, 0)) for w in columns) + " |" for cls in sorted(by_class)]
@@ -158,6 +176,9 @@ def report(run_dir, low_rule="confidence-field"):
     low = {r["id"] for r in rows if r["low_confidence"]}
     for cid in of("CONTRADICTED"):
         row = disprove[cid]
+        if "children" in by_id[cid]:
+            bad = [k for k in by_id[cid]["children"] if by_id.get(k, {}).get("verdict") == "CONTRADICTED"]
+            row = {"note": "a fact of it is contradicted: " + ", ".join(bad)}
         note = (f"⚠️ {disputed[cid]} " if cid in disputed else "") + row.get("note", "")
         if cid in low and cid not in ruled:
             note += " (low-confidence contradiction, not for the witness's judge)"
@@ -165,6 +186,8 @@ def report(run_dir, low_rule="confidence-field"):
     out += ["", "## NO EVIDENCE PUBLISHED (publish the artefact, reword, or drop)", "", "| id | class | claim | owner (who could publish the evidence) | why (prove / disprove notes) |", "|---|---|---|---|---|"]
     for cid in of("NO EVIDENCE PUBLISHED"):
         why = ruling(cid) if cid in ruled else f"{_why(prove[cid], disprove[cid])}. P: {prove[cid].get('note', '')} D: {disprove[cid].get('note', '')}"
+        if "children" in by_id[cid]:
+            why = f"not every fact is shown; the first not shown: {by_id[cid]['not_shown']}"
         owner = prove[cid].get("owner") or DEFAULT_OWNER
         out.append(f"| {cid} | {claims[cid]['checkability']} | {_esc(claims[cid]['claim'])} | {_esc(owner)} | {_esc(why)} |")
     if counts[V.PRIVATE]:
@@ -173,11 +196,23 @@ def report(run_dir, low_rule="confidence-field"):
     out += ["", "## EVIDENCED (the artefact that backs each)", "", "| id | claim | artefact | refs |", "|---|---|---|---|"]
     for cid in of("EVIDENCED"):
         note = ruling(cid) if cid in ruled else prove[cid].get("note", "")
+        if "children" in by_id[cid]:
+            note = "every fact is evidenced: " + ", ".join(by_id[cid]["children"])
         if cid in partial:
             clauses = prove[cid].get("uncovered") or []
             note += (f" (evidenced in part, not for the witness's judge; no evidence for: {'; '.join(clauses)})"
                      if clauses else " (evidenced in part, not for the witness's judge; see the note)")
         out.append(f"| {cid} | {_esc(claims[cid]['claim'])} | {_esc(note)} | {_refs(prove[cid].get('refs') or [], 3)} |")
+    if kids or any(c.get("split") for c in claims.values()):
+        out += ["", f"## {SPLIT_HEADING}", "", RANKING_SAW_PARENT + " A claim is split into facts after ranking and selection, before any check; a fact is a span of the claim's own words.", ""]
+        if kids:
+            out += ["| id | claim or fact | verdict |", "|---|---|---|"]
+            for r in rows:
+                if "children" in r:
+                    out.append(f"| {r['id']} | {_esc(claims[r['id']]['claim'])} | {r['verdict']} |")
+                    out += [f"| ↳ {k} | {_esc(claims[k]['claim'])} | {by_id[k]['verdict'] if k in by_id else 'withdrawn'} |" for k in r["children"]]
+            out.append("")
+        out += [f"- {cid}: {c['split']}" for cid, c in claims.items() if c.get("split")]
     everything = _all_claims(d)
     verdict_of = {r["id"]: r["verdict"] for r in rows}
     facts_not = [c for c in everything.values() if LI.not_a_fact(c)]
@@ -231,7 +266,7 @@ def _jsonl(rows):
 
 def build_files(run_dir, run_id, domain, low_rule="confidence-field"):
     """({file name: bytes}, verdict rows). Nothing is written, so a failure leaves nothing behind."""
-    rows = V.load_run(run_dir, low_rule)
+    rows = V.load_run_all(run_dir, low_rule)
     register = R.build_register(run_dir, run_id, domain, low_rule)
     for r in register:
         R.validate_row(r)
@@ -245,7 +280,8 @@ def merge_run(run_dir, out_dir, run_id, domain, low_rule="confidence-field"):
     files, rows = build_files(run_dir, run_id, domain, low_rule)
     for name, data in files.items():
         CT.write_bytes(pathlib.Path(out_dir) / name, data)
-    return V.counts(rows)
+    kids = {k for r in rows for k in r.get("children", [])}
+    return V.counts([r for r in rows if r["id"] not in kids])
 
 
 def main(argv=None):

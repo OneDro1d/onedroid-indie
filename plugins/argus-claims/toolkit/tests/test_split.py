@@ -188,7 +188,7 @@ class A1(Base):
 
     def test_a1_2_a_split_that_drops_a_qualifier_or_a_date_is_refused_and_the_claim_stays_whole(self):
         run = selected_run(self.root, ["Acme supports up to 5 seats since March 2020", "Acme runs in Frankfurt"])
-        code, out, err = self.split(run, C_001=["Acme supports 5 seats", "since March 2020"],
+        code, out, err = self.split(run, C_001=["Acme supports", "5 seats since March 2020"],
                                     C_002=["Acme runs", "Frankfurt"])
         self.assertEqual(code, 0, err)
         rows = rows_of(run)
@@ -333,9 +333,9 @@ class Report(Base):
         self.assertEqual(len(rows), 5)
 
     def test_the_go_report_says_the_same_sentence(self):
-        go = (TOOLKIT.parent.parent.parent / "internal" / "cli" / "auditreport.go").read_text(encoding="utf-8")
-        self.assertIn(merge_run.RANKING_SAW_PARENT, go)
-        self.assertIn("claims, %d facts checked", go)
+        cli = TOOLKIT.parent.parent.parent / "internal" / "cli"
+        self.assertIn(merge_run.RANKING_SAW_PARENT, (cli / "auditselect.go").read_text(encoding="utf-8"))
+        self.assertIn("claims, %d facts checked", (cli / "auditreport.go").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

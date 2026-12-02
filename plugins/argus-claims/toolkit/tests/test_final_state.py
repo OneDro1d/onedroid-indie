@@ -20,7 +20,9 @@ import test_partly_proven as TP  # noqa: E402
 import test_session as TS  # noqa: E402
 
 NEW_REF = {"ref": "sources/page.html#L2", "quote": "Since 1990."}
-FACTS = [{"fact": "Acme builds houses.", "refs": [TA.REF]}, {"fact": "Acme has built since 1990.", "refs": [NEW_REF]}]
+# the facts of "Acme claim number 1.": the split keeps its number (coverage.py)
+FACTS = [{"fact": "Acme builds houses (claim number 1).", "refs": [TA.REF]},
+         {"fact": "Acme has built since 1990 (claim number 1).", "refs": [NEW_REF]}]
 OK = {"facts": ["a"], "not_shown": None, "note": ""}
 
 

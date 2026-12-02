@@ -9,6 +9,7 @@ the plugin's: plugin check, plugin status, and grade launched --from-hook.
     python3 -I argus-claims.pyz fetch <run> [--extra-blocked CIDR ...]
     python3 -I argus-claims.pyz list next <run> [--header-only] | list accept <run> <proposals.json>
     python3 -I argus-claims.pyz rank next <run> [--header-only] | rank accept <run> <answers.json>
+    python3 -I argus-claims.pyz split next <run> [--header-only] | split accept <run> <answers.json>
     python3 -I argus-claims.pyz select <run> (--max N --importance high|medium|low | --from-settings)
     python3 -I argus-claims.pyz check <run>
     python3 -I argus-claims.pyz corpus export <run> (corpus/<file>.txt per saved source, line n = the corpus's line n)
@@ -60,6 +61,7 @@ import merge_run  # noqa: E402
 import movement  # noqa: E402
 import rank  # noqa: E402
 import session  # noqa: E402
+import split  # noqa: E402
 
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 HEADER_HELP = ("print the task's first line as \"header\" in place of the task; the agent reads the task with the "
@@ -351,6 +353,19 @@ def cmd_select(a):
     return 0
 
 
+def cmd_split_next(a):
+    """: the splitter's shards, one JSON line each (or, with --header-only, each shard's header), and split/plan.json."""
+    for line in _stage("split next", lambda _argv: split.split_next(a.run), None):
+        print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_split_accept(a):
+    """: the splitters' answers, checked; claims.jsonl gets each split claim's children."""
+    print(json.dumps(_stage("split accept", lambda _argv: split.split_accept(a.run, a.answers), None)))
+    return 0
+
+
 def cmd_holdout_draw(a):
     """: the drawn ids on a holdout lease, and the holdout agent's task (or,, its header)."""
     line = _stage("holdout draw", lambda _argv: session.holdout_draw(a.run), None)
@@ -593,6 +608,16 @@ def parser():
     p.add_argument("run")
     p.add_argument("answers", help='a JSON file: {"<shard>": {"ranking": [{"id", "importance", "why"}, ...]}}')
     p.set_defaults(func=cmd_rank_accept)
+    p = sub.add_parser("split", help="one fact per claim: the splitter's shards, then its answers into claims.jsonl")
+    splits = p.add_subparsers(dest="split_command", required=True)
+    p = splits.add_parser("next", help="print one task per shard and write split/plan.json")
+    p.add_argument("run")
+    p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
+    p.set_defaults(func=cmd_split_next)
+    p = splits.add_parser("accept", help="check the splitters' answers and split the claims")
+    p.add_argument("run")
+    p.add_argument("answers", help='a JSON file: {"<shard>": {"splits": [{"id", "children": [] | ["span", ...]}, ...]}}')
+    p.set_defaults(func=cmd_split_accept)
     p = sub.add_parser("select", help="keep the claims at or above an importance, in rank order, cut at a maximum: the "
                                       "smaller limit wins; claims.jsonl holds them and claims-all.jsonl the whole list")
     p.add_argument("run")

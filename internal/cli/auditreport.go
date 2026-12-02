@@ -95,7 +95,13 @@ func loadReport(runDir string) (*reportData, error) {
 	}
 	if d.sel != nil {
 		// most important first, as the ranker ordered them
-		sort.SliceStable(d.claims, func(i, j int) bool { return d.rank[d.claims[i].ID].Rank < d.rank[d.claims[j].ID].Rank })
+		rankOf := func(c auditClaim) int { // a fact is ranked as its claim is
+			if c.Parent != "" {
+				return d.rank[c.Parent].Rank
+			}
+			return d.rank[c.ID].Rank
+		}
+		sort.SliceStable(d.claims, func(i, j int) bool { return rankOf(d.claims[i]) < rankOf(d.claims[j]) })
 	}
 	vs, err := readJSONL[auditVerdictRow](filepath.Join(runDir, "verdicts.jsonl"))
 	if err != nil {
@@ -134,7 +140,7 @@ func (d *reportData) splitNotAFact(runDir string) error {
 		switch {
 		case c.Checkability == "N":
 			d.notFact = append(d.notFact, c)
-		case c.Kind == "not-for":
+		case c.Kind == "not-for" && c.Parent == "":
 			d.notFor = append(d.notFor, c)
 		}
 	}
@@ -253,6 +259,9 @@ func (d *reportData) nodes() []reportNode {
 	if d.sel != nil {
 		n = append(n, reportNode{kind: "p", text: rankingSentence})
 	}
+	if d.hasSplit() {
+		n = append(n, reportNode{kind: "p", text: rankingSawParent})
+	}
 
 	// pages
 	var pages [][]string
@@ -327,8 +336,11 @@ func (d *reportData) nodes() []reportNode {
 	}
 	sort.Strings(methods)
 	totals := []string{
-		d.sel.totals(len(d.claims)),
+		d.sel.totals(len(d.topClaims())),
 		"argus verdicts: " + strings.Join(vparts, ", "),
+	}
+	if d.hasSplit() {
+		totals = append(totals, fmt.Sprintf("%d claims, %d facts checked (a split claim counts once; its facts are listed under it)", len(d.topClaims()), d.factsChecked()))
 	}
 	for _, m := range methods {
 		var outs []string
@@ -373,6 +385,9 @@ func (d *reportData) nodes() []reportNode {
 			facts = append(facts, fmt.Sprintf("rank: %d of %d listed", r.Rank, d.sel.Listed), "importance: "+r.Importance, "why: "+r.Why)
 		}
 		facts = append(facts, "where: "+where, "argus verdict: "+verdictOf(d, c.ID))
+		if c.Split != "" {
+			facts = append(facts, "split: "+c.Split)
+		}
 		if v, ok := d.verdicts[c.ID]; ok && v.Verdict == reportNoEvidence {
 			owner := d.owner[c.ID]
 			if owner == "" {
@@ -387,12 +402,24 @@ func (d *reportData) nodes() []reportNode {
 			facts = append(facts, line)
 		}
 		n = append(n, reportNode{kind: "ul", rows: cells(facts)})
+		kids := d.factsOf(c)
+		if len(kids) > 0 {
+			frows := [][]string{{"fact", "words", "argus verdict"}}
+			for _, k := range kids {
+				frows = append(frows, []string{k.ID, k.Claim, verdictOf(d, k.ID)})
+			}
+			n = append(n, reportNode{kind: "p", text: "The claim was split into one fact per claim before it was checked; each fact was graded and sent to the witness, the claim itself was not. Its verdict is computed: EVIDENCED only when every fact is, CONTRADICTED when any is, else NO EVIDENCE PUBLISHED."},
+				reportNode{kind: "table", rows: frows})
+		}
 		var rows [][]string
 		for _, l := range d.lines {
-			if l.ClaimID != c.ID {
+			if l.ClaimID != c.ID && !containsFact(kids, l.ClaimID) {
 				continue
 			}
 			what := l.Method
+			if l.ClaimID != c.ID {
+				what = l.ClaimID + " " + what
+			}
 			if l.Fragment > 0 && l.Text != "" {
 				what += fmt.Sprintf(" (%q)", cutRunes(l.Text, 80))
 			}
@@ -430,6 +457,67 @@ func (d *reportData) nodes() []reportNode {
 	n = append(n, d.limitsNodes()...)
 	if reportNodesHook != nil {
 		n = reportNodesHook(n)
+	}
+	return n
+}
+
+// topClaims is the claims the report counts: not a fact a claim was split into.
+func (d *reportData) topClaims() []auditClaim {
+	var out []auditClaim
+	for _, c := range d.claims {
+		if c.Parent == "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// hasSplit says whether any claim was split into facts (one fact per claim).
+func (d *reportData) hasSplit() bool {
+	for _, c := range d.claims {
+		if len(c.Children) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// factsOf is the facts a claim was split into, in the file's order.
+func (d *reportData) factsOf(c auditClaim) []auditClaim {
+	var out []auditClaim
+	if len(c.Children) == 0 {
+		return out
+	}
+	for _, f := range d.claims {
+		if f.Parent == c.ID {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func containsFact(facts []auditClaim, id string) bool {
+	for _, f := range facts {
+		if f.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// factsChecked is how many claims were graded: a split claim counts as its facts, any other claim as itself.
+func (d *reportData) factsChecked() int {
+	split := map[string]bool{}
+	for _, c := range d.claims {
+		if len(c.Children) > 0 {
+			split[c.ID] = true
+		}
+	}
+	n := 0
+	for _, c := range d.claims {
+		if len(c.Children) == 0 && (c.Parent == "" || split[c.Parent]) {
+			n++
+		}
 	}
 	return n
 }

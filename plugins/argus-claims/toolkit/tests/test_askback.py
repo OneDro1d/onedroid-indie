@@ -267,20 +267,20 @@ class Revise(unittest.TestCase):
 
     def test_a_split_is_checked_and_its_facts_go_to_the_witness_and_the_breaker(self):
         self.draw()
-        facts = [{"fact": "Acme builds houses.", "refs": [REF]},
-                 {"fact": "Acme has built since 1990.", "refs": [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]}]
+        facts = [{"fact": "Acme builds houses (claim number 1).", "refs": [REF]},
+                 {"fact": "Acme has built since 1990 (claim number 1).", "refs": [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]}]
         code, out, err = self.accept([self.row(action="split", facts=facts, note="Two facts.")])
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["split"], 1)
         rev = askback.revisions(self.run)["C-001"]
-        self.assertEqual([f["fact"] for f in rev["facts"]], ["Acme builds houses.", "Acme has built since 1990."])
+        self.assertEqual([f["fact"] for f in rev["facts"]], ["Acme builds houses (claim number 1).", "Acme has built since 1990 (claim number 1)."])
         history = [json.loads(x) for x in (self.run / "askback" / "history.jsonl").read_text().splitlines()]
         self.assertEqual(history[-1]["kind"], "revision")
-        self.assertEqual(history[-1]["facts"], ["Acme builds houses.", "Acme has built since 1990."])
+        self.assertEqual(history[-1]["facts"], ["Acme builds houses (claim number 1).", "Acme has built since 1990 (claim number 1)."])
         self.assertEqual(self.draw(), {"unit": None})  # one round a claim
         judged = askback.judged_claims(self.run, askback._by_id(self.run / "verdicts.jsonl"),
                                        askback._by_id(self.run / "prove.jsonl"))
-        self.assertIn(("C-001.2", "Acme has built since 1990.", [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]),
+        self.assertIn(("C-001.2", "Acme has built since 1990 (claim number 1).", [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]),
                       judged)
         with (self.run / "witness.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(witness("C-001.2", "SUPPORTED", "judged-supported", "r12")) + "\n")
