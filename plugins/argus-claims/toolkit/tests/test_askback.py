@@ -328,7 +328,7 @@ class Revise(unittest.TestCase):
 
     def test_r2_a_reviser_split_counts_numbers_with_multiplicity_and_has_fractions_and_hedges(self):
         cases = {"5": ("The plan has 5 seats and 5 rooms", ["The plan has 5 seats.", "The plan has rooms."]),
-                 "half": ("Latency dropped by half in March", ["Latency dropped in March.", "Latency is low."]),
+                 "half": ("Latency is half in March", ["Latency is in March.", "Latency is low."]),
                  "may": ("The service may restart nightly", ["The service restarts.", "It runs nightly."])}
         for word, (claim, facts) in cases.items():
             with self.subTest(word):

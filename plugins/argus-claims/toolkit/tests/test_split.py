@@ -189,7 +189,7 @@ class A1(Base):
     def test_a1_2_a_split_that_drops_a_qualifier_or_a_date_is_refused_and_the_claim_stays_whole(self):
         run = selected_run(self.root, ["Acme supports up to 5 seats since March 2020", "Acme runs in Frankfurt"])
         code, out, err = self.split(run, C_001=["Acme supports", "5 seats since March 2020"],
-                                    C_002=["Acme runs", "Frankfurt"])
+                                    C_002=["Acme runs in", "in Frankfurt"])  # "in" is a word of the claim (rule R1)
         self.assertEqual(code, 0, err)
         rows = rows_of(run)
         self.assertEqual([r["id"] for r in rows], ["C-001", "C-002", "C-002.1", "C-002.2"])
@@ -271,6 +271,7 @@ class Coverage(unittest.TestCase):
 
     def test_every_class_is_in_the_one_list(self):
         classes = {cls for parent, _k, _w in self.CASES.values() for cls, _w2 in coverage.required(parent)}
+        classes |= {cls for cls, _w in coverage.required("Latency dropped by half and the service may restart")}
         self.assertEqual(classes, set(coverage.CLASSES))
 
     def test_a_split_that_keeps_every_word_passes(self):

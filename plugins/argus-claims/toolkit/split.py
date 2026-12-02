@@ -15,8 +15,11 @@ selected claims. The splitter answers, for each claim: {"id": "C-001", "children
 {"id": "C-001", "children": ["span", "span", ...]}.
 
 The check (check_children) is the code's, not the splitter's: 2 to 8 children; each a verbatim span of the parent
-(whitespace-normalised), or the parent's whole text; and coverage.dropped finds no number, date, name, qualifier, negation,
-comparison, symbol, unit or time bound of the parent that no child holds. A one-child answer is refused as "one fact". A split
+(whitespace-normalised) that starts and ends on word boundaries of it, or the parent's whole text; coverage.dropped finds no
+number (counted with multiplicity), date, name, qualifier, negation, comparison, symbol, unit, time bound, fraction or
+hedge of the parent that no child holds, and no word of the parent outside the joiners (and, but, or, ...) that the
+children hold fewer times than the parent; and no child ends on a negation, qualifier, comparison, time bound, fraction or
+hedge word ("dangling <word>"). A one-child answer is refused as "one fact". A split
 that fails its check is not refused as an answer: the claim stays whole, checked as one, and the run records
 "not split: <reason>" (claims.jsonl's row, split.json), for coverage exactly "not split: coverage <word>".
 
@@ -49,14 +52,14 @@ def check_children(parent, children, verbatim=True):
         return "one fact"
     if not MIN_CHILDREN <= len(children) <= MAX_CHILDREN:
         return f"{len(children)} children (a split has {MIN_CHILDREN} to {MAX_CHILDREN})"
-    if verbatim:
-        whole = CV.norm(parent)
-        for child in children:
-            if not CV.norm(child) or CV.norm(child) not in whole:
-                return "a child is not a span of the claim"
-    word = CV.dropped(parent, children)
+    if verbatim and not all(CV.is_span(parent, child) for child in children):
+        return "a child is not a span of the claim"
+    word = CV.dropped(parent, children, verbatim)
     if word is not None:
         return f"coverage {word}"
+    word = CV.dangling(children)
+    if word is not None:
+        return f"dangling {word}"
     return None
 
 

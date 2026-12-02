@@ -8,12 +8,15 @@ A claim says several things at once; a split into one fact per claim is only hon
 negates or compares the claim is lost on the way. So every item of the parent that the CLASSES below find must appear in at
 least one child. The check is on words, not on meaning: it refuses a split that drops one, and says which word.
 
-    dropped(parent, children) -> the first word of the parent that no child holds, or None
+    dropped(parent, children, verbatim=False) -> the first word of the parent that no child holds, or None
+    is_span(parent, child)                    -> a child that starts and ends on word boundaries of the parent
+    dangling(children)                        -> the limiting word a child ends on, or None
 
 The first dropped word is the one that comes first in the parent (a longer item first when two start at the same place:
 "more than" before "more"). Stdlib only.
 """
 import re
+from collections import Counter
 
 MAX_CHILDREN = 8  # a split has 2 to 8 children
 
@@ -31,11 +34,16 @@ COMPARISON = ("than", "more", "less", "fewer", "most", "least", "higher", "lower
 SYMBOLS = ("%", "€", "$", "£", "×", "x")
 UNITS = ("ms", "s", "GB", "MB", "credits", "tokens")
 TIME_BOUNDS = ("before", "after", "until", "by", "within", "between")
+FRACTIONS = ("half", "quarter", "third", "twice", "double", "triple", "percent", "per cent")
+HEDGES = ("may", "might", "could", "can", "will", "would", "should", "expected", "planned")
+# words a verbatim split (splitter) may drop: they join two facts and say nothing of their own
+JOINERS = ("and", "but", "or", "also", "while", "which", "that", "then")
 
-CLASSES = ("numbers", "dates", "names", "qualifiers", "negation", "comparison", "symbols", "time bounds")
+CLASSES = ("numbers", "dates", "names", "qualifiers", "negation", "comparison", "symbols", "time bounds", "fractions",
+           "hedges")
 
 _WORD = r"(?<![A-Za-z0-9_'’])%s(?![A-Za-z0-9_'’])"
-_FIGURE = re.compile(r"(?P<pre>[€$£])?(?P<num>(?<![A-Za-z0-9.,])[0-9]+(?:[.,][0-9]+)*)"
+_FIGURE = re.compile(r"(?P<pre>[€$£])?(?P<num>(?<![A-Za-z0-9.,])[0-9]+(?:[.,][0-9]+)*(?:(?:st|nd|rd|th)(?![A-Za-z0-9]))?)"
                      r"(?:(?P<post>%|(?:\s?[×x](?![A-Za-z0-9]))|(?:\s?(?:ms|s|GB|MB|credits|tokens)(?![A-Za-z0-9]))))?")
 _NUMBER_WORD = re.compile(_WORD % ("(" + "|".join(NUMBER_WORDS) + ")"), re.I)
 _MONTH = re.compile(_WORD % ("(" + "|".join(MONTHS) + ")"))
@@ -54,7 +62,13 @@ def _phrase(words):
 
 
 _RE = {"qualifiers": _phrase(QUALIFIERS), "negation": _phrase(NEGATION), "comparison": _phrase(COMPARISON),
-       "time bounds": _phrase(TIME_BOUNDS)}
+       "time bounds": _phrase(TIME_BOUNDS), "fractions": _phrase(FRACTIONS), "hedges": _phrase(HEDGES)}
+
+# the words of a claim: letters and digits, with an inner ' ’ . , kept (doesn't, 99.9, 1,000); punctuation is no word
+_TOKEN = re.compile(r"[^\W_]+(?:['’.,][^\W_]+)*")
+_LIMITING = sorted(QUALIFIERS + NEGATION + COMPARISON + TIME_BOUNDS + FRACTIONS + HEDGES, key=len, reverse=True)
+_DANGLING = re.compile(_WORD % ("(" + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in _LIMITING) + ")") + r"[\W_]*$", re.I)
+_NT_END = re.compile(r"[A-Za-z]+n[’']t[\W_]*$", re.I)
 
 
 def _name_words(text):
@@ -116,14 +130,62 @@ def required(text):
     return out
 
 
-def dropped(parent, children):
-    """The first (word) of `parent` that no child holds, else None. A child holds an item when its own text matches it."""
-    kids = [norm(c) for c in children]
-    seen = set()
-    for _pos, cls, word, how in items(parent):
-        if (cls, word) in seen:
+def words(text):
+    """The words of the text (see _TOKEN), in order."""
+    return _TOKEN.findall(norm(text))
+
+
+def is_span(parent, child):
+    """True when `child` is a span of `parent`: its text is in the parent's AND its words are a run of the parent's words,
+    so it starts and ends on word boundaries ("5 seats" is no span of "15 seats", "ship" none of "ships")."""
+    have, want = words(parent), words(child)
+    if not want or norm(child) not in norm(parent):
+        return False
+    return any(have[i:i + len(want)] == want for i in range(len(have) - len(want) + 1))
+
+
+def dangling(children):
+    """The limiting word (a negation, qualifier, comparison, time bound, fraction or hedge) that a child ends on, else None.
+    A child that ends on it hands the limit to whatever follows, so the fact it states is no longer what the claim says."""
+    for child in children:
+        text = norm(child)
+        m = _DANGLING.search(text)
+        if m:
+            return norm(m.group(1)).lower()
+        if _NT_END.search(text):
+            return NEGATION_SUFFIX
+    return None
+
+
+def _unheld_word(parent, children):
+    """The first word of `parent`, outside JOINERS, that the children hold fewer times than the parent does."""
+    held = Counter(w.lower() for child in children for w in words(child))
+    seen = Counter()
+    for word in words(parent):
+        key = word.lower()
+        if key in JOINERS:
             continue
-        seen.add((cls, word))
-        if not any(how.search(k) for k in kids):
+        seen[key] += 1
+        if seen[key] > held[key]:
             return word
+    return None
+
+
+def dropped(parent, children, verbatim=False):
+    """The first (word) of `parent` that the children do not hold, else None. A child holds an item when its own text
+    matches it; a number is held as many times as the parent has it. verbatim=True (the splitter's children are spans of
+    the parent) also wants every word of the parent outside JOINERS held, with multiplicity."""
+    kids = [norm(c) for c in children]
+    need = {}
+    for _pos, cls, word, how in items(parent):
+        key = (cls, word)
+        if key not in need:
+            need[key] = [how, 1]
+        elif cls == "numbers":
+            need[key][1] += 1
+    for (cls, word), (how, count) in need.items():
+        if sum(len(how.findall(k)) for k in kids) < (count if cls == "numbers" else 1):
+            return word
+    if verbatim:
+        return _unheld_word(parent, children)
     return None

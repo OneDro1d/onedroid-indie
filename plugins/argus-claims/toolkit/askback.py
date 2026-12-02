@@ -476,7 +476,11 @@ def revise_rows(run, value, items):
             word = CV.dropped(wanted[cid]["claim"] or "", [f["fact"] for f in out["facts"]])
             if word is not None:
                 raise bad(f"row {n}: the split drops {word!r} of the claim: every number, date, name, qualifier, negation, "
-                          f"comparison, symbol, unit and time bound must be in some fact (coverage {word})")
+                          f"comparison, symbol, unit, time bound, fraction and hedge must be in some fact (coverage {word})")
+            word = CV.dangling([f["fact"] for f in out["facts"]])
+            if word is not None:
+                raise bad(f"row {n}: a fact ends on {word!r}, a word that limits what follows it: end each fact on the thing "
+                          f"it says (dangling {word})")
         elif action == "evidence":
             refs = _checked_refs(snap, row["refs"], n, "refs", wanted[cid]["claim"])
             if all(r in wanted[cid]["evidence"] for r in refs):
