@@ -924,6 +924,14 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 				}
 				continue
 			}
+			// a web page's saved copy goes only as the witness's own observation, which exists only when match.text found
+			// the saved copy equal to the live page. Sending the saved lines instead would let an edited copy reach the
+			// judge exactly when the page check found it differs (trilix, 2 Dec 2026). A local file has no live page: its
+			// saved lines go, and the report's limits say nothing outside the session pins them.
+			if u := r.pageURL(file); strings.HasPrefix(u, "http") {
+				why = append(why, "the saved copy of "+cutRunes(u, 80)+" was not confirmed against the live page, so its lines are not sent")
+				continue
+			}
 			b, err := r.corpusText(file)
 			if err != nil {
 				why = append(why, err.Error())

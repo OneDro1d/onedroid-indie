@@ -765,3 +765,68 @@ func TestAuditWitnessNothingToSendKeepsTheAnswer(t *testing.T) {
 		t.Fatalf("%+v, earlier %+v", l, earlier)
 	}
 }
+
+// trilix, 2 Dec 2026: a web page cited through sources/ whose saved copy match.text did not confirm must not reach the judge as
+// the saved lines (an edited copy would). A local file has no live page, so its saved lines still go.
+func TestAuditWitnessASavedWebPageNotConfirmedIsNotSentAsLines(t *testing.T) {
+	const indexLine = "free of charge"
+	sentIndex := func(c awCall) bool {
+		for _, ev := range c.Evidence {
+			if strings.Contains(string(ev.Bytes), indexLine) || strings.Contains(ev.Name, "example.com-index") {
+				return true
+			}
+		}
+		return false
+	}
+	judgeOf := func(f *awFake, statement string) *awCall {
+		for _, c := range f.checksOf("judge.supports") {
+			if c.Statement == statement {
+				c := c
+				return &c
+			}
+		}
+		return nil
+	}
+	const c3 = "There is no free trial."
+
+	// web page, match.text refused: C-003 cites the index page and its own pricing page. Only the pricing lines go.
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	f.refuse = refuseMethod("match.text")
+	e.witness(t)
+	j := judgeOf(f, c3)
+	if j == nil || len(j.Evidence) != 1 || j.Evidence[0].Kind != "object" || !strings.HasPrefix(j.Evidence[0].Name, "example.com-pricing.html.txt#L3-L3") || sentIndex(*j) {
+		t.Fatalf("C-003 with an unconfirmed web page: %+v", j)
+	}
+
+	// web page, match.text refused, and it is the only cited place: nothing is sent and the line and report say why
+	f = &awFake{}
+	e = awStart(t, f, true, true)
+	e.disproveC3(t, refIndex)
+	f.refuse = refuseMethod("match.text")
+	e.witness(t)
+	if j := judgeOf(f, c3); j != nil {
+		t.Fatalf("the unconfirmed saved copy was sent: %+v", j)
+	}
+	const why = "was not confirmed against the live page"
+	if l := lineFor(e.lines(t), "C-003", "judge.supports", 0); l == nil || l.Outcome != "" || !strings.Contains(l.Note, why) || !strings.Contains(l.Note, "https://example.com/") {
+		t.Fatalf("C-003's line: %+v", l)
+	}
+	if rep, _ := e.reportOnly(t); !strings.Contains(rep, why) {
+		t.Fatalf("the report does not say why:\n%s", rep)
+	}
+
+	// a local file: no live page, so the saved window is still sent
+	f = &awFake{}
+	e = awStart(t, f, true, true)
+	e.setSettings(t, auditSettings{Kind: "file"})
+	idx := `[{"file":"example.com-index.html","url":"file:///work/draft.md","sha256":"00"},{"file":"example.com-pricing.html","url":null,"sha256":"00"}]`
+	if err := os.WriteFile(filepath.Join(e.run, "corpus", "index.json"), []byte(idx), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t)
+	j = judgeOf(f, c3)
+	if j == nil || len(j.Evidence) != 2 || !sentIndex(*j) {
+		t.Fatalf("C-003 with a local file: the saved window must still go: %+v", j)
+	}
+}
