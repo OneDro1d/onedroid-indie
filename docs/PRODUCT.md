@@ -807,10 +807,14 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    wins). Then prove and disprove graders give each a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED.
 4. `onedroid audit witness RUN` sends the checks to the claim witness (the plugin's last step runs it; you can run it
    again by hand).
-4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more agent,
-   on another model than the graders and than the witness's judges (`plugins/argus-claims/agents/breaker.md`,
-   claude-sonnet-5-5). It sees only the claim and the references it was graded with, lists the claim's facts, and names
-   the first one the evidence does not show. A yes it breaks is **red** in the report: the witness and the second agent
+4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more model.
+   With `OPENROUTER_API_KEY` set, `askback ask` sends it through OpenRouter to a model of another maker than the graders
+   (Anthropic) and than the witness's judges: `openai/gpt-6.2-sol`, or the model named in
+   `ARGUS_CLAIMS_BREAKER_MODEL` (`plugins/argus-claims/toolkit/openrouter.py`; the key goes only into the request's
+   Authorization header). What each ask cost is added to `askback/spend.jsonl`. Without a key the run launches the
+   breaker agent instead (`plugins/argus-claims/agents/breaker.md`, claude-sonnet-5-5: another model than the graders,
+   but the same maker). Both get the same rules, and the report names the model that answered. It sees only the claim
+   and the references it was graded with, lists the claim's facts, and names the first one the evidence does not show. A yes it breaks is **red** in the report: the witness and the second agent
    disagree. For a can't-tell it names what is missing. Only EVIDENCED claims are asked (`askback.py`).
 4b. **The loop.** A can't-tell whose missing fact was named goes back to its author once
    (`plugins/argus-claims/agents/reviser.md`, with the graders' tools). The author may add evidence for the missing fact,

@@ -16,7 +16,7 @@ the plugin's: plugin check, plugin status, and grade launched --from-hook.
     python3 -I argus-claims.pyz grade accept --from-hook (the SubagentStop hook's JSON on stdin; never exits 2)
     python3 -I argus-claims.pyz grade finish <run>
     python3 -I argus-claims.pyz holdout draw <run> [--header-only] | holdout accept <run> <report.json>
-    python3 -I argus-claims.pyz askback draw <run> [--header-only] | askback accept <run> <report.json> (after the witness)
+    python3 -I argus-claims.pyz askback ask <run> | askback draw <run> [--header-only] | askback accept <run> <report.json> (after the witness)
     python3 -I argus-claims.pyz revise draw <run> [--header-only] | revise accept <run> <report.json> (after askback)
     python3 -I argus-claims.pyz tools serve --runs-root DIR (an MCP server on stdio)
     python3 -I argus-claims.pyz gates <run> [--baseline DIR] [--previous DIR] [--flip-rate X]
@@ -355,6 +355,12 @@ def cmd_holdout_draw(a):
     return 0
 
 
+def cmd_askback_ask(a):
+    """The whole breaker step through OpenRouter (OPENROUTER_API_KEY); NO_BREAKER_KEY without one."""
+    print(json.dumps(_stage("askback ask", lambda _argv: askback.ask(a.run), None)))
+    return 0
+
+
 def cmd_askback_draw(a):
     """The claims the breaker is asked about, on a lease, and its task (or its header); unit null: none to ask."""
     line = _stage("askback draw", lambda _argv: askback.draw(a.run), None)
@@ -604,6 +610,10 @@ def parser():
     p.set_defaults(func=cmd_holdout_accept)
     p = sub.add_parser("askback", help="the breaker: the second question each witness answer gets")
     asks = p.add_subparsers(dest="askback_command", required=True)
+    p = asks.add_parser("ask", help="draw, ask a model of another maker through OpenRouter (OPENROUTER_API_KEY), "
+                                    "accept; NO_BREAKER_KEY without a key")
+    p.add_argument("run")
+    p.set_defaults(func=cmd_askback_ask)
     p = asks.add_parser("draw", help="the claims to ask, on a lease, and the breaker's task")
     p.add_argument("run")
     p.add_argument("--header-only", action="store_true", help=HEADER_HELP)

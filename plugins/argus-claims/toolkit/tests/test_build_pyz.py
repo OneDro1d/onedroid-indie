@@ -19,12 +19,13 @@ SPEC_MODULES = {"claims_harness", "corpus", "fetch", "gate", "gates", "grade_req
                 "movement", "register", "todo", "verdict",  # "Today that is ..."
                 "check_blocks", "grade_loop", "grade_run", "grade_tools", "pass_rows", "transport",  # + slice 3c
                 "session", "mcp_server", "lister", "rank",  # + step 2
-                "askback"}  # + D104 A, the breaker
+                "askback", "openrouter"}  # + D104 A, the breaker, on another maker's model
 COMMANDS = (("init",), ("fetch",), ("check",), ("gates",), ("merge",), ("version",),  # step 1
             ("list", "next"), ("list", "accept"), ("grade", "next"), ("grade", "accept"),
             ("grade", "finish"), ("holdout", "draw"), ("holdout", "accept"), ("tools", "serve"),
             ("plugin", "check"), ("plugin", "status"), ("grade", "launched"), ("rank", "next"), ("rank", "accept"), ("select",),  # for step 3's
-            ("askback", "draw"), ("askback", "accept"), ("revise", "draw"), ("revise", "accept"))  # D104 A
+            ("askback", "ask"), ("askback", "draw"), ("askback", "accept"), ("revise", "draw"),
+            ("revise", "accept"))  # D104 A
 
 
 def toolkit_imports(root, start="cli"):

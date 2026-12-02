@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """D104 A: the breaker (askback draw / accept, the task tool's unit "breaker"). Every yes of the witness's judge, and
 every can't-tell, is asked once more by another agent: list the claim's facts, name one the evidence does not show."""
+import io
 import json
+import os
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 TOOLKIT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLKIT))
@@ -99,7 +102,7 @@ class Breaker(unittest.TestCase):
              "not_shown": "Acme has built since 1990.", "note": "No quote gives a year."},
             {"id": "C-002", "facts": ["Acme has 30 staff."], "not_shown": "Acme has 30 staff.", "note": "No count."}]))
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out), {"rows": 2, "red": 1, "missing": 1})
+        self.assertEqual(json.loads(out), {"rows": 2, "red": 1, "missing": 1, "model": askback.AGENT_MODEL})
         rows = [json.loads(x) for x in (self.run / "askback" / "breaker.jsonl").read_text().splitlines()]
         self.assertEqual([(r["id"], r["question"], r["record_id"], r["not_shown"]) for r in rows],
                          [("C-001", "yes", "r1", "Acme has built since 1990."), ("C-002", "missing", "r2", "Acme has 30 staff.")])
@@ -286,6 +289,170 @@ class Revise(unittest.TestCase):
         self.assertFalse(error, text)
         self.assertEqual(text, line["task"])
         self.assertIsNotNone(mcp_server._lease(self.run.resolve(), "revise", line["lease"], askback.S._now()))
+
+
+KEY = "sk-or-v1-TESTKEY0123456789"
+
+
+class FakeResponse:
+    def __init__(self, status, body):
+        self.status, self._body = status, body
+
+    def read(self, n=-1):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FakeOpenRouter:
+    """urlopen for openrouter.complete: answers in turn, every request kept."""
+
+    def __init__(self, *answers):
+        self.answers, self.requests = list(answers), []
+
+    def __call__(self, request, timeout):
+        self.requests.append(request)
+        status, body, headers = self.answers.pop(0)
+        if status != 200:
+            import email.message
+            import urllib.error
+            msg = email.message.Message()
+            for k, v in (headers or {}).items():
+                msg[k] = v
+            raise urllib.error.HTTPError(request.full_url, status, "no", msg, io.BytesIO(b'{"error": "secret body"}'))
+        return FakeResponse(200, body)
+
+
+def completion(content, model="openai/gpt-6.2-sol-20261120", cost=0.0123):
+    return json.dumps({"model": model, "choices": [{"message": {"role": "assistant", "content": content}}],
+                       "usage": {"prompt_tokens": 1000, "completion_tokens": 200, "cost": cost}}).encode()
+
+
+class AskThroughOpenRouter(unittest.TestCase):
+    """askback ask: the breaker on another maker's model, through OpenRouter, with the key in one header only."""
+
+    setUp, tearDown = Breaker.setUp, Breaker.tearDown
+
+    ROWS = {"rows": [{"id": "C-001", "facts": ["Acme builds houses.", "Acme has built since 1990."],
+                      "not_shown": "Acme has built since 1990.", "note": "No quote gives a year."},
+                     {"id": "C-002", "facts": ["Acme has 30 staff."], "not_shown": "Acme has 30 staff.",
+                      "note": "No count."}]}
+
+    def ask(self, fake, env=None, sleep=None):
+        values = {"OPENROUTER_API_KEY": KEY} if env is None else env
+        with mock.patch.dict(os.environ, values, clear=False):
+            if "OPENROUTER_API_KEY" not in values:
+                os.environ.pop("OPENROUTER_API_KEY", None)
+            return askback.ask(self.run, urlopen=fake, sleep=sleep or (lambda s: None))
+
+    def files_text(self):
+        return "".join(p.read_text(encoding="utf-8", errors="replace") for p in self.run.rglob("*") if p.is_file())
+
+    def test_no_key_refuses_before_anything_is_drawn(self):
+        fake = FakeOpenRouter()
+        with self.assertRaises(askback.S.Refusal) as caught:
+            self.ask(fake, env={})
+        self.assertEqual(caught.exception.code, "NO_BREAKER_KEY")
+        self.assertEqual(fake.requests, [])
+        self.assertFalse(askback.lease_path(self.run).exists())
+
+    def test_the_cli_says_no_breaker_key(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("OPENROUTER_API_KEY", None)
+            code, _out, err = TS.run_cli(["askback", "ask", self.run])
+        self.assertEqual(code, 3)
+        self.assertTrue(err.startswith("NO_BREAKER_KEY: "), err)
+
+    def test_an_answer_is_accepted_with_its_model_and_cost(self):
+        fake = FakeOpenRouter((200, completion(json.dumps(self.ROWS)), None))
+        out = self.ask(fake)
+        self.assertEqual(out, {"rows": 2, "red": 1, "missing": 1, "model": "openai/gpt-6.2-sol-20261120",
+                               "cost_usd": 0.0123})
+        rows = [json.loads(x) for x in (self.run / "askback" / "breaker.jsonl").read_text().splitlines()]
+        self.assertEqual({r["model"] for r in rows}, {"openai/gpt-6.2-sol-20261120"})
+        history = [json.loads(x) for x in (self.run / "askback" / "history.jsonl").read_text().splitlines()]
+        self.assertEqual({h["model"] for h in history}, {"openai/gpt-6.2-sol-20261120"})
+        spend = [json.loads(x) for x in (self.run / "askback" / "spend.jsonl").read_text().splitlines()]
+        self.assertEqual([(s["model"], s["asked"], s["cost_usd"], s["rows"]) for s in spend],
+                         [("openai/gpt-6.2-sol-20261120", askback.BREAKER_MODEL, 0.0123, 2)])
+        self.assertFalse(askback.lease_path(self.run).exists())
+        (request,) = fake.requests
+        self.assertEqual(request.full_url, "https://openrouter.ai/api/v1/chat/completions")
+        body = json.loads(request.data)
+        self.assertEqual(body["model"], askback.BREAKER_MODEL)
+        self.assertEqual(body["messages"][0]["content"], askback.API_SYSTEM)
+        user = body["messages"][1]["content"]
+        self.assertTrue(user.startswith("## Run\npublisher: "), user[:80])
+        self.assertIn('"id": "C-001"', user)
+        self.assertNotIn("C-003", user)  # a no is not asked
+        self.assertNotIn(str(self.run.resolve()), user)  # the local path and the lease stay here
+        self.assertNotIn("lease=", user)
+        # the key: one unredirected header, nowhere else
+        self.assertEqual(request.unredirected_hdrs, {"Authorization": "Bearer " + KEY})
+        self.assertNotIn(KEY, json.dumps(dict(request.headers)))
+        self.assertNotIn(KEY, request.data.decode())
+        self.assertNotIn(KEY, self.files_text())
+        self.assertNotIn(KEY, json.dumps(out))
+        self.assertEqual(self.ask(FakeOpenRouter()), {"unit": None})  # asked once per record; no call when none
+
+    def test_the_model_can_be_named(self):
+        fake = FakeOpenRouter((200, completion(json.dumps(self.ROWS), model="x-ai/grok-4.7"), None))
+        out = self.ask(fake, env={"OPENROUTER_API_KEY": KEY, askback.MODEL_ENV: "x-ai/grok-4.7"})
+        self.assertEqual(json.loads(fake.requests[0].data)["model"], "x-ai/grok-4.7")
+        self.assertEqual(out["model"], "x-ai/grok-4.7")
+
+    def test_a_refused_key_is_named_without_the_key_or_the_body(self):
+        fake = FakeOpenRouter((401, b"", None))
+        with self.assertRaises(askback.S.Refusal) as caught:
+            self.ask(fake)
+        self.assertEqual((caught.exception.code, caught.exception.detail),
+                         ("BREAKER_UNANSWERED", "OpenRouter gave no answer: KEY_REJECTED"))
+        self.assertFalse((self.run / "askback" / "breaker.jsonl").exists())
+        self.assertNotIn(KEY, self.files_text())
+
+    def test_a_rate_limit_waits_and_tries_again(self):
+        waits = []
+        fake = FakeOpenRouter((429, b"", {"retry-after": "7"}), (500, b"", None),
+                              (200, completion(json.dumps(self.ROWS)), None))
+        out = self.ask(fake, sleep=waits.append)
+        self.assertEqual(out["rows"], 2)
+        self.assertEqual(waits, [7.0, 2])
+        self.assertEqual(len(fake.requests), 3)
+
+    def test_a_server_that_keeps_failing_is_unanswered(self):
+        fake = FakeOpenRouter((502, b"", None), (502, b"", None), (502, b"", None))
+        with self.assertRaises(askback.S.Refusal) as caught:
+            self.ask(fake)
+        self.assertEqual(caught.exception.detail, "OpenRouter gave no answer: HTTP_502")
+        self.assertEqual(len(fake.requests), 3)
+
+    def test_an_answer_that_breaks_the_rules_is_refused_like_the_agents(self):
+        cases = {
+            "prose around two objects": "Here: " + json.dumps(self.ROWS) + " and " + json.dumps(self.ROWS),
+            "a not_shown that is not one of its facts": json.dumps({"rows": [
+                dict(self.ROWS["rows"][0], not_shown="Something else."), self.ROWS["rows"][1]]}),
+            "a claim left out": json.dumps({"rows": self.ROWS["rows"][:1]}),
+            "an empty answer": "   ",
+        }
+        for name, content in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaises(askback.S.Refusal) as caught:
+                    self.ask(FakeOpenRouter((200, completion(content), None)))
+                want = "BREAKER_UNANSWERED" if name == "an empty answer" else "BREAKER_INVALID"
+                self.assertEqual(caught.exception.code, want, caught.exception.detail)
+                self.assertFalse((self.run / "askback" / "breaker.jsonl").exists())
+
+    def test_a_redirect_is_refused(self):
+        def redirecting(request, timeout):
+            request.redirect_dict = {"https://elsewhere.example/": 1}
+            return FakeResponse(200, completion(json.dumps(self.ROWS)))
+        with self.assertRaises(askback.S.Refusal) as caught:
+            self.ask(redirecting)
+        self.assertEqual(caught.exception.detail, "OpenRouter gave no answer: REDIRECTED")
 
 
 if __name__ == "__main__":

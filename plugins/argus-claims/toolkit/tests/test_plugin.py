@@ -260,7 +260,7 @@ Each step is one Bash command that starts with T, except steps 11 and 12, which 
 10. T merge RUN, adding --baseline with the baseline folder unless it is none. Keep the last line gates printed and the lines merge printed.
 10a. T corpus export RUN.
 11. onedroid audit witness RUN. Exit 1: some witness calls were not sent: go on. Exit 2 or 3: stop, and show the user the command's last line of output as it is.
-11a. T askback draw RUN --header-only. If its "unit" is null, go to step 11b. Otherwise launch one argus-claims:breaker with its "header". Write its answer, exactly as given, to RUN/private/breaker-report.json with the Write tool. Then T askback accept RUN with that file's path. A launch that fails, or a refusal from accept such as BREAKER_INVALID: do this step once more from askback draw; if it fails again, go to step 11b and tell the user the breaker did not answer.
+11a. T askback ask RUN. If it printed a line whose "unit" is null, or a line with "model", go to step 11b. If it refused with NO_BREAKER_KEY: T askback draw RUN --header-only; if its "unit" is null, go to step 11b; otherwise launch one argus-claims:breaker with its "header", write its answer, exactly as given, to RUN/private/breaker-report.json with the Write tool, then T askback accept RUN with that file's path. Any other refusal, a launch that fails, or a refusal from accept such as BREAKER_INVALID: do this step once more from its start; if it fails again, go to step 11b and tell the user the breaker did not answer.
 11b. T revise draw RUN --header-only. If its "unit" is null, go to step 12. Otherwise launch one argus-claims:reviser with its "header". Write its answer, exactly as given, to RUN/private/revise-report.json with the Write tool. Then T revise accept RUN with that file's path, and go back to step 11: the witness is asked again of what changed, and step 11a asks the breaker again; revise draw then has nothing left, since each claim goes back once. A launch that fails, or a refusal from accept such as REVISE_INVALID: do this step once more from revise draw; if it fails again, go to step 12 and tell the user the reviser did not answer.
 12. onedroid audit report RUN. Then tell the user the run folder, the last line gates printed, the lines merge printed, and that audit-report.md and audit-report.html are in the run folder.
 
@@ -446,6 +446,19 @@ class Breaker(unittest.TestCase):
         self.assertEqual(fields["tools"], "mcp__plugin_argus-claims_tools__task")
         self.assertEqual(fields["background"], "true")
         self.assertEqual(fields["omitClaudeMd"], "true")
+
+    def test_one_home_for_the_rules_whichever_model_answers(self):
+        import askback
+        text = read_bytes("agents/breaker.md").decode("utf-8")
+        self.assertIn("\n\n" + askback.BREAKER_RULES + "\n\n", text)  # word for word, the whole block
+        self.assertIn(askback.BREAKER_RULES, askback.API_SYSTEM)
+        self.assertEqual(askback.AGENT_MODEL, BREAKER_MODEL)
+
+    def test_the_openrouter_model_is_another_maker(self):
+        import askback
+        maker = askback.BREAKER_MODEL.split("/", 1)[0]
+        # not the graders' maker, and not a maker of the witness's judges (its price list, 2 Dec 2026)
+        self.assertNotIn(maker, ("anthropic", "nace-ai", "baseten", "perplexity", "morph", "google"))
 
     def test_its_body_names_the_question_and_the_answer(self):
         text = read_bytes("agents/breaker.md").decode("utf-8")

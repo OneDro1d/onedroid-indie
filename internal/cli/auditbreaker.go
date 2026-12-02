@@ -25,6 +25,15 @@ type breakerRow struct {
 	NotShown *string  `json:"not_shown"`
 	Note     string   `json:"note"`
 	At       string   `json:"at"`
+	Model    string   `json:"model"` // the model that answered; "" in a row written before rows named it
+}
+
+// who is the second agent as the report names it: its model, when the row records one.
+func (b breakerRow) who() string {
+	if b.Model == "" {
+		return "a second agent on another model"
+	}
+	return "a second agent on another model (" + b.Model + ")"
 }
 
 // loadBreaker reads RUN/askback/breaker.jsonl by claim, in file order; a run without one has none.
@@ -74,13 +83,13 @@ func (b breakerRow) red() bool { return b.Question == "yes" && b.NotShown != nil
 func (b breakerRow) line() string {
 	switch {
 	case b.red():
-		return fmt.Sprintf("RED: the witness said yes, and a second agent on another model found a fact the evidence does not show: %q. %s", *b.NotShown, b.Note)
+		return fmt.Sprintf("RED: the witness said yes, and %s found a fact the evidence does not show: %q. %s", b.who(), *b.NotShown, b.Note)
 	case b.Question == "yes":
-		return "a second agent on another model found every fact of the claim shown by the evidence (" + strings.Join(b.Facts, "; ") + ")."
+		return b.who() + " found every fact of the claim shown by the evidence (" + strings.Join(b.Facts, "; ") + ")."
 	case b.NotShown != nil:
-		return fmt.Sprintf("the witness could not tell; what is missing, as a second agent on another model names it: %q. %s", *b.NotShown, b.Note)
+		return fmt.Sprintf("the witness could not tell; what is missing, as %s names it: %q. %s", b.who(), *b.NotShown, b.Note)
 	}
-	return "the witness could not tell, and a second agent on another model found every fact shown: a person should look at it (" + strings.Join(b.Facts, "; ") + ")."
+	return "the witness could not tell, and " + b.who() + " found every fact shown: a person should look at it (" + strings.Join(b.Facts, "; ") + ")."
 }
 
 // breakerNodes is the second question's part of a claim: its answer to the current record first, then any to earlier ones.
