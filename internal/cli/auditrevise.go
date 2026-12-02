@@ -148,13 +148,17 @@ func (h historyRow) line() string {
 	case "proposal":
 		return fmt.Sprintf("%s the author proposed other words, NOT used in place of the claim: %q (%s)", h.At, h.Wording, h.Note)
 	case "revision":
+		sent := fmt.Sprintf("sent back with %q missing", h.Missing)
+		if h.Missing == "" {
+			sent = "sent back with no missing fact named (the second agent found every fact shown)"
+		}
 		switch h.Action {
 		case "split":
-			return fmt.Sprintf("%s sent back with %q missing; the author split it into %d facts: %s (%s)", h.At, h.Missing, len(h.Facts), strings.Join(h.Facts, " | "), h.Note)
+			return fmt.Sprintf("%s %s; the author split it into %d facts: %s (%s)", h.At, sent, len(h.Facts), strings.Join(h.Facts, " | "), h.Note)
 		case "evidence":
-			return fmt.Sprintf("%s sent back with %q missing; the author added evidence (%s)", h.At, h.Missing, h.Note)
+			return fmt.Sprintf("%s %s; the author added evidence (%s)", h.At, sent, h.Note)
 		case "unproven":
-			return fmt.Sprintf("%s sent back with %q missing; the author marked it unproven (%s)", h.At, h.Missing, h.Note)
+			return fmt.Sprintf("%s %s; the author marked it unproven (%s)", h.At, sent, h.Note)
 		}
 	}
 	return h.At + " " + h.Kind

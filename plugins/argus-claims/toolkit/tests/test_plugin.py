@@ -457,8 +457,10 @@ class Breaker(unittest.TestCase):
     def test_the_openrouter_model_is_another_maker(self):
         import askback
         maker = askback.BREAKER_MODEL.split("/", 1)[0]
-        # not the graders' maker, and not a maker of the witness's judges (its price list, 2 Dec 2026)
-        self.assertNotIn(maker, ("anthropic", "nace-ai", "baseten", "perplexity", "morph", "google"))
+        # not the graders' maker, and not a maker of the witness's judges (its price list, 2 Dec 2026); the list the
+        # code refuses holds at least these six, so it can't shrink unseen
+        self.assertTrue({"anthropic", "nace-ai", "baseten", "perplexity", "morph", "google"} <= set(askback.NOT_BREAKER_MAKERS))
+        self.assertNotIn(maker, askback.NOT_BREAKER_MAKERS)
 
     def test_its_body_names_the_question_and_the_answer(self):
         text = read_bytes("agents/breaker.md").decode("utf-8")

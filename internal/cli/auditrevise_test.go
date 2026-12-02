@@ -101,6 +101,19 @@ func TestAProposalIsNeverJudgedInPlaceOfTheClaim(t *testing.T) {
 	}
 }
 
+// Every can't-tell goes back (D104 A); one whose second question named nothing missing says so, never `"" missing`.
+func TestACantTellSentBackWithNoMissingFactSaysSo(t *testing.T) {
+	h := historyRow{ClaimID: "C-001", At: "2026-12-02T13:00:00Z", Kind: "revision", Action: "unproven", Note: "Looked."}
+	want := "2026-12-02T13:00:00Z sent back with no missing fact named (the second agent found every fact shown); the author marked it unproven (Looked.)"
+	if got := h.line(); got != want {
+		t.Errorf("line:\n got %q\nwant %q", got, want)
+	}
+	h.Missing = "since 1990"
+	if got := h.line(); !strings.Contains(got, `sent back with "since 1990" missing; the author marked it unproven`) {
+		t.Errorf("with a missing fact: %q", got)
+	}
+}
+
 // The report shows a split claim's facts under it, never on their own, with the result: shown only when every fact is.
 func TestTheReportShowsTheFactsUnderTheirClaim(t *testing.T) {
 	f := &awFake{}

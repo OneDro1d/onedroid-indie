@@ -810,13 +810,15 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
 4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more model.
    With `OPENROUTER_API_KEY` set, `askback ask` sends it through OpenRouter to a model of another maker than the graders
    (Anthropic) and than the witness's judges: `openai/gpt-6.2-sol`, or the model named in
-   `ARGUS_CLAIMS_BREAKER_MODEL` (`plugins/argus-claims/toolkit/openrouter.py`; the key goes only into the request's
+   `ARGUS_CLAIMS_BREAKER_MODEL`, refused (BREAKER_MODEL_REFUSED) when its maker is Anthropic or one of the witness's
+   judges' (`plugins/argus-claims/toolkit/openrouter.py`; the key goes only into the request's
    Authorization header). What each ask cost is added to `askback/spend.jsonl`. Without a key the run launches the
    breaker agent instead (`plugins/argus-claims/agents/breaker.md`, claude-sonnet-5-5: another model than the graders,
    but the same maker). Both get the same rules, and the report names the model that answered. It sees only the claim
    and the references it was graded with, lists the claim's facts, and names the first one the evidence does not show. A yes it breaks is **red** in the report: the witness and the second agent
    disagree. For a can't-tell it names what is missing. Only EVIDENCED claims are asked (`askback.py`).
-4b. **The loop.** A can't-tell whose missing fact was named goes back to its author once
+4b. **The loop.** Every can't-tell goes back to its author once, with the fact the second question named as missing,
+   or with none named when it found every fact shown (the author then looks for why the witness could not tell)
    (`plugins/argus-claims/agents/reviser.md`, with the graders' tools). The author may add evidence for the missing fact,
    split the claim into one fact per claim with each fact's own references, or mark it unproven. Every quote is checked
    at its place, as the graders' are. Nothing changes what the claim says: other words are kept as a proposal for the

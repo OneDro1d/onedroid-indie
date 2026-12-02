@@ -40,6 +40,10 @@ import grade_tools as T
 
 BREAKER_MODEL = "openai/gpt-6.2-sol"  # D104 A: a chat model (it must write the fact), not Anthropic, not a judge's maker
 MODEL_ENV = "ARGUS_CLAIMS_BREAKER_MODEL"
+# The makers the OpenRouter breaker may not be: the graders' (Anthropic; the same-maker breaker is agents/breaker.md,
+# used and named only when there is no key) and the witness's judges' (its price list, 2 Dec 2026). The default and
+# a model named in ARGUS_CLAIMS_BREAKER_MODEL are both refused when their maker is one of these.
+NOT_BREAKER_MAKERS = ("anthropic", "nace-ai", "baseten", "perplexity", "morph", "google")
 AGENT_MODEL = "claude-sonnet-5-5"  # agents/breaker.md, when there is no OpenRouter key
 SPEND = "spend.jsonl"
 # The breaker's rules, word for word in agents/breaker.md too (tests/test_plugin.py holds them equal): one home for
@@ -294,7 +298,13 @@ def accept(run_arg, report_path, model=AGENT_MODEL):
 
 
 def breaker_model():
-    return os.environ.get(MODEL_ENV, "").strip() or BREAKER_MODEL
+    """The OpenRouter model to ask; BREAKER_MODEL_REFUSED when its maker is the graders' or a witness judge's."""
+    model = os.environ.get(MODEL_ENV, "").strip() or BREAKER_MODEL
+    maker = model.split("/", 1)[0].lower()
+    if maker in NOT_BREAKER_MAKERS:
+        raise S.Refusal("BREAKER_MODEL_REFUSED", f"{model}: the breaker must be another maker than the graders and "
+                                                 f"the witness's judges ({', '.join(NOT_BREAKER_MAKERS)})")
+    return model
 
 
 def api_user_text(run, items):
@@ -311,12 +321,12 @@ def ask(run_arg, *, urlopen=None, sleep=time.sleep):
     S.door(meta, "askback ask")
     if not openrouter.has_key():
         raise S.Refusal("NO_BREAKER_KEY", f"no OpenRouter key ({openrouter.KEY_ENV}): launch agents/breaker.md instead")
+    model = breaker_model()  # a refused model refuses before anything is drawn
     line = draw(run_arg)
     if line["unit"] is None:
         return line
     run = pathlib.Path(run_arg)
     items = [i for i in questions(run) if i["id"] in line["ids"]]
-    model = breaker_model()
     try:
         answer = openrouter.complete(model, API_SYSTEM, api_user_text(run, items), urlopen=urlopen, sleep=sleep)
     except openrouter.Failed as failed:
@@ -348,7 +358,9 @@ def revise_lease_path(run):
 
 def revise_items(run):
     """The claims to send back, in claims.jsonl's order: an EVIDENCED claim (not a fact split from one) whose latest
-    breaker answer is to a can't-tell and names what is missing, and that has no revision yet (one round a claim)."""
+    breaker answer is to a can't-tell, and that has no revision yet (one round a claim). Every can't-tell goes back
+    (D104 A): with the fact the breaker named as missing, or with "missing" null when the breaker found every fact
+    shown, so the author looks for why the witness could not tell."""
     run = pathlib.Path(run)
     latest = {}
     for row in _jsonl(run / FOLDER / "breaker.jsonl"):
@@ -359,10 +371,10 @@ def revise_items(run):
     for claim in _jsonl(run / "claims.jsonl"):
         cid = claim.get("id")
         b = latest.get(cid)
-        if (b is None or b.get("question") != "missing" or not b.get("not_shown") or cid in revised
+        if (b is None or b.get("question") != "missing" or cid in revised
                 or verdicts.get(cid, {}).get("verdict") != "EVIDENCED"):
             continue
-        out.append({"id": cid, "claim": claim.get("claim"), "missing": b["not_shown"],
+        out.append({"id": cid, "claim": claim.get("claim"), "missing": b.get("not_shown") or None,
                     "sources": claim.get("sources") or [], "evidence": _refs(prove.get(cid, {}).get("refs"))})
     return out
 

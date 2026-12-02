@@ -174,13 +174,13 @@ class Revise(unittest.TestCase):
         jsonl(self.run / "prove.jsonl", [{"id": i, "evidence": "artefact", "refs": [REF], "note": "", "uncovered": []}
                                          for i in ids])
         jsonl(self.run / "witness.jsonl", [witness("C-001", "CANNOT_WITNESS", "judged-silent", "r1"),
-                                           witness("C-002", "CANNOT_WITNESS", "judged-silent", "r2"),
+                                           witness("C-002", "SUPPORTED", "judged-supported", "r2"),
                                            witness("C-003", "SUPPORTED", "judged-supported", "r3")])
         (self.run / "askback").mkdir()
         jsonl(self.run / "askback" / "breaker.jsonl", [
             {"id": "C-001", "question": "missing", "record_id": "r1", "facts": ["a", "since 1990"],
              "not_shown": "since 1990", "note": ""},
-            {"id": "C-002", "question": "missing", "record_id": "r2", "facts": ["b"], "not_shown": None, "note": ""},
+            {"id": "C-002", "question": "yes", "record_id": "r2", "facts": ["b"], "not_shown": None, "note": ""},
             {"id": "C-003", "question": "yes", "record_id": "r3", "facts": ["c"], "not_shown": "c", "note": ""}])
 
     def tearDown(self):
@@ -199,13 +199,26 @@ class Revise(unittest.TestCase):
     def row(self, **kw):
         return {"id": "C-001", "action": "unproven", "facts": [], "refs": [], "wording": None, "note": "Looked.", **kw}
 
-    def test_only_a_cant_tell_with_a_missing_fact_goes_back(self):
+    def test_only_a_cant_tell_goes_back(self):
         line = self.draw()
-        self.assertEqual(line["ids"], ["C-001"])
+        self.assertEqual(line["ids"], ["C-001"])  # a yes, red (C-003) or not (C-002), is not sent back
         item = json.loads(line["task"].split("\n\n", 2)[2].splitlines()[0])
         self.assertEqual(item["missing"], "since 1990")
         self.assertEqual(item["evidence"], [REF])
         self.assertTrue(line["task"].startswith(f"ARGUS-CLAIMS-REVISE run={self.run.resolve()} "))
+
+    def test_every_cant_tell_goes_back_even_with_no_missing_fact_named(self):
+        # D104 A: every can't-tell goes back. When the breaker found every fact shown, it goes with "missing" null
+        jsonl(self.run / "askback" / "breaker.jsonl", [
+            {"id": "C-001", "question": "missing", "record_id": "r1", "facts": ["a"], "not_shown": None, "note": ""}])
+        line = self.draw()
+        self.assertEqual(line["ids"], ["C-001"])
+        item = json.loads(line["task"].split("\n\n", 2)[2].splitlines()[0])
+        self.assertIsNone(item["missing"])
+        code, _out, err = self.accept([self.row()])
+        self.assertEqual(code, 0, err)
+        (revised,) = [json.loads(x) for x in (self.run / "askback" / "revised.jsonl").read_text().splitlines()]
+        self.assertIsNone(revised["missing"])
 
     def test_a_split_is_checked_and_its_facts_go_to_the_witness_and_the_breaker(self):
         self.draw()
@@ -404,6 +417,16 @@ class AskThroughOpenRouter(unittest.TestCase):
         out = self.ask(fake, env={"OPENROUTER_API_KEY": KEY, askback.MODEL_ENV: "x-ai/grok-4.7"})
         self.assertEqual(json.loads(fake.requests[0].data)["model"], "x-ai/grok-4.7")
         self.assertEqual(out["model"], "x-ai/grok-4.7")
+
+    def test_a_named_model_of_the_graders_or_a_judges_maker_is_refused(self):
+        for model in ("anthropic/claude-sonnet-5.5", "google/gemini-4-neon", "Nace-AI/drex-max"):
+            with self.subTest(model=model):
+                fake = FakeOpenRouter()
+                with self.assertRaises(askback.S.Refusal) as caught:
+                    self.ask(fake, env={"OPENROUTER_API_KEY": KEY, askback.MODEL_ENV: model})
+                self.assertEqual(caught.exception.code, "BREAKER_MODEL_REFUSED")
+                self.assertEqual(fake.requests, [])
+                self.assertFalse(askback.lease_path(self.run).exists())  # refused before anything is drawn
 
     def test_a_refused_key_is_named_without_the_key_or_the_body(self):
         fake = FakeOpenRouter((401, b"", None))
