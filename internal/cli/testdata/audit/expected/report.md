@@ -57,6 +57,7 @@ Claim: Support answers within one business day. [...] Open source projects use i
 - why: It says what support and open source users get, and at what price.
 - where: sources/example.com-index.html, line 4
 - argus verdict: NO EVIDENCE PUBLISHED
+- owner: the publisher (who could publish the evidence)
 
 | call | outcome | statement | link |
 |---|---|---|---|
@@ -78,4 +79,21 @@ Claim: We ship every Friday.
 |---|---|---|---|
 | quote.in-source ("We ship every Friday.") | SUPPORTED | quote-found: the quote is in the source | https://evidence.example/r/94eba8ce892e2c1533de0a026e384a6bf6418fea73e7040728a3a831f1688eef?token=SHARETOKEN0123456789 |
 | judge.supports | SUPPORTED | judged-supports: the evidence supports: We ship every Friday. | https://evidence.example/r/fc6f54bf4c9f3a76a267718448167ebde956eeac82b0651300557dc832e0879c?token=SHARETOKEN0123456789 |
+
+## Not a fact (opinion, goal, forecast)
+
+Listed, never ranked, graded or sent to the witness: an opinion, a goal or a forecast says nothing these pages can show or contradict. A commitment of conduct ("we never sell your data") is not here: it is a claim above and can be contradicted.
+
+none: the lister found no opinion, goal or forecast on these pages.
+
+## Who this is not for
+
+- not stated by the publisher (not shown: no statement of who this is not for was found on these pages)
+
+## Limits
+
+- Read: the pages the run saved (sources/ in the run folder), as the run fetched them, and the public repo when there is one. Not read: pages behind a sign-in, pages in other languages than the ones fetched, and pages outside the source list. A claim made only there is not in this report, and its absence is not a finding.
+- A witness yes (SUPPORTED) means the evidence shows the claim, not that the evidence is true. No verdict or outcome here says a claim is true or false.
+- Models: the argus-claims passes ran on prove claude-opus-5-5 (effort high), disprove claude-opus-5-5 (effort high); the witness's judge models are chosen by the witness service and are not recorded in this run; no second agent answered in this run.
+- A claim the witness could not tell goes back to its author once (one round), with the fact that is missing; there is no second round, so a claim still unclear after it stays unclear.
 
