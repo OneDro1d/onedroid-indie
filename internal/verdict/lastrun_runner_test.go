@@ -67,6 +67,35 @@ func TestNameFilterShortFlagStillNarrowsJestAndVitest(t *testing.T) {
 	}
 }
 
+// jest parses its command line with yargs and vitest with cac: both take the kebab-case spelling of a camelCase flag, so a
+// runner's own list keeps every filter the shared list knew for it, in both spellings, and jest's short -o and -f.
+func TestJestAndVitestFilterSpellingsStillNarrow(t *testing.T) {
+	for _, cmd := range []string{
+		"npx jest --test-name-pattern refund",
+		"npx jest --test-name-pattern=refund",
+		"npx jest --test-path-pattern=cart",
+		"npx jest --testPathPatterns=cart",
+		"npx jest --test-path-patterns=cart",
+		"npx jest -o",
+		"npx jest --only-changed",
+		"npx jest -f",
+		"npx jest --onlyFailures",
+		"npx jest --changedSince=main",
+		"npx jest --changed-since=main",
+		"npx jest --lastCommit",
+		"npx jest --last-commit",
+		"npx jest --find-related-tests=src/a.js",
+		"npx jest --select-projects=web",
+		"npx vitest run --test-name-pattern refund",
+		"npx vitest run --test-name-pattern=refund",
+	} {
+		c := claimOut(t, cmd, 0, "Tests: 3 passed, 3 total", sayTests, "tests_pass")
+		if c.Status != NotCheckable || !c.Unproven || !strings.Contains(strings.Join(c.Evidence, " "), "narrower") {
+			t.Errorf("%q: want unproven (narrower), got %s %v", cmd, c.Status, c.Evidence)
+		}
+	}
+}
+
 func TestPytestPluginFlagDoesNotNarrowButItsFiltersDo(t *testing.T) {
 	if c := claimOut(t, "pytest -p no:cacheprovider", 0, pyOK, sayTests, "tests_pass"); c.Status != Supported {
 		t.Errorf("pytest -p is a plugin, not a filter: want supported, got %s %v", c.Status, c.Evidence)
