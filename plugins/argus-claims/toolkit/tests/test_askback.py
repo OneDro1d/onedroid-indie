@@ -56,19 +56,26 @@ class RegisterUnproven(unittest.TestCase):
         for r in out.values():
             askback.R.validate_row(r)
 
-    def test_other_actions_leave_the_verdict(self):
-        for action in ("split", "evidence", "propose"):
-            (row,) = askback.R.apply_revisions([register_row("C-001")], {"C-001": {"action": action, "missing": "m"}})
+    def test_other_actions_stay_evidenced_only_when_shown(self):
+        # #40 changed this: before, evidence, split and propose left the row evidenced whatever the second judgement said
+        whys = {"split": "fact-not-shown", "evidence": "added-evidence", "propose": "proposed-wording"}
+        for action, why in whys.items():
+            rev = {"C-001": {"action": action, "missing": "m", "facts": [{"fact": "a"}, {"fact": "b"}]}}
+            (row,) = askback.R.apply_revisions([register_row("C-001")], rev)
+            self.assertEqual((row["verdict"], row["why"]), ("unproven", why), action)
+            shown = {"C-001.1", "C-001.2"} if action == "split" else {"C-001"}
+            (row,) = askback.R.apply_revisions([register_row("C-001")], rev, shown)
             self.assertEqual(row["verdict"], "evidenced", action)
 
     def test_missing_only_on_an_unproven_row(self):
         row = dict(register_row("C-001"), missing="since 1990")
         with self.assertRaises(ValueError):
             askback.R.validate_row(row)
+        unproven = dict(register_row("C-001", "unproven"), why="author")
         with self.assertRaises(ValueError):
-            askback.R.validate_row(dict(register_row("C-001", "unproven"), missing=""))
-        askback.R.validate_row(dict(register_row("C-001", "unproven"), missing="since 1990"))
-        askback.R.validate_row(register_row("C-001", "unproven"))
+            askback.R.validate_row(dict(unproven, missing=""))
+        askback.R.validate_row(dict(unproven, missing="since 1990"))
+        askback.R.validate_row(unproven)
 
 
 class Breaker(unittest.TestCase):

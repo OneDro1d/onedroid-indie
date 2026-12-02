@@ -65,6 +65,10 @@
       "type": "string",
       "pattern": "[A-Za-z0-9]",
       "description": "Present only with verdict unproven, when a fact was named: the fact of the claim the evidence does not show, as the second agent named it."
+    },
+    "why": {
+      "enum": ["author", "added-evidence", "fact-not-shown", "proposed-wording"],
+      "description": "Present exactly when verdict is unproven: author (its author marked it unproven), added-evidence (evidence was added and the claim is still not shown), fact-not-shown (it was split and a fact is not shown), proposed-wording (only other words were proposed). Added within @1."
     }
   }
 }

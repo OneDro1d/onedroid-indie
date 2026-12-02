@@ -504,14 +504,43 @@ func cells(items []string) [][]string {
 // (D104 A): its state after the ask-back, which the totals count, as the register's verdict "unproven" does.
 const unprovenLabel = "UNPROVEN (its author's answer)"
 
+// The other ways the round ends with an evidenced claim not shown (#40), each named for its reason, as the register's `why`.
+var unprovenWhy = map[string]string{
+	"evidence": "UNPROVEN (the added evidence did not show it)",
+	"split":    "UNPROVEN (a fact not shown)",
+	"propose":  "UNPROVEN (only other words proposed)",
+}
+
+// verdictOf is the claim's verdict as the report states and counts it. A claim graded EVIDENCED that went back to its
+// author is unproven when its author said so, and for any other answer unless its current judgement is SUPPORTED (a split:
+// every fact's) and the second question broke none: the same rule as the register's (toolkit register.py apply_revisions).
 func verdictOf(d *reportData, id string) string {
 	if v, ok := d.verdicts[id]; ok && v.Verdict != "" {
-		if rev, sent := d.revised[id]; sent && rev.Action == "unproven" && v.Verdict == "EVIDENCED" {
-			return unprovenLabel
+		if rev, sent := d.revised[id]; sent && v.Verdict == "EVIDENCED" {
+			if rev.Action == "unproven" {
+				return unprovenLabel
+			}
+			if label, known := unprovenWhy[rev.Action]; known && !d.shownAfterRound(id, rev) {
+				return label
+			}
 		}
 		return v.label()
 	}
 	return "none"
+}
+
+// shownAfterRound says whether a claim that went back for evidence, a split or a proposal is shown: its current judgement
+// is SUPPORTED and the second question answered that record and did not break it; a split: every fact is, and there are facts.
+func (d *reportData) shownAfterRound(id string, rev revisedRow) bool {
+	if rev.Action == "split" {
+		return len(rev.Facts) > 0 && len(d.factsOpen(id, rev)) == 0
+	}
+	l, ok := currentJudge(d.lines, id)
+	if !ok || l.Outcome != "SUPPORTED" {
+		return false
+	}
+	b, asked := d.breakerNow(id)
+	return asked && !b.red()
 }
 
 func outcomeCell(l witnessLine) string {
