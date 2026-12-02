@@ -2,6 +2,58 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.5.0 (2 Dec 2026)
+
+`onedroid audit` now asks every witness answer a second question, and a claim the witness could not tell goes back to
+its author once. Auditing a local file works. Linux and macOS, as before.
+
+If you used v0.3.0 or v0.4.0:
+- **`onedroid audit <file>` never completed** in those releases (it stopped at its first step with `INPUT_INVALID:
+  domain must be a lower-case host name`, and after that at merge). Nothing was sent or charged. It works now.
+- **match.text always said the saved copy differs** from the live page, and a quote found only inside a page's
+  `<style>` or `<script>` counted as found. Both are fixed (see below) for runs witnessed with this version.
+
+What changed:
+- **A second question for every witness answer.** After `onedroid audit witness`, each claim the judge answered (a yes
+  or a can't-tell) is asked once more, by another agent that sees only the claim and its references: list the claim's
+  facts and name the first one the evidence does not show. With `OPENROUTER_API_KEY` set it goes to
+  openai/gpt-6.2-sol through OpenRouter (another maker than the graders and the witness's judges; the model can be
+  changed with `ARGUS_CLAIMS_BREAKER_MODEL` within an allowed list). Without a key, an agent on claude-sonnet-5-5 asks
+  it (another model, the same maker as the graders). A yes it breaks shows as RED in the report; a can't-tell shows
+  what is missing. Each ask's cost is in `askback/spend.jsonl`.
+- **A can't-tell goes back to its author once.** The author may add evidence (the claim is judged again), split the
+  claim into one fact per claim (each judged on its own), mark it unproven, or propose other words (kept as a proposal,
+  never judged in place of the claim). Every quote it gives is checked at its place. `askback/history.jsonl` keeps every
+  attempt and the report shows them, oldest first. One round per claim.
+- **A claim still not shown after its round reads unproven,** in `audit-report.md` and in `register.jsonl`: evidenced
+  only when its current judgement is SUPPORTED, the second question answered that judgement, and it did not break it (a
+  split: every fact). The report names why ("its author's answer", "the added evidence did not show it", "a fact not
+  shown", "only other words proposed"). register@1 gains the verdict `unproven`, with `missing` (the fact named) and
+  `why`; fields are only added within @1. The toolkit's `report.md` now heads its table "Grading verdict" and says it is
+  written before the witness.
+- **match.text and the quote checks of a web page send the saved HTML** as text/html, which the witness reduces to the
+  visible text the way it does the live page. Before, the saved page's text kept the contents of `<style>` and
+  `<script>`, so match.text never matched and a quote found only there counted.
+- **Reports list what is not a fact** (opinions, goals and forecasts are kept, never ranked, graded or sent to the
+  witness), who could publish a missing piece of evidence when the claim cites a third party, who the product is not
+  for, and their limits (what was and was not read, that a witness yes means the evidence shows the claim, not that it
+  is true). Both renderers refuse to write a report that lacks a required section.
+- **The run folder is never read through a link.** The audit session writes the run folder, so the witness step now
+  reads the saved pages, the corpus text and the run's JSONL files only as regular files of the run: a linked folder or
+  file, or (on Linux and macOS) a file with more than one hard link, is refused, and nothing is sent from it. A run
+  folder that is itself a link is refused with a message naming its target: give the real folder. Known limits: on
+  Windows the hard-link count is not checked; a file swapped for a FIFO at the wrong moment makes the step wait.
+- **The audit session runs isolated:** Claude Code is started with no user or project settings, in `dontAsk` mode, and
+  may edit only its own run folder; the toolkit refuses a run or sources file outside the folder `onedroid audit` set.
+- **`onedroid audit` and `audit resume` exit 4** when Claude Code ends but the run stopped before its report (for
+  example a grading unit that ended incomplete), and say how to go on. A unit that ended is not graded again by a
+  resume. Before, they exited 0.
+- **Folders are hidden more strictly** by `claims hash` and the turn audit: no folder is shown in a session where any
+  command holds a key or another secret, holds a redaction marker, or was not kept whole. The person is told to run the
+  command again in this folder. `claims hash` also gives the true reason when a call's folder is not known.
+- The release page shows the tag's CHANGELOG entry above the list of commits.
+- **Towards Windows** (still not supported; use WSL): 13 tests still fail there, the same as v0.4.0.
+
 ## v0.4.0 (1 Dec 2026)
 
 `onedroid audit` no longer shows an answer under another verdict or other words than it was asked about, and, for
