@@ -871,6 +871,18 @@ The most this audit can cost, before it starts: 25 claim(s) x (1 quote check + 1
   Only EVIDENCED and CONTRADICTED claims are ever judged, whatever the file says. Anything but `true` there is not sent; a
   run made before the field existed has none, and is sent as it was (`internal/cli/auditjudge.go`).
 
+**What the reports say besides the verdicts** (the argus `report.md` and `audit-report.md`/`.html`; a test per section in
+`auditreport_limits_test.go` and `test_report_limits.py`):
+- **Not a fact (opinion, goal, forecast).** The lister keeps an opinion, a goal and a forecast (checkability N) and they
+  are listed with their reason. They are never ranked, graded or sent to the witness (`rank.listed` drops them once).
+  A commitment of conduct ("we never sell your data") stays a checkable claim.
+- **An owner for a not-shown claim:** the prover names a third party the claim cites ("certified by Acme Labs"), else
+  the report says "the publisher".
+- **Who this is not for:** the publisher's own statements, else "not stated by the publisher".
+- **Limits:** pages not read (sign-in, other languages, outside the source list), that a witness yes means the evidence
+  shows the claim and not that it is true, the models that graded, and the one round of ask-back.
+- **A gate:** a report missing any required heading is not written; the command exits non-zero and names it.
+
 **Records.** Private by default. Each record is kept, gets a share link (30 days, `--share-days`), and is copied with
 its disclosure to `records/<record id>.json` in the run folder (0600 in a 0700 folder), so it can be verified with
 `witness-verify` and no link. `--public` asks you to confirm "I confirm the claim and evidence use only public

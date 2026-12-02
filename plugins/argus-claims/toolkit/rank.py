@@ -12,6 +12,9 @@ one order. `select` keeps the claims at or above an importance floor, in that or
 two limits wins. From then on every later step (check, grade, holdout, gates, merge, and `onedroid audit witness`) reads
 only the selection.
 
+Not a fact: an opinion, a goal or a forecast (checkability N) is dropped in listed() below, the one place: the ranker never
+sees it, ranking.json doesn't hold it, and claims.jsonl (the selection) can't. claims-all.jsonl keeps it for the reports.
+
 How the full list is kept, and why the gates still accept a selected run:
 - `select` copies claims.jsonl, byte for byte, to claims-all.jsonl (once), then rewrites claims.jsonl with the selected
   claims only, in their original order and as the same lines, and writes selection.json last: it is the mark that a run
@@ -36,6 +39,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import session as S  # noqa: E402
+from lister import not_a_fact  # noqa: E402
 
 LABELS = ("high", "medium", "low")
 DEFAULT_MAX = 25
@@ -59,7 +63,9 @@ def _full_path(run):
 
 
 def listed(run):
-    """[(id, line, row)] of the whole list, in file order."""
+    """[(id, line, row)] of the claims to rank and check, in file order. THE one place a not-a-fact row is dropped: the
+    ranker's task, the ranking's check and `select` all read the list through here, so none of them sees one, and claims.jsonl
+    (the selection) can never hold one. claims-all.jsonl keeps them, for the reports' "Not a fact" section."""
     path = _full_path(run)
     try:
         text = path.read_text(encoding="utf-8")
@@ -77,9 +83,11 @@ def listed(run):
                 or not isinstance(row.get("claim"), str) or row["id"] in seen:
             raise S.Refusal("CLAIMS_BAD", f"{path.name} line {n} isn't a claim with a new id")
         seen.add(row["id"])
-        out.append((row["id"], line, row))
+        if not not_a_fact(row):
+            out.append((row["id"], line, row))
     if not out:
-        raise S.Refusal("NO_CLAIMS", f"{path.name} lists no claims")
+        raise S.Refusal("NO_CLAIMS", f"{path.name} lists no claims to check"
+                                     + (" (only opinions, goals and forecasts)" if seen else ""))
     return out
 
 

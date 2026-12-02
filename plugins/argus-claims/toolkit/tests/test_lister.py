@@ -129,7 +129,7 @@ class Assemble(unittest.TestCase):
 
     def test_bad_kind_or_checkability_is_rejected(self):
         out = LI.assemble([], sources(), {"new": [
-            {"text": "We test every build.", "kind": "opinion", "checkability": "A"},
+            {"text": "We test every build.", "kind": "feeling", "checkability": "A"},  # was "opinion": now a real kind (I2)
             {"text": "Our runner is MIT licensed.", "kind": "licence", "checkability": "D"}]}, id_high_water=0)
         self.assertEqual([r["reason"] for r in out["rejects"]], ["bad-kind", "bad-checkability"])
 
