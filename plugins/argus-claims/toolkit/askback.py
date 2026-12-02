@@ -9,6 +9,14 @@ The agent sees the claim and the exact references the claim was graded with, not
 
     askback draw <run> [--header-only]   the claims to ask, on a new lease (leases/breaker.json); unit null: none to ask
     askback accept <run> <report.json>   the agent's answer, checked, into askback/breaker.jsonl and askback/history.jsonl
+    revise draw <run> [--header-only]    the can't-tells with a missing fact, back to their author (agents/reviser.md)
+    revise accept <run> <report.json>    its answer, every quote checked at its place, into askback/revised.jsonl
+
+The loop (D104 A): a claim the witness can't tell goes back with the fact that is missing, once. Its author may split it
+into one fact per claim (each with its own references), add or name evidence, or mark it unproven; a new wording is kept
+as a proposal only, and the claim as written stands. Nothing weakens the claim silently: the split facts are shown under
+it, and it counts as shown only when every fact is. `onedroid audit witness` then asks the witness again, and the breaker
+asks again of each new answer, the facts' too.
 
 A claim is asked once per witness record: a new answer from the witness (the claim was asked again) is asked again.
 Only EVIDENCED claims are asked: a yes on a contradiction says the contradiction holds, which is not this question.
@@ -17,6 +25,8 @@ import json
 import pathlib
 import time
 
+import corpus as C
+import gates as G
 import session as S
 import grade_tools as T
 
@@ -27,6 +37,12 @@ FOLDER = "askback"
 RELAY = ("private", "breaker-report.json")
 MAX_FACTS = 20
 MAX_TEXT = 2000
+REVISE_FORMAT = ("ARGUS-CLAIMS-REVISE run={run} lease={lease}\n\n"
+                 "## Run\npublisher: {publisher}\ndomain: {domain}\n\n{items}")
+REVISE_RELAY = ("private", "revise-report.json")
+ACTIONS = ("split", "evidence", "unproven", "propose")
+MAX_SPLIT = 8
+MAX_REFS = 8
 
 
 def lease_path(run):
@@ -80,16 +96,44 @@ def questions(run):
             latest[cid] = line
     verdicts, prove, asked = _by_id(run / "verdicts.jsonl"), _by_id(run / "prove.jsonl"), asked_records(run)
     out = []
-    for claim in _jsonl(run / "claims.jsonl"):
-        cid = claim.get("id")
+    for cid, text, refs in judged_claims(run, verdicts, prove):
         line = latest.get(cid)
         q = question(line) if line else None
-        if q is None or line["record_id"] in asked or verdicts.get(cid, {}).get("verdict") != "EVIDENCED":
+        if q is None or line["record_id"] in asked:
             continue
-        refs = [{"ref": r.get("ref"), "quote": r.get("quote")} for r in (prove.get(cid, {}).get("refs") or [])
-                if isinstance(r, dict)]
-        out.append({"id": cid, "claim": claim.get("claim"), "question": q, "record_id": line["record_id"],
-                    "evidence": refs})
+        out.append({"id": cid, "claim": text, "question": q, "record_id": line["record_id"], "evidence": refs})
+    return out
+
+
+def _refs(value):
+    return [{"ref": r.get("ref"), "quote": r.get("quote")} for r in (value or []) if isinstance(r, dict)]
+
+
+def judged_claims(run, verdicts, prove):
+    """(id, words, references) of each EVIDENCED claim as the witness is asked about it now: a claim's references with
+    the ones its author added, then the facts it was split into, each under its own id (<id>.1, <id>.2, ...)."""
+    revised = revisions(run)
+    out = []
+    for claim in _jsonl(pathlib.Path(run) / "claims.jsonl"):
+        cid = claim.get("id")
+        if verdicts.get(cid, {}).get("verdict") != "EVIDENCED":
+            continue
+        refs = _refs(prove.get(cid, {}).get("refs"))
+        rev = revised.get(cid)
+        if rev and rev["action"] == "evidence":
+            refs += [r for r in rev["refs"] if r not in refs]
+        out.append((cid, claim.get("claim"), refs))
+        if rev and rev["action"] == "split":
+            out += [(f"{cid}.{n}", fact["fact"], _refs(fact["refs"])) for n, fact in enumerate(rev["facts"], 1)]
+    return out
+
+
+def revisions(run):
+    """askback/revised.jsonl by claim id: one revision a claim, the first."""
+    out = {}
+    for row in _jsonl(pathlib.Path(run) / FOLDER / "revised.jsonl"):
+        if isinstance(row.get("id"), str) and row.get("action") in ACTIONS:
+            out.setdefault(row["id"], row)
     return out
 
 
@@ -213,3 +257,167 @@ def accept(run_arg, report_path):
             path.unlink()
     return {"rows": len(answers), "red": sum(1 for a in answers if a["question"] == "yes" and a["not_shown"]),
             "missing": sum(1 for a in answers if a["question"] == "missing" and a["not_shown"])}
+
+
+# the loop: a can't-tell goes back to its author --------------------------------------------------------------------
+
+def revise_lease_path(run):
+    return pathlib.Path(run) / "leases" / "revise.json"
+
+
+def revise_items(run):
+    """The claims to send back, in claims.jsonl's order: an EVIDENCED claim (not a fact split from one) whose latest
+    breaker answer is to a can't-tell and names what is missing, and that has no revision yet (one round a claim)."""
+    run = pathlib.Path(run)
+    latest = {}
+    for row in _jsonl(run / FOLDER / "breaker.jsonl"):
+        if isinstance(row.get("id"), str):
+            latest[row["id"]] = row
+    verdicts, prove, revised = _by_id(run / "verdicts.jsonl"), _by_id(run / "prove.jsonl"), revisions(run)
+    out = []
+    for claim in _jsonl(run / "claims.jsonl"):
+        cid = claim.get("id")
+        b = latest.get(cid)
+        if (b is None or b.get("question") != "missing" or not b.get("not_shown") or cid in revised
+                or verdicts.get(cid, {}).get("verdict") != "EVIDENCED"):
+            continue
+        out.append({"id": cid, "claim": claim.get("claim"), "missing": b["not_shown"],
+                    "sources": claim.get("sources") or [], "evidence": _refs(prove.get(cid, {}).get("refs"))})
+    return out
+
+
+def revise_task_text(run, token, items=None):
+    run = pathlib.Path(run)
+    meta = S._meta(run)
+    items = revise_items(run) if items is None else items
+    body = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in items)
+    return REVISE_FORMAT.format(run=run.resolve(), lease=token, publisher=meta["publisher"], domain=meta["domain"],
+                                items=body)
+
+
+def revise_draw(run_arg):
+    """The can't-tells to send back, on a new lease, and the reviser's task; {"unit": null} when there is none."""
+    meta = S.preflight(run_arg)
+    S.door(meta, "revise draw")
+    run = pathlib.Path(run_arg)
+    _witnessed(run)
+    items = revise_items(run)
+    if not items:
+        return {"unit": None}
+    with T._held(run, "session"):
+        now = S._now()
+        path = revise_lease_path(run)
+        old = S.read_lease(path)
+        attempt = old["attempt"] + 1 if old is not None and isinstance(old.get("attempt"), int) else 1
+        token, lease = S._new_lease("revise", attempt, now)
+        S.remove_relay(run.joinpath(*REVISE_RELAY))
+        S.write_lease(run, path, lease)
+    return {"unit": "revise", "ids": [i["id"] for i in items], "lease": token, "task": revise_task_text(run, token, items)}
+
+
+def _checked_refs(snap, refs, n, where, words):
+    """The references, each checked at its place (gates.Snapshot.check_ref, as G3 checks the graders'); never only the
+    claim's own sentence quoted back."""
+    def bad(detail):
+        return S.Refusal("REVISE_INVALID", f"row {n}: {where}: {detail}")
+    if not isinstance(refs, list) or not refs or len(refs) > MAX_REFS:
+        raise bad(f"refs must be a list of 1 to {MAX_REFS} references")
+    for i, ref in enumerate(refs):
+        if not isinstance(ref, dict) or set(ref) != {"ref", "quote"} or not _text(ref.get("quote")):
+            raise bad(f"refs[{i}] must be {{ref, quote}} with the words quoted")
+        why = snap.check_ref(ref)
+        if why:
+            raise bad(f"refs[{i}]: the quote is not at that place ({why})")
+    if G.restated(words, refs, snap):
+        raise bad("every quote is the claim's own sentence: that is no evidence for it")
+    return [{"ref": r["ref"], "quote": r["quote"]} for r in refs]
+
+
+def revise_rows(run, value, items):
+    """The reviser's rows, checked, in the items' order. REVISE_INVALID otherwise."""
+    def bad(detail):
+        return S.Refusal("REVISE_INVALID", detail)
+    if not isinstance(value.get("rows"), list):
+        raise bad('the report must be {"rows": [{id, action, facts, refs, wording, note}, ...]}')
+    snap = G.Snapshot(run, C._rules(run))
+    wanted, got = {i["id"]: i for i in items}, {}
+    keys = {"id", "action", "facts", "refs", "wording", "note"}
+    for n, row in enumerate(value["rows"], 1):
+        if not isinstance(row, dict) or set(row) != keys:
+            raise bad(f"row {n} must have exactly the keys {', '.join(sorted(keys))}")
+        cid, action = row["id"], row["action"]
+        if cid not in wanted:
+            raise bad(f"row {n}: {cid!r} is not a claim of this task")
+        if cid in got:
+            raise bad(f"row {n}: {cid} is repeated")
+        if action not in ACTIONS:
+            raise bad(f"row {n}: action must be one of {', '.join(ACTIONS)}")
+        if not _text(row["note"]):
+            raise bad(f"row {n}: note must say why, in one sentence")
+        out = {"id": cid, "action": action, "facts": [], "refs": [], "wording": None, "note": row["note"],
+               "missing": wanted[cid]["missing"]}
+        others = {"split": ("refs", "wording"), "evidence": ("facts", "wording"), "unproven": ("facts", "refs", "wording"),
+                  "propose": ("facts", "refs")}[action]
+        for key in others:
+            if row[key] not in (None, []):
+                raise bad(f"row {n}: a {action} row leaves {key} empty")
+        if action == "split":
+            facts = row["facts"]
+            if not isinstance(facts, list) or not 2 <= len(facts) <= MAX_SPLIT:
+                raise bad(f"row {n}: a split has 2 to {MAX_SPLIT} facts")
+            for i, fact in enumerate(facts):
+                if not isinstance(fact, dict) or set(fact) != {"fact", "refs"} or not _text(fact["fact"]):
+                    raise bad(f"row {n}: facts[{i}] must be {{fact, refs}} with the fact in one sentence")
+                out["facts"].append({"fact": fact["fact"],
+                                     "refs": _checked_refs(snap, fact["refs"], n, f"facts[{i}]", fact["fact"])})
+        elif action == "evidence":
+            refs = _checked_refs(snap, row["refs"], n, "refs", wanted[cid]["claim"])
+            if all(r in wanted[cid]["evidence"] for r in refs):
+                raise bad(f"row {n}: an evidence row adds a reference the claim does not have yet")
+            out["refs"] = refs
+        elif action == "propose":
+            if not _text(row["wording"]) or row["wording"].strip() == (wanted[cid]["claim"] or "").strip():
+                raise bad(f"row {n}: a propose row gives a new wording")
+            out["wording"] = row["wording"]
+        got[cid] = out
+    missing = [cid for cid in wanted if cid not in got]
+    if missing:
+        raise bad(f"{len(missing)} of {len(wanted)} claims have no row, the first {missing[0]}")
+    return [got[i["id"]] for i in items]
+
+
+def revise_accept(run_arg, report_path):
+    """The reviser's answer, checked, appended to askback/revised.jsonl and history.jsonl; the lease removed."""
+    meta = S.preflight(run_arg)
+    S.door(meta, "revise accept")
+    run = pathlib.Path(run_arg)
+    _witnessed(run)
+    try:
+        value = report(report_path)
+    except S.Refusal as refusal:
+        raise S.Refusal("REVISE_INVALID", refusal.detail) from None
+    path = revise_lease_path(run)
+    with T._held(run, "session"):
+        if not S.live(S.read_lease(path), S._now()):
+            raise S.Refusal("NOT_DRAWN", "no live revise lease: run revise draw first")
+        items = revise_items(run)
+        checked = revise_rows(run, value, items)
+        at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(S._now()))
+        history = []
+        for row in checked:
+            row["at"] = at
+            entry = {"claim_id": row["id"], "at": at, "kind": "proposal" if row["action"] == "propose" else "revision",
+                     "action": row["action"], "missing": row["missing"], "note": row["note"]}
+            if row["action"] == "split":
+                entry["facts"] = [f["fact"] for f in row["facts"]]
+            if row["action"] == "propose":
+                entry["wording"] = row["wording"]
+            history.append(entry)
+        folder = run / FOLDER
+        for name, lines in (("revised.jsonl", checked), ("history.jsonl", history)):
+            old = (folder / name).read_bytes() if (folder / name).is_file() else b""
+            S._write(run, folder / name, old + "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines).encode())
+        if path.exists():
+            path.unlink()
+    counts = {a: sum(1 for r in checked if r["action"] == a) for a in ACTIONS}
+    return {"rows": len(checked), **counts}

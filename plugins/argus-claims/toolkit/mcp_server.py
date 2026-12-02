@@ -204,6 +204,8 @@ class Server:
                 text = S.holdout_task_text(run, token)
             elif unit == "breaker":
                 text = askback.task_text(run, token)
+            elif unit == "revise":
+                text = askback.revise_task_text(run, token)
             else:
                 text = S.task_text(run, path.parent.name, unit, lease.get("attempt"), token)
         except C.Refused as refused_:
@@ -269,6 +271,8 @@ def _lease(run, unit, token, now):
         paths = [S.holdout_lease_path(run)]
     elif unit == "breaker":
         paths = [askback.lease_path(run)]
+    elif unit == "revise":
+        paths = [askback.revise_lease_path(run)]
     elif UNIT.fullmatch(unit):
         paths = [S._lease_path(run, kind, unit) for kind in R.KINDS]
     else:

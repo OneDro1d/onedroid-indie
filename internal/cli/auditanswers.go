@@ -58,6 +58,9 @@ func claimQuestions(c auditClaim, v auditVerdictRow) (quotes []auditQuestion, ju
 		withdrawn = "the claim is withdrawn"
 	}
 	for i, frag := range splitFragments(c.Claim) {
+		if c.Parent != "" { // a fact a claim was split into is not the page's words: its quote is not looked for
+			break
+		}
 		q := witnessLine{ClaimID: c.ID, Method: "quote.in-source", Fragment: i + 1, Assertion: true, Text: frag}
 		quotes = append(quotes, auditQuestion{q: q, answer: true, why: withdrawn})
 	}

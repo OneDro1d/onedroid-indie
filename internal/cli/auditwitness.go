@@ -65,6 +65,7 @@ type auditClaim struct {
 		URL     string `json:"url"`
 		Locator string `json:"locator"`
 	} `json:"sources"`
+	Parent string `json:"parent,omitempty"` // a fact a claim was split into (auditrevise.go): the claim's id
 }
 
 type auditRef struct {
@@ -217,6 +218,9 @@ func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
 	for _, row := range idx {
 		r.index[row.File] = row
 	}
+	if err := r.applyRevisions(); err != nil {
+		return nil, err
+	}
 	for _, c := range r.claims {
 		if f := claimFile(c); f != "" && !containsStr(r.pageOrder, f) {
 			r.pageOrder = append(r.pageOrder, f)
@@ -292,7 +296,7 @@ func (r *auditRunData) writeClaimRows() error {
 	var buf bytes.Buffer
 	for _, c := range r.claims {
 		file := claimFile(c)
-		if file == "" {
+		if file == "" || c.Parent != "" { // a fact is not the page's words
 			continue
 		}
 		row := struct {

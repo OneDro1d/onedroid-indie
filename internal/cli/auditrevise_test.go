@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	awRefDay  = `{"ref":"sources/example.com-index.html#L2","quote":"We ship every Friday."}`
+	awRefLog  = `{"ref":"repo/CHANGELOG.md#L2-3","quote":"Friday 2026-11-27: release 1.4."}`
+	awSplitC1 = `{"id":"C-001","action":"split","facts":[{"fact":"We ship.","refs":[` + awRefLog + `]},{"fact":"We ship on Fridays.","refs":[` + awRefLog + `]}],"refs":[],"wording":null,"note":"Two facts.","missing":"every Friday","at":"2026-12-02T12:00:00Z"}`
+)
+
+func writeAskback(t *testing.T, run, name, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(run, "askback"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(run, "askback", name), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// D104 A: a claim its author split into facts is judged fact by fact; a fact is not the page's words, so it gets no quote
+// check, and the claim as written is still judged too.
+func TestASplitClaimIsJudgedFactByFact(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	writeAskback(t, e.run, "revised.jsonl", awSplitC1+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	judged := map[string]string{}
+	for _, c := range f.checksOf("judge.supports") {
+		judged[c.Statement] = c.Statement
+	}
+	for _, words := range []string{"We ship every Friday.", "We ship.", "We ship on Fridays."} {
+		if _, ok := judged[words]; !ok {
+			t.Errorf("%q was not judged; judged: %v", words, judged)
+		}
+	}
+	for _, c := range f.checksOf("quote.in-source") {
+		if c.Quote == "We ship." || c.Quote == "We ship on Fridays." {
+			t.Errorf("a fact's words were looked for on the page: %q", c.Quote)
+		}
+	}
+	ids := map[string]bool{}
+	for _, l := range e.lines(t) {
+		if l.Method == "judge.supports" && l.answered() {
+			ids[l.ClaimID] = true
+		}
+	}
+	for _, id := range []string{"C-001", "C-001.1", "C-001.2"} {
+		if !ids[id] {
+			t.Errorf("witness.jsonl has no answered judgement for %s: %v", id, ids)
+		}
+	}
+	rows := readFile(t, filepath.Join(e.run, "onedroid-claims.jsonl"))
+	if strings.Contains(rows, "C-001.1") {
+		t.Errorf("a fact went into the claim rows as the page's words:\n%s", rows)
+	}
+}
+
+// Evidence an author adds joins the claim's references, so the claim is judged again with it.
+func TestAddedEvidenceAsksTheClaimAgain(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	before := len(f.checksOf("judge.supports"))
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[`+awRefDay+`,{"ref":"repo/CHANGELOG.md#L1","quote":"# Changelog"}],"wording":null,"note":"Line 1.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if after := len(f.checksOf("judge.supports")); after != before+1 {
+		t.Fatalf("judge.supports calls: %d before, %d after; want one more for C-001", before, after)
+	}
+	last := f.checksOf("judge.supports")[before]
+	if last.Statement != "We ship every Friday." {
+		t.Errorf("the claim asked again is %q", last.Statement)
+	}
+}
+
+// A proposal and an unproven mark change nothing the witness is asked.
+func TestAProposalIsNeverJudgedInPlaceOfTheClaim(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"propose","facts":[],"refs":[],"wording":"We ship most Fridays.","note":"Weaker.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	for _, c := range f.checksOf("") {
+		if strings.Contains(c.Statement+c.Quote, "most Fridays") {
+			t.Errorf("the proposed words were sent: %+v", c)
+		}
+	}
+}
+
+// The report shows a split claim's facts under it, never on their own, with the result: shown only when every fact is.
+func TestTheReportShowsTheFactsUnderTheirClaim(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	writeAskback(t, e.run, "revised.jsonl", awSplitC1+"\n")
+	writeAskback(t, e.run, "history.jsonl", `{"claim_id":"C-001","at":"2026-12-02T12:00:00Z","kind":"revision","action":"split","missing":"every Friday","facts":["We ship.","We ship on Fridays."],"note":"Two facts."}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	var red string
+	for _, l := range e.lines(t) {
+		if l.ClaimID == "C-001.2" && l.Method == "judge.supports" {
+			red = `{"id":"C-001.2","question":"yes","record_id":"` + l.RecordID + `","facts":["We ship on Fridays."],"not_shown":"We ship on Fridays.","note":"A changelog line is one Friday.","at":"t"}` + "\n"
+		}
+	}
+	writeAskback(t, e.run, "breaker.jsonl", red)
+	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
+		t.Fatalf("report exit %d %s", code, e.stderr.String())
+	}
+	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
+	if strings.Contains(md, "### C-001.1") || strings.Contains(md, "### C-001.2") {
+		t.Errorf("a fact has a section of its own:\n%s", md)
+	}
+	for _, want := range []string{
+		"The claim came back as one fact per claim",
+		"result: NOT shown (split into 2 facts; not shown: C-001.1 (the second question is not asked yet), C-001.2 (RED: the second agent found a fact not shown))",
+		"Every attempt, oldest first:",
+		`sent back with "every Friday" missing; the author split it into 2 facts: We ship. | We ship on Fridays. (Two facts.)`,
+		"argus verdicts: CONTRADICTED 1, EVIDENCED 1, NO EVIDENCE PUBLISHED 1",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("report.md lacks %q", want)
+		}
+	}
+}

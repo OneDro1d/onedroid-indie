@@ -24,7 +24,7 @@ COMMANDS = (("init",), ("fetch",), ("check",), ("gates",), ("merge",), ("version
             ("list", "next"), ("list", "accept"), ("grade", "next"), ("grade", "accept"),
             ("grade", "finish"), ("holdout", "draw"), ("holdout", "accept"), ("tools", "serve"),
             ("plugin", "check"), ("plugin", "status"), ("grade", "launched"), ("rank", "next"), ("rank", "accept"), ("select",),  # for step 3's
-            ("askback", "draw"), ("askback", "accept"))  # D104 A
+            ("askback", "draw"), ("askback", "accept"), ("revise", "draw"), ("revise", "accept"))  # D104 A
 
 
 def toolkit_imports(root, start="cli"):
@@ -53,7 +53,7 @@ def build(toolkit, out):
 
 RESOURCES = ("prompts/preamble.md", "prompts/prove.md", "prompts/disprove.md", "schemas/answer.schema.json")  # 3c-12
 PLUGIN_FILES = (".claude-plugin/plugin.json", "hooks/hooks.json", "skills/run/SKILL.md", "agents/lister.md",
-                "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md", "agents/breaker.md")  # amends 's list
+                "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md", "agents/breaker.md", "agents/reviser.md")  # amends 's list
 
 
 def copy_toolkit(dest):
@@ -111,7 +111,7 @@ class Build(unittest.TestCase):
         self.assertNotIn(".claude-plugin/marketplace.json", data)  # it doesn't run
         self.assertEqual(sorted(n for n in data if n.startswith("agents/")),
                          ["agents/breaker.md", "agents/disprover.md", "agents/holdout.md", "agents/lister.md",
-                          "agents/prover.md", "agents/ranker.md"])
+                          "agents/prover.md", "agents/ranker.md", "agents/reviser.md"])
 
     def test_3_37_a_missing_plugin_file_refuses_the_build(self):  # as
         for rel in PLUGIN_FILES:

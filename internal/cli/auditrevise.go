@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"strings"
+)
+
+// The loop (D104 A): a claim the witness can't tell goes back to its author with the fact that is missing (the toolkit's
+// revise draw / accept, agents/reviser.md), once. RUN/askback/revised.jsonl holds what the author did, one row a claim:
+//   - evidence: references added; the claim is judged again with them (its evidence changed, so it is asked again);
+//   - split: the claim's facts, each its own claim <id>.1, <id>.2 ... with its own references, judged one by one. A fact is
+//     not the page's words, so it gets no quote check; the claim as written stays, and counts as shown only when every
+//     fact is;
+//   - unproven, propose: the report says so; a proposed wording is never judged in place of the claim.
+
+// revisedRow is one row of RUN/askback/revised.jsonl.
+type revisedRow struct {
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	Facts  []struct {
+		Fact string     `json:"fact"`
+		Refs []auditRef `json:"refs"`
+	} `json:"facts"`
+	Refs    []auditRef `json:"refs"`
+	Wording *string    `json:"wording"`
+	Note    string     `json:"note"`
+	Missing string     `json:"missing"`
+	At      string     `json:"at"`
+}
+
+// loadRevisions is RUN/askback/revised.jsonl by claim: a claim's first row (it goes back once); none without the file.
+func loadRevisions(runDir string) (map[string]revisedRow, error) {
+	rows, err := readJSONL[revisedRow](filepath.Join(runDir, "askback", "revised.jsonl"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]revisedRow{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]revisedRow{}
+	for _, r := range rows {
+		if _, seen := out[r.ID]; !seen {
+			out[r.ID] = r
+		}
+	}
+	return out, nil
+}
+
+// factID is the id of a claim's n-th fact, from 1.
+func factID(parent string, n int) string { return fmt.Sprintf("%s.%d", parent, n) }
+
+// applyRevisions adds what the claims' authors did to the run as the witness step reads it: the references an evidence row
+// adds, and the facts of a split, as claims of their own with the claim's verdict and sources.
+func (r *auditRunData) applyRevisions() error {
+	revs, err := loadRevisions(r.dir)
+	if err != nil {
+		return fmt.Errorf("askback/revised.jsonl: %v", err)
+	}
+	for _, c := range append([]auditClaim(nil), r.claims...) {
+		rev, ok := revs[c.ID]
+		if !ok || r.verdicts[c.ID].Verdict != "EVIDENCED" {
+			continue
+		}
+		switch rev.Action {
+		case "evidence":
+			p := r.prove[c.ID]
+			p.ID = c.ID
+			for _, ref := range rev.Refs {
+				if !containsRef(p.Refs, ref) {
+					p.Refs = append(p.Refs, ref)
+				}
+			}
+			r.prove[c.ID] = p
+		case "split":
+			for n, f := range rev.Facts {
+				id := factID(c.ID, n+1)
+				r.claims = append(r.claims, auditClaim{ID: id, Claim: f.Fact, Sources: c.Sources, Parent: c.ID})
+				v := r.verdicts[c.ID]
+				v.ID = id
+				r.verdicts[id] = v
+				r.prove[id] = auditPass{ID: id, Refs: f.Refs}
+			}
+		}
+	}
+	return nil
+}
+
+func containsRef(refs []auditRef, x auditRef) bool {
+	for _, r := range refs {
+		if r == x {
+			return true
+		}
+	}
+	return false
+}
+
+// historyRow is one line of RUN/askback/history.jsonl, as the report shows it.
+type historyRow struct {
+	ClaimID  string   `json:"claim_id"`
+	At       string   `json:"at"`
+	Kind     string   `json:"kind"` // breaker | revision | proposal
+	Question string   `json:"question"`
+	NotShown *string  `json:"not_shown"`
+	Action   string   `json:"action"`
+	Missing  string   `json:"missing"`
+	Facts    []string `json:"facts"`
+	Wording  string   `json:"wording"`
+	Note     string   `json:"note"`
+}
+
+func loadHistory(runDir string) (map[string][]historyRow, error) {
+	rows, err := readJSONL[historyRow](filepath.Join(runDir, "askback", "history.jsonl"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string][]historyRow{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]historyRow{}
+	for _, h := range rows {
+		parent := h.ClaimID
+		if i := strings.Index(parent, "."); i > 0 {
+			parent = parent[:i] // a fact's history is its claim's
+		}
+		out[parent] = append(out[parent], h)
+	}
+	return out, nil
+}
+
+// line is how the report shows one step of a claim's history.
+func (h historyRow) line() string {
+	who := ""
+	if h.ClaimID != "" && strings.Contains(h.ClaimID, ".") {
+		who = "fact " + h.ClaimID + ": "
+	}
+	switch h.Kind {
+	case "breaker":
+		q := map[string]string{"yes": "after a yes", "missing": "after a can't-tell"}[h.Question]
+		if h.NotShown != nil {
+			return fmt.Sprintf("%s %s%s, the second agent named a fact not shown: %q", h.At, who, q, *h.NotShown)
+		}
+		return fmt.Sprintf("%s %s%s, the second agent found every fact shown", h.At, who, q)
+	case "proposal":
+		return fmt.Sprintf("%s the author proposed other words, NOT used in place of the claim: %q (%s)", h.At, h.Wording, h.Note)
+	case "revision":
+		switch h.Action {
+		case "split":
+			return fmt.Sprintf("%s sent back with %q missing; the author split it into %d facts: %s (%s)", h.At, h.Missing, len(h.Facts), strings.Join(h.Facts, " | "), h.Note)
+		case "evidence":
+			return fmt.Sprintf("%s sent back with %q missing; the author added evidence (%s)", h.At, h.Missing, h.Note)
+		case "unproven":
+			return fmt.Sprintf("%s sent back with %q missing; the author marked it unproven (%s)", h.At, h.Missing, h.Note)
+		}
+	}
+	return h.At + " " + h.Kind
+}
+
+// addFacts adds the facts of each split claim to the report's claims, after them, so that their witness lines are the
+// report's (settleLines keeps only the lines of claims it holds). They are shown under their claim, never on their own.
+func (d *reportData) addFacts() {
+	for _, c := range append([]auditClaim(nil), d.claims...) {
+		rev, ok := d.revised[c.ID]
+		if !ok || rev.Action != "split" || d.verdicts[c.ID].Verdict != "EVIDENCED" {
+			continue
+		}
+		for n, f := range rev.Facts {
+			id := factID(c.ID, n+1)
+			d.claims = append(d.claims, auditClaim{ID: id, Claim: f.Fact, Sources: c.Sources, Parent: c.ID})
+			v := d.verdicts[c.ID]
+			v.ID = id
+			d.verdicts[id] = v
+		}
+	}
+}
+
+// splitResult is the result line of a split claim: shown only when the witness said yes to every fact and the second agent
+// broke none; "" for a claim that was not split.
+func (d *reportData) splitResult(id string) string {
+	rev, ok := d.revised[id]
+	if !ok || rev.Action != "split" {
+		return ""
+	}
+	var open []string
+	for n := range rev.Facts {
+		fid := factID(id, n+1)
+		l, answered := currentJudge(d.lines, fid)
+		b, asked := d.breakerNow(fid)
+		switch {
+		case !answered:
+			open = append(open, fid+" (no witness answer)")
+		case l.Outcome != "SUPPORTED":
+			open = append(open, fid+" ("+outcomeName(l.Outcome)+")")
+		case asked && b.red():
+			open = append(open, fid+" (RED: the second agent found a fact not shown)")
+		case !asked:
+			open = append(open, fid+" (the second question is not asked yet)")
+		}
+	}
+	if len(open) == 0 {
+		return fmt.Sprintf("result: shown, fact by fact (split into %d facts; the witness said yes to each and the second agent broke none)", len(rev.Facts))
+	}
+	return fmt.Sprintf("result: NOT shown (split into %d facts; not shown: %s)", len(rev.Facts), strings.Join(open, ", "))
+}
+
+// revisionNodes is what came after the witness for the claim: its facts with their answers, the author's proposal, and the
+// whole history, oldest first.
+func (d *reportData) revisionNodes(id string) []reportNode {
+	var n []reportNode
+	if rev, ok := d.revised[id]; ok {
+		switch rev.Action {
+		case "split":
+			rows := [][]string{{"fact", "words", "witness", "second question"}}
+			for i, f := range rev.Facts {
+				fid := factID(id, i+1)
+				witness, second := "no answer", "not asked"
+				if l, ok := currentJudge(d.lines, fid); ok {
+					witness = outcomeName(l.Outcome) + ": " + l.Finding
+				}
+				if b, ok := d.breakerNow(fid); ok {
+					second = b.line()
+				}
+				rows = append(rows, []string{fid, f.Fact, witness, second})
+			}
+			n = append(n, reportNode{kind: "p", text: "The claim came back as one fact per claim. The claim as written stands, and counts as shown only when every fact is:"},
+				reportNode{kind: "table", rows: rows})
+		case "unproven":
+			n = append(n, reportNode{kind: "p", text: "Its author marked it unproven: " + rev.Note})
+		case "propose":
+			if rev.Wording != nil {
+				n = append(n, reportNode{kind: "p", text: "Its author proposed other words, for the person running the audit to take or leave; they are not judged in place of the claim: " + *rev.Wording})
+			}
+		}
+	}
+	if hs := d.history[id]; len(hs) > 0 {
+		var items []string
+		for _, h := range hs {
+			items = append(items, h.line())
+		}
+		n = append(n, reportNode{kind: "p", text: "Every attempt, oldest first:"}, reportNode{kind: "ul", rows: cells(items)})
+	}
+	return n
+}

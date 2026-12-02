@@ -77,6 +77,17 @@ func TestABreakerAnswerToAnEarlierRecordIsNotTheCurrentOne(t *testing.T) {
 	}
 }
 
+// A can't-tell with what is missing is never red: there was no yes to break.
+func TestACantTellIsNeverRed(t *testing.T) {
+	md, _ := fixtureReport(t, `{"id":"C-001","question":"missing","record_id":"`+c001Record+`","facts":["a"],"not_shown":"a","note":"n","at":"x"}`+"\n")
+	if strings.Contains(md, "RED") {
+		t.Errorf("a can't-tell is red:\n%s", md)
+	}
+	if !strings.Contains(md, `what is missing, as a second agent on another model names it: "a"`) {
+		t.Errorf("the missing fact is not shown:\n%s", md)
+	}
+}
+
 // Without askback/breaker.jsonl the report is as before.
 func TestAReportWithoutTheSecondQuestionIsUnchanged(t *testing.T) {
 	md, _ := fixtureReport(t, "")

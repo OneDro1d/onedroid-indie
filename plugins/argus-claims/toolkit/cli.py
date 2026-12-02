@@ -17,6 +17,7 @@ the plugin's: plugin check, plugin status, and grade launched --from-hook.
     python3 -I argus-claims.pyz grade finish <run>
     python3 -I argus-claims.pyz holdout draw <run> [--header-only] | holdout accept <run> <report.json>
     python3 -I argus-claims.pyz askback draw <run> [--header-only] | askback accept <run> <report.json> (after the witness)
+    python3 -I argus-claims.pyz revise draw <run> [--header-only] | revise accept <run> <report.json> (after askback)
     python3 -I argus-claims.pyz tools serve --runs-root DIR (an MCP server on stdio)
     python3 -I argus-claims.pyz gates <run> [--baseline DIR] [--previous DIR] [--flip-rate X]
     python3 -I argus-claims.pyz merge <run> [--baseline DIR]
@@ -367,6 +368,19 @@ def cmd_askback_accept(a):
     return 0
 
 
+def cmd_revise_draw(a):
+    """The can't-tells sent back to their author, on a lease, and its task (or its header); unit null: none."""
+    line = _stage("revise draw", lambda _argv: askback.revise_draw(a.run), None)
+    print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_revise_accept(a):
+    """The author's answer, every quote checked, into askback/revised.jsonl."""
+    print(json.dumps(_stage("revise accept", lambda _argv: askback.revise_accept(a.run, a.report), None)))
+    return 0
+
+
 def cmd_holdout_accept(a):
     """: the holdout's report, checked, into holdout.jsonl."""
     print(json.dumps(_stage("holdout accept", lambda _argv: session.holdout_accept(a.run, a.report), None)))
@@ -598,6 +612,16 @@ def parser():
     p.add_argument("run")
     p.add_argument("report", help='a JSON file: {"rows": [{"id", "facts": [...], "not_shown", "note"}]}')
     p.set_defaults(func=cmd_askback_accept)
+    p = sub.add_parser("revise", help="the loop: a can't-tell goes back to its author with what is missing")
+    revs = p.add_subparsers(dest="revise_command", required=True)
+    p = revs.add_parser("draw", help="the claims to send back, on a lease, and the reviser's task")
+    p.add_argument("run")
+    p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
+    p.set_defaults(func=cmd_revise_draw)
+    p = revs.add_parser("accept", help="check the reviser's answer and add it to askback/revised.jsonl")
+    p.add_argument("run")
+    p.add_argument("report", help='a JSON file: {"rows": [{"id", "action", "facts", "refs", "wording", "note"}]}')
+    p.set_defaults(func=cmd_revise_accept)
     p = sub.add_parser("fetch", help="fetch the sources through the egress guard (fetch.py)")
     p.add_argument("run")
     p.add_argument("--extra-blocked", action="append", default=[], metavar="CIDR")

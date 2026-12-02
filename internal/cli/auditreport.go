@@ -30,6 +30,8 @@ type reportData struct {
 	sel      *auditSelection // nil: the run was never ranked or selected
 	rank     map[string]auditRankItem
 	breaker  map[string][]breakerRow // the second question's answers, by claim (auditbreaker.go)
+	revised  map[string]revisedRow   // what a claim's author did when it came back (auditrevise.go)
+	history  map[string][]historyRow // every step after the witness, by claim (a fact's under its claim)
 }
 
 func loadReport(runDir string) (*reportData, error) {
@@ -55,6 +57,13 @@ func loadReport(runDir string) (*reportData, error) {
 	for _, v := range vs {
 		d.verdicts[v.ID] = v
 	}
+	if d.revised, err = loadRevisions(runDir); err != nil {
+		return nil, fmt.Errorf("askback/revised.jsonl: %v", err)
+	}
+	if d.history, err = loadHistory(runDir); err != nil {
+		return nil, fmt.Errorf("askback/history.jsonl: %v", err)
+	}
+	d.addFacts()
 	if d.lines, err = readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl")); err != nil {
 		return nil, fmt.Errorf("no witness.jsonl (run onedroid audit witness first): %v", err)
 	}
@@ -143,7 +152,9 @@ func (d *reportData) nodes() []reportNode {
 	// totals
 	verdicts := map[string]int{}
 	for _, c := range d.claims {
-		verdicts[verdictOf(d, c.ID)]++
+		if c.Parent == "" {
+			verdicts[verdictOf(d, c.ID)]++
+		}
 	}
 	var vnames []string
 	for k := range verdicts {
@@ -212,6 +223,9 @@ func (d *reportData) nodes() []reportNode {
 	// claims
 	n = append(n, reportNode{kind: "h2", text: "Claims"})
 	for _, c := range d.claims {
+		if c.Parent != "" {
+			continue // a fact is shown under its claim
+		}
 		n = append(n, reportNode{kind: "h3", text: c.ID})
 		n = append(n, reportNode{kind: "p", text: "Claim: " + c.Claim})
 		where := "no saved page named"
@@ -225,6 +239,9 @@ func (d *reportData) nodes() []reportNode {
 		facts = append(facts, "where: "+where, "argus verdict: "+verdictOf(d, c.ID))
 		if b, ok := d.breakerNow(c.ID); ok && b.red() {
 			facts = append(facts, "result: RED (the witness and the second agent disagree)")
+		}
+		if line := d.splitResult(c.ID); line != "" {
+			facts = append(facts, line)
 		}
 		n = append(n, reportNode{kind: "ul", rows: cells(facts)})
 		var rows [][]string
@@ -263,6 +280,7 @@ func (d *reportData) nodes() []reportNode {
 		}
 		n = append(n, reportNode{kind: "table", rows: append([][]string{{"call", "outcome", "statement", "link"}}, rows...)})
 		n = append(n, d.breakerNodes(c.ID)...)
+		n = append(n, d.revisionNodes(c.ID)...)
 	}
 	return n
 }

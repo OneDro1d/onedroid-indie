@@ -807,7 +807,20 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    wins). Then prove and disprove graders give each a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED.
 4. `onedroid audit witness RUN` sends the checks to the claim witness (the plugin's last step runs it; you can run it
    again by hand).
-5. `onedroid audit report RUN` writes `audit-report.md` and `audit-report.html` in the run folder.
+4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more agent,
+   on another model than the graders and than the witness's judges (`plugins/argus-claims/agents/breaker.md`,
+   claude-sonnet-5-5). It sees only the claim and the references it was graded with, lists the claim's facts, and names
+   the first one the evidence does not show. A yes it breaks is **red** in the report: the witness and the second agent
+   disagree. For a can't-tell it names what is missing. Only EVIDENCED claims are asked (`askback.py`).
+4b. **The loop.** A can't-tell whose missing fact was named goes back to its author once
+   (`plugins/argus-claims/agents/reviser.md`, with the graders' tools). The author may add evidence for the missing fact,
+   split the claim into one fact per claim with each fact's own references, or mark it unproven. Every quote is checked
+   at its place, as the graders' are. Nothing changes what the claim says: other words are kept as a proposal for the
+   person running the audit and never judged in its place, and a split claim counts as shown only when the witness said
+   yes to every fact and the second agent broke none. The witness is then asked again of what changed
+   (`internal/cli/auditrevise.go`), and the second question again of each new answer.
+5. `onedroid audit report RUN` writes `audit-report.md` and `audit-report.html` in the run folder, with every attempt of
+   each claim, oldest first (`askback/history.jsonl`).
 
 `onedroid audit resume RUN-ID` starts Claude Code again on a run that stopped. Implemented in
 `internal/cli/auditcmd.go` (`auditCmd`, `auditResume`), `auditwitness.go` (`auditWitness`) and `auditreport.go`.
@@ -929,7 +942,7 @@ against the graders.
 - Native Windows is not supported (its CI job runs but may fail).
 
 Tested by `internal/cli/auditcmd_test.go`, `auditwitness_test.go`, `auditjudge_test.go`, `auditanswers_test.go`,
-`auditselect_test.go`, `auditreport_test.go`,
+`auditselect_test.go`, `auditreport_test.go`, `auditbreaker_test.go`, `auditrevise_test.go`,
 `internal/claimcheck/ratelimit_test.go` and the plugin's own suite (`plugins/argus-claims/toolkit/tests`, Python 3.12).
 
 ## 3. Token burn and cost
