@@ -42,7 +42,10 @@ string `onedroid-claims` at the end of the reply still works, and wins over a su
 One JSON object per line. Never break an object over several lines (a broken object is one invalid row).
 
 - `id`: C-001, C-002, … in order.
-- `text`: the claim in your words, about this turn's work only.
+- `text`: the claim in your words, about this turn's work only. One fact per row: a sentence that says
+  two checkable things ("the tests pass and the build is 0.2.0") is two rows, each with its own evidence, so
+  one unproven part never hides behind a proven one. Keep every word that limits the fact ("only", "not",
+  "up to", "since", a number's unit).
 - `kind`: figure, arithmetic, quote, citation, negative, comparison, process, rule, promise,
   page-internal or other. A promise (something you will do) needs no evidence.
 - `evidence`, one or more of:
