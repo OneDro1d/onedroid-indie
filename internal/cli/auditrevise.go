@@ -189,6 +189,16 @@ func (d *reportData) splitResult(id string) string {
 	if !ok || rev.Action != "split" {
 		return ""
 	}
+	open := d.factsOpen(id, rev)
+	if len(open) == 0 {
+		return fmt.Sprintf("result: shown, fact by fact (split into %d facts; the witness said yes to each and the second agent broke none)", len(rev.Facts))
+	}
+	return fmt.Sprintf("result: NOT shown (split into %d facts; not shown: %s)", len(rev.Facts), strings.Join(open, ", "))
+}
+
+// factsOpen lists the facts of a split claim that are not shown, each with why: no witness answer, not SUPPORTED, red, or
+// the second question not asked yet. The claim's final state (verdictOf) and its result line both read it.
+func (d *reportData) factsOpen(id string, rev revisedRow) []string {
 	var open []string
 	for n := range rev.Facts {
 		fid := factID(id, n+1)
@@ -205,10 +215,7 @@ func (d *reportData) splitResult(id string) string {
 			open = append(open, fid+" (the second question is not asked yet)")
 		}
 	}
-	if len(open) == 0 {
-		return fmt.Sprintf("result: shown, fact by fact (split into %d facts; the witness said yes to each and the second agent broke none)", len(rev.Facts))
-	}
-	return fmt.Sprintf("result: NOT shown (split into %d facts; not shown: %s)", len(rev.Facts), strings.Join(open, ", "))
+	return open
 }
 
 // revisionNodes is what came after the witness for the claim: its facts with their answers, the author's proposal, and the

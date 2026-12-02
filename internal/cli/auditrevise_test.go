@@ -175,7 +175,8 @@ func TestTheReportShowsTheFactsUnderTheirClaim(t *testing.T) {
 		"result: NOT shown (split into 2 facts; not shown: C-001.1 (the second question is not asked yet), C-001.2 (RED: the second agent found a fact not shown))",
 		"Every attempt, oldest first:",
 		`sent back with "every Friday" missing; the author split it into 2 facts: We ship. | We ship on Fridays. (Two facts.)`,
-		"argus verdicts: CONTRADICTED 1, EVIDENCED 1, NO EVIDENCE PUBLISHED 1",
+		// #40: the split has a fact not shown, so the claim is no longer counted EVIDENCED (it was, before)
+		"argus verdicts: CONTRADICTED 1, NO EVIDENCE PUBLISHED 1, UNPROVEN (a fact not shown) 1",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report.md lacks %q", want)

@@ -6,8 +6,9 @@
 `source`/`locator`/`sha256` name the claim's first location (in source order); every other place it appears is in
 `also_at`. `refs` are the pass behind the verdict: the disprove sides and refs for a contradiction, the prove refs
 otherwise. `verdict` is evidenced, contradicted, no_evidence_published, evidence_private or unproven (an evidenced claim
-the witness could not tell whose author then marked it unproven, with `missing`, the fact named; askback/revised.jsonl
-decides it, at merge and again at `revise accept`); `confidence: low` appears
+the witness could not tell, that went back to its author and is still not shown after its round, with `missing`, the fact
+named, and `why`: author, added-evidence, fact-not-shown or proposed-wording; askback/revised.jsonl, witness.jsonl and
+askback/breaker.jsonl decide it, at merge, at `revise accept` and at `askback accept`); `confidence: low` appears
 only on a low-confidence contradiction, `private` (holder, sha256, shown) only on evidence_private, and `uncovered`
 (the clauses with no evidence) only on a partly proven evidenced row that no ruling set. Withdrawn claims
 are left out. Within @1 fields may only be added, never renamed or removed. Stdlib only.
@@ -31,7 +32,7 @@ SCHEMA = "argus-claims/register@1"
 # 2026-11-01, after the freeze; both only add to @1, and the PR says so.
 REQUIRED = ("schema", "run_id", "domain", "id", "text", "source", "locator", "sha256", "verdict", "ruled", "refs",
             "also_at")
-OPTIONAL = ("confidence", "private", "uncovered", "missing")  # uncovered: only on a partly proven (unruled) evidenced row
+OPTIONAL = ("confidence", "private", "uncovered", "missing", "why")  # uncovered: only on a partly proven (unruled) evidenced row
 VERDICT_WORDS = {"EVIDENCED": "evidenced", "CONTRADICTED": "contradicted",
                  "NO EVIDENCE PUBLISHED": "no_evidence_published", V.PRIVATE: "evidence_private"}
 # D104 A, added within @1 on 2 Dec 2026 like evidence_private: an evidenced claim the witness could not tell, sent back
@@ -40,6 +41,10 @@ VERDICT_WORDS = {"EVIDENCED": "evidenced", "CONTRADICTED": "contradicted",
 UNPROVEN = "unproven"
 VERDICT_ENUM = tuple(VERDICT_WORDS.values()) + (UNPROVEN,)  # schemas/register-1.schema.json lists these, in this order
 VERDICTS = frozenset(VERDICT_ENUM)
+# #40: why an unproven row is unproven (present exactly with verdict unproven): the author's answer, or the round ended
+# with the claim not shown after evidence was added, a split (a fact not shown), or only other words proposed.
+WHY_ENUM = ("author", "added-evidence", "fact-not-shown", "proposed-wording")
+WHY_OF_ACTION = {"evidence": "added-evidence", "split": "fact-not-shown", "propose": "proposed-wording"}
 REVISED = pathlib.PurePath("askback", "revised.jsonl")
 PRIVATE_FIELDS = ("holder", "sha256", "shown")  # seen_by stays in the run record, as on the page
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -158,7 +163,7 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
         if v["partial"] and clauses:  # an older run's partial row names no clauses: it carries no uncovered
             row["uncovered"] = list(clauses)
         rows.append(row)
-    return apply_revisions(rows, revisions(d))
+    return final_rows(rows, d)
 
 
 def revisions(run_dir):
@@ -174,21 +179,98 @@ def revisions(run_dir):
     return out
 
 
-def apply_revisions(rows, revised):
-    """The register rows with the ask-back's outcome: an evidenced row whose author marked the claim unproven gets the
-    verdict unproven, and `missing` when a fact was named. Its `uncovered` goes: the claim as a whole is now unproven, not
-    evidenced in part. Every other row is returned as it is. The author's answer is what decides, never a later wording."""
+def _jsonl(path):
+    out = []
+    try:
+        text = pathlib.Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return out
+    for line in text.splitlines():
+        try:
+            value = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(value, dict):
+            out.append(value)
+    return out
+
+
+def shown_ids(run_dir):
+    """The ids (a claim's, or a split fact's `<id>.N`) whose current judgement is shown: the latest judge.supports line
+    (answered, not superseded, with a record id: as askback.questions finds it) is SUPPORTED, the breaker has answered that
+    record, and its answer is not red (question "yes" with a fact not shown)."""
+    run = pathlib.Path(run_dir)
+    latest = {}
+    for line in _jsonl(run / "witness.jsonl"):
+        cid = line.get("claim_id")
+        if (line.get("method") == "judge.supports" and isinstance(cid, str) and line.get("outcome")
+                and not line.get("superseded") and line.get("record_id")):
+            latest[cid] = line
+    answers = {}
+    for row in _jsonl(run / "askback" / "breaker.jsonl"):
+        answers[(row.get("id"), row.get("record_id"))] = row
+    out = set()
+    for cid, line in latest.items():
+        answer = answers.get((cid, line["record_id"]))
+        if line["outcome"] == "SUPPORTED" and answer is not None \
+                and not (answer.get("question") == "yes" and answer.get("not_shown") is not None):
+            out.add(cid)
+    return out
+
+
+def _stays_evidenced(rev, shown):
+    """Whether a claim that went back for any answer but "unproven" is shown after its round: its own current judgement
+    is (a split: every fact's, and there must be facts)."""
+    if rev.get("action") == "split":
+        facts = rev.get("facts") or []
+        return bool(facts) and all(f"{rev['id']}.{n}" in shown for n in range(1, len(facts) + 1))
+    return rev["id"] in shown
+
+
+def apply_revisions(rows, revised, shown=frozenset()):
+    """The register rows with the ask-back's outcome (#40). A claim graded evidenced that went back to its author (it has a
+    revision) is:
+    - unproven, why "author", when the author's answer was unproven;
+    - for any other answer (evidence, split, propose) evidenced only when `shown` holds its id (a split: every fact's id),
+      else unproven, why "added-evidence", "fact-not-shown" or "proposed-wording".
+    `missing` is the revision's, when it names one. `uncovered` goes from an unproven row: the claim as a whole is not shown.
+    A row this function made unproven for a reason that no longer holds (the second judgement came) is evidenced again; an
+    author's unproven never is. Every other row is returned as it is. Idempotent: the same rows and run give the same."""
     out = []
     for row in rows:
         rev = revised.get(row["id"])
-        if rev and rev.get("action") == "unproven" and row["verdict"] == "evidenced":
-            row = {k: v for k, v in row.items() if k != "uncovered"}
-            row["verdict"] = UNPROVEN
-            missing = rev.get("missing")
-            if isinstance(missing, str) and missing.strip():
-                row["missing"] = missing
-        out.append(row)
+        if not rev or row["verdict"] not in ("evidenced", UNPROVEN):
+            out.append(row)
+            continue
+        rev = dict(rev, id=row["id"])
+        action = rev.get("action")
+        base = row
+        if row["verdict"] == UNPROVEN:  # back to the graded state: what the rule decides next is decided afresh
+            base = {k: v for k, v in row.items() if k not in ("why", "missing")}
+            base["verdict"] = "evidenced"
+        if action == "unproven":
+            why = "author"
+        elif action in WHY_OF_ACTION and not _stays_evidenced(rev, shown):
+            why = WHY_OF_ACTION[action]
+        elif row["verdict"] == UNPROVEN and row.get("why", "author") == "author":
+            out.append(row)  # an author's unproven stays, whatever a later judgement says
+            continue
+        else:
+            out.append(base)
+            continue
+        new = {k: v for k, v in base.items() if k != "uncovered"}
+        new["verdict"], new["why"] = UNPROVEN, why
+        missing = rev.get("missing")
+        if isinstance(missing, str) and missing.strip():
+            new["missing"] = missing
+        out.append(new)
     return out
+
+
+def final_rows(rows, run_dir):
+    """`rows` with every claim's state after its ask-back round, from the run folder alone (witness.jsonl,
+    askback/breaker.jsonl, askback/revised.jsonl): merge, `revise accept` and `askback accept` all use this one function."""
+    return apply_revisions(rows, revisions(run_dir), shown_ids(run_dir))
 
 
 def public_source(url):
@@ -224,6 +306,8 @@ def validate_row(row):
     if "missing" in row and (row["verdict"] != UNPROVEN or not isinstance(row["missing"], str)
                              or not any(ch.isalnum() for ch in row["missing"])):
         _fail(row, "missing")
+    if ("why" in row) != (row["verdict"] == UNPROVEN) or ("why" in row and row["why"] not in WHY_ENUM):
+        _fail(row, "why")
     if "confidence" in row and row["confidence"] != "low":
         _fail(row, "confidence")
     if ("private" in row) != (row["verdict"] == "evidence_private"):

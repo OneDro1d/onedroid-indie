@@ -103,7 +103,9 @@ def report(run_dir, low_rule="confidence-field"):
            "statement backs it). No verdict says a claim is true or false: outside evidence was not used. Re-run: fetch each source, compare the sha256, re-read the references.",
            "", f"## Sources (fetched {date})", "", "| Source URL | Local file | HTTP | Bytes | sha256 |", "|---|---|---|---|---|", *src_rows, "",
            f"Also read: public repo at `{run.get('repo_commit') or 'none'}`; unauthenticated GETs to the hosts named in run.json: {', '.join(run.get('hosts', []))}.",
-           "", "## Result", "", "| Verdict | Claims |", "|---|---|"]
+           "", "## Result", "",
+           "The verdicts here are the grading verdicts, written at merge, before the witness was asked. A claim's final state after the witness and the ask-back is in `audit-report.md` and `register.jsonl`.",
+           "", "| Grading verdict | Claims |", "|---|---|"]
     out += [f"| {w} | {shown.get(w, 0)} |" for w in columns]
     out += [f"| total | {len(rows)} |", "",
             "By the lister's checkability class (A = checkable from the pages, B = needs outside evidence or live product access, C = value statement embedding a fact):",
