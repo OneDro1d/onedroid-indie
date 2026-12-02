@@ -827,14 +827,37 @@ func (r *auditRunData) objectEvidence(slot, name string, b []byte) claimcheck.Ev
 	return claimcheck.Evidence{Slot: slot, Name: shorten(name, 200), MediaType: "text/plain", Bytes: b}
 }
 
-// pageClaim is match.text: the page's corpus text as submitted, and the live page the witness fetches itself.
+// savedHTML is RUN/sources/<file>, the page as saved, when it is an .html or .htm file within the object cap.
+func (r *auditRunData) savedHTML(file string) ([]byte, bool) {
+	ext := strings.ToLower(path.Ext(file))
+	if file == "" || file != path.Base(file) || (ext != ".html" && ext != ".htm") {
+		return nil, false
+	}
+	p := filepath.Join(r.dir, "sources", file)
+	if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() || info.Size() > auditMaxObject {
+		return nil, false
+	}
+	b, err := os.ReadFile(p)
+	if err != nil || len(b) > auditMaxObject {
+		return nil, false
+	}
+	return b, true
+}
+
+// pageClaim is match.text: the saved page as submitted, and the live page the witness fetches itself. The saved HTML goes
+// as text/html, which the witness reduces to its text the way it does the live page; the corpus text goes as text/plain
+// only when there is no saved HTML to send.
 func (r *auditRunData) pageClaim(file, u string) (*claimcheck.Claim, string) {
 	b, err := r.corpusText(file)
 	if err != nil {
 		return nil, err.Error()
 	}
+	submitted := r.objectEvidence("submitted", file+".txt", b)
+	if raw, ok := r.savedHTML(file); ok {
+		submitted = claimcheck.Evidence{Slot: "submitted", Name: shorten(file, 200), MediaType: "text/html", Bytes: raw}
+	}
 	return &claimcheck.Claim{Method: "match.text", MethodMajor: 1, Params: map[string]any{}, Assertion: true,
-		Evidence: []claimcheck.Evidence{r.objectEvidence("submitted", file+".txt", b), {Slot: "page", Kind: claimcheck.KindURL, URL: u, Capture: "page"}},
+		Evidence: []claimcheck.Evidence{submitted, {Slot: "page", Kind: claimcheck.KindURL, URL: u, Capture: "page"}},
 		Label:    fmt.Sprintf("audit %s %s match.text", r.id, file)}, ""
 }
 
@@ -908,8 +931,8 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 					continue
 				}
 				from, to := exactRange(m[2], m[3], len(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")))
-				// the name ties the window to the whole saved copy: its sha256 is the object match.text sent, so a reader
-				// takes those lines of that file and gets this item's sha256
+				// the name ties the window to the whole saved copy: its sha256 is that of the saved corpus text, so a
+				// reader takes those lines of that text and gets this item's sha256
 				sum := sha256.Sum256(b)
 				name := fmt.Sprintf("%s.txt#L%d-L%d sha256:%s", shorten(file, 80), from, to, hex.EncodeToString(sum[:]))
 				items = append(items, r.objectEvidence("evidence", name, []byte(lineWindow(string(b), from, to))))

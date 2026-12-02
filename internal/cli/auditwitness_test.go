@@ -32,6 +32,7 @@ const (
 
 type awEv struct {
 	Slot, Kind, Name, URL, ID string
+	MediaType                 string
 	Bytes                     []byte
 }
 
@@ -213,7 +214,7 @@ func (f *awFake) record(name string, a map[string]any) awCall {
 			m, _ := e.(map[string]any)
 			s := func(k string) string { v, _ := m[k].(string); return v }
 			b, _ := base64.StdEncoding.DecodeString(s("content_b64"))
-			c.Evidence = append(c.Evidence, awEv{Slot: s("slot"), Kind: s("kind"), Name: s("name"), URL: s("url"), ID: s("id"), Bytes: b})
+			c.Evidence = append(c.Evidence, awEv{Slot: s("slot"), Kind: s("kind"), Name: s("name"), URL: s("url"), ID: s("id"), MediaType: s("media_type"), Bytes: b})
 		}
 	}
 	f.mu.Lock()
@@ -503,13 +504,17 @@ func TestAuditWitnessWireShapesOfThePageAndQuoteChecks(t *testing.T) {
 	e := awStart(t, f, true, true)
 	e.witness(t)
 	pages := f.checksOf("match.text")
-	index, err := os.ReadFile(filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	index, err := os.ReadFile(filepath.Join(e.run, "sources", "example.com-index.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !bytes.Contains(index, []byte("<style>")) {
+		t.Fatal("the fixture's saved page should carry a <style> block")
+	}
 	p := pages[0]
 	if len(p.Evidence) != 2 || p.Evidence[0].Slot != "submitted" || p.Evidence[0].Kind != "object" ||
-		!bytes.Equal(p.Evidence[0].Bytes, index) || p.Evidence[0].Name != "example.com-index.html.txt" {
+		!bytes.Equal(p.Evidence[0].Bytes, index) || p.Evidence[0].Name != "example.com-index.html" ||
+		p.Evidence[0].MediaType != "text/html" {
 		t.Fatalf("match.text submitted item: %+v", p.Evidence)
 	}
 	if pg := p.Evidence[1]; pg.Slot != "page" || pg.Kind != "url" || pg.URL != "https://example.com/" {
@@ -541,6 +546,43 @@ func TestAuditWitnessWireShapesOfThePageAndQuoteChecks(t *testing.T) {
 	// the word "free" is in the pricing page, but the claim's own page is the pricing page: "no free trial" is not there
 	if l := lineFor(ls, "C-003", "quote.in-source", 1); l == nil || l.Outcome != "NOT_SUPPORTED" || l.Finding != "quote-absent" {
 		t.Fatalf("C-003's quote line: %+v", l)
+	}
+}
+
+// A web page with no saved HTML still goes as its corpus text, as text/plain.
+func TestAuditWitnessPageWithoutSavedHTMLSendsCorpusText(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	if err := os.RemoveAll(filepath.Join(e.run, "sources")); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	pages := f.checksOf("match.text")
+	if len(pages) == 0 {
+		t.Fatal("no match.text call")
+	}
+	if ev := pages[0].Evidence[0]; ev.Kind != "object" || ev.MediaType != "text/plain" || ev.Name != "example.com-index.html.txt" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %+v", ev)
+	}
+}
+
+// A saved HTML over the object cap falls back to the corpus text; it does not fail the call.
+func TestAuditWitnessSavedHTMLOverTheCapFallsBackToCorpusText(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	big := bytes.Repeat([]byte("a"), auditMaxObject+1)
+	if err := os.WriteFile(filepath.Join(e.run, "sources", "example.com-index.html"), big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t)
+	index := readFile(t, filepath.Join(e.run, "corpus", "example.com-index.html.txt"))
+	pages := f.checksOf("match.text")
+	if len(pages) == 0 {
+		t.Fatal("no match.text call")
+	}
+	if ev := pages[0].Evidence[0]; ev.MediaType != "text/plain" || ev.Name != "example.com-index.html.txt" || string(ev.Bytes) != index {
+		t.Fatalf("match.text submitted item: %+v", ev)
 	}
 }
 
@@ -586,16 +628,10 @@ func TestAuditWitnessJudgeCitesThePageObservationByItsID(t *testing.T) {
 	if c3.Assertion != false || len(c3.Evidence) != 2 {
 		t.Fatalf("C-003: %+v", c3)
 	}
-	// the name ties the window to the whole saved copy, the same bytes match.text sent for that page
-	var pricingSent []byte
-	for _, p := range f.checksOf("match.text") {
-		if p.Evidence[1].URL == "https://example.com/pricing" {
-			pricingSent = p.Evidence[0].Bytes
-		}
-	}
-	whole := sha256.Sum256(pricingSent)
+	// the name ties the window to the whole saved corpus text
+	whole := sha256.Sum256([]byte(pricing))
 	wantName := "example.com-pricing.html.txt#L3-L3 sha256:" + hex.EncodeToString(whole[:])
-	if ev := c3.Evidence[0]; ev.Kind != "object" || ev.Name != wantName || string(ev.Bytes) != lineWindow(pricing, 3, 3) || string(pricingSent) != pricing {
+	if ev := c3.Evidence[0]; ev.Kind != "object" || ev.Name != wantName || string(ev.Bytes) != lineWindow(pricing, 3, 3) {
 		t.Fatalf("C-003's own-page side: %+v (want %q, line 3: %q)", ev, wantName, lineWindow(pricing, 3, 3))
 	}
 	if ev := c3.Evidence[1]; ev.Kind != "observation" || ev.ID != indexObs {
