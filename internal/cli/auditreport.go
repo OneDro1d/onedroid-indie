@@ -29,6 +29,9 @@ type reportData struct {
 	lines    []witnessLine
 	sel      *auditSelection // nil: the run was never ranked or selected
 	rank     map[string]auditRankItem
+	breaker  map[string][]breakerRow // the second question's answers, by claim (auditbreaker.go)
+	revised  map[string]revisedRow   // what a claim's author did when it came back (auditrevise.go)
+	history  map[string][]historyRow // every step after the witness, by claim (a fact's under its claim)
 }
 
 func loadReport(runDir string) (*reportData, error) {
@@ -54,10 +57,20 @@ func loadReport(runDir string) (*reportData, error) {
 	for _, v := range vs {
 		d.verdicts[v.ID] = v
 	}
+	if d.revised, err = loadRevisions(runDir); err != nil {
+		return nil, fmt.Errorf("askback/revised.jsonl: %v", err)
+	}
+	if d.history, err = loadHistory(runDir); err != nil {
+		return nil, fmt.Errorf("askback/history.jsonl: %v", err)
+	}
+	d.addFacts()
 	if d.lines, err = readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl")); err != nil {
 		return nil, fmt.Errorf("no witness.jsonl (run onedroid audit witness first): %v", err)
 	}
 	d.lines = settleLines(d.claims, d.verdicts, d.lines, reportEvidence(runDir, set, d.lines))
+	if d.breaker, err = loadBreaker(runDir); err != nil {
+		return nil, fmt.Errorf("askback/breaker.jsonl: %v", err)
+	}
 	return d, nil
 }
 
@@ -139,7 +152,9 @@ func (d *reportData) nodes() []reportNode {
 	// totals
 	verdicts := map[string]int{}
 	for _, c := range d.claims {
-		verdicts[verdictOf(d, c.ID)]++
+		if c.Parent == "" {
+			verdicts[verdictOf(d, c.ID)]++
+		}
 	}
 	var vnames []string
 	for k := range verdicts {
@@ -191,6 +206,9 @@ func (d *reportData) nodes() []reportNode {
 		}
 		totals = append(totals, "witness, "+m+": "+strings.Join(parts, ", "))
 	}
+	if line := d.breakerTotals(); line != "" {
+		totals = append(totals, line)
+	}
 	if superseded > 0 {
 		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict, a claim's words, its evidence or the selection changed; not counted above, their credits are counted below)", superseded))
 	}
@@ -205,6 +223,9 @@ func (d *reportData) nodes() []reportNode {
 	// claims
 	n = append(n, reportNode{kind: "h2", text: "Claims"})
 	for _, c := range d.claims {
+		if c.Parent != "" {
+			continue // a fact is shown under its claim
+		}
 		n = append(n, reportNode{kind: "h3", text: c.ID})
 		n = append(n, reportNode{kind: "p", text: "Claim: " + c.Claim})
 		where := "no saved page named"
@@ -216,6 +237,12 @@ func (d *reportData) nodes() []reportNode {
 			facts = append(facts, fmt.Sprintf("rank: %d of %d listed", r.Rank, d.sel.Listed), "importance: "+r.Importance, "why: "+r.Why)
 		}
 		facts = append(facts, "where: "+where, "argus verdict: "+verdictOf(d, c.ID))
+		if b, ok := d.breakerNow(c.ID); ok && b.red() {
+			facts = append(facts, "result: RED (the witness and the second agent disagree)")
+		}
+		if line := d.splitResult(c.ID); line != "" {
+			facts = append(facts, line)
+		}
 		n = append(n, reportNode{kind: "ul", rows: cells(facts)})
 		var rows [][]string
 		for _, l := range d.lines {
@@ -252,6 +279,8 @@ func (d *reportData) nodes() []reportNode {
 			continue
 		}
 		n = append(n, reportNode{kind: "table", rows: append([][]string{{"call", "outcome", "statement", "link"}}, rows...)})
+		n = append(n, d.breakerNodes(c.ID)...)
+		n = append(n, d.revisionNodes(c.ID)...)
 	}
 	return n
 }
@@ -264,8 +293,15 @@ func cells(items []string) [][]string {
 	return out
 }
 
+// unprovenLabel is the verdict of an evidenced claim the witness could not tell whose author, asked, marked it unproven
+// (D104 A): its state after the ask-back, which the totals count, as the register's verdict "unproven" does.
+const unprovenLabel = "UNPROVEN (its author's answer)"
+
 func verdictOf(d *reportData, id string) string {
 	if v, ok := d.verdicts[id]; ok && v.Verdict != "" {
+		if rev, sent := d.revised[id]; sent && rev.Action == "unproven" && v.Verdict == "EVIDENCED" {
+			return unprovenLabel
+		}
 		return v.label()
 	}
 	return "none"

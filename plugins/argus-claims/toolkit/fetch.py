@@ -42,6 +42,9 @@ import time
 import urllib.parse
 import zlib
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
+
 USER_AGENT = "Mozilla/5.0 (compatible; ArgusClaims/1.0; +https://onedroid.ai/evidence/method)"
 ROBOTS_AGENT = "ArgusClaims"
 MAX_REDIRECTS = 3
@@ -566,7 +569,7 @@ def fetch_repo(run_dir, source, fetcher, taken, sleep=time.sleep, now=time.time)
         m = REPO_FORM.fullmatch(full) if isinstance(full, str) else None
         if not m or m["ref"] is not None or m["repo"] in (".", ".."):
             raise Refused("bad-response")
-        (run / "sources" / "github-repo.json").write_bytes(body)  # a reserved name: fetch_sources never gives it to a page
+        CT.write_bytes(run / "sources" / "github-repo.json", body)  # a reserved name: fetch_sources never gives it to a page
         ref = ref or info.get("default_branch")
         if not isinstance(ref, str) or not _ref_ok(ref):
             raise Refused("bad-response")
@@ -590,7 +593,7 @@ def fetch_repo(run_dir, source, fetcher, taken, sleep=time.sleep, now=time.time)
             n += 1
             copy = f"{m['repo']}-{stem}-{n}{suffix}"
         taken.add(copy)
-        (run / "sources" / copy).write_bytes(readmes[0].read_bytes())
+        CT.write_bytes(run / "sources" / copy, readmes[0].read_bytes())
     return entries, {"source": source, "full_name": full, "commit": commit, "files": tree["files"], "bytes": tree["bytes"],
                      "skipped": tree["skipped"][:SKIPPED_LISTED], "skipped_count": len(tree["skipped"])}
 
@@ -693,6 +696,7 @@ def fetch_sources(run_dir, sources, fetcher):
                     hosts.add(FILE_HOST)
                     if key in cache:
                         continue  # a stored response is never read again
+                    CT.check_source_file(source["file"])  # onedroid audit: only the file its sources file lists
                     data, error = read_file(source["file"])
                     if error:
                         cache[key] = {"status": f"error:{error}"}
@@ -700,9 +704,9 @@ def fetch_sources(run_dir, sources, fetcher):
                     base = os.path.basename(source["file"])
                     ext = FILE_EXTENSIONS.get(os.path.splitext(base)[1].lower(), "txt")
                     name = snapshot_name(FILE_HOST, base, ext, taken)
-                    (run / "sources" / name).write_bytes(data)
+                    CT.write_bytes(run / "sources" / name, data)
                     digest = hashlib.sha256(data).hexdigest()
-                    (run / "http-bodies" / digest).write_bytes(data)
+                    CT.write_bytes(run / "http-bodies" / digest, data)
                     cache[key] = {"status": 200, "sha256": digest, "bytes": len(data)}
                 elif "social_profile" in source:
                     cache.setdefault(f"social:{source['social_profile']}", {"status": "error:platform-not-supported"})
@@ -725,22 +729,21 @@ def fetch_sources(run_dir, sources, fetcher):
             elif got["status"] == 200:
                 parts = urllib.parse.urlsplit(url)
                 name = snapshot_name(parts.hostname, parts.path, extension(got["content_type"]), taken)
-                (run / "sources" / name).write_bytes(got["body"])
+                CT.write_bytes(run / "sources" / name, got["body"])
             cache[url] = entry
     finally:
         for body in fetcher.bodies:
             path = run / "http-bodies" / hashlib.sha256(body).hexdigest()
             if not path.exists():
-                path.write_bytes(body)
+                CT.write_bytes(path, body)
         fetcher.bodies.clear()
-        cache_path.write_text(json.dumps(cache, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        CT.write_text(cache_path, json.dumps(cache, indent=1, sort_keys=True) + "\n", "utf-8")
         lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  sources/{p.name}"
                  for p in (run / "sources").iterdir() if p.is_file()]
-        (run / "sources.sha256").write_text("".join(l + "\n" for l in sorted(lines, key=lambda l: l.split("  ", 1)[1])),
-                                            encoding="utf-8")
-        with open(run / "fetch-log.jsonl", "a", encoding="utf-8") as log:
-            for row in fetcher.log:
-                log.write(json.dumps({"run_id": meta.get("run_id"), **row}, sort_keys=True) + "\n")
+        CT.write_text(run / "sources.sha256", "".join(l + "\n" for l in sorted(lines, key=lambda l: l.split("  ", 1)[1])),
+                      "utf-8")
+        CT.append_text(run / "fetch-log.jsonl", "".join(json.dumps({"run_id": meta.get("run_id"), **row}, sort_keys=True) + "\n"
+                                                         for row in fetcher.log), "utf-8")
         fetcher.log.clear()
         meta["hosts"] = sorted(set(meta.get("hosts", [])) | hosts)
         # encoded first, then written whole to a temporary file that replaces run.json: a value UTF-8 can't hold, or a
@@ -748,7 +751,10 @@ def fetch_sources(run_dir, sources, fetcher):
         data = (json.dumps(meta, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
         tmp = run / f".run.json.{os.getpid()}.tmp"
         try:
-            tmp.write_bytes(data)
+            if os.path.lexists(tmp):
+                os.unlink(tmp)  # a name planted at the temporary file's place, a link included, is removed, never written
+            with open(tmp, "xb") as out:  # created new: never through a link
+                out.write(data)
             os.replace(tmp, meta_path)
         except BaseException:
             if tmp.exists():

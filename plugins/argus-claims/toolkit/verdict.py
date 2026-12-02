@@ -13,9 +13,13 @@ default. Stdlib only. Nothing here says true or false.
 import argparse
 import collections
 import json
+import os
 import pathlib
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 
 VERDICTS = ("EVIDENCED", "CONTRADICTED", "NO EVIDENCE PUBLISHED")
 PRIVATE = "EVIDENCE PRIVATE"
@@ -146,7 +150,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     rows = load_run(a.run_dir, a.low_rule)
     if a.out:
-        pathlib.Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        CT.write_text(a.out, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
     print(json.dumps(counts(rows)))
     return 0
 

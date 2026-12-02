@@ -33,8 +33,24 @@ class PublishedSchemaInStep(unittest.TestCase):
         self.assertEqual(schema["required"], list(R.REQUIRED))
         self.assertEqual(list(schema["properties"]), list(R.REQUIRED) + list(R.OPTIONAL))
         self.assertEqual(schema["properties"]["schema"]["const"], R.SCHEMA)
-        self.assertEqual(schema["properties"]["verdict"]["enum"], list(R.VERDICT_WORDS.values()))
+        self.assertEqual(schema["properties"]["verdict"]["enum"], list(R.VERDICT_ENUM))  # grading's words, then unproven
         self.assertEqual(schema["properties"]["confidence"]["const"], "low")
+
+
+class PublicSource(unittest.TestCase):
+    """A file run's register names the file by its base name: the absolute path would show the owner's home folder and
+    user name in a published report (trilix, 2 Dec 2026). URLs are unchanged."""
+
+    def test_a_file_source_keeps_only_its_base_name(self):
+        self.assertEqual(R.public_source("file:///home/u/my%20notes/d104-test-page.md"), "file://d104-test-page.md")
+
+    def test_a_url_is_unchanged(self):
+        self.assertEqual(R.public_source("https://ex.com/a/b"), "https://ex.com/a/b")
+
+    def test_the_row_builder_never_writes_a_raw_source(self):
+        src = pathlib.Path(TOOLKIT, "register.py").read_text(encoding="utf-8")
+        self.assertNotIn('"source": first["url"]', src)
+        self.assertNotIn('"source": s["url"]', src)
 
 
 class Validation(unittest.TestCase):
@@ -49,11 +65,16 @@ class Validation(unittest.TestCase):
         row = self.good()
         row.update(verdict="contradicted", confidence="low")
         R.validate_row(row)
+        # a local file's run (onedroid audit <file>): its source is file:// and the path, as fetch caches it. Refused
+        # before 2 Dec 2026, so every file audit stopped at merge (real run a-20261202T141835).
+        row = self.good()
+        row["source"] = "file:///home/u/notes.md"
+        R.validate_row(row)
 
     def test_each_kind_of_bad_row_fails(self):
         bad = [("verdict", "EVIDENCED"), ("verdict", "true"), ("sha256", "abc"), ("id", "X-1"),
                ("schema", "argus-claims/register@2"), ("confidence", "high"),
-               ("refs", [{"pass": "judge", "ref": "x"}])]
+               ("refs", [{"pass": "judge", "ref": "x"}]), ("source", "ftp://ex.com/"), ("source", "/home/u/notes.md")]
         for field, value in bad:
             row = self.good()
             row[field] = value

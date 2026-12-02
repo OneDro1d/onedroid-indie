@@ -935,7 +935,8 @@ class GradeRun(Base):
                                   "schemas/answer.schema.json",
                                   # amends 's "it gains no resources": the plugin files, as resources
                                   ".claude-plugin/plugin.json", "hooks/hooks.json", "skills/run/SKILL.md",
-                                  "agents/lister.md", "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md"})
+                                  "agents/lister.md", "agents/ranker.md", "agents/prover.md", "agents/disprover.md", "agents/holdout.md",
+                                  "agents/breaker.md", "agents/reviser.md"})
         code = ("import json, sys; sys.path.insert(0, %r); import grade_request as R, grade_loop as L; "
                 "print(json.dumps([R.preamble(), R.rules('prove', 'Acme', 'acme.example'), R.answer_schema(), "
                 "L.prompt_sha256('prove', 'high'), R.__file__]))") % str(alone / "argus-claims.pyz")

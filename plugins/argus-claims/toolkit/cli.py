@@ -16,6 +16,8 @@ the plugin's: plugin check, plugin status, and grade launched --from-hook.
     python3 -I argus-claims.pyz grade accept --from-hook (the SubagentStop hook's JSON on stdin; never exits 2)
     python3 -I argus-claims.pyz grade finish <run>
     python3 -I argus-claims.pyz holdout draw <run> [--header-only] | holdout accept <run> <report.json>
+    python3 -I argus-claims.pyz askback ask <run> | askback draw <run> [--header-only] | askback accept <run> <report.json> (after the witness)
+    python3 -I argus-claims.pyz revise draw <run> [--header-only] | revise accept <run> <report.json> (after askback)
     python3 -I argus-claims.pyz tools serve --runs-root DIR (an MCP server on stdio)
     python3 -I argus-claims.pyz gates <run> [--baseline DIR] [--previous DIR] [--flip-rate X]
     python3 -I argus-claims.pyz merge <run> [--baseline DIR]
@@ -44,6 +46,7 @@ import threading
 import zipimport
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import askback  # noqa: E402
 import claims_harness  # noqa: E402
 import corpus  # noqa: E402
 import fetch  # noqa: E402
@@ -108,7 +111,9 @@ def _holdable(value):
 def _target(run_arg):
     """The folder init writes: the parent as the OS resolves it (symlinks and `..` followed), then the last part. So
     `link/../run` is the folder every other command reads, and `new/..` is the folder it ends in (review 13 rounds 2
-    and 3), not one that only exists on paper."""
+    and 3), not one that only exists on paper. Under ARGUS_CLAIMS_RUNS_ROOT (onedroid audit sets it) the folder must be a
+    direct child of that root: the same check preflight makes for every other command."""
+    session.check_run_root(run_arg)
     path = pathlib.Path(run_arg)
     prefix = pathlib.Path(path.anchor or ".")
     for part in path.parts[1:] if path.anchor else path.parts:
@@ -184,6 +189,7 @@ def cmd_init(a):
         previous = session.check_previous(a.previous_run, a.domain)
     elif a.no_previous_run:
         previous = "none"
+    session.check_init_sources(a.sources)  # under onedroid audit: only the sources file Go wrote
     sources_bytes, sources = _read_json(a.sources, "sources", "INPUT_INVALID")
     if not isinstance(sources, list) or not 1 <= len(sources) <= SOURCES_MAX:
         raise Refusal("INPUT_INVALID", f"sources: a JSON list of 1-{SOURCES_MAX} sources")
@@ -349,6 +355,38 @@ def cmd_holdout_draw(a):
     """: the drawn ids on a holdout lease, and the holdout agent's task (or,, its header)."""
     line = _stage("holdout draw", lambda _argv: session.holdout_draw(a.run), None)
     print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_askback_ask(a):
+    """The whole breaker step through OpenRouter (OPENROUTER_API_KEY); NO_BREAKER_KEY without one."""
+    print(json.dumps(_stage("askback ask", lambda _argv: askback.ask(a.run), None)))
+    return 0
+
+
+def cmd_askback_draw(a):
+    """The claims the breaker is asked about, on a lease, and its task (or its header); unit null: none to ask."""
+    line = _stage("askback draw", lambda _argv: askback.draw(a.run), None)
+    print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_askback_accept(a):
+    """The breaker's answer, checked, into askback/breaker.jsonl."""
+    print(json.dumps(_stage("askback accept", lambda _argv: askback.accept(a.run, a.report), None)))
+    return 0
+
+
+def cmd_revise_draw(a):
+    """The can't-tells sent back to their author, on a lease, and its task (or its header); unit null: none."""
+    line = _stage("revise draw", lambda _argv: askback.revise_draw(a.run), None)
+    print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_revise_accept(a):
+    """The author's answer, every quote checked, into askback/revised.jsonl."""
+    print(json.dumps(_stage("revise accept", lambda _argv: askback.revise_accept(a.run, a.report), None)))
     return 0
 
 
@@ -573,6 +611,30 @@ def parser():
     p.add_argument("run")
     p.add_argument("report", help='a JSON file: {"rows": [{"id", "prove": [...], "disprove": [...]}]}')
     p.set_defaults(func=cmd_holdout_accept)
+    p = sub.add_parser("askback", help="the breaker: the second question each witness answer gets")
+    asks = p.add_subparsers(dest="askback_command", required=True)
+    p = asks.add_parser("ask", help="draw, ask a model of another maker through OpenRouter (OPENROUTER_API_KEY), "
+                                    "accept; NO_BREAKER_KEY without a key")
+    p.add_argument("run")
+    p.set_defaults(func=cmd_askback_ask)
+    p = asks.add_parser("draw", help="the claims to ask, on a lease, and the breaker's task")
+    p.add_argument("run")
+    p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
+    p.set_defaults(func=cmd_askback_draw)
+    p = asks.add_parser("accept", help="check the breaker's answer and add it to askback/breaker.jsonl")
+    p.add_argument("run")
+    p.add_argument("report", help='a JSON file: {"rows": [{"id", "facts": [...], "not_shown", "note"}]}')
+    p.set_defaults(func=cmd_askback_accept)
+    p = sub.add_parser("revise", help="the loop: a can't-tell goes back to its author with what is missing")
+    revs = p.add_subparsers(dest="revise_command", required=True)
+    p = revs.add_parser("draw", help="the claims to send back, on a lease, and the reviser's task")
+    p.add_argument("run")
+    p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
+    p.set_defaults(func=cmd_revise_draw)
+    p = revs.add_parser("accept", help="check the reviser's answer and add it to askback/revised.jsonl")
+    p.add_argument("run")
+    p.add_argument("report", help='a JSON file: {"rows": [{"id", "action", "facts", "refs", "wording", "note"}]}')
+    p.set_defaults(func=cmd_revise_accept)
     p = sub.add_parser("fetch", help="fetch the sources through the egress guard (fetch.py)")
     p.add_argument("run")
     p.add_argument("--extra-blocked", action="append", default=[], metavar="CIDR")

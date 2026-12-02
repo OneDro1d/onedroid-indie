@@ -15,9 +15,11 @@ import hashlib
 import json
 import os
 import pathlib
+
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import fetch  # noqa: E402
 import locate as L  # noqa: E402
 
@@ -149,7 +151,7 @@ def export(run_dir, rules=None):
         count = len(lines) - (lines[-1] == "")
         texts = _line_texts(source)
         data = ("\n".join(texts.get(n, "") for n in range(1, count + 1)) + "\n").encode("utf-8")
-        (out / f"{name}.txt").write_bytes(data)
+        CT.write_bytes(out / f"{name}.txt", data)
         index.append({"file": name, "url": urls.get(digest), "sha256": hashlib.sha256(data).hexdigest()})
-    (out / "index.json").write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    CT.write_text(out / "index.json", json.dumps(index, indent=1, ensure_ascii=False) + "\n", "utf-8")
     return len(index)

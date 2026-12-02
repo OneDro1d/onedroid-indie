@@ -24,6 +24,7 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import corpus as C  # noqa: E402
 import fetch as F  # noqa: E402
 import gate as K  # noqa: E402
@@ -59,12 +60,9 @@ LEASE_GONE = "lease expired or unknown: stop and answer with what you have"
 TOOL_LIMIT = "tool limit reached, answer now"
 
 
-class Refusal(Exception):
-    """`<CODE>: <detail>`, exit 3, nothing changed ."""
-
-    def __init__(self, code, detail):
-        super().__init__(code, detail)
-        self.code, self.detail = code, detail
+Refusal = CT.Refusal  # `<CODE>: <detail>`, exit 3, nothing changed ; defined in containment.py so fetch.py can raise it
+check_run_root = CT.check_run_root
+check_init_sources = CT.check_init_sources
 
 
 def _now():
@@ -80,7 +78,9 @@ def _name(run_arg):
 
 
 def preflight(run_arg):
-    """run.json's checks, in order . Returns it."""
+    """run.json's checks, in order . Returns it. Before them all: with ARGUS_CLAIMS_RUNS_ROOT set (onedroid audit sets
+    it) the run must be a direct child of that folder, so no command that takes a run can work in another one."""
+    check_run_root(run_arg)
     run = pathlib.Path(run_arg)
     path = run / "run.json"
     try:
@@ -178,7 +178,10 @@ def _write_run_json(run, meta):
     data = (json.dumps(meta, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
     tmp = run / f".run.json.{os.getpid()}.tmp"
     try:
-        tmp.write_bytes(data)
+        if os.path.lexists(tmp):
+            os.unlink(tmp)  # a name planted at the temporary file's place, a link included, is removed, never written
+        with open(tmp, "xb") as out:  # created new: never through a link
+            out.write(data)
         os.replace(tmp, run / "run.json")
     except BaseException:
         if tmp.exists():
@@ -828,7 +831,8 @@ def _from_corpus(refused):
 
 def check_previous(dir_arg, domain):
     """: DIR holds a run.json whose domain is `domain` and a claims.jsonl that grade_request.claims reads.
-    Returns DIR's real absolute path."""
+    Returns DIR's real absolute path. Under ARGUS_CLAIMS_RUNS_ROOT it too must be a run folder of that root."""
+    check_run_root(dir_arg)
     prev = pathlib.Path(dir_arg)
     try:
         meta = json.loads((prev / "run.json").read_text(encoding="utf-8"))
@@ -1178,11 +1182,10 @@ def prefetch(run_arg, fetcher=None):
                 T._write(run, path, body)
         if isinstance(getattr(fetcher, "bodies", None), list):
             fetcher.bodies.clear()
-        cache_path.write_text(json.dumps(cache, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        CT.write_text(cache_path, json.dumps(cache, indent=1, sort_keys=True) + "\n", "utf-8")
         rows = list(fetcher.log) if logged else extra
-        with open(run / "fetch-log.jsonl", "a", encoding="utf-8") as log:
-            for row in rows:
-                log.write(json.dumps({"run_id": meta.get("run_id"), **row}, sort_keys=True) + "\n")
+        CT.append_text(run / "fetch-log.jsonl", "".join(json.dumps({"run_id": meta.get("run_id"), **row}, sort_keys=True) + "\n"
+                                                         for row in rows), "utf-8")
         if logged and isinstance(fetcher.log, list):
             fetcher.log.clear()
     return len(todo)
@@ -1578,8 +1581,7 @@ def launched_from_hook(stdin_text):
         path.parent.mkdir(exist_ok=True)
         if path.is_file():
             RUN._drop_torn(path)  # step 5: a write cut short leaves a line with no newline (as )
-        with open(path, "ab") as fh:
-            fh.write(RUN._dump(row) + b"\n")
+        CT.append_bytes(path, RUN._dump(row) + b"\n")
     return "RECORDED"
 
 

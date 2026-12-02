@@ -12,9 +12,11 @@ import collections
 import json
 import os
 import pathlib
+
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import verdict as V  # noqa: E402
 
 
@@ -88,9 +90,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     m = movement_between(a.baseline, a.new, a.low_rule)
     if a.json:
-        pathlib.Path(a.json).write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+        CT.write_text(a.json, json.dumps(m, indent=1) + "\n", "utf-8")
     if a.md:
-        pathlib.Path(a.md).write_text(to_markdown(m), encoding="utf-8")
+        CT.write_text(a.md, to_markdown(m), "utf-8")
     print(json.dumps({k: (len(v) if isinstance(v, list) else v) for k, v in m.items() if k != "moved"}))
     return 0
 

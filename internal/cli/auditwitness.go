@@ -65,6 +65,7 @@ type auditClaim struct {
 		URL     string `json:"url"`
 		Locator string `json:"locator"`
 	} `json:"sources"`
+	Parent string `json:"parent,omitempty"` // a fact a claim was split into (auditrevise.go): the claim's id
 }
 
 type auditRef struct {
@@ -217,6 +218,9 @@ func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
 	for _, row := range idx {
 		r.index[row.File] = row
 	}
+	if err := r.applyRevisions(); err != nil {
+		return nil, err
+	}
 	for _, c := range r.claims {
 		if f := claimFile(c); f != "" && !containsStr(r.pageOrder, f) {
 			r.pageOrder = append(r.pageOrder, f)
@@ -292,7 +296,7 @@ func (r *auditRunData) writeClaimRows() error {
 	var buf bytes.Buffer
 	for _, c := range r.claims {
 		file := claimFile(c)
-		if file == "" {
+		if file == "" || c.Parent != "" { // a fact is not the page's words
 			continue
 		}
 		row := struct {
@@ -918,6 +922,14 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 					items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindObservation, ObservationID: obs})
 					asked = append(asked, "observation "+obs)
 				}
+				continue
+			}
+			// a web page's saved copy goes only as the witness's own observation, which exists only when match.text found
+			// the saved copy equal to the live page. Sending the saved lines instead would let an edited copy reach the
+			// judge exactly when the page check found it differs (trilix, 2 Dec 2026). A local file has no live page: its
+			// saved lines go, and the report's limits say nothing outside the session pins them.
+			if u := r.pageURL(file); strings.HasPrefix(u, "http") {
+				why = append(why, "the saved copy of "+cutRunes(u, 80)+" was not confirmed against the live page, so its lines are not sent")
 				continue
 			}
 			b, err := r.corpusText(file)

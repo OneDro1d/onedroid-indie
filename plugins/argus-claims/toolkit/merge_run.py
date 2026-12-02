@@ -12,9 +12,11 @@ import collections
 import json
 import os
 import pathlib
+
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
 import register as R  # noqa: E402
 import todo as T  # noqa: E402
 import verdict as V  # noqa: E402
@@ -50,6 +52,15 @@ def is_source_row(line):
     return line.startswith(("| https://", "| file://"))
 
 
+def public_source_row(line):
+    """A sources-table row as report.md shows it: its first cell through register.public_source, so a local file is named
+    by its base name and not by the absolute path (the owner's home folder and user name)."""
+    cells = line.split("|")
+    if len(cells) > 2:
+        cells[1] = " " + R.public_source(cells[1].strip()) + " "
+    return "|".join(cells)
+
+
 def report(run_dir, low_rule="confidence-field"):
     d = pathlib.Path(run_dir)
     run = V.load_json(d / "run.json")
@@ -73,7 +84,8 @@ def report(run_dir, low_rule="confidence-field"):
     by_class = collections.defaultdict(collections.Counter)
     for r in rows:
         by_class[claims[r["id"]]["checkability"]][column(r)] += 1
-    src_rows = [l for l in (d / "claims.md").read_text(encoding="utf-8").splitlines() if is_source_row(l)]
+    src_rows = [public_source_row(l) for l in (d / "claims.md").read_text(encoding="utf-8").splitlines()
+                if is_source_row(l)]
 
     def of(verdict):
         return [r["id"] for r in rows if r["verdict"] == verdict]
@@ -148,7 +160,7 @@ def build_files(run_dir, run_id, domain, low_rule="confidence-field"):
 def merge_run(run_dir, out_dir, run_id, domain, low_rule="confidence-field"):
     files, rows = build_files(run_dir, run_id, domain, low_rule)
     for name, data in files.items():
-        (pathlib.Path(out_dir) / name).write_bytes(data)
+        CT.write_bytes(pathlib.Path(out_dir) / name, data)
     return V.counts(rows)
 
 

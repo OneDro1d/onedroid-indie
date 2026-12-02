@@ -44,6 +44,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import containment as CT  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 USER_AGENT = "Mozilla/5.0 (claims-harness; GET only)"
 HTTP_TIMEOUT = 10
@@ -467,8 +470,7 @@ class HttpClient:
         return row
 
     def save(self):
-        with open(self.cache_path, "w", encoding="utf-8") as f:
-            json.dump(self.cache, f, indent=1, sort_keys=True)
+        CT.write_text(self.cache_path, json.dumps(self.cache, indent=1, sort_keys=True), "utf-8")
 
 
 class RedirectRefused(Exception):
@@ -881,7 +883,9 @@ def run_check(run_dir, offline=False, fetch=None):
     data = "".join(jsonl_line(r) for r in rows).encode("utf-8")
     tmp = os.path.join(run_dir, ".checks.jsonl.%d.tmp" % os.getpid())
     try:
-        with open(tmp, "wb") as f:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)  # a name planted at the temporary file's place, a link included, is removed, never written
+        with open(tmp, "xb") as f:  # created new: never through a link
             f.write(data)
         os.replace(tmp, out)
     except BaseException:
@@ -923,8 +927,7 @@ def write_summary(run_dir, rows, run, repo_present, http):
     types = Counter(t for r in rows for t in r["types"])
     lines += ["", "types: " + ", ".join(f"{t} {n}" for t, n in sorted(types.items()))]
     path = os.path.join(run_dir, "checks-summary.md")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    CT.write_text(path, "\n".join(lines) + "\n", "utf-8")
     return path
 
 
@@ -972,14 +975,12 @@ def run_prompt(kind, run_dir):
     out = os.path.join(run_dir, f"prompt-{kind}.md")
     if len(base) + len(block) + 2 > PROMPT_LIMIT:
         side = os.path.join(run_dir, "checks-for-prompt.md")
-        with open(side, "w", encoding="utf-8") as f:
-            f.write(block)
+        CT.write_text(side, block, "utf-8")
         text = (base + "\n\n## Check results\n\n" + GRADE_SENTENCE + f"\nThe per-claim check results are in {side} "
                 "(one `### C-nnn` section per claim); read a claim's section before searching for it.\n")
     else:
         text = base + "\n\n" + block
-    with open(out, "w", encoding="utf-8") as f:
-        f.write(text)
+    CT.write_text(out, text, "utf-8")
     return out
 
 

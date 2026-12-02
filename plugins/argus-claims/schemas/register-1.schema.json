@@ -12,10 +12,10 @@
     "domain": {"type": "string", "minLength": 1},
     "id": {"type": "string", "pattern": "^C-[0-9]{3,}$"},
     "text": {"type": "string", "minLength": 1, "description": "The claim, word for word as published; fragments joined by ' [...] '."},
-    "source": {"type": "string", "pattern": "^http", "description": "URL of the first place the claim appears (source order)."},
+    "source": {"type": "string", "pattern": "^(http|file://)", "description": "URL of the first place the claim appears (source order); file:// and the path for a local file."},
     "locator": {"type": "string", "minLength": 1, "description": "File and lines in that source's snapshot, with page and heading."},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 of that source's snapshot."},
-    "verdict": {"enum": ["evidenced", "contradicted", "no_evidence_published", "evidence_private"]},
+    "verdict": {"enum": ["evidenced", "contradicted", "no_evidence_published", "evidence_private", "unproven"], "description": "unproven: an evidenced claim the witness could not tell, whose author was asked and marked it unproven (added within @1)."},
     "ruled": {"type": "boolean", "description": "True when a reviewer's ruling set the verdict."},
     "refs": {
       "type": "array",
@@ -60,6 +60,11 @@
       "minItems": 1,
       "items": {"type": "string", "pattern": "\\S"},
       "description": "Present only on an evidenced row no ruling set whose prove pass found no evidence for these clauses, each word for word from the claim: evidenced in part."
+    },
+    "missing": {
+      "type": "string",
+      "pattern": "[A-Za-z0-9]",
+      "description": "Present only with verdict unproven, when a fact was named: the fact of the claim the evidence does not show, as the second agent named it."
     }
   }
 }

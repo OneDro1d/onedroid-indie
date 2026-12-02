@@ -50,6 +50,7 @@ func acStart(t *testing.T, python, claude string, claudeExit int) *acEnv {
 	if claude != "" {
 		fakeScript(t, e.bin, "claude", `for a in "$@"; do printf '%s\n' "$a"; done > "`+e.args+`"
 pwd > "`+e.args+`.pwd"
+printf '%s\n' "ARGUS_CLAIMS_RUNS_ROOT=$ARGUS_CLAIMS_RUNS_ROOT" "ARGUS_CLAIMS_SOURCES=$ARGUS_CLAIMS_SOURCES" > "`+e.args+`.env"
 exit `+string(rune('0'+claudeExit)))
 	}
 	t.Setenv("PATH", e.bin)
@@ -79,6 +80,34 @@ func (e *acEnv) claudeArgs(t *testing.T) []string {
 		t.Fatalf("claude did not run: %v", err)
 	}
 	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+}
+
+// claudeEnv is the environment the fake claude was started with, as a map.
+func (e *acEnv) claudeEnv(t *testing.T) map[string]string {
+	t.Helper()
+	b, err := os.ReadFile(e.args + ".env")
+	if err != nil {
+		t.Fatalf("claude did not record its environment: %v", err)
+	}
+	m := map[string]string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if k, v, ok := strings.Cut(l, "="); ok {
+			m[k] = v
+		}
+	}
+	return m
+}
+
+// wantContainment checks the two variables that tie the toolkit to this run's folder and sources file.
+func (e *acEnv) wantContainment(t *testing.T, runs, id string) {
+	t.Helper()
+	env := e.claudeEnv(t)
+	if env["ARGUS_CLAIMS_RUNS_ROOT"] != runs {
+		t.Errorf("ARGUS_CLAIMS_RUNS_ROOT = %q, want %q", env["ARGUS_CLAIMS_RUNS_ROOT"], runs)
+	}
+	if want := filepath.Join(runs, id+".sources.json"); env["ARGUS_CLAIMS_SOURCES"] != want {
+		t.Errorf("ARGUS_CLAIMS_SOURCES = %q, want %q", env["ARGUS_CLAIMS_SOURCES"], want)
+	}
 }
 
 func (e *acEnv) claudeRan() bool {
@@ -182,17 +211,19 @@ func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := e.claudeArgs(t)
-	want := []string{"--plugin-dir", pluginDir, "--allowedTools",
+	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools",
+		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
 		"Bash(onedroid audit report *)",
-		"Edit(/" + runs + "/**)",
+		"Edit(/" + runs + "/r1/**)",
 		"--",
 		"/argus-claims:run new r1 example.com example.com " + filepath.Join(runs, "r1.sources.json") + " none none none"}
 	if strings.Join(a, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
 	}
+	e.wantContainment(t, runs, "r1")
 	if pwd := strings.TrimSpace(readFile(t, e.args+".pwd")); pwd != e.project {
 		// the shell may report the folder through a symbolic link
 		if real, _ := filepath.EvalSymlinks(e.project); pwd != real {
@@ -250,8 +281,15 @@ func TestAuditAFileRunHasDomainLocalAndPublisherFromTheFileName(t *testing.T) {
 		t.Fatalf("a file run with no flag: %v", set)
 	}
 	a := e.claudeArgs(t)
-	if got := a[len(a)-1]; !strings.HasPrefix(got, `/argus-claims:run new f1 local "draft notes.md" `) {
-		t.Fatalf("prompt %q: the domain is local and a publisher with a space is quoted", got)
+	if got := a[len(a)-1]; !strings.HasPrefix(got, `/argus-claims:run new f1 local.invalid "draft notes.md" `) {
+		t.Fatalf("prompt %q: the domain is local.invalid and a publisher with a space is quoted", got)
+	}
+	// The toolkit's init refuses a domain that isn't a host name with a dot (grade_request.py HOST, the lookahead for
+	// the 253-character limit left out: RE2 has none). "local" failed it, so `onedroid audit <file>` stopped at init in
+	// every release up to v0.4.0 (found by the real run of 2 Dec 2026, a-20261202T141440).
+	host := regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$`)
+	if !host.MatchString(fileDomain) {
+		t.Fatalf("the file domain %q is not a host name the toolkit accepts", fileDomain)
 	}
 	if code, _, _ := audit(t, "", "no-such-file.md"); code != 2 {
 		t.Fatalf("a file that is not there: %d", code)
@@ -409,18 +447,20 @@ func TestAuditResumeStartsClaudeOnTheRunWithTheSameTools(t *testing.T) {
 		t.Fatalf("resume: %d\n%s\n%s", code, out, errs)
 	}
 	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())
-	want := []string{"--plugin-dir", pluginDir, "--allowedTools",
+	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools",
+		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
 		"Bash(onedroid audit report *)",
-		"Edit(/" + runs + "/**)",
+		"Edit(/" + runs + "/r1/**)",
 		"-p",
 		"--",
 		"/argus-claims:run resume r1 none"}
 	if a := e.claudeArgs(t); strings.Join(a, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
 	}
+	e.wantContainment(t, runs, "r1")
 }
 
 func TestAuditResumeRefusesAMissingRunOrConsent(t *testing.T) {

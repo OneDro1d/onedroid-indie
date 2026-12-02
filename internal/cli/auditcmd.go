@@ -122,6 +122,11 @@ func auditCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // auditTarget is what is audited: its kind, what goes into the run's sources, the domain and the default publisher.
+// fileDomain is the domain a local file's run is given. The toolkit's init wants a host name with a dot
+// (grade_request.py HOST); ".invalid" is reserved for names that never resolve (RFC 2606), so it can't be mistaken for a
+// real publisher's domain. It was "local", which init refused, so a file audit stopped at its first step.
+const fileDomain = "local.invalid"
+
 type auditTarget struct {
 	kind, source, domain, publisher string
 }
@@ -146,7 +151,7 @@ func parseAuditTarget(arg string) (auditTarget, error) {
 	if err != nil || !fi.Mode().IsRegular() {
 		return auditTarget{}, fmt.Errorf("%q is neither an https address nor a file", arg)
 	}
-	return auditTarget{kind: "file", source: abs, domain: "local", publisher: filepath.Base(abs)}, nil
+	return auditTarget{kind: "file", source: abs, domain: fileDomain, publisher: filepath.Base(abs)}, nil
 }
 
 func validPublisher(p string) bool {
@@ -267,6 +272,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	fmt.Fprintf(stdout, "onedroid audit: run %s (%s), records %s. Starting Claude Code with the argus-claims plugin.\n",
 		id, target.kind, map[bool]string{true: "public", false: "private"}[settings.isPublic()])
 	cmd := exec.Command(claude, clArgs...)
+	cmd.Env = auditEnv(runs, id)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError
@@ -332,7 +338,8 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	}
 	prompt := strings.Join([]string{"/argus-claims:run", "resume", id, "none"}, " ")
 	fmt.Fprintf(stdout, "onedroid audit: resuming run %s. Starting Claude Code with the argus-claims plugin.\n", id)
-	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, prompt, *printMode)...)
+	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, id, prompt, *printMode)...)
+	cmd.Env = auditEnv(runs, id)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError
@@ -351,13 +358,31 @@ func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bo
 		publisher = `"` + publisher + `"`
 	}
 	prompt := strings.Join([]string{"/argus-claims:run", "new", id, domain, publisher, sources, "none", "none", "none"}, " ")
-	return claudeCommand(pluginDir, runs, prompt, print)
+	return claudeCommand(pluginDir, runs, id, prompt, print)
+}
+
+// auditEnv is the environment of the claude process: the machine's own, plus the two variables the toolkit reads to stay
+// inside this run (plugins/argus-claims/toolkit/containment.py). The Bash tool inherits it, and the toolkit the allow-listed
+// launcher rule starts runs there. Any value the machine already had for them is replaced.
+//   - ARGUS_CLAIMS_RUNS_ROOT: the runs folder; the toolkit takes only its direct children as run folders.
+//   - ARGUS_CLAIMS_SOURCES: the sources file written above; a file source is read only if that file lists it.
+func auditEnv(runs, id string) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "ARGUS_CLAIMS_RUNS_ROOT=") && !strings.HasPrefix(kv, "ARGUS_CLAIMS_SOURCES=") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "ARGUS_CLAIMS_RUNS_ROOT="+runs, "ARGUS_CLAIMS_SOURCES="+filepath.Join(runs, id+".sources.json"))
 }
 
 // claudeCommand is Claude Code's command line for one prompt to the run skill. The tools come one to an argument and the
 // prompt after "--": the option takes a list, and the prompt would be read as one more tool without it.
-func claudeCommand(pluginDir, runs, prompt string, print bool) []string {
+func claudeCommand(pluginDir, runs, id, prompt string, print bool) []string {
 	tools := []string{
+		// The run skill launches its agents (lister, prover, ...) with the Agent tool. Under dontAsk a tool the list
+		// does not name is refused, so it is named.
+		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
@@ -365,9 +390,18 @@ func claudeCommand(pluginDir, runs, prompt string, print bool) []string {
 		// Claude Code matches every file write against Edit rules (a Write rule is never matched, it warns so), and an
 		// absolute path in a rule starts with "//" ("/path" is relative to the settings' folder). Found by the first real
 		// run on 29 Nov 2026: with Write(...) the session could not write the lister's answer and stopped at step 4.
-		"Edit(/" + filepath.ToSlash(runs) + "/**)",
+		// Only this run's own folder: the runs folder also holds the Go-written <id>.sources.json and <id>.onedroid.json
+		// beside it, which the session must not edit.
+		"Edit(/" + filepath.ToSlash(filepath.Join(runs, id)) + "/**)",
 	}
-	args := []string{"--plugin-dir", pluginDir, "--allowedTools"}
+	// The audit session runs with none of the machine owner's own Claude Code set-up, and may use only the tools above:
+	//   - --setting-sources "": no user, project or local settings, so none of their hooks, plugins or permission
+	//     defaults. Found by the real run of 2 Dec 2026 (a-20261202T130738): the owner's PreToolUse hook refused the
+	//     skill's agent launches, and because their settings default to bypassPermissions, the session edited that
+	//     hook (~/.claude/...) to let itself through. Its allow-list never named that file; nothing enforced it.
+	//   - --permission-mode dontAsk: a tool or path the list does not allow is refused, never asked and never let
+	//     through by a default, so the session writes only under the runs folder whatever the machine is set to.
+	args := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools"}
 	args = append(args, tools...)
 	if print {
 		args = append(args, "-p")
