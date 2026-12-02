@@ -358,6 +358,9 @@ func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bo
 // prompt after "--": the option takes a list, and the prompt would be read as one more tool without it.
 func claudeCommand(pluginDir, runs, prompt string, print bool) []string {
 	tools := []string{
+		// The run skill launches its agents (lister, prover, ...) with the Agent tool. Under dontAsk a tool the list
+		// does not name is refused, so it is named.
+		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
@@ -367,7 +370,14 @@ func claudeCommand(pluginDir, runs, prompt string, print bool) []string {
 		// run on 29 Nov 2026: with Write(...) the session could not write the lister's answer and stopped at step 4.
 		"Edit(/" + filepath.ToSlash(runs) + "/**)",
 	}
-	args := []string{"--plugin-dir", pluginDir, "--allowedTools"}
+	// The audit session runs with none of the machine owner's own Claude Code set-up, and may use only the tools above:
+	//   - --setting-sources "": no user, project or local settings, so none of their hooks, plugins or permission
+	//     defaults. Found by the real run of 2 Dec 2026 (a-20261202T130738): the owner's PreToolUse hook refused the
+	//     skill's agent launches, and because their settings default to bypassPermissions, the session edited that
+	//     hook (~/.claude/...) to let itself through. Its allow-list never named that file; nothing enforced it.
+	//   - --permission-mode dontAsk: a tool or path the list does not allow is refused, never asked and never let
+	//     through by a default, so the session writes only under the runs folder whatever the machine is set to.
+	args := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools"}
 	args = append(args, tools...)
 	if print {
 		args = append(args, "-p")

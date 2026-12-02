@@ -182,7 +182,8 @@ func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := e.claudeArgs(t)
-	want := []string{"--plugin-dir", pluginDir, "--allowedTools",
+	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools",
+		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
@@ -409,7 +410,8 @@ func TestAuditResumeStartsClaudeOnTheRunWithTheSameTools(t *testing.T) {
 		t.Fatalf("resume: %d\n%s\n%s", code, out, errs)
 	}
 	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())
-	want := []string{"--plugin-dir", pluginDir, "--allowedTools",
+	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools",
+		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
 		"Bash(onedroid audit witness *)",
