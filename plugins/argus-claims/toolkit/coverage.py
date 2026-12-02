@@ -66,7 +66,11 @@ _RE = {"qualifiers": _phrase(QUALIFIERS), "negation": _phrase(NEGATION), "compar
 
 # the words of a claim: letters and digits, with an inner ' ’ . , kept (doesn't, 99.9, 1,000); punctuation is no word
 _TOKEN = re.compile(r"[^\W_]+(?:['’.,][^\W_]+)*")
-_LIMITING = sorted(QUALIFIERS + NEGATION + COMPARISON + TIME_BOUNDS + FRACTIONS + HEDGES, key=len, reverse=True)
+# A fact may end with a qualifier that stands after its noun: "for admins only", "ranked first", "tested them all",
+# "is supported fully" are complete facts. Every other limiting word at the end leaves the fact dangling.
+MAY_END = ("only", "first", "all", "fully")
+_LIMITING = sorted((w for w in QUALIFIERS + NEGATION + COMPARISON + TIME_BOUNDS + FRACTIONS + HEDGES if w not in MAY_END),
+                   key=len, reverse=True)
 _DANGLING = re.compile(_WORD % ("(" + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in _LIMITING) + ")") + r"[\W_]*$", re.I)
 _NT_END = re.compile(r"[A-Za-z]+n[’']t[\W_]*$", re.I)
 
