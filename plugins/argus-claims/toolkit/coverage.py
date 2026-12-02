@@ -74,6 +74,32 @@ _LIMITING = sorted((w for w in QUALIFIERS + NEGATION + COMPARISON + TIME_BOUNDS 
 _DANGLING = re.compile(_WORD % ("(" + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in _LIMITING) + ")") + r"[\W_]*$", re.I)
 _NT_END = re.compile(r"[A-Za-z]+n[’']t[\W_]*$", re.I)
 
+# "May" is the month or the hedge. Lower-case "may" is always the hedge. A capitalised "May" is the month when a day
+# number or a year follows it, or one of these words comes before it; otherwise ("May ship in March") the hedge.
+MONTH_BEFORE = ("in", "on", "by", "since", "until", "before", "after", "of", "from", "to", "during")
+_DAY_OR_YEAR = re.compile(r"\s+(?:[0-9]{1,2}(?:st|nd|rd|th)?|(?:19|20)[0-9]{2})(?![A-Za-z0-9])")
+_PREV_WORD = re.compile(r"([A-Za-z]+)[^A-Za-z]*$")
+# "by" is a time bound only before a month, a year, a weekday, a day and month, or "the end": "ships by March",
+# "by 2027", "by Friday", "by 30 June", "by the end of May". "cut cost by 10%" and "signed by the witness" are not time.
+_MONTHS_RX = "|".join(MONTHS)
+_BY_TIME = re.compile(r"\s+(?:the\s+end\b|(?:%s)(?![A-Za-z])|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day(?![A-Za-z])"
+                      r"|(?:19|20)[0-9]{2}(?![0-9])|[0-9]{1,2}(?:st|nd|rd|th)?\s+(?:%s)(?![A-Za-z]))" % (_MONTHS_RX, _MONTHS_RX))
+
+
+def _may_is_month(text, start, end):
+    """True when the word text[start:end] is "May" read as the month (see MONTH_BEFORE)."""
+    if text[start:end] != "May":
+        return False
+    if _DAY_OR_YEAR.match(text, end):
+        return True
+    m = _PREV_WORD.search(text[:start])
+    return bool(m and m.group(1).lower() in MONTH_BEFORE)
+
+
+def _by_is_time(text, end):
+    """True when the "by" that ends at text[end] is a time bound."""
+    return _BY_TIME.match(text, end) is not None
+
 
 def _name_words(text):
     """(position, word) of each capitalised word that is a name: not the first word of a sentence, unless it is an
@@ -110,12 +136,18 @@ def items(text):
     for m in _NUMBER_WORD.finditer(text):
         found.append((m.start(), "numbers", m.group(0).lower(), _phrase([m.group(0)])))
     for m in _MONTH.finditer(text):
+        if m.group(1) == "May" and not _may_is_month(text, m.start(1), m.end(1)):
+            continue  # the hedge, below
         found.append((m.start(), "dates", m.group(1), re.compile(_WORD % re.escape(m.group(1)))))
     for pos, word in _name_words(text):
         found.append((pos, "names", word, re.compile(_WORD % re.escape(word))))
     for cls, rx in _RE.items():
         for m in rx.finditer(text):
             word = norm(m.group(0)).lower()
+            if word == "may" and _may_is_month(text, m.start(), m.end()):
+                continue  # the month, above
+            if word == "by" and not _by_is_time(text, m.end()):
+                continue  # an ordinary word ("signed by"); a verbatim split still holds it as every word
             found.append((m.start(), cls, word, _phrase([word])))
     for m in _NT.finditer(text):
         found.append((m.start(), "negation", NEGATION_SUFFIX, re.compile(re.escape(m.group(0)), re.I)))
@@ -154,7 +186,7 @@ def dangling(children):
     for child in children:
         text = norm(child)
         m = _DANGLING.search(text)
-        if m:
+        if m and not (norm(m.group(1)).lower() == "may" and _may_is_month(text, m.start(1), m.end(1))):
             return norm(m.group(1)).lower()
         if _NT_END.search(text):
             return NEGATION_SUFFIX
