@@ -167,7 +167,7 @@ def validate_row(row):
     for key in ("run_id", "domain", "text", "locator"):
         if not isinstance(row[key], str) or not row[key]:
             _fail(row, key)
-    if not isinstance(row["source"], str) or not row["source"].startswith("http"):
+    if not isinstance(row["source"], str) or not row["source"].startswith(("http", "file://")):  # file://: a local file
         _fail(row, "source")
     if not isinstance(row["sha256"], str) or not HEX64.match(row["sha256"]):
         _fail(row, "sha256")

@@ -12,7 +12,7 @@
     "domain": {"type": "string", "minLength": 1},
     "id": {"type": "string", "pattern": "^C-[0-9]{3,}$"},
     "text": {"type": "string", "minLength": 1, "description": "The claim, word for word as published; fragments joined by ' [...] '."},
-    "source": {"type": "string", "pattern": "^http", "description": "URL of the first place the claim appears (source order)."},
+    "source": {"type": "string", "pattern": "^(http|file://)", "description": "URL of the first place the claim appears (source order); file:// and the path for a local file."},
     "locator": {"type": "string", "minLength": 1, "description": "File and lines in that source's snapshot, with page and heading."},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "sha256 of that source's snapshot."},
     "verdict": {"enum": ["evidenced", "contradicted", "no_evidence_published", "evidence_private"]},

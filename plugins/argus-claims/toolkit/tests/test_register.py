@@ -49,11 +49,16 @@ class Validation(unittest.TestCase):
         row = self.good()
         row.update(verdict="contradicted", confidence="low")
         R.validate_row(row)
+        # a local file's run (onedroid audit <file>): its source is file:// and the path, as fetch caches it. Refused
+        # before 2 Dec 2026, so every file audit stopped at merge (real run a-20261202T141835).
+        row = self.good()
+        row["source"] = "file:///home/u/notes.md"
+        R.validate_row(row)
 
     def test_each_kind_of_bad_row_fails(self):
         bad = [("verdict", "EVIDENCED"), ("verdict", "true"), ("sha256", "abc"), ("id", "X-1"),
                ("schema", "argus-claims/register@2"), ("confidence", "high"),
-               ("refs", [{"pass": "judge", "ref": "x"}])]
+               ("refs", [{"pass": "judge", "ref": "x"}]), ("source", "ftp://ex.com/"), ("source", "/home/u/notes.md")]
         for field, value in bad:
             row = self.good()
             row[field] = value
