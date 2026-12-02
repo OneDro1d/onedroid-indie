@@ -385,6 +385,32 @@ class OneFactRules(Base):
         self.assertIsNone(split.check_children("Sessions last up to eight hours", ["Sessions last up to eight hours",
                                                                                    "Sessions last"]))
 
+    def test_r4_a_child_may_end_with_only_first_all_or_fully(self):
+        cases = {
+            "only": ("Exports are for admins only and run nightly", ["Exports are for admins only", "run nightly"]),
+            "first": ("The team ranked first and shipped on time", ["The team ranked first", "shipped on time"]),
+            "all": ("We tested them all and fixed the bugs", ["We tested them all", "fixed the bugs"]),
+            "fully": ("Linux is supported fully and runs offline", ["Linux is supported fully", "runs offline"]),
+        }
+        for name, (parent, kids) in cases.items():
+            with self.subTest(name):
+                self.assertIsNone(split.check_children(parent, kids))
+
+    def test_r4_a_refused_word_from_each_class_says_dangling(self):
+        cases = {
+            "negation never": ("The agent will never store prompts", ["The agent will never", "store prompts"], "never"),
+            "comparison more": ("It uses more memory", ["It uses more", "more memory"], "more"),
+            "time bound within": ("Support replies within an hour", ["Support replies within", "within an hour"], "within"),
+            "hedge expected": ("The release is expected in May", ["The release is expected", "expected in May"], "expected"),
+            "fraction twice": ("It saves twice the time", ["It saves twice", "twice the time"], "twice"),
+            "qualifier every": ("Backups run every night", ["Backups run every", "every night"], "every"),
+            "qualifier since": ("The service is live since 2019", ["The service is live since", "since 2019"], "since"),
+            "qualifier per": ("It costs 5 credits per call", ["It costs 5 credits per", "per call"], "per"),
+        }
+        for name, (parent, kids, word) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(split.check_children(parent, kids), f"dangling {word}")
+
     def test_r5_an_ordinal_suffix_after_a_number_counts_as_that_number_held(self):
         parent = "Acme won the 1st prize and the 2nd prize"
         self.assertIn("1st", [w for _c, w in coverage.required(parent)])
