@@ -310,7 +310,7 @@ func auditReportNow(runDir string) reportStamp {
 // does not count. Claude Code exits 0 when its session ends normally, whatever state the run is in.
 func auditFinished(runDir, id string, before reportStamp, stderr io.Writer) int {
 	now := auditReportNow(runDir)
-	if now.ok && (!before.ok || !now.mod.Equal(before.mod) || now.size != before.size) {
+	if now.ok && now.size > 0 && (!before.ok || !now.mod.Equal(before.mod) || now.size != before.size) {
 		return 0
 	}
 	fmt.Fprintf(stderr, "onedroid audit: run %s stopped before its report: this session wrote no audit-report.md (exit %d).\n", id, auditExitIncomplete)

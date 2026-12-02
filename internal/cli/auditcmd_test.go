@@ -299,6 +299,20 @@ func TestAuditResumeThatStopsAgainDoesNotExitZero(t *testing.T) {
 	}
 }
 
+// An empty audit-report.md is not a report: the report step never writes one, so a session that leaves one stopped
+// before its report (trilix's probe on #46).
+func TestAuditAnEmptyReportIsNotAFinishedRun(t *testing.T) {
+	dir := t.TempDir()
+	before := auditReportNow(dir)
+	if err := os.WriteFile(filepath.Join(dir, "audit-report.md"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var errs strings.Builder
+	if code := auditFinished(dir, "r7", before, &errs); code != auditExitIncomplete {
+		t.Fatalf("an empty report: exit %d, want %d", code, auditExitIncomplete)
+	}
+}
+
 func indexOf(l []string, s string) int {
 	for i, x := range l {
 		if x == s {
