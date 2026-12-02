@@ -34,6 +34,7 @@ import re
 import time
 
 import corpus as C
+import coverage as CV
 import gates as G
 import openrouter
 import register as R
@@ -82,7 +83,7 @@ REVISE_FORMAT = ("ARGUS-CLAIMS-REVISE run={run} lease={lease}\n\n"
                  "## Run\npublisher: {publisher}\ndomain: {domain}\n\n{items}")
 REVISE_RELAY = ("private", "revise-report.json")
 ACTIONS = ("split", "evidence", "unproven", "propose")
-MAX_SPLIT = 8
+MAX_SPLIT = CV.MAX_CHILDREN  # one limit with split.py
 MAX_REFS = 8
 
 
@@ -157,8 +158,8 @@ def judged_claims(run, verdicts, prove):
     out = []
     for claim in _jsonl(pathlib.Path(run) / "claims.jsonl"):
         cid = claim.get("id")
-        if verdicts.get(cid, {}).get("verdict") != "EVIDENCED":
-            continue
+        if claim.get("children") or verdicts.get(cid, {}).get("verdict") != "EVIDENCED":
+            continue  # a split claim is never asked: its children are
         refs = _refs(prove.get(cid, {}).get("refs"))
         rev = revised.get(cid)
         if rev and rev["action"] == "evidence":
@@ -379,7 +380,7 @@ def revise_items(run):
     for claim in _jsonl(run / "claims.jsonl"):
         cid = claim.get("id")
         b = latest.get(cid)
-        if (b is None or b.get("question") != "missing" or cid in revised
+        if (claim.get("children") or b is None or b.get("question") != "missing" or cid in revised
                 or verdicts.get(cid, {}).get("verdict") != "EVIDENCED"):
             continue
         out.append({"id": cid, "claim": claim.get("claim"), "missing": b.get("not_shown") or None,
@@ -471,6 +472,15 @@ def revise_rows(run, value, items):
                     raise bad(f"row {n}: facts[{i}] must be {{fact, refs}} with the fact in one sentence")
                 out["facts"].append({"fact": fact["fact"],
                                      "refs": _checked_refs(snap, fact["refs"], n, f"facts[{i}]", fact["fact"])})
+            # the same coverage check as `split accept`, on words only: the facts are the author's own sentences
+            word = CV.dropped(wanted[cid]["claim"] or "", [f["fact"] for f in out["facts"]])
+            if word is not None:
+                raise bad(f"row {n}: the split drops {word!r} of the claim: every number, date, name, qualifier, negation, "
+                          f"comparison, symbol, unit, time bound, fraction and hedge must be in some fact (coverage {word})")
+            word = CV.dangling([f["fact"] for f in out["facts"]])
+            if word is not None:
+                raise bad(f"row {n}: a fact ends on {word!r}, a word that limits what follows it: end each fact on the thing "
+                          f"it says (dangling {word})")
         elif action == "evidence":
             refs = _checked_refs(snap, row["refs"], n, "refs", wanted[cid]["claim"])
             if all(r in wanted[cid]["evidence"] for r in refs):

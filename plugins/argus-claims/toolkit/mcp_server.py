@@ -30,6 +30,7 @@ import corpus as C  # noqa: E402
 import grade_request as R  # noqa: E402
 import grade_tools as T  # noqa: E402
 import rank  # noqa: E402
+import split  # noqa: E402
 import session as S  # noqa: E402
 
 LOG = logging.getLogger("argus_claims.mcp_server")
@@ -42,6 +43,7 @@ OUTSIDE = "run outside the runs root"
 NEED_IDS = "the input must hold run, unit and lease as text"
 UNIT = re.compile(r"b[0-9]{3,}")
 SHARD = re.compile(r"s[0-9]{3,}")  # a lister's shard, as list next names it
+SPLIT_SHARD = re.compile(r"p[0-9]{3,}")  # a splitter's shard, as split next names it
 RANK_SHARD = re.compile(r"r[0-9]{3,}")  # a ranker's shard, as rank next names it
 ID_FIELDS = {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
              "unit": {"type": "string", "description": "Your unit, as unit= in your task line (holdout for the holdout)."},
@@ -191,6 +193,8 @@ class Server:
             return self._shard(run, unit)
         if RANK_SHARD.fullmatch(unit):
             return self._rank_shard(run, unit)
+        if SPLIT_SHARD.fullmatch(unit):
+            return self._split_shard(run, unit)
         with T._held(run, "session"):  # renewed, and tool_calls left as it is: reading one's task isn't a search
             now = S._now()
             found = _lease(run, unit, token, now)
@@ -228,6 +232,26 @@ class Server:
             return SHARD_GONE, True
         try:
             data, lines = rank.rank_plan(run)
+        except S.Refusal as refusal:
+            return f"{refusal.code}: {refusal.detail}", True
+        if data != plan:
+            return SHARD_GONE, True
+        return _sized(next(line["task"] for line in lines if line["shard"] == shard))
+
+    def _split_shard(self, run, shard):
+        """A splitter's task: split next's task for the shard, while split/plan.json still holds it as split next planned
+        it and the run is neither split nor checked. A read only; no lease."""
+        if (run / "split.json").exists() or (run / "checks.jsonl").exists() or not (run / "claims.jsonl").exists():
+            return SHARD_GONE, True
+        try:
+            plan = json.loads((run / "split" / "plan.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return SHARD_GONE, True
+        shards = plan.get("shards") if isinstance(plan, dict) else None
+        if not isinstance(shards, list) or shard not in [s.get("shard") for s in shards if isinstance(s, dict)]:
+            return SHARD_GONE, True
+        try:
+            data, lines = split.split_plan(run)
         except S.Refusal as refusal:
             return f"{refusal.code}: {refusal.detail}", True
         if data != plan:

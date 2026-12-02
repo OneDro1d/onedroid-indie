@@ -267,26 +267,92 @@ class Revise(unittest.TestCase):
 
     def test_a_split_is_checked_and_its_facts_go_to_the_witness_and_the_breaker(self):
         self.draw()
-        facts = [{"fact": "Acme builds houses.", "refs": [REF]},
-                 {"fact": "Acme has built since 1990.", "refs": [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]}]
+        facts = [{"fact": "Acme builds houses (claim number 1).", "refs": [REF]},
+                 {"fact": "Acme has built since 1990 (claim number 1).", "refs": [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]}]
         code, out, err = self.accept([self.row(action="split", facts=facts, note="Two facts.")])
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["split"], 1)
         rev = askback.revisions(self.run)["C-001"]
-        self.assertEqual([f["fact"] for f in rev["facts"]], ["Acme builds houses.", "Acme has built since 1990."])
+        self.assertEqual([f["fact"] for f in rev["facts"]], ["Acme builds houses (claim number 1).", "Acme has built since 1990 (claim number 1)."])
         history = [json.loads(x) for x in (self.run / "askback" / "history.jsonl").read_text().splitlines()]
         self.assertEqual(history[-1]["kind"], "revision")
-        self.assertEqual(history[-1]["facts"], ["Acme builds houses.", "Acme has built since 1990."])
+        self.assertEqual(history[-1]["facts"], ["Acme builds houses (claim number 1).", "Acme has built since 1990 (claim number 1)."])
         self.assertEqual(self.draw(), {"unit": None})  # one round a claim
         judged = askback.judged_claims(self.run, askback._by_id(self.run / "verdicts.jsonl"),
                                        askback._by_id(self.run / "prove.jsonl"))
-        self.assertIn(("C-001.2", "Acme has built since 1990.", [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]),
+        self.assertIn(("C-001.2", "Acme has built since 1990 (claim number 1).", [{"ref": "sources/page.html#L2", "quote": "Since 1990."}]),
                       judged)
         with (self.run / "witness.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(witness("C-001.2", "SUPPORTED", "judged-supported", "r12")) + "\n")
         code, out, err = TS.run_cli(["askback", "draw", self.run])
         self.assertEqual(code, 0, err)
         self.assertIn("C-001.2", json.loads(out)["ids"])
+
+    def test_a_reviser_split_goes_through_the_coverage_check_naming_the_dropped_word(self):
+        # the same list as `split accept` (coverage.py); the facts are the author's own sentences, so no verbatim rule
+        q2 = {"ref": "sources/page.html#L2", "quote": "Since 1990."}
+        cases = {
+            "1": [{"fact": "Acme makes a claim.", "refs": [REF]}, {"fact": "Acme says so.", "refs": [q2]}],
+        }
+        for word, facts in cases.items():
+            self.draw()
+            code, _out, err = self.accept([self.row(action="split", facts=facts, note="Two.")])
+            self.assertEqual(code, 3, err)
+            self.assertTrue(err.startswith("REVISE_INVALID: "), err)
+            self.assertIn(f"'{word}'", err)
+            self.assertFalse((self.run / "askback" / "revised.jsonl").exists())
+        rows = [json.loads(x) for x in (self.run / "claims.jsonl").read_text().splitlines()]
+        rows[0]["claim"] = "Acme does not store prompts since 1990."
+        (self.run / "claims.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        for word, facts in {"not": ["Acme stores prompts since 1990.", "Acme does store prompts."],
+                            "since": ["Acme does not store prompts.", "Acme stored prompts in 1990."]}.items():
+            self.draw()
+            both = [{"fact": f, "refs": [REF if n == 0 else q2]} for n, f in enumerate(facts)]
+            code, _out, err = self.accept([self.row(action="split", facts=both, note="Two.")])
+            self.assertEqual(code, 3, err)
+            self.assertIn(f"'{word}'", err)
+        self.draw()
+        ok = [{"fact": "Acme does not store prompts.", "refs": [REF]}, {"fact": "Acme has not stored them since 1990.", "refs": [q2]}]
+        code, _out, err = self.accept([self.row(action="split", facts=ok, note="Two.")])
+        self.assertEqual(code, 0, err)
+
+    def set_claim(self, text):
+        rows = [json.loads(x) for x in (self.run / "claims.jsonl").read_text().splitlines()]
+        rows[0]["claim"] = text
+        (self.run / "claims.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    def split_rows(self, *facts):
+        q2 = {"ref": "sources/page.html#L2", "quote": "Since 1990."}
+        return [self.row(action="split", note="Two.", facts=[{"fact": f, "refs": [REF if n == 0 else q2]}
+                                                             for n, f in enumerate(facts)])]
+
+    def test_r2_a_reviser_split_counts_numbers_with_multiplicity_and_has_fractions_and_hedges(self):
+        cases = {"5": ("The plan has 5 seats and 5 rooms", ["The plan has 5 seats.", "The plan has rooms."]),
+                 "half": ("Latency is half in March", ["Latency is in March.", "Latency is low."]),
+                 "may": ("The service may restart nightly", ["The service restarts.", "It runs nightly."])}
+        for word, (claim, facts) in cases.items():
+            with self.subTest(word):
+                self.set_claim(claim)
+                self.draw()
+                code, _out, err = self.accept(self.split_rows(*facts))
+                self.assertEqual(code, 3, err)
+                self.assertTrue(err.startswith("REVISE_INVALID: "), err)
+                self.assertIn(f"'{word}'", err)
+
+    def test_r4_a_reviser_fact_may_not_end_on_a_word_that_limits_it_and_says_dangling(self):
+        self.set_claim("Acme does not store prompts since 1990.")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("Acme does not.", "Acme stores prompts since 1990"))
+        self.assertEqual(code, 3, err)
+        self.assertTrue(err.startswith("REVISE_INVALID: "), err)
+        self.assertIn("dangling not", err)
+        self.assertFalse((self.run / "askback" / "revised.jsonl").exists())
+
+    def test_r5_a_reviser_fact_with_an_ordinal_holds_it(self):
+        self.set_claim("Acme won the 1st prize and the 2nd prize.")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("Acme won the 1st prize.", "Acme won the 2nd prize."))
+        self.assertEqual(code, 0, err)
 
     def test_added_evidence_joins_the_claims_references(self):
         self.draw()

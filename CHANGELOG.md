@@ -2,6 +2,20 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **One fact per claim.** After the claims are ranked and selected, and before they are checked, each selected claim is
+  split into one fact per row (new step 4c, `split next` and `split accept`, agent `splitter`). A claim such as
+  "Version 2 ships in March with 11 languages" becomes three rows, `C-001.1` to `C-001.3`, each an exact span of its
+  words and each checked, graded and sent to the witness on its own. The claim itself is never graded: its verdict is
+  computed, EVIDENCED only when every fact is, CONTRADICTED when any is, else NO EVIDENCE PUBLISHED naming the first fact
+  not shown. The code refuses a split that drops a number, date, name, qualifier (up to, at least, only, every, since,
+  ...), negation, comparison, symbol, unit or time bound of the claim (one list, `toolkit/coverage.py`), and a split into
+  one fact; such a claim is checked whole and the report says "not split: coverage <word>". The same list now checks the
+  split an author makes when a can't-tell goes back to it. Both reports list the facts under their claim, count claims
+  once ("N claims, M facts checked") and say that ranking saw the claim, not its facts. `register.jsonl` gains `parent`,
+  `children` and `not_shown` (added within register@1).
+
 ## v0.5.0 (2 Dec 2026)
 
 `onedroid audit` now asks every witness answer a second question, and a claim the witness could not tell goes back to

@@ -32,7 +32,7 @@ SCHEMA = "argus-claims/register@1"
 # 2026-11-01, after the freeze; both only add to @1, and the PR says so.
 REQUIRED = ("schema", "run_id", "domain", "id", "text", "source", "locator", "sha256", "verdict", "ruled", "refs",
             "also_at")
-OPTIONAL = ("confidence", "private", "uncovered", "missing", "why")  # uncovered: only on a partly proven (unruled) evidenced row
+OPTIONAL = ("confidence", "private", "uncovered", "missing", "why", "parent", "children", "not_shown")  # uncovered: only on a partly proven (unruled) evidenced row
 VERDICT_WORDS = {"EVIDENCED": "evidenced", "CONTRADICTED": "contradicted",
                  "NO EVIDENCE PUBLISHED": "no_evidence_published", V.PRIVATE: "evidence_private"}
 # D104 A, added within @1 on 2 Dec 2026 like evidence_private: an evidenced claim the witness could not tell, sent back
@@ -48,7 +48,7 @@ WHY_OF_ACTION = {"evidence": "added-evidence", "split": "fact-not-shown", "propo
 REVISED = pathlib.PurePath("askback", "revised.jsonl")
 PRIVATE_FIELDS = ("holder", "sha256", "shown")  # seen_by stays in the run record, as on the page
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-CLAIM_ID = re.compile(r"^C-[0-9]{3,}$")
+CLAIM_ID = re.compile(r"^C-[0-9]{3,}(?:\.[0-9]+)*$")  # <id>.N: a fact a claim was split into
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
@@ -123,7 +123,7 @@ def _refs(pass_name, refs):
 
 def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
     d = pathlib.Path(run_dir)
-    claims = V.load_jsonl(d / "claims.jsonl")
+    claims = V.load_jsonl(d / "claims.jsonl")  # a split claim's row too: its text and place
     prove, disprove = V.load_jsonl(d / "prove.jsonl"), V.load_jsonl(d / "disprove.jsonl")
     judge, private = V.load_json(d / "judge.json"), V.load_json(d / "private-evidence.json")
     hashes = snapshot_hashes(d)
@@ -140,12 +140,16 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
         return confirmed[s["url"]]
 
     rows = []
-    for v in V.verdicts(list(claims), prove, disprove, judge, low_rule, private):
+    units = [cid for cid, c in claims.items() if not V.is_parent(c)]
+    for v in V.with_parents(V.verdicts(units, prove, disprove, judge, low_rule, private), V.parents_of(d / "claims.jsonl"),
+                            low_rule):
         if v["withdrawn"]:
             continue
         c = claims[v["id"]]
         first, rest = c["sources"][0], c["sources"][1:]
-        if v["verdict"] == "CONTRADICTED":
+        if "children" in v:  # a split claim: computed from its children, never graded, no references of its own
+            refs = []
+        elif v["verdict"] == "CONTRADICTED":
             refs = _refs("disprove", V.contradiction_refs(disprove[v["id"]]))
         else:
             refs = _refs("prove", prove[v["id"]].get("refs") or [])
@@ -159,7 +163,13 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
             row["confidence"] = "low"
         if v["verdict"] == V.PRIVATE:
             row["private"] = {k: private[v["id"]][k] for k in PRIVATE_FIELDS}
-        clauses = prove[v["id"]].get("uncovered") or []
+        if "children" in v:
+            row["children"] = list(v["children"])
+            if v["not_shown"]:
+                row["not_shown"] = v["not_shown"]
+        elif c.get("parent"):
+            row["parent"] = c["parent"]
+        clauses = prove.get(v["id"], {}).get("uncovered") or []
         if v["partial"] and clauses:  # an older run's partial row names no clauses: it carries no uncovered
             row["uncovered"] = list(clauses)
         rows.append(row)
@@ -282,10 +292,33 @@ def apply_revisions(rows, revised, shown=frozenset(), uncovered=None):
     return out
 
 
+def parent_states(rows):
+    """The rows with each split claim's state computed from its children's (their states after the ask-back): evidenced
+    only when every child is, contradicted when any is, else no_evidence_published with `not_shown` the first child
+    that is not evidenced. A parent is never graded, so nothing else sets it."""
+    by_id = {r["id"]: r for r in rows}
+    out = []
+    for row in rows:
+        kids = [by_id[k] for k in row.get("children") or [] if k in by_id]
+        if not kids:
+            out.append(row)
+            continue
+        new = {k: v for k, v in row.items() if k not in ("not_shown", "confidence", "uncovered", "missing", "why", "private")}
+        if any(k["verdict"] == "contradicted" for k in kids):
+            new["verdict"] = "contradicted"
+        elif all(k["verdict"] == "evidenced" for k in kids):
+            new["verdict"] = "evidenced"
+        else:
+            new["verdict"] = "no_evidence_published"
+            new["not_shown"] = next(k["id"] for k in kids if k["verdict"] != "evidenced")
+        out.append(new)
+    return out
+
+
 def final_rows(rows, run_dir):
     """`rows` with every claim's state after its ask-back round, from the run folder alone (witness.jsonl,
     askback/breaker.jsonl, askback/revised.jsonl): merge, `revise accept` and `askback accept` all use this one function."""
-    return apply_revisions(rows, revisions(run_dir), shown_ids(run_dir), uncovered_clauses(run_dir))
+    return parent_states(apply_revisions(rows, revisions(run_dir), shown_ids(run_dir), uncovered_clauses(run_dir)))
 
 
 def public_source(url):
@@ -347,6 +380,14 @@ def validate_row(row):
             _fail(row, "refs")
     if not isinstance(row["also_at"], list):
         _fail(row, "also_at")
+    if "parent" in row and (not isinstance(row["parent"], str) or not CLAIM_ID.match(row["parent"]) or "children" in row):
+        _fail(row, "parent")
+    if "children" in row and (not isinstance(row["children"], list) or not row["children"]
+                              or not all(isinstance(k, str) and CLAIM_ID.match(k) for k in row["children"])):
+        _fail(row, "children")
+    if "not_shown" in row and ("children" not in row or row["verdict"] != "no_evidence_published"
+                               or row["not_shown"] not in row["children"]):
+        _fail(row, "not_shown")
     for loc in row["also_at"]:
         if not isinstance(loc, dict) or set(loc) != {"source", "locator", "sha256"} or not HEX64.match(str(loc["sha256"])) \
                 or not isinstance(loc["source"], str) or not isinstance(loc["locator"], str):

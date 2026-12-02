@@ -65,7 +65,11 @@ type auditClaim struct {
 		URL     string `json:"url"`
 		Locator string `json:"locator"`
 	} `json:"sources"`
-	Parent string `json:"parent,omitempty"` // a fact a claim was split into (auditrevise.go): the claim's id
+	Parent string `json:"parent,omitempty"` // a fact a claim was split into (auditrevise.go, and the toolkit's split step): the claim's id
+	// One fact per claim (the toolkit's split step): a claim that was split lists its facts here and is never graded or sent
+	// to the witness; Split is the note of a claim that was not split ("not split: coverage up to").
+	Children []string `json:"children,omitempty"`
+	Split    string   `json:"split,omitempty"`
 	// The lister's kind and checkability class. Class N (kind opinion, goal or forecast) is not a fact: it is never graded
 	// or witnessed, and the report lists it apart. Kind not-for is the publisher's statement of who the product is not for.
 	Kind         string `json:"kind,omitempty"`
@@ -195,10 +199,11 @@ func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
 	if !sel.sameClaims(r.claims) {
 		return nil, errors.New("claims.jsonl is not the selection selection.json names; nothing is sent")
 	}
-	r.listed = len(r.claims)
+	r.listed = len(withoutFacts(r.claims))
 	if sel != nil {
 		r.listed = sel.Listed
 	}
+	r.claims = withoutSplitParents(r.claims) // a split claim is never graded or sent: its facts are
 	vs, err := readJSONL[auditVerdictRow](filepath.Join(runDir, "verdicts.jsonl"))
 	if err != nil {
 		return nil, err

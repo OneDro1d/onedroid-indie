@@ -378,6 +378,8 @@ class Status(Base):
         run_cli(["rank", "accept", run, run / "rank" / "answers.json"])
         self.assertEqual(self.status(run), "select")
         run_cli(["select", run])
+        self.assertEqual(self.status(run), "split")  # one fact per claim, after select
+        (run / "split.json").write_text("{}", encoding="utf-8")
         self.assertEqual(self.status(run), "check")
 
     def test_a_run_already_checked_goes_on_whatever_it_holds(self):
