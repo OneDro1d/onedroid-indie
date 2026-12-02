@@ -53,6 +53,20 @@ def check_run_root(run_arg):
 
 # the sources ------------------------------------------------------------------------------------------------------
 
+def check_init_sources(path):
+    """Refuses init's --sources unless it is, by real path, the sources file ARGUS_CLAIMS_SOURCES names, when that is set.
+    Otherwise the session could have init read any JSON file it can read into the run's request-sources.json."""
+    listed = os.environ.get(SOURCES_ENV)
+    if not listed:
+        return
+    try:
+        same = os.path.realpath(os.fspath(path)) == os.path.realpath(listed)
+    except (OSError, ValueError, TypeError):
+        same = False
+    if not same:
+        raise Refusal("SOURCES_NOT_GOS_FILE", f"{path}: init reads only the sources file {listed}")
+
+
 def check_source_file(path):
     """Refuses a file source that isn't a file entry of the sources file ARGUS_CLAIMS_SOURCES names (real paths
     compared), when it is set. An unreadable or malformed sources file allows no file at all."""

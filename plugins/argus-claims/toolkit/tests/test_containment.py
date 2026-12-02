@@ -264,6 +264,46 @@ class SourcesFile(Base):
         self.assertNotIn(b"TOP SECRET\n", self.copies())
 
 
+class InitSourcesIsGosFile(Base):
+    """init --sources reads a JSON file into the run's request-sources.json: under `onedroid audit` it must be the file
+    Go wrote (ARGUS_CLAIMS_SOURCES), or the session could copy any JSON file it can read into a run (found by talos's
+    attack on the containment commit, 2 Dec 2026)."""
+
+    def setUp(self):
+        super().setUp()
+        self.go_file = self.root / "r1.sources.json"
+        self.go_file.write_text('[{"url": "https://example.com/"}]', encoding="utf-8")
+        self.other = self.elsewhere / "private.json"
+        self.other.write_text('[{"url": "https://private.example/"}]', encoding="utf-8")
+        os.environ[ROOT_VAR] = str(self.root)
+        os.environ[SOURCES_VAR] = str(self.go_file)
+
+    def init(self, sources):
+        return run_cli(["init", self.root / "r1", "--publisher", "Acme", "--domain", "acme.example", "--sources",
+                        sources, "--front-door", "session", "--no-exclusions", "--no-previous-run"])
+
+    def test_gos_sources_file_is_read(self):
+        code, _out, err = self.init(self.go_file)
+        self.assertEqual(code, 0, err)
+        self.assertIn("example.com", (self.root / "r1" / "request-sources.json").read_text(encoding="utf-8"))
+
+    def test_another_json_file_is_refused_and_nothing_is_written(self):
+        code, out, err = self.init(self.other)
+        self.assertEqual(code, 3, (out, err))
+        self.assertTrue(err.startswith("SOURCES_NOT_GOS_FILE: "), err)
+        self.assertFalse((self.root / "r1").exists())
+
+    def test_the_comparison_is_by_real_path(self):
+        (self.elsewhere / "hop").symlink_to(self.go_file)
+        code, _out, err = self.init(self.elsewhere / "hop")
+        self.assertEqual(code, 0, err)
+
+    def test_without_the_variable_any_sources_file_is_read(self):
+        os.environ.pop(SOURCES_VAR)
+        code, _out, err = self.init(self.other)
+        self.assertEqual(code, 0, err)
+
+
 class SymlinkSafeWrites(Base):
     def setUp(self):
         super().setUp()

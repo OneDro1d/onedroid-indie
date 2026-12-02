@@ -189,6 +189,7 @@ def cmd_init(a):
         previous = session.check_previous(a.previous_run, a.domain)
     elif a.no_previous_run:
         previous = "none"
+    session.check_init_sources(a.sources)  # under onedroid audit: only the sources file Go wrote
     sources_bytes, sources = _read_json(a.sources, "sources", "INPUT_INVALID")
     if not isinstance(sources, list) or not 1 <= len(sources) <= SOURCES_MAX:
         raise Refusal("INPUT_INVALID", f"sources: a JSON list of 1-{SOURCES_MAX} sources")

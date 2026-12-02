@@ -62,6 +62,7 @@ TOOL_LIMIT = "tool limit reached, answer now"
 
 Refusal = CT.Refusal  # `<CODE>: <detail>`, exit 3, nothing changed ; defined in containment.py so fetch.py can raise it
 check_run_root = CT.check_run_root
+check_init_sources = CT.check_init_sources
 
 
 def _now():
