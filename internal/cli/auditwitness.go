@@ -834,8 +834,10 @@ var errRunFileTooBig = fmt.Errorf("over %d bytes", auditMaxObject)
 // the object cap. The run folder is the session's to write, so no link is ever followed, at the folder or at the file: a
 // planted link would send any file on the machine to the witness (#42 for sources/, #43 for corpus/). The folder and the
 // file are each checked with Lstat and then again on what was opened (os.SameFile), so a link swapped in between the look
-// and the open is refused too; the bytes are read from that open file, up to the cap. Known limit: a file swapped for a
-// FIFO in that gap makes the open wait (no leak, the run hangs), as os.Root has no portable non-blocking open.
+// and the open is refused too; the bytes are read from that open file, up to the cap. A hard link, which Lstat cannot see,
+// is refused by its link count on the opened file (unix). Known limits: on Windows the link count is not checked, so a
+// hard link there is read; a file swapped for a FIFO in the gap makes the open wait (no leak, the run hangs), as os.Root
+// has no portable non-blocking open.
 func readRunFile(runDir, folder, file string) ([]byte, error) {
 	if file == "" || file != path.Base(file) || file == "." || file == ".." {
 		return nil, fmt.Errorf("%q is not a file name", file)
@@ -882,6 +884,9 @@ func readRunFile(runDir, folder, file string) ([]byte, error) {
 	}
 	if !st.Mode().IsRegular() || !os.SameFile(look, st) {
 		return nil, fmt.Errorf("%s/%s changed while it was opened", folder, file)
+	}
+	if hardLinked(st) {
+		return nil, fmt.Errorf("%s/%s has more than one hard link (it may be a file from outside the run)", folder, file)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, auditMaxObject+1))
 	if err != nil {

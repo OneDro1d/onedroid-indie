@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -81,6 +82,30 @@ func TestAuditWitnessACorpusFileLinkedInsideTheRunIsNotRead(t *testing.T) {
 		t.Skipf("no symlinks here: %v", err)
 	}
 	e.witness(t)
+	awSaysNoCorpusText(t, e, "example.com-index.html")
+}
+
+// A hard link is not seen by Lstat: a corpus file that is a hard link to a file outside the run would be read as the
+// run's own (trilix's H8 on #44). On unix a run file with more than one link is refused, checked on the opened file.
+func TestAuditWitnessACorpusFileThatIsAHardLinkIsNotRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the link count is not checked on Windows (known limit, readRunFile)")
+	}
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	text := filepath.Join(e.run, "corpus", "example.com-index.html.txt")
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte(markLines(readFile(t, text), "OUTSIDE-SECRET-hl91")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(text); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(outside, text); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	e.witness(t)
+	awSentNothingWith(t, f, "OUTSIDE-SECRET-hl91")
 	awSaysNoCorpusText(t, e, "example.com-index.html")
 }
 
