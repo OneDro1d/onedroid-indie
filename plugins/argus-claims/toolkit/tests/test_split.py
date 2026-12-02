@@ -1,0 +1,342 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One fact per claim (step 4c): `split next`, `split accept`, the children in claims.jsonl, the parent's computed verdict,
+the register and the report. No Claude Code, no model, no network."""
+import json
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+
+TOOLKIT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(TOOLKIT))
+sys.path.insert(0, str(TOOLKIT / "tests"))
+import coverage  # noqa: E402
+import mcp_server  # noqa: E402
+import merge_run  # noqa: E402
+import register  # noqa: E402
+import split  # noqa: E402
+import test_session as TS  # noqa: E402
+import verdict  # noqa: E402
+
+run_cli = TS.run_cli
+A11 = "Version 2 ships in March with 11 languages"
+A11_KIDS = ["Version 2 ships", "ships in March", "with 11 languages"]
+
+
+def selected_run(root, texts, name="acme-r1"):
+    """A run that is listed, ranked and selected and nothing more: claims.jsonl holds `texts` as C-001..., selection.json
+    names them, no checks.jsonl."""
+    run = TS.make_run(root, name=name, n=len(texts))
+    (run / "checks.jsonl").unlink()
+    rows = [json.loads(x) for x in (run / "claims.jsonl").read_text(encoding="utf-8").splitlines()]
+    for row, text in zip(rows, texts):
+        row["claim"] = text
+    (run / "claims.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    (run / "claims-all.jsonl").write_bytes((run / "claims.jsonl").read_bytes())
+    ids = [r["id"] for r in rows]
+    TS.write_json(run / "ranking.json", {"ranking": [{"id": i, "importance": "high", "why": "x"} for i in ids]})
+    TS.write_json(run / "selection.json", {"max": 25, "importance": "high", "listed": len(ids), "selected": ids,
+                                           "left_out": {"high": 0, "medium": 0, "low": 0}})
+    (run / "claims.md").write_text("| https://acme.example/ | sources/page.html | 200 | 10 | %s |\n" % TS.sha(TS.PAGE),
+                                   encoding="utf-8")
+    return run
+
+
+def answers(run, **by_id):
+    """The splitters' answer file: {"p001": {"splits": [{"id", "children"}, ...]}}, [] for a claim not named."""
+    ids = [json.loads(x)["id"] for x in (run / "claims.jsonl").read_text(encoding="utf-8").splitlines()]
+    value = {"p001": {"splits": [{"id": i, "children": by_id.get(i.replace("-", "_"), [])} for i in ids]}}
+    path = run / "split" / "answers.json"
+    path.parent.mkdir(exist_ok=True)
+    TS.write_json(path, value)
+    return path
+
+
+def rows_of(run, name="claims.jsonl"):
+    return [json.loads(x) for x in (run / name).read_text(encoding="utf-8").splitlines()]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+
+    def split(self, run, **by_id):
+        self.assertEqual(run_cli(["split", "next", run, "--header-only"])[0], 0)
+        return run_cli(["split", "accept", run, answers(run, **by_id)])
+
+    def refused(self, argv, code):
+        got = run_cli(argv)
+        self.assertEqual(got[0], 3, got)
+        self.assertTrue(got[2].startswith(code + ": "), got[2])
+
+
+class SplitNext(Base):
+    def test_one_header_line_per_shard_and_a_plan(self):
+        run = selected_run(self.root, [A11, "Acme is free"])
+        code, out, err = run_cli(["split", "next", run, "--header-only"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual([json.loads(x) for x in out.splitlines()],
+                         [{"shard": "p001", "header": f"ARGUS-CLAIMS-SPLITTER run={run.resolve()} shard=p001"}])
+        self.assertEqual(TS.read_json(run / "split" / "plan.json"), {"shards": [{"shard": "p001", "ids": ["C-001", "C-002"]}]})
+
+    def test_the_task_the_splitter_reads_holds_the_claims_and_nothing_a_check_made(self):
+        run = selected_run(self.root, [A11])
+        run_cli(["split", "next", run, "--header-only"])
+        text, is_error = mcp_server.Server(self.root, "test").call("task", {"run": str(run), "unit": "p001", "lease": "none"})
+        self.assertFalse(is_error, text)
+        self.assertTrue(text.startswith(f"ARGUS-CLAIMS-SPLITTER run={run.resolve()} shard=p001\n"))
+        row = json.loads(text.split("## Claims\n", 1)[1].splitlines()[0])
+        self.assertEqual((row["id"], row["claim"]), ("C-001", A11))
+        for word in ("verdict", "evidence", "refs", "sources/"):
+            self.assertNotIn(word, text)
+
+    def test_refusals(self):
+        self.refused(["split", "next", TS.make_run(self.root, name="checked", n=2)], "NOT_SELECTED")
+        unselected = selected_run(self.root, [A11], name="unselected")
+        (unselected / "selection.json").unlink()
+        self.refused(["split", "next", unselected], "NOT_SELECTED")
+        checked = selected_run(self.root, [A11], name="chk")
+        (checked / "checks.jsonl").write_text("", encoding="utf-8")
+        self.refused(["split", "next", checked], "CHECKED")
+        done = selected_run(self.root, [A11], name="done")
+        self.assertEqual(self.split(done)[0], 0)
+        self.refused(["split", "next", done], "SPLIT")
+
+    def test_the_plugin_status_knows_the_step(self):
+        run = TS.complete_fetch(selected_run(self.root, [A11]))
+        out = run_cli(["plugin", "status", run])[1]
+        self.assertEqual(json.loads(out)["next"], "split")
+        self.assertEqual(self.split(run)[0], 0)
+        self.assertEqual(json.loads(run_cli(["plugin", "status", run])[1])["next"], "check")
+
+    def test_the_agent_and_the_skill_exist(self):
+        plugin = TOOLKIT.parent
+        agent = (plugin / "agents" / "splitter.md").read_text(encoding="utf-8")
+        self.assertIn("name: splitter", agent)
+        self.assertIn("mcp__plugin_argus-claims_tools__task", agent)
+        skill = (plugin / "skills" / "run" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("4c. T split next RUN --header-only", skill)
+        self.assertIn("argus-claims:splitter", skill)
+
+
+class A1(Base):
+    """The design's A1.1 to A1.4."""
+
+    def test_a1_1_three_facts_make_three_children_and_the_parent_is_evidenced_only_when_all_are(self):
+        run = selected_run(self.root, [A11])
+        code, out, err = self.split(run, C_001=A11_KIDS)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {"claims": 1, "split": 1, "facts": 3, "not_split": 0})
+        rows = rows_of(run)
+        self.assertEqual([r["id"] for r in rows], ["C-001", "C-001.1", "C-001.2", "C-001.3"])
+        self.assertEqual(rows[0]["children"], ["C-001.1", "C-001.2", "C-001.3"])
+        self.assertEqual([(r["parent"], r["claim"]) for r in rows[1:]], [("C-001", k) for k in A11_KIDS])
+        self.assertEqual(rows[1]["sources"], rows[0]["sources"])
+        self.assertEqual(rows_of(run, "claims-all.jsonl")[0].get("children"), None)  # the lister's list is left as it was
+        self.assertEqual(TS.read_json(run / "split.json")["split"], {"C-001": ["C-001.1", "C-001.2", "C-001.3"]})
+
+    def grade(self, run, proves, disproves=None):
+        kids = [r["id"] for r in rows_of(run) if "parent" in r]
+        prove = [{"id": k, "evidence": e, "uncovered": [], "refs": [{"ref": "sources/page.html#L1", "quote": "We build houses."}]
+                  if e == "artefact" else [], "note": "n"} for k, e in zip(kids, proves)]
+        disprove = [{"id": k, "contradiction": c, "refs": [{"ref": "sources/page.html#L1", "quote": "We build houses."}]
+                     if c == "yes" else [], "note": "n"} for k, c in zip(kids, disproves or ["no"] * len(kids))]
+        for name, rows in (("prove.jsonl", prove), ("disprove.jsonl", disprove)):
+            (run / name).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    def test_the_children_are_the_grading_units_and_the_parent_is_never_graded(self):
+        run = selected_run(self.root, [A11, "Acme is free"])
+        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        import grade_request
+        self.assertEqual([cid for cid, _ in grade_request.claims(run)], ["C-001.1", "C-001.2", "C-001.3", "C-002"])
+        self.assertEqual(run_cli(["check", run])[0] in (0, 1, 3), True)
+        checks = [r["id"] for r in rows_of(run, "checks.jsonl")] if (run / "checks.jsonl").exists() else []
+        self.assertNotIn("C-001", checks)
+
+    def test_the_parent_verdict_is_computed(self):
+        run = selected_run(self.root, [A11])
+        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        self.grade(run, ["artefact"] * 3)
+        got = {r["id"]: r for r in verdict.load_run_all(run)}
+        self.assertEqual(got["C-001"]["verdict"], "EVIDENCED")
+        self.assertEqual(got["C-001"]["children"], ["C-001.1", "C-001.2", "C-001.3"])
+        self.grade(run, ["artefact", "none", "artefact"])
+        got = {r["id"]: r for r in verdict.load_run_all(run)}
+        self.assertEqual((got["C-001"]["verdict"], got["C-001"]["not_shown"]), ("NO EVIDENCE PUBLISHED", "C-001.2"))
+        self.grade(run, ["artefact", "none", "artefact"], ["no", "no", "yes"])
+        self.assertEqual({r["id"]: r for r in verdict.load_run_all(run)}["C-001"]["verdict"], "CONTRADICTED")
+        self.assertFalse(any(r["id"] == "C-001" for r in verdict.load_run(run)))  # never a graded row
+
+    def test_the_register_has_the_parent_with_its_computed_verdict_and_the_children_with_parent(self):
+        run = selected_run(self.root, [A11])
+        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        self.grade(run, ["artefact", "none", "artefact"])
+        rows = register.build_register(run, "acme-r1", "acme.example")
+        for r in rows:
+            register.validate_row(r)
+        by_id = {r["id"]: r for r in rows}
+        self.assertEqual([r["id"] for r in rows], ["C-001", "C-001.1", "C-001.2", "C-001.3"])
+        self.assertEqual((by_id["C-001"]["verdict"], by_id["C-001"]["not_shown"], by_id["C-001"]["refs"]),
+                         ("no_evidence_published", "C-001.2", []))
+        self.assertEqual(by_id["C-001"]["children"], ["C-001.1", "C-001.2", "C-001.3"])
+        self.assertEqual([by_id[k]["parent"] for k in ("C-001.1", "C-001.2", "C-001.3")], ["C-001"] * 3)
+        self.assertEqual(by_id["C-001.1"]["verdict"], "evidenced")
+        self.assertNotIn("parent", by_id["C-001"])
+
+    def test_a1_2_a_split_that_drops_a_qualifier_or_a_date_is_refused_and_the_claim_stays_whole(self):
+        run = selected_run(self.root, ["Acme supports up to 5 seats since March 2020", "Acme runs in Frankfurt"])
+        code, out, err = self.split(run, C_001=["Acme supports 5 seats", "since March 2020"],
+                                    C_002=["Acme runs", "Frankfurt"])
+        self.assertEqual(code, 0, err)
+        rows = rows_of(run)
+        self.assertEqual([r["id"] for r in rows], ["C-001", "C-002", "C-002.1", "C-002.2"])
+        self.assertEqual(rows[0]["split"], "not split: coverage up to")
+        self.assertNotIn("children", rows[0])
+        self.assertEqual(TS.read_json(run / "split.json")["not_split"], {"C-001": "not split: coverage up to"})
+        run2 = selected_run(self.root, ["Acme supports 5 seats since March 2020"], name="dates")
+        self.split(run2, C_001=["Acme supports 5 seats", "since"])
+        self.assertEqual(rows_of(run2)[0]["split"], "not split: coverage March")
+
+    def test_a1_3_a_one_fact_claim_is_not_split(self):
+        run = selected_run(self.root, ["Acme is free", "Acme is open source"])
+        code, out, err = self.split(run, C_002=["Acme is open source"])
+        self.assertEqual(code, 0, err)
+        rows = rows_of(run)
+        self.assertEqual([r["id"] for r in rows], ["C-001", "C-002"])  # [] is not split
+        self.assertNotIn("split", rows[0])
+        self.assertEqual(rows[1]["split"], "not split: one fact")  # one child is refused as one fact
+        self.assertEqual(json.loads(out)["not_split"], 1)
+
+    def test_the_other_refusals_of_the_check_keep_the_claim_whole(self):
+        text = "Acme builds houses and sells cars"
+        cases = {"not a span": ["Acme builds houses", "Acme sells cars"], "nine children": [f"{w}" for w in text.split()] + ["x", "y", "z"],
+                 "an empty child": ["Acme builds houses", " "]}
+        for n, (name, kids) in enumerate(cases.items()):
+            run = selected_run(self.root, [text], name=f"r{n}")
+            self.assertEqual(self.split(run, C_001=kids)[0], 0, name)
+            self.assertTrue(rows_of(run)[0]["split"].startswith("not split: "), name)
+            self.assertNotIn("children", rows_of(run)[0])
+
+    def test_the_whole_text_is_a_good_child(self):
+        text = "Acme builds houses and sells cars"
+        run = selected_run(self.root, [text])
+        self.assertEqual(self.split(run, C_001=[text, "sells cars"])[0], 0)
+        self.assertEqual([r["id"] for r in rows_of(run)], ["C-001", "C-001.1", "C-001.2"])
+
+    def test_the_answers_that_are_refused_as_answers(self):
+        run = selected_run(self.root, [A11, "Acme is free"])
+        run_cli(["split", "next", run, "--header-only"])
+        good = {"id": "C-002", "children": []}
+        cases = {"a claim missing": [{"id": "C-001", "children": []}], "an unknown id": [{"id": "C-009", "children": []}, good],
+                 "an id twice": [{"id": "C-001", "children": []}, {"id": "C-001", "children": []}, good],
+                 "children not texts": [{"id": "C-001", "children": [1, 2]}, good],
+                 "an extra key": [{"id": "C-001", "children": [], "why": "x"}, good]}
+        for name, items in cases.items():
+            TS.write_json(run / "split" / "answers.json", {"p001": {"splits": items}})
+            got = run_cli(["split", "accept", run, run / "split" / "answers.json"])
+            self.assertEqual(got[0], 3, (name, got))
+            self.assertTrue(got[2].startswith("SPLIT_INVALID: "), (name, got[2]))
+            self.assertFalse((run / "split.json").exists(), name)
+        self.refused(["split", "accept", selected_run(self.root, [A11], name="noplan"), run / "split" / "answers.json"], "NOT_PLANNED")
+
+
+class Coverage(unittest.TestCase):
+    """One test per class of the coverage list: the parent holds the word, and a split that drops it is
+    "not split: coverage <word>"."""
+    CASES = {
+        "numbers": ("The plan has 11 languages and ships weekly", ["The plan has", "languages and ships weekly"], "11"),
+        "number words": ("We have ten offices and open on Sundays", ["We have", "offices and open on Sundays"], "ten"),
+        "dates": ("The beta opened in March and runs daily", ["The beta opened in", "and runs daily"], "March"),
+        "years": ("Founded in 1999 by two engineers", ["Founded in", "by two engineers"], "1999"),
+        "names": ("Data is stored in Frankfurt and mirrored daily", ["Data is stored in", "and mirrored daily"], "Frankfurt"),
+        "qualifiers": ("Sessions last up to eight hours", ["Sessions last", "eight hours"], "up to"),
+        "negation": ("The agent does not store prompts and keeps logs", ["The agent does", "store prompts and keeps logs"], "not"),
+        "negation suffix": ("The agent doesn't store prompts", ["The agent", "store prompts"], "n't"),
+        "comparison": ("Builds are faster than before", ["Builds are faster", "before"], "than"),
+        "symbols percent": ("Uptime is 99.9% every month", ["Uptime is 99.9", "every month"], "%"),
+        "symbols currency": ("Plans cost $5 a month", ["Plans cost", "5 a month"], "$"),
+        "units": ("Responses take 200 ms on average", ["Responses take 200", "on average"], "ms"),
+        "time bounds": ("Support continues until 2030", ["Support continues", "2030"], "until"),
+    }
+
+    def test_each_class(self):
+        for name, (parent, kids, word) in self.CASES.items():
+            with self.subTest(name):
+                self.assertIn(word, [w for _c, w in coverage.required(parent)])
+                self.assertEqual(coverage.dropped(parent, kids), word)
+                self.assertEqual(split.check_children(parent, kids), f"coverage {word}")
+
+    def test_every_class_is_in_the_one_list(self):
+        classes = {cls for parent, _k, _w in self.CASES.values() for cls, _w2 in coverage.required(parent)}
+        self.assertEqual(classes, set(coverage.CLASSES))
+
+    def test_a_split_that_keeps_every_word_passes(self):
+        for parent, kids in ((A11, A11_KIDS), ("Uptime is 99.9% every month", ["Uptime is 99.9%", "every month"]),
+                             ("The agent does not store prompts", ["The agent does not store", "does not store prompts"])):
+            self.assertIsNone(coverage.dropped(parent, kids), parent)
+
+    def test_each_class_through_split_accept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for n, (name, (parent, kids, word)) in enumerate(self.CASES.items()):
+                run = selected_run(pathlib.Path(tmp), [parent], name=f"c{n}")
+                self.assertEqual(run_cli(["split", "next", run, "--header-only"])[0], 0)
+                self.assertEqual(run_cli(["split", "accept", run, answers(run, C_001=kids)])[0], 0, name)
+                self.assertEqual(rows_of(run)[0]["split"], f"not split: coverage {word}", name)
+
+    def test_the_list_lives_in_one_module(self):
+        for name in ("split.py", "askback.py"):
+            text = (TOOLKIT / name).read_text(encoding="utf-8")
+            self.assertIn("coverage", text, name)
+            for word in ("up to", "at least", "approximately", "without", "within"):
+                self.assertNotIn(f'"{word}"', text, name)
+
+
+class Report(Base):
+    """A1.4 and the Python half of "the Go and Python reports agree"."""
+    PARENT_LINE = "ranking saw the parent claim, not its children"
+
+    def merged(self):
+        run = selected_run(self.root, [A11, "Acme is free"])
+        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        kids = ["C-001.1", "C-001.2", "C-001.3", "C-002"]
+        ev = [{"ref": "sources/page.html#L1", "quote": "We build houses."}]
+        (run / "prove.jsonl").write_text("".join(json.dumps({"id": k, "evidence": "artefact" if k != "C-001.2" else "none",
+                                                            "uncovered": [], "refs": ev if k != "C-001.2" else [],
+                                                            "note": "n"}) + "\n" for k in kids), encoding="utf-8")
+        (run / "disprove.jsonl").write_text("".join(json.dumps({"id": k, "contradiction": "no", "refs": [], "note": "n"}) + "\n"
+                                                    for k in kids), encoding="utf-8")
+        return run, merge_run.report(run)
+
+    def test_children_are_listed_under_their_parent_and_totals_count_parents(self):
+        run, text = self.merged()
+        self.assertIn("2 claims, 4 facts checked", text)
+        self.assertIn("| total | 2 |", text)
+        self.assertIn(self.PARENT_LINE, text.lower())
+        lines = text.splitlines()
+        at = [i for i, l in enumerate(lines) if l.startswith("| C-001 |") and "Version 2" in l and "NO EVIDENCE" in l]
+        self.assertEqual(len(at), 1, text)
+        self.assertEqual([l.split("|")[1].strip() for l in lines[at[0] + 1:at[0] + 4]], ["↳ C-001.1", "↳ C-001.2", "↳ C-001.3"])
+        self.assertTrue(re.search(r"not every fact is shown; the first not shown: C-001\.2", text))
+
+    def test_the_register_and_verdicts_files_carry_the_parent(self):
+        run, _text = self.merged()
+        files, rows = merge_run.build_files(run, "acme-r1", "acme.example")
+        verdict_rows = [json.loads(x) for x in files["verdicts.jsonl"].decode().splitlines()]
+        self.assertEqual([r["id"] for r in verdict_rows], ["C-001", "C-001.1", "C-001.2", "C-001.3", "C-002"])
+        self.assertEqual(verdict_rows[0]["to_judge"], False)
+        self.assertEqual(verdict_rows[0]["children"], ["C-001.1", "C-001.2", "C-001.3"])
+        reg = [json.loads(x) for x in files["register.jsonl"].decode().splitlines()]
+        self.assertEqual([r["id"] for r in reg], [r["id"] for r in verdict_rows])
+        self.assertEqual(len(rows), 5)
+
+    def test_the_go_report_says_the_same_sentence(self):
+        go = (TOOLKIT.parent.parent.parent / "internal" / "cli" / "auditreport.go").read_text(encoding="utf-8")
+        self.assertIn(merge_run.RANKING_SAW_PARENT, go)
+        self.assertIn("claims, %d facts checked", go)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -288,6 +288,34 @@ class Revise(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("C-001.2", json.loads(out)["ids"])
 
+    def test_a_reviser_split_goes_through_the_coverage_check_naming_the_dropped_word(self):
+        # the same list as `split accept` (coverage.py); the facts are the author's own sentences, so no verbatim rule
+        q2 = {"ref": "sources/page.html#L2", "quote": "Since 1990."}
+        cases = {
+            "1": [{"fact": "Acme makes a claim.", "refs": [REF]}, {"fact": "Acme says so.", "refs": [q2]}],
+        }
+        for word, facts in cases.items():
+            self.draw()
+            code, _out, err = self.accept([self.row(action="split", facts=facts, note="Two.")])
+            self.assertEqual(code, 3, err)
+            self.assertTrue(err.startswith("REVISE_INVALID: "), err)
+            self.assertIn(f"'{word}'", err)
+            self.assertFalse((self.run / "askback" / "revised.jsonl").exists())
+        rows = [json.loads(x) for x in (self.run / "claims.jsonl").read_text().splitlines()]
+        rows[0]["claim"] = "Acme does not store prompts since 1990."
+        (self.run / "claims.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        for word, facts in {"not": ["Acme stores prompts since 1990.", "Acme does store prompts."],
+                            "since": ["Acme does not store prompts.", "Acme stored prompts in 1990."]}.items():
+            self.draw()
+            both = [{"fact": f, "refs": [REF if n == 0 else q2]} for n, f in enumerate(facts)]
+            code, _out, err = self.accept([self.row(action="split", facts=both, note="Two.")])
+            self.assertEqual(code, 3, err)
+            self.assertIn(f"'{word}'", err)
+        self.draw()
+        ok = [{"fact": "Acme does not store prompts.", "refs": [REF]}, {"fact": "Acme has not stored them since 1990.", "refs": [q2]}]
+        code, _out, err = self.accept([self.row(action="split", facts=ok, note="Two.")])
+        self.assertEqual(code, 0, err)
+
     def test_added_evidence_joins_the_claims_references(self):
         self.draw()
         new = {"ref": "sources/page.html#L2", "quote": "Since 1990."}
