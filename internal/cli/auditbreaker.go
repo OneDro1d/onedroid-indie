@@ -52,28 +52,34 @@ func loadBreaker(runDir string) (map[string][]breakerRow, error) {
 	return out, nil
 }
 
-// currentJudge is the claim's judge.supports line that is not an earlier answer, if it has one.
+// currentJudge is the claim's judge.supports line that is not an earlier answer, if it has one; of two, the later in the
+// file, the newest answer, as the register takes it (toolkit register.shown_ids, askback.questions).
 func currentJudge(lines []witnessLine, id string) (witnessLine, bool) {
+	var cur witnessLine
+	found := false
 	for _, l := range lines {
 		if l.ClaimID == id && l.Method == "judge.supports" && l.Superseded == "" && l.answered() {
-			return l, true
+			cur, found = l, true
 		}
 	}
-	return witnessLine{}, false
+	return cur, found
 }
 
-// breakerNow is the breaker's answer to the claim's current witness record, if it has one.
+// breakerNow is the breaker's answer to the claim's current witness record, if it has one; of two (askback accept appends),
+// the later, as the register takes it.
 func (d *reportData) breakerNow(id string) (breakerRow, bool) {
 	l, ok := currentJudge(d.lines, id)
 	if !ok {
 		return breakerRow{}, false
 	}
+	var cur breakerRow
+	found := false
 	for _, r := range d.breaker[id] {
 		if r.RecordID == l.RecordID {
-			return r, true
+			cur, found = r, true
 		}
 	}
-	return breakerRow{}, false
+	return cur, found
 }
 
 // red says whether the claim is red: the witness said yes and the breaker found a fact the evidence does not show.
