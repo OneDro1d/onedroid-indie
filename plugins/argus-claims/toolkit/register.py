@@ -136,10 +136,11 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
         else:
             refs = _refs("prove", prove[v["id"]].get("refs") or [])
         row = {"schema": SCHEMA, "run_id": run_id, "domain": domain, "id": v["id"], "text": c["claim"],
-               "source": first["url"], "locator": first["locator"],
+               "source": public_source(first["url"]), "locator": first["locator"],
                "sha256": sha_of(first),
                "verdict": VERDICT_WORDS[v["verdict"]], "ruled": v["ruled"], "refs": refs,
-               "also_at": [{"source": s["url"], "locator": s["locator"], "sha256": sha_of(s)} for s in rest]}
+               "also_at": [{"source": public_source(s["url"]), "locator": s["locator"], "sha256": sha_of(s)}
+                           for s in rest]}
         if v["low_confidence"]:
             row["confidence"] = "low"
         if v["verdict"] == V.PRIVATE:
@@ -149,6 +150,14 @@ def build_register(run_dir, run_id, domain, low_rule="confidence-field"):
             row["uncovered"] = list(clauses)
         rows.append(row)
     return rows
+
+
+def public_source(url):
+    """A row's source as a published report may show it: a URL as it is, a local file as file:// and its base name only,
+    since the absolute path names the owner's home folder and user name."""
+    if url.startswith("file://"):
+        return "file://" + url.rstrip("/").rsplit("/", 1)[-1]
+    return url
 
 
 def _fail(row, msg):

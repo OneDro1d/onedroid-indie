@@ -123,14 +123,32 @@ def append_bytes(path, data):
         if os.path.islink(path):
             raise Refusal("OUTPUT_IS_SYMLINK", f"{path}: a symbolic link, so nothing is appended to it") from None
         raise
+    try:
+        _refuse_hard_link(fd, path)
+    except Refusal:
+        os.close(fd)
+        raise
     with os.fdopen(fd, "ab") as f:
         f.write(data)
 
 
+def _refuse_hard_link(fd, path):
+    """O_NOFOLLOW stops only symlinks: a file with more than one link may be a pre-placed hard link to a file outside
+    the run, and an append would write to it. A run's own outputs only ever have one."""
+    if os.fstat(fd).st_nlink > 1:
+        raise Refusal("OUTPUT_IS_LINKED", f"{path}: has other hard links, so nothing is appended to it")
+
+
 def nofollow_opener(path, flags):
     """open()'s `opener` for a file that is appended to through the builtin open: a symlink at `path` is an OSError
-    (ELOOP) and is never followed."""
-    return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o666)
+    (ELOOP) and is never followed, and a file with other hard links is refused (OUTPUT_IS_LINKED, an OSError too)."""
+    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o666)
+    try:
+        _refuse_hard_link(fd, path)
+    except Refusal as e:
+        os.close(fd)
+        raise OSError(f"{e.code}: {e.detail}") from None
+    return fd
 
 
 def append_text(path, text, encoding="utf-8"):

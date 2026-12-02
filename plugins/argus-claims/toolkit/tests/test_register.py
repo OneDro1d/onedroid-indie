@@ -37,6 +37,22 @@ class PublishedSchemaInStep(unittest.TestCase):
         self.assertEqual(schema["properties"]["confidence"]["const"], "low")
 
 
+class PublicSource(unittest.TestCase):
+    """A file run's register names the file by its base name: the absolute path would show the owner's home folder and
+    user name in a published report (trilix, 2 Dec 2026). URLs are unchanged."""
+
+    def test_a_file_source_keeps_only_its_base_name(self):
+        self.assertEqual(R.public_source("file:///home/u/my%20notes/d104-test-page.md"), "file://d104-test-page.md")
+
+    def test_a_url_is_unchanged(self):
+        self.assertEqual(R.public_source("https://ex.com/a/b"), "https://ex.com/a/b")
+
+    def test_the_row_builder_never_writes_a_raw_source(self):
+        src = pathlib.Path(TOOLKIT, "register.py").read_text(encoding="utf-8")
+        self.assertNotIn('"source": first["url"]', src)
+        self.assertNotIn('"source": s["url"]', src)
+
+
 class Validation(unittest.TestCase):
     def good(self):
         return {"schema": "argus-claims/register@1", "run_id": "r-1", "domain": "ex.com", "id": "C-001",

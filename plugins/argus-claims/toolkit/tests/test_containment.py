@@ -410,6 +410,22 @@ class SymlinkSafeWrites(Base):
         K.append_text(plain, "b\n", "utf-8")
         self.assertEqual(plain.read_text(encoding="utf-8"), "a\nb\n")
 
+    def test_an_append_refuses_a_hard_link_too(self):
+        """O_NOFOLLOW stops only symlinks: a pre-placed hard link to a file outside would be appended to (trilix's
+        probe C10, 2 Dec 2026). Both append paths refuse a file with more than one link."""
+        import containment as K
+        hard = self.run / "fetch-log.jsonl"
+        os.link(self.victim, hard)
+        with self.assertRaises(session.Refusal) as ctx:
+            K.append_text(hard, "row\n", "utf-8")
+        self.assertEqual(ctx.exception.code, "OUTPUT_IS_LINKED")
+        hard2 = self.run / "model-calls.jsonl"
+        os.link(self.victim, hard2)
+        with self.assertRaises(OSError):
+            with open(hard2, "ab", opener=K.nofollow_opener) as fh:
+                fh.write(b"row\n")
+        self.assertEqual(self.victim.read_text(encoding="utf-8"), "KEEP\n")
+
     def test_no_run_output_is_written_any_other_way(self):
         """The writers above are the only way these modules write: a new direct write would skip the check."""
         direct = re.compile(r"(?<!CT)\.write_text\(|(?<!CT)\.write_bytes\(|\bopen\([^)]*[\"'](?:wb?|ab?)[\"']")

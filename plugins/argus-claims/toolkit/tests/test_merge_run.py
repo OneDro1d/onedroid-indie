@@ -41,6 +41,21 @@ def claim(kind="status", checkability="A"):
     return {"kind": kind, "checkability": checkability}
 
 
+class PublicSourceRow(unittest.TestCase):
+    """report.md's sources table names a local file by its base name, never its absolute path (the owner's home folder
+    and user name): the same rule as register.public_source (trilix, 2 Dec 2026)."""
+
+    def test_a_file_row_keeps_only_the_base_name(self):
+        line = "| file:///home/u/wt/d104-test-page.md | sources/local-d104-test-page-md.md | 200 | 850 | " + "f" * 64 + " |"
+        out = M.public_source_row(line)
+        self.assertNotIn("/home/u", out)
+        self.assertTrue(out.startswith("| file://d104-test-page.md | sources/local-d104-test-page-md.md | 200 |"), out)
+
+    def test_a_url_row_is_unchanged(self):
+        line = "| https://ex.com/a | sources/a.html | 200 | 9 | " + "a" * 64 + " |"
+        self.assertEqual(M.public_source_row(line), line)
+
+
 class Categories(unittest.TestCase):
     def category(self, kind, checkability, contradiction="no"):
         item = T.todo_row(row(), claim(kind, checkability), {"refs": []}, {"contradiction": contradiction, "refs": []})
