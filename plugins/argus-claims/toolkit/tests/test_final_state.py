@@ -90,6 +90,25 @@ class FinalState(unittest.TestCase):
         self.second_question([{"id": "C-001", "facts": ["a", "b"], "not_shown": "b", "note": ""}])
         self.assertEqual(self.state(), ("unproven", "added-evidence"))
 
+    def test_a_partly_proven_claim_shown_after_its_round_gets_its_uncovered_clauses_back(self):
+        # a partly proven claim keeps EVIDENCED, so it is judged and can go back. Unproven drops `uncovered`; when the
+        # second judgement then shows it, the row is the graded one again, uncovered clauses included.
+        TA.jsonl(self.run / "verdicts.jsonl", [{"id": "C-001", "verdict": "EVIDENCED", "partial": True},
+                                               {"id": "C-002", "verdict": "EVIDENCED"}, {"id": "C-003", "verdict": "EVIDENCED"}])
+        TA.jsonl(self.run / "prove.jsonl", [{"id": i, "evidence": "artefact", "refs": [TA.REF], "note": "",
+                                             "uncovered": ["since 1990"] if i == "C-001" else []}
+                                            for i in ("C-001", "C-002", "C-003")])
+        TA.jsonl(self.run / "register.jsonl", [dict(TA.register_row("C-001"), uncovered=["since 1990"]),
+                                               TA.register_row("C-002")])
+        self.draw()
+        code, _out, err = self.accept([self.row(action="evidence", refs=[NEW_REF], note="Line 2.")])
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("uncovered", self.register()["C-001"])
+        self.judged_again(TA.witness("C-001", "SUPPORTED", "judged-supported", "r1b"))
+        self.second_question([dict(OK, id="C-001")])
+        self.assertEqual(self.state(), ("evidenced", None))
+        self.assertEqual(self.register()["C-001"].get("uncovered"), ["since 1990"])
+
     # split ------------------------------------------------------------------------------------------------------
 
     def test_a_split_with_one_fact_cant_tell_is_unproven(self):

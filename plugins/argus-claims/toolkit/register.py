@@ -227,7 +227,20 @@ def _stays_evidenced(rev, shown):
     return rev["id"] in shown
 
 
-def apply_revisions(rows, revised, shown=frozenset()):
+def uncovered_clauses(run_dir):
+    """{claim id: its uncovered clauses} of each partly proven EVIDENCED claim, as build_register gives its row: the
+    verdicts.jsonl row is partial and prove.jsonl names the clauses. A row made unproven and then shown gets them back."""
+    run = pathlib.Path(run_dir)
+    prove = {r.get("id"): r for r in _jsonl(run / "prove.jsonl")}
+    out = {}
+    for v in _jsonl(run / "verdicts.jsonl"):
+        clauses = (prove.get(v.get("id")) or {}).get("uncovered") or []
+        if v.get("partial") and v.get("verdict") == "EVIDENCED" and clauses:
+            out[v["id"]] = list(clauses)
+    return out
+
+
+def apply_revisions(rows, revised, shown=frozenset(), uncovered=None):
     """The register rows with the ask-back's outcome (#40). A claim graded evidenced that went back to its author (it has a
     revision) is:
     - unproven, why "author", when the author's answer was unproven;
@@ -248,6 +261,8 @@ def apply_revisions(rows, revised, shown=frozenset()):
         if row["verdict"] == UNPROVEN:  # back to the graded state: what the rule decides next is decided afresh
             base = {k: v for k, v in row.items() if k not in ("why", "missing")}
             base["verdict"] = "evidenced"
+            if uncovered and row["id"] in uncovered and not base["ruled"]:  # a partly proven claim's clauses, as graded
+                base["uncovered"] = list(uncovered[row["id"]])
         if action == "unproven":
             why = "author"
         elif action in WHY_OF_ACTION and not _stays_evidenced(rev, shown):
@@ -270,7 +285,7 @@ def apply_revisions(rows, revised, shown=frozenset()):
 def final_rows(rows, run_dir):
     """`rows` with every claim's state after its ask-back round, from the run folder alone (witness.jsonl,
     askback/breaker.jsonl, askback/revised.jsonl): merge, `revise accept` and `askback accept` all use this one function."""
-    return apply_revisions(rows, revisions(run_dir), shown_ids(run_dir))
+    return apply_revisions(rows, revisions(run_dir), shown_ids(run_dir), uncovered_clauses(run_dir))
 
 
 def public_source(url):

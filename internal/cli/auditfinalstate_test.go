@@ -69,6 +69,26 @@ func TestAddedEvidenceStillNotShownIsUnprovenInTheReport(t *testing.T) {
 	}
 }
 
+// A yes on the second judgement is not enough before the second question has answered it: until then the claim is not
+// shown, as the register says (it is refreshed only when that answer is accepted).
+func TestAddedEvidenceSupportedButNotYetAskedTheSecondQuestionIsUnproven(t *testing.T) {
+	f := &awFake{byEvidence: true, silent: map[string]bool{"We ship every Friday.": true}}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	e.secondQuestion(t) // the first round's question, to the can't-tell
+	writeAskback(t, e.run, "revised.jsonl", awEvidenceC1)
+	delete(f.silent, "We ship every Friday.") // the second judgement says yes
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	md := e.finalReport(t)
+	if want := "- argus verdict: UNPROVEN (the added evidence did not show it)\n"; !strings.Contains(finalSection(md, "C-001"), want) {
+		t.Errorf("C-001's section lacks %q:\n%s", want, finalSection(md, "C-001"))
+	}
+}
+
 func TestAddedEvidenceNowShownAndUnbrokenStaysEvidenced(t *testing.T) {
 	f := &awFake{byEvidence: true, silent: map[string]bool{"We ship every Friday.": true}}
 	e := awStart(t, f, true, true)
