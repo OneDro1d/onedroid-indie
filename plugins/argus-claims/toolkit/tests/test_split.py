@@ -396,10 +396,33 @@ class OneFactRules(Base):
             with self.subTest(name):
                 self.assertIsNone(split.check_children(parent, kids))
 
+    def test_r4_a_child_may_end_with_a_comparison_word_but_not_than(self):
+        cases = {
+            "less": ("It runs faster and costs less", ["It runs faster", "costs less"]),
+            "more": ("The new plan stores more and runs offline", ["The new plan stores more", "runs offline"]),
+            "fewer": ("The fix crashes fewer and ships today", ["The fix crashes fewer", "ships today"]),
+            "higher": ("Scores went higher and stayed there", ["Scores went higher", "stayed there"]),
+            "lower": ("Prices went lower and stayed there", ["Prices went lower", "stayed there"]),
+            "most": ("Rust helped most and Go helped too", ["Rust helped most", "Go helped too"]),
+            "least": ("Python helped least and Go helped too", ["Python helped least", "Go helped too"]),
+        }
+        for name, (parent, kids) in cases.items():
+            with self.subTest(name):
+                self.assertIsNone(split.check_children(parent, kids))
+        self.assertEqual(split.check_children("It uses more memory than Redis",
+                                              ["It uses more memory than", "than Redis"]), "dangling than")
+
+    def test_r4_more_than_split_apart_is_refused(self):
+        refusal = split.check_children("It serves more than 5 users", ["It serves more", "than 5 users"])
+        self.assertIsNotNone(refusal)
+        self.assertTrue(refusal == "dangling than" or refusal.startswith("coverage") or "span" in refusal, refusal)
+        self.assertEqual(split.check_children("It serves more than 5 users", ["It serves more than", "5 users"]),
+                         "dangling more than")
+
     def test_r4_a_refused_word_from_each_class_says_dangling(self):
         cases = {
             "negation never": ("The agent will never store prompts", ["The agent will never", "store prompts"], "never"),
-            "comparison more": ("It uses more memory", ["It uses more", "more memory"], "more"),
+            "comparison than": ("It uses more memory than Redis", ["It uses more memory than", "than Redis"], "than"),
             "time bound within": ("Support replies within an hour", ["Support replies within", "within an hour"], "within"),
             "hedge expected": ("The release is expected in May", ["The release is expected", "expected in May"], "expected"),
             "fraction twice": ("It saves twice the time", ["It saves twice", "twice the time"], "twice"),
