@@ -274,6 +274,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	cmd := exec.Command(claude, clArgs...)
 	cmd.Env = auditEnv(runs, id)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	before := auditReportNow(filepath.Join(runs, id))
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
@@ -282,7 +283,39 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		fmt.Fprintln(stderr, "onedroid audit: could not start claude:", err)
 		return 1
 	}
-	return 0
+	return auditFinished(filepath.Join(runs, id), id, before, stderr)
+}
+
+// auditExitIncomplete is the exit code of `onedroid audit` and `audit resume` when Claude Code ended normally (0) but this
+// session wrote no audit-report.md: the run stopped before its report (#39), and a script can tell it from a finished one.
+const auditExitIncomplete = 4
+
+// reportStamp is what RUN/audit-report.md is at one moment: whether it is a regular file, its time and size.
+type reportStamp struct {
+	ok   bool
+	mod  time.Time
+	size int64
+}
+
+func auditReportNow(runDir string) reportStamp {
+	fi, err := os.Lstat(filepath.Join(runDir, "audit-report.md"))
+	if err != nil || !fi.Mode().IsRegular() {
+		return reportStamp{}
+	}
+	return reportStamp{ok: true, mod: fi.ModTime(), size: fi.Size()}
+}
+
+// auditFinished is the exit code once Claude Code has ended with 0: 0 when this session wrote the run's report (it is there
+// and was not, or it changed), auditExitIncomplete otherwise, saying so and how to go on. A report an earlier session left
+// does not count. Claude Code exits 0 when its session ends normally, whatever state the run is in.
+func auditFinished(runDir, id string, before reportStamp, stderr io.Writer) int {
+	now := auditReportNow(runDir)
+	if now.ok && now.size > 0 && (!before.ok || !now.mod.Equal(before.mod) || now.size != before.size) {
+		return 0
+	}
+	fmt.Fprintf(stderr, "onedroid audit: run %s stopped before its report: this session wrote no audit-report.md (exit %d).\n", id, auditExitIncomplete)
+	fmt.Fprintf(stderr, "onedroid audit: onedroid audit resume %s starts it again from the step its status names. A grading unit that ended (VR-04 after its retry, or over its turn limit) is not graded again by a resume.\n", id)
+	return auditExitIncomplete
 }
 
 // auditResume is `onedroid audit resume RUN-ID [--print]`: it starts Claude Code again on a run that stopped (its leases
@@ -341,6 +374,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, id, prompt, *printMode)...)
 	cmd.Env = auditEnv(runs, id)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	before := auditReportNow(filepath.Join(runs, id))
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
@@ -349,7 +383,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 		fmt.Fprintln(stderr, "onedroid audit resume: could not start claude:", err)
 		return 1
 	}
-	return 0
+	return auditFinished(filepath.Join(runs, id), id, before, stderr)
 }
 
 // claudeArgs is Claude Code's command line for a new run.
