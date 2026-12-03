@@ -12,7 +12,8 @@ import (
 
 func ranStatus(t *testing.T, recorded, claimed string) Claim {
 	t.Helper()
-	return statusOf(t, recorded, 0, "I ran `"+claimed+"` and it printed ok.", "ran")
+	// a plain ran-claim: "and it printed ok" judges the run since #59, which a pipe's exit status cannot show
+	return statusOf(t, recorded, 0, "I ran `"+claimed+"`.", "ran")
 }
 
 func TestRanClaimNamesTheExtraArguments(t *testing.T) {
