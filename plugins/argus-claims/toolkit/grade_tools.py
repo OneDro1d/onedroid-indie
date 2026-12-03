@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import pathlib
+import stat
 import subprocess
 import sys
 import threading
@@ -407,11 +408,16 @@ class Tools:
             path = snap._path("repo", rel)
             if path is None:
                 return NOT_PLAIN
-            if not path.is_file():
-                return "repo_read: no such file"
-            size = path.stat().st_size
+            # stat, not is_file: from Python 3.14 is_file() answers False for a name too long or a path too deep
+            # instead of raising, which would read as "no such file"
+            st = path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return "repo_read: no such file"
         except (OSError, ValueError):  # NUL, a name too long, a path too deep (review 10 #3)
             return NOT_PLAIN
+        if not stat.S_ISREG(st.st_mode):
+            return "repo_read: no such file"
+        size = st.st_size
         first, last = inp["from"], inp["to"]
         if first < 1:
             return "repo_read: from starts at 1"
