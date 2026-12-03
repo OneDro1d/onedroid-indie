@@ -270,7 +270,7 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 			outcome, finding, statement = "NOT_SUPPORTED", "quote-absent", "the quote is not in the source"
 		}
 	case "judge.supports":
-		credits = 12
+		credits = 11 // what the fake charges; the estimate tests read the price list body instead
 		finding, statement = "judged-supports", "the evidence supports: "+c.Statement
 		if c.Assertion == false {
 			finding, statement = "judged-contradicted", "the evidence contradicts: "+c.Statement

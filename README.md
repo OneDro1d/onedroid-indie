@@ -288,8 +288,8 @@ rule such as `VR-I11`, it means that section, check or rule of the standard's
 ### 4. Check the claims of a page or a file
 
 `onedroid audit <https address|file>` lists the claims a page or a file makes, checks the most important ones for
-published evidence, and has the OneDroid claim witness check each. It prints the most the run can cost in witness
-credits before it starts. What it does, step by step: [docs/PRODUCT.md](docs/PRODUCT.md), claim B10.
+published evidence, and has the OneDroid claim witness check each. It prints the least the run costs in witness
+credits before it starts (a minimum: a judged claim costs more when its models' cost is higher). What it does, step by step: [docs/PRODUCT.md](docs/PRODUCT.md), claim B10.
 
 ```sh
 onedroid audit https://example.com/pricing      # the first time: consent, asked in your terminal

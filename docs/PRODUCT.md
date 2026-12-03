@@ -661,7 +661,7 @@ without the `Exit code N` line Claude Code puts first in the output of a command
 an `Action`; one stray line and it is not read), `jest --json`, JUnit XML (`pytest --junitxml`), or the `pytest -rA`
 summary. It then sends method `tests.pass` instead of `judge.supports`: the assertion is `expect == "pass"`, there is no
 statement, and the output is the one evidence item, slot `log`. That check is deterministic, runs no language model,
-costs 1 credit instead of about 11, and names the failing tests. A row with no `expect`, or whose cited outputs are not
+costs 1 credit instead of at least 12, and names the failing tests. A row with no `expect`, or whose cited outputs are not
 in such a format or are over 100 KB, is sent exactly as before, as a `judge.supports` claim with the command line in
 front of the output (so a plain `ok  example.com/rev 0.001s` is judged from the row's text). The witness line says when
 the answer is a `tests.pass` one. A tests-failed answer shows up to five failing test names (each cut to 40 characters),
@@ -746,7 +746,7 @@ With the remote check on, Indie walks the row's `command` and `test` pointers in
 output, redacted as above and at most 100 KB, still holds the quote. It sends method `quote.in-source` 1, params
 `{"quote": …}` and nothing else, assertion true, no statement, and the output as the one evidence item, slot `source`
 (text/plain). That check runs no model, always answers yes (SUPPORTED, `quote-found`) or no (NOT SUPPORTED,
-`quote-absent`), and costs 1 credit instead of about 11. If no cited output holds the quote once redacted, the row is
+`quote-absent`), and costs 1 credit instead of at least 12. If no cited output holds the quote once redacted, the row is
 sent as `judge.supports` exactly as before: the quote is never sent without the bytes that hold it, and never unredacted.
 The witness's record states its own sentence, not the row's text. The witness line names the method; a NOT SUPPORTED
 answer in `fix` mode asks the agent to copy the exact text from the output. The cache key holds the claim's params, so two
@@ -891,12 +891,17 @@ Each check costs credits; the price list is at https://evidence.onedroid.ai/api/
 The witness keeps a record of each check, and you get a share link for it. The records are private unless you pass --public.
 ```
 
-The cost line printed before the run starts, from the first real run (`onedroid audit https://onedroid.ai/privacy`, 29
-Nov 2026, price list of that day):
+The cost line printed before the run starts. The first real run (`onedroid audit https://onedroid.ai/privacy`, 29 Nov 2026)
+printed it with a judged claim at 11 credits, which was too low: the witness's price list of 3 Dec 2026 prices a judged claim
+at its per-claim minimum 10 plus the run fee 2, so at least 12 (fix for issue 86). This is the line the code prints now, with
+those figures (a test with the list's shape, not a new real run); the figure is a minimum:
 
 ```
-The most this check can cost, before it starts: 25 claim(s) x (1 quote check + 11 judged claim (price list)) = 300 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits, which the first 50 observations a day do not cost (then 0). Total: at most 305 credits. ...
+The least this check can cost, before it starts: 25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits, which the first 50 observations a day do not cost (then 0). Total: at least 325 credits, 330 if the page observation is charged; a judged claim costs more when its models' reported cost passes the minimum. ...
 ```
+
+With the default `--max-credits` 300, 25 claims that each have a quote check and a judged claim no longer pass: the witness
+step's estimate of their least cost, 325, is over it, and nothing is sent until you raise the ceiling (`onedroid audit <url|file> --max-credits 330`).
 
 **One checkable statement per claim (3a), what the code checks.** The splitter proposes and the code decides. For each selected claim
 the splitter answers either no children (the claim is one part) or 2 to 8 spans of the claim. Source for each point is
@@ -936,7 +941,7 @@ under it.
   (`internal/cli/auditwitness.go:206`).
 - **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
-  parts (`internal/cli/auditreport.go:263`, `:343`, `:411`, `internal/cli/auditselect.go:167`). A claim that was not
+  parts (`internal/cli/auditreport.go:263`, `:343`, `:411`, `internal/cli/auditselect.go:181`). A claim that was not
   split shows its "split:" reason (`auditreport.go:389`).
 - **`register.jsonl`.** A split claim's row has `children` (its part ids) and, when NO EVIDENCE PUBLISHED, `not_shown`;
   a part's row has `parent`. The three fields are optional and were added within `register@1`, which only adds to it
@@ -946,7 +951,7 @@ Limits of 3a:
 - **It reads words, not meaning.** A split is refused when a word is lost; a split that keeps every word and still
   changes the sense is not caught. A refusal costs nothing but the split: the claim is checked whole.
 - **The cost line printed before the run counts claims up to the `--max` limit, not their parts**
-  (`internal/cli/auditselect.go:152` to `:155`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
+  (`internal/cli/auditselect.go:152` to `:157`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
   is over `--max-credits` (`auditwitness.go:746`, `:759`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:38`).
 

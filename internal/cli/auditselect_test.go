@@ -87,7 +87,7 @@ func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, out, _ = audit(t, "", "notes.md", "--run", "c3")
-	if !strings.Contains(out, "Total: at least 325 credits;") ||!strings.Contains(out, "no page observation (a local file has no live page)") {
+	if !strings.Contains(out, "Total: at least 325 credits;") || !strings.Contains(out, "no page observation (a local file has no live page)") {
 		t.Errorf("a file:\n%s", out)
 	}
 	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) { return claimcheck.Prices{}, false }

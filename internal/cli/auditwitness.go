@@ -35,7 +35,7 @@ import (
 // evidenced or contradicted claim that is for the judge (auditjudge.go). Every record is kept; a private one also gets a share link.
 
 const (
-	auditJudgeDefaultPrice  = 11 // credits a judge.supports costs when the price list cannot be read
+	auditJudgeDefaultPrice  = 12 // the least credits a judge.supports costs (minimum 10 + run fee 2), assumed when the price list cannot be read
 	auditObservationDefault = 5  // credits one page observation costs when the price list cannot be read
 	auditFreeObservations   = 50 // page observations a day the witness gives free
 	auditWindowLines        = 20 // lines either side of a cited line sent as evidence when there is no observation
@@ -748,7 +748,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	if mayChange > 0 {
 		atMost = "at most "
 	}
-	fmt.Fprintf(stdout, "estimate: %s%d quote check(s) x 1 + %d judged claim(s) x %d%s = %d credits (%d of the %d listed claims were selected; ceiling %d)\n",
+	fmt.Fprintf(stdout, "estimate: %s%d quote check(s) x 1 + %d judged claim(s) x %d%s = %d credits at the least (%d of the %d listed claims were selected; ceiling %d)\n",
 		atMost, pendingQuote, pendingJudge, price, priceNote, estimate, len(run.claims), run.listed, set.MaxCredits)
 	if mayChange > 0 {
 		fmt.Fprintf(stdout, "%d of these judged claim(s) have an answer: they are asked again only if a page observed now changes what they are sent with\n", mayChange)
@@ -1166,8 +1166,8 @@ func (r *auditRunData) repoText(rel string) (string, error) {
 	return string(b), nil
 }
 
-// auditPrices is what the witness's price list says one audit costs: a judged claim (a quote check plus the top model's
-// run) and one page observation. A note says where each number came from.
+// auditPrices is what the witness's price list says one audit costs: the least a judged claim costs (the per-claim
+// minimum plus the run fee: more when the models' reported cost passes the minimum) and one page observation. A note says where each number came from.
 type auditPrices struct {
 	judge, observation         int
 	judgeNote, observationNote string
@@ -1187,13 +1187,13 @@ func auditPriceInfoOf(client *claimcheck.Client, needJudge, needObs bool) auditP
 
 func (p auditPrices) fromList(l claimcheck.Prices, ok bool) auditPrices {
 	if !ok {
-		p.judgeNote, p.observationNote = " (price list unreadable, assumed)", " (price list unreadable, assumed)"
+		p.judgeNote, p.observationNote = " at the least (price list unreadable, assumed)", " (price list unreadable, assumed)"
 		return p
 	}
 	if l.JudgeKnown {
-		p.judge, p.judgeNote = l.Judge, " (price list)"
+		p.judge, p.judgeNote = l.Judge, " at the least (price list)"
 	} else {
-		p.judgeNote = " (price list unreadable, assumed)"
+		p.judgeNote = " at the least (price list unreadable, assumed)"
 	}
 	if l.ObservationKnown {
 		p.observation, p.observationNote = l.Observation, " each (price list)"

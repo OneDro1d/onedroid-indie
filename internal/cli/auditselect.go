@@ -142,10 +142,11 @@ var auditReadPrices = func(s recorder.Store, cfg recorder.Config) (claimcheck.Pr
 	return claimcheck.ReadPrices(ctx, claimcheck.Options{URL: remoteURL(cfg), Home: s.Dir, Cmd: "audit", Version: kitVersion()})
 }
 
-// auditMaxCost is the most the run can cost, before it starts: every one of the max claims checked (1 credit for the quote
-// check, and the price list's price for a judged claim) plus one page observation for match.text (a page, not a file).
-// Page observations inside the witness's 50 free a day cost 0, so the real cost is often less. Evidence bytes are never
-// kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
+// auditMaxCost is the least the claims of the run cost, before it starts: every one of the max claims checked (1 credit for
+// the quote check, and the price list's least price for a judged claim: the per-claim minimum plus the run fee, more when
+// the models' reported cost passes the minimum). total is that figure. One page observation for match.text (a page, not a
+// file) is added to it in the text, as the figure when it is charged; the witness's 50 free a day often make it 0. Evidence
+// bytes are never kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
 func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string, questions bool) auditCost {
 	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}.fromList(auditReadPrices(s, cfg))
 	pages := 0
@@ -153,15 +154,19 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 		pages = 1
 	}
 	perClaim := 1 + p.judge
-	total := max*perClaim + pages*p.observation
+	total := max * perClaim
 	var b strings.Builder
-	fmt.Fprintf(&b, "The most this check can cost, before it starts: %d claim(s) x (1 quote check + %d judged claim%s) = %d credits", max, p.judge, p.judgeNote, max*perClaim)
+	fmt.Fprintf(&b, "The least this check can cost, before it starts: %d claim(s) x (1 quote check + %d judged claim%s) = %d credits", max, p.judge, p.judgeNote, max*perClaim)
 	if pages > 0 {
 		fmt.Fprintf(&b, ", plus %d page observation x %d credits%s for match.text = %d credits, which the first %d observations a day do not cost (then 0)", pages, p.observation, p.observationNote, pages*p.observation, auditFreeObservations)
 	} else {
 		b.WriteString(", and no page observation (a local file has no live page)")
 	}
-	fmt.Fprintf(&b, ". Total: at most %d credits. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. ", total)
+	fmt.Fprintf(&b, ". Total: at least %d credits", total)
+	if pages > 0 {
+		fmt.Fprintf(&b, ", %d if the page observation is charged", total+pages*p.observation)
+	}
+	b.WriteString("; a judged claim costs more when its models' reported cost passes the minimum. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. ")
 	if questions {
 		fmt.Fprintf(&b, "Only the %d claims are checked, ranked with the answers to your questions first, one per question in turn, then by importance (the maximum and the importance are your --max and --importance); ", max)
 	} else {
