@@ -54,6 +54,152 @@ A hook prints nothing and exits 0 unless it refuses something.
 
 ## Install and record
 
+### A00. Indie installs on Linux and macOS with `go install`, Homebrew, or a checked release archive; on Windows it runs in WSL.
+
+Pick one method. Each ends with `onedroid version`. Native Windows is not supported yet
+([issue #38](https://github.com/OneDro1d/onedroid-indie/issues/38)): on Windows, open a WSL shell (Ubuntu) and follow
+the Linux steps there. In WSL the workflow below runs the release archive and `go install`, not Homebrew.
+
+**1. Release archive (Linux, macOS).** It needs the GitHub CLI (`gh`), logged in (`gh auth login`, or `GH_TOKEN` set),
+for the download and for `gh attestation verify`. Set `TAG=v0.6.1` first to pick a release; leave it unset for the
+latest. On Linux (Debian or Ubuntu), first the tools:
+
+<!-- install-check: linux-prereqs -->
+```sh
+sudo apt-get update
+sudo apt-get install -y curl ca-certificates tar git
+```
+
+<!-- install-check: linux-gh -->
+```sh
+sudo mkdir -p -m 755 /etc/apt/keyrings
+curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
+sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y gh
+```
+
+Then download the archive for your system and CPU (`amd64` or `arm64`), check it against `checksums.txt` and its
+attestation, and put `onedroid` on your `PATH`:
+
+<!-- install-check: linux-archive -->
+```sh
+mkdir -p "$HOME/onedroid-download"
+cd "$HOME/onedroid-download"
+OS=linux
+case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
+gh release download ${TAG:-} --repo OneDro1d/onedroid-indie --clobber --pattern "onedroid_*_${OS}_${ARCH}.tar.gz" --pattern checksums.txt
+sha256sum -c --ignore-missing checksums.txt
+gh attestation verify onedroid_*_${OS}_${ARCH}.tar.gz --repo OneDro1d/onedroid-indie
+tar -xzf onedroid_*_${OS}_${ARCH}.tar.gz onedroid
+mkdir -p "$HOME/.local/bin"
+install -m 755 onedroid "$HOME/.local/bin/onedroid"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+On macOS, with [Homebrew](https://brew.sh) installed:
+
+<!-- install-check: macos-gh -->
+```sh
+brew install gh
+```
+
+<!-- install-check: macos-archive -->
+```sh
+mkdir -p "$HOME/onedroid-download"
+cd "$HOME/onedroid-download"
+OS=darwin
+case "$(uname -m)" in x86_64) ARCH=amd64 ;; arm64) ARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
+gh release download ${TAG:-} --repo OneDro1d/onedroid-indie --clobber --pattern "onedroid_*_${OS}_${ARCH}.tar.gz" --pattern checksums.txt
+shasum -a 256 -c --ignore-missing checksums.txt
+gh attestation verify onedroid_*_${OS}_${ARCH}.tar.gz --repo OneDro1d/onedroid-indie
+tar -xzf onedroid_*_${OS}_${ARCH}.tar.gz onedroid
+mkdir -p "$HOME/.local/bin"
+install -m 755 onedroid "$HOME/.local/bin/onedroid"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile to keep it. The archive also holds `valor`, the old
+name of the same program; the commands above do not install it.
+
+**2. `go install` (Linux, macOS).** It needs Go 1.24 or newer. On Linux, if you do not have it, take the current
+release from go.dev:
+
+<!-- install-check: linux-go -->
+```sh
+GO_VERSION=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n 1)
+case "$(uname -m)" in x86_64) GOARCH=amd64 ;; aarch64) GOARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
+mkdir -p "$HOME/.local"
+curl -fsSL "https://go.dev/dl/${GO_VERSION}.linux-${GOARCH}.tar.gz" | tar -C "$HOME/.local" -xz
+export PATH="$HOME/.local/go/bin:$PATH"
+```
+
+On macOS:
+
+<!-- install-check: macos-go -->
+```sh
+brew install go
+```
+
+Then:
+
+<!-- install-check: go-install -->
+```sh
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest
+```
+
+`go install` puts the binary in `$(go env GOPATH)/bin`, usually `~/go/bin`. Put that folder on your `PATH`:
+
+<!-- install-check: go-path -->
+```sh
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+**3. Homebrew (macOS, Linux).** On macOS, with Homebrew installed, only the last block is needed. On Linux, Homebrew
+needs its build tools and must not run as root (use a user that can `sudo`):
+
+<!-- install-check: linux-brew-prereqs -->
+```sh
+sudo apt-get install -y build-essential procps curl file git
+```
+
+<!-- install-check: linux-brew-setup -->
+```sh
+NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+```
+
+<!-- install-check: brew-cask -->
+```sh
+brew install --cask OneDro1d/tap/onedroid
+```
+
+The cask of v0.6.1 did not install on macOS with the current Homebrew (`Cask 'onedroid' is unreadable: undefined local
+variable or method 'staged_path'`); the workflow below found it, and the cask is fixed from v0.6.2.
+
+**Check it.** The same command ends every method:
+
+<!-- install-check: version -->
+```sh
+onedroid version
+```
+
+Output: one line, `onedroid 0.6.1 (commit 62ff78a, built 2026-12-03T04:32:50Z, go1.27.4 linux/amd64), prices of 2026-11-23`.
+The first word is `onedroid`, then the version of the release you installed. The commit, build time and Go version
+differ with the method: a build by `go install` prints `commit unknown, built unknown` in their place, and the Go
+version of the toolchain that built it.
+
+Source: `.github/workflows/install-check.yml` runs every command above, word for word, on every release and on
+every change to this section: Linux in clean `ubuntu:24.04` containers (one per method), macOS, and Windows with WSL
+Ubuntu (archive and `go install`). On a release, `.github/workflows/release.yml` starts it by dispatch with the tag as
+its version, after the release is published and the cask is pushed (a `release` event would not start it, because
+that workflow publishes with `GITHUB_TOKEN`); a run for a named version retries the install 8 times, a minute apart,
+while the Go module proxy and the tap catch up. Each job ends with `onedroid version` and fails when it does not name the release. The workflow takes the
+commands out of this file (`.github/scripts/doc-blocks.sh`), so they cannot differ from what is printed here; its
+`docs-sync` job fails when a block here is not run, or when the README's install commands differ from these.
+Tests: the `install-check` workflow, not a Go test.
+
 ### A0. `onedroid init --claude` adds 11 recording hooks to Claude Code's settings, keeps your own, and the two hooks that can refuse are installed to fail closed.
 
 ```sh
@@ -1657,12 +1803,13 @@ new feature: it says which command each person runs, where its result lives, and
 
 How it was shown. On 3 Dec 2026 a bare "origin" repository and two developer clones, dev-a and dev-b, were set up,
 each developer with a home of their own (`HOME`, `VALOR_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and the git config
-all inside a fresh folder), with a binary built from this tree (`onedroid 0.1.0-dev`, Go 1.24.0, Linux). Every
+all inside a fresh folder), with a binary built from this tree at commit `8fb9e6f`, after v0.6.1 (`onedroid 0.1.0-dev`,
+Go 1.24.0, Linux). Every
 command below was run there, in the order shown. The sessions are replayed, as in "How to read this page": no real
 Claude Code session ran. The witness part is configuration only: the keys are placeholders and no call to any witness
 was made. Paths are shortened to `<walk>`.
 
-First, the binary: each developer installs it as in Install (A00), in [Install and record](#install-and-record). Then
+First, the binary: each developer installs it as in [A00](#a00-indie-installs-on-linux-and-macos-with-go-install-homebrew-or-a-checked-release-archive-on-windows-it-runs-in-wsl), in "Install and record". Then
 this note is all a new developer needs. It is short enough to put in your own `CONTRIBUTING.md` or README, because
 Indie has no project-level setup of its own (T2):
 
@@ -1853,8 +2000,8 @@ witness at https://witness.example.internal/mcp at the end of a turn that has a 
 claims remote off`. No claim was sent in this walk: the check was turned on only to show its configuration, and no
 turn ended while it was on.
 
-What `--url` accepts: `https://host/path`, with no user name, no query and no fragment, or `http://` to this machine
-only (`localhost`, `127.0.0.1`, `::1`). It is checked when you give it, and kept in `config.json` (empty when it is the
+What `--url` accepts: `https://host/path`, with no user name, no query and no fragment, or `http://` to a loopback
+address only (`localhost`, any `127.x.x.x`, `::1`; `localhost` in lower case, `internal/claimcheck/claimcheck.go:190`). It is checked when you give it, and kept in `config.json` (empty when it is the
 default). Indie does not check that the host is a OneDroid witness; it sends to whatever `https` address you gave, with the
 key you stored, so name only a host you run or trust. A bad address changes nothing. The consent text always points
 to the public price list (`https://evidence.onedroid.ai/api/witness/price`), whatever the address: the prices of a private

@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The install commands are written down in one place and run on every release.** `docs/PRODUCT.md` has a new claim,
+  A00, with the commands for `go install`, Homebrew and the checked release archive on Linux and macOS (and WSL on
+  Windows), and the `install-check` workflow runs those same commands on a clean Linux container, macOS and Windows with
+  WSL, ending each with `onedroid version`. The release workflow starts it for each tag once the release is published
+  and the cask is pushed.
+
 - **`onedroid audit` no longer under-estimates a claim judged by the witness's models. Fixes #86.** It counted such a claim as
   11 credits (the price list's `check` 1 plus the top model's `credits_per_run` 10), on top of each claim's quote check. The
   witness's price list (read 3 Dec 2026) prices it per claim as at least 10 credits plus a run fee of 2, says
