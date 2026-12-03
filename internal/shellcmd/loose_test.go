@@ -75,3 +75,34 @@ func TestFindStrictStillRefusesAnotherArgumentList(t *testing.T) {
 		t.Errorf("the program is matched by its base name: %+v", hits)
 	}
 }
+
+// go -C dir is the first flag of go and only changes the directory: `go -C dir vet ./...` is `go vet ./...` run in dir,
+// as `cd dir && go vet ./...` is. The directory is not an extra argument, and the flags of go test are read through it.
+func TestFindLooseSeesThroughGoChdir(t *testing.T) {
+	cases := []struct {
+		line, cited, want, unknown string
+	}{
+		{"go -C /r vet ./...", "go vet ./...", "plain", ""},
+		{"go -C=/r vet ./...", "go vet ./...", "plain", ""},
+		{"go -C /r build ./...", "go build ./...", "plain", ""},
+		{"go -C /r test ./...", "go test ./...", "plain", ""},
+		{"/usr/local/go/bin/go -C /r vet ./...", "go vet ./...", "plain", ""},
+		{"go -C /r test -count=1 -race -v ./p", "go test ./p", "plain", ""},
+		{"go -C /r test -timeout 60s -p 4 ./p", "go test ./p", "plain", ""},
+		{"go -C=/r test -count=1 ./p", "go test ./p", "plain", ""},
+		{"go -C /r test -count=1 -run X ./p", "go test ./p", "caveat", "-run X"},
+		{"go -C /r test -tags x ./p", "go test ./p", "caveat", "-tags x"},
+		{"go -C /r vet ./...", "go test ./...", "none", ""},
+		{"go -C /r build ./...", "go vet ./...", "none", ""},
+		{"go -C /r vet ./a", "go vet ./...", "none", ""},
+		{"go -C /r test ./...", "go test -race ./...", "none", ""},
+		{"make -C /r test", "make test", "none", ""},
+		{"git -C /r commit -m x", "git commit -m x", "caveat", "-C /r"},
+	}
+	for _, c := range cases {
+		got, unk := looseStatus(c.line, c.cited)
+		if got != c.want || strings.Join(unk, " ") != c.unknown {
+			t.Errorf("%q cited %q: %s %v, want %s %q", c.line, c.cited, got, unk, c.want, c.unknown)
+		}
+	}
+}

@@ -74,3 +74,22 @@ func TestTokens(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
+
+// The strict match reads `go -C dir vet ./...` as it reads `cd dir && go vet ./...`: the cited `go vet ./...` is run.
+func TestFindSeesThroughGoChdir(t *testing.T) {
+	cases := []struct{ line, cited, want string }{
+		{"cd /r && go vet ./...", "go vet ./...", "plain"},
+		{"go -C /r vet ./...", "go vet ./...", "plain"},
+		{"go -C=/r vet ./...", "go vet ./...", "plain"},
+		{"go -C /r build ./...", "go build ./...", "plain"},
+		{"go -C /r vet ./... && go build ./...", "go vet ./... && go build ./...", "plain"},
+		{"go -C /r vet ./...", "go build ./...", "none"},
+		{"go -C /r vet ./a", "go vet ./...", "none"},
+		{"make -C /r test", "make test", "none"},
+	}
+	for _, c := range cases {
+		if got := status(c.line, c.cited, true); got != c.want {
+			t.Errorf("%q cited %q: %s, want %s", c.line, c.cited, got, c.want)
+		}
+	}
+}
