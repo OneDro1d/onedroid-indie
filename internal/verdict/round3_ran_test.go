@@ -91,3 +91,28 @@ func TestCitedCommandIsNormalised(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// A command run as `go -C dir vet ./...` is the cited `go vet ./...` run in dir (go -C only changes the directory), the
+// same as `cd dir && go vet ./...`; the directory is not an extra argument.
+func TestARanClaimOfAGoCommandSeesThroughGoChdir(t *testing.T) {
+	for _, c := range []struct{ recorded, claimed string }{
+		{"cd /r && go vet ./...", "go vet ./..."},
+		{"go -C /r vet ./...", "go vet ./..."},
+		{"go -C=/r vet ./...", "go vet ./..."},
+		{"go -C /r build ./...", "go build ./..."},
+		{"go -C /r test -count=1 -race ./p", "go test ./p"},
+	} {
+		if got := ranStatus(t, c.recorded, c.claimed); got.Status != Supported {
+			t.Errorf("recorded %q, claimed %q: %+v", c.recorded, c.claimed, got)
+		}
+	}
+	for _, c := range []struct{ recorded, claimed string }{
+		{"go -C /r build ./...", "go vet ./..."},
+		{"go -C /r vet ./a", "go vet ./..."},
+		{"go -C /r test -count=1 -run X ./p", "go test ./p"},
+	} {
+		if got := ranStatus(t, c.recorded, c.claimed); got.Status == Supported {
+			t.Errorf("recorded %q, claimed %q must not be supported: %+v", c.recorded, c.claimed, got)
+		}
+	}
+}
