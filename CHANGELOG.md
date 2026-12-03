@@ -7,7 +7,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **A private Evidence instance's key can be stored with `onedroid claims remote key`.** Such an instance makes its
   own API keys: 43 letters, digits, `-` and `_`, never `odk_`. The command took only `odk_` keys, so the key could be
   given only through `ONEDROID_WITNESS_KEY`. It now takes both, and a key that does not start `odk_` (stored or in the
-  environment) is never sent to OneDroid's public witness: `onedroid claims remote show|fix` refuse it until the
+  environment) is never sent to OneDroid's public witness, decided by its host (`evidence.onedroid.ai`, whatever the
+  spelling of the address): `onedroid claims remote show|fix` refuse it until the
   instance's address is given with `--url`, the turn-end check stays off, and `onedroid audit witness` sends nothing.
   With no key, `show` and `fix` now also say where a private instance's key comes from.
 

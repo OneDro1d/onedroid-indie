@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,12 +113,30 @@ func privateInstanceKey(k string) bool {
 }
 
 // publicWitnessRefusal is why a key may not go to the address: a key that is not odk_ belongs to a private instance and
-// is never sent to OneDroid's public witness. "" when it may.
-func publicWitnessRefusal(key, url string) string {
-	if strings.HasPrefix(key, "odk_") || url != claimcheck.DefaultURL {
+// is never sent to OneDroid's public witness, whatever the spelling of its address. "" when it may.
+func publicWitnessRefusal(key, addr string) string {
+	if strings.HasPrefix(key, "odk_") || !onPublicWitnessHost(addr) {
 		return ""
 	}
-	return fmt.Sprintf("the key is not an odk_ key, so it is a private Evidence instance's, and the address is OneDroid's public witness (%s): give the instance's address with --url (the key is never sent to %s)", claimcheck.DefaultURL, claimcheck.DefaultURL)
+	host := witnessHost(claimcheck.DefaultURL)
+	return fmt.Sprintf("the key is not an odk_ key, so it is a private Evidence instance's, and the address is on OneDroid's public witness (%s): give the instance's address with --url (the key is never sent to %s)", host, host)
+}
+
+// onPublicWitnessHost says whether addr is on the host of OneDroid's public witness (claimcheck.DefaultURL), by host,
+// not by string: a trailing slash or dot, another path, a port or upper case is still that host. An address that does
+// not parse counts as on it: the caller then refuses, it never sends.
+func onPublicWitnessHost(addr string) bool {
+	h := witnessHost(addr)
+	return h == "" || h == witnessHost(claimcheck.DefaultURL)
+}
+
+// witnessHost is addr's host in lower case, without port, brackets or a trailing dot; "" when addr does not parse.
+func witnessHost(addr string) string {
+	u, err := neturl.Parse(strings.TrimSpace(addr))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 }
 
 func keyStatus(s recorder.Store) string {
