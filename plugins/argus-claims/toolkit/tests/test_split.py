@@ -549,6 +549,25 @@ class OrIsNeverDropped(Base):
                                                        verbatim=False))
         self.assertNotIn("or", coverage.JOINERS)
 
+    def test_a_verbatim_child_cut_at_or_is_refused(self):
+        # review of #63: keeping the word is not enough; a child that ends where the claim goes on with "or", or starts
+        # with "or", states one alternative alone (found by span, never by a word search)
+        self.assertEqual(split.check_children("Exports CSV or PDF", ["Exports CSV", "or PDF"]), "cut at or")
+        self.assertEqual(split.check_children("Exports CSV, or PDF", ["Exports CSV", "or PDF"]), "cut at or")
+        self.assertEqual(split.check_children("It is free for admins only or for owners",
+                                              ["It is free for admins only", "or for owners"]), "cut at or")
+        self.assertIn("or", coverage.JOINERS + coverage.NEVER_DROPPED)
+        self.assertNotIn("or", coverage._PHRASE_CLOSERS)
+
+    def test_a_reviser_fact_with_one_side_of_an_or_alone_is_refused(self):
+        # every fact that holds the nearest content word before or after an "or" must hold an "or" too
+        self.assertEqual(split.check_children("Exports CSV or PDF", ["It exports CSV.", "It exports PDF or CSV."],
+                                              verbatim=False), "cut at or")
+        self.assertIsNone(split.check_children("Exports CSV files to S3 or GCS",
+                                               ["It exports CSV files.", "It exports them to S3 or GCS."], verbatim=False))
+        self.assertIsNone(split.check_children("Exports CSV or PDF and runs on Linux",
+                                               ["It exported CSV or PDF.", "It runs on Linux."], verbatim=False))
+
     def test_through_split_accept_the_claim_stays_whole(self):
         run = selected_run(self.root, ["Exports CSV or PDF"])
         self.assertEqual(self.split(run, C_001=["Exports CSV", "PDF"])[0], 0)
