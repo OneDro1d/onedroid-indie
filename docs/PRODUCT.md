@@ -1800,12 +1800,13 @@ new feature: it says which command each person runs, where its result lives, and
 
 How it was shown. On 3 Dec 2026 a bare "origin" repository and two developer clones, dev-a and dev-b, were set up,
 each developer with a home of their own (`HOME`, `VALOR_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and the git config
-all inside a fresh folder), with a binary built from this tree (`onedroid 0.1.0-dev`, Go 1.24.0, Linux). Every
+all inside a fresh folder), with a binary built from this tree at commit `8fb9e6f`, after v0.6.1 (`onedroid 0.1.0-dev`,
+Go 1.24.0, Linux). Every
 command below was run there, in the order shown. The sessions are replayed, as in "How to read this page": no real
 Claude Code session ran. The witness part is configuration only: the keys are placeholders and no call to any witness
 was made. Paths are shortened to `<walk>`.
 
-First, the binary: each developer installs it as in Install (A00), in [Install and record](#install-and-record). Then
+First, the binary: each developer installs it as in [A00](#a00-indie-installs-on-linux-and-macos-with-go-install-homebrew-or-a-checked-release-archive-on-windows-it-runs-in-wsl), in "Install and record". Then
 this note is all a new developer needs. It is short enough to put in your own `CONTRIBUTING.md` or README, because
 Indie has no project-level setup of its own (T2):
 
@@ -1996,8 +1997,8 @@ witness at https://witness.example.internal/mcp at the end of a turn that has a 
 claims remote off`. No claim was sent in this walk: the check was turned on only to show its configuration, and no
 turn ended while it was on.
 
-What `--url` accepts: `https://host/path`, with no user name, no query and no fragment, or `http://` to this machine
-only (`localhost`, `127.0.0.1`, `::1`). It is checked when you give it, and kept in `config.json` (empty when it is the
+What `--url` accepts: `https://host/path`, with no user name, no query and no fragment, or `http://` to a loopback
+address only (`localhost`, any `127.x.x.x`, `::1`; `localhost` in lower case, `internal/claimcheck/claimcheck.go:190`). It is checked when you give it, and kept in `config.json` (empty when it is the
 default). Indie does not check that the host is a OneDroid witness; it sends to whatever `https` address you gave, with the
 key you stored, so name only a host you run or trust. A bad address changes nothing. The consent text always points
 to the public price list (`https://evidence.onedroid.ai/api/witness/price`), whatever the address: the prices of a private
