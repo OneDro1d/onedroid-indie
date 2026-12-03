@@ -23,6 +23,10 @@ import (
 // maxVerdictTranscript: a transcript larger than this is not read at every turn's end.
 const maxVerdictTranscript = 64 << 20
 
+// mtimeLag: how far a file's modification time may lag time.Now taken just before the write (the kernel's coarse
+// clock is at most one tick behind, 10 ms at 100 Hz; 100 ms leaves room).
+const mtimeLag = 100 * time.Millisecond
+
 func verdictPath(s Store, session string) string {
 	return filepath.Join(s.Dir, "verdicts", fileKey(session)+".json")
 }
@@ -48,10 +52,12 @@ func SaveVerdict(s Store, v verdict.Verdict) error {
 // was saved.
 // VerdictAtThisStop is the session's saved verdict when this Stop built it, else nil: the Stop audit reads the reply's
 // sentences only from it, never from an earlier turn end's. Built at this Stop: written at since or later, or, on a
-// file system that keeps whole seconds, in since's second with this Stop's final message.
+// file system that keeps whole seconds, in since's second with this Stop's final message. The kernel stamps the file
+// from a coarse clock that can lag time.Now by up to a tick (a few milliseconds), so a file written just after since
+// can carry a time in the second before it: mtimeLag widens the window back over that, with the same message check.
 func VerdictAtThisStop(s Store, session string, since time.Time, lastMessage string) *verdict.Verdict {
 	fi, err := os.Stat(verdictPath(s, session))
-	if err != nil || fi.ModTime().Before(since.Truncate(time.Second)) {
+	if err != nil || fi.ModTime().Before(since.Add(-mtimeLag).Truncate(time.Second)) {
 		return nil
 	}
 	v, err := SavedVerdict(s, session)
