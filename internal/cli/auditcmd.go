@@ -230,7 +230,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	}
 
 	cfg := recorder.LoadConfig(s)
-	cost := auditMaxCost(s, cfg, *maxClaims, *maxCredits, target.kind)
+	cost := auditMaxCost(s, cfg, *maxClaims, *maxCredits, target.kind, len(questions) > 0)
 	if code := auditConsent(s, cfg, *public, cost, stdin, stdout, stderr); code != 0 {
 		return code
 	}

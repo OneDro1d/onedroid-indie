@@ -66,6 +66,7 @@ type reportData struct {
 	lines     []witnessLine
 	sel       *auditSelection // nil: the run was never ranked or selected
 	rank      map[string]auditRankItem
+	listed    []auditClaim            // every claim the lister made (claims-all.jsonl); none when the run has no such file
 	questions []string                // the asker's questions, in the asker's order; none when none were given
 	breaker   map[string][]breakerRow // the second question's answers, by claim (auditbreaker.go)
 	revised   map[string]revisedRow   // what a claim's author did when it came back (auditrevise.go)
@@ -141,6 +142,7 @@ func (d *reportData) splitNotAFact(runDir string) error {
 	all := d.claims
 	if rows, err := readJSONL[auditClaim](filepath.Join(runDir, "claims-all.jsonl")); err == nil {
 		all = rows
+		d.listed = rows
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("claims-all.jsonl: %v", err)
 	}

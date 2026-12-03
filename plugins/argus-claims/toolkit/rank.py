@@ -19,8 +19,8 @@ Questions: the asker may have given up to MAX_QUESTIONS (`onedroid audit --quest
 (rank next copies them there from the audit's settings file) and the ranker's task lists them, numbered from 1. The ranker
 then also says, for each claim, which questions it answers ("answers", a list of numbers, in ranking.json: a field added to
 each item, none renamed), judged from the claim and the page alone, before any check exists. A claim that answers a
-question comes before every claim that answers none (by the first question it answers), and `select` keeps it whatever its
-label. With no questions nothing changes: no "answers" key is asked for or written.
+question comes before every claim that answers none, taken in turns (the best claim of question 1, then of question 2, and
+so on, then again), so that a small --max still keeps a claim for each question; `select` keeps it whatever its label. With no questions nothing changes: no "answers" key is asked for or written.
 
 How the full list is kept, and why the gates still accept a selected run:
 - `select` copies claims.jsonl, byte for byte, to claims-all.jsonl (once), then rewrites claims.jsonl with the selected
@@ -271,19 +271,33 @@ def _answer_items(shard, answer, ids, asked=0):
 
 def merge(shard_items):
     """One global order from each shard's own: see the module's text. shard_items = [[{id, importance, why[, answers]}, ...], ...].
-    A claim that answers a question comes before every claim that answers none, and among those by the first question it
-    answers; the rest of the order is the one described above."""
+    The base order is importance, then the shards interleaved. With questions the claims that answer one come first, taken
+    in turns: the best not yet taken claim of question 1, then of question 2, and so on to the last question, then the
+    same again, until none is left; a claim that answers several is taken once, at the first turn that picks it, and a
+    question with nothing left is skipped. The claims that answer none follow, in the base order."""
     keyed = []
     for s, items in enumerate(shard_items):
         count = {label: sum(1 for i in items if i["importance"] == label) for label in LABELS}
         seen = dict.fromkeys(LABELS, 0)
         for item in items:
             label = item["importance"]
-            answers = item.get("answers") or []
-            asked = (0, min(answers)) if answers else (1, 0)
-            keyed.append((asked + (LABELS.index(label), (seen[label] + 0.5) / count[label], s, seen[label]), item))
+            keyed.append(((LABELS.index(label), (seen[label] + 0.5) / count[label], s, seen[label]), item))
             seen[label] += 1
-    return [item for _key, item in sorted(keyed, key=lambda k: k[0])]
+    base = [item for _key, item in sorted(keyed, key=lambda k: k[0])]
+    asked = max((q for item in base for q in (item.get("answers") or [])), default=0)
+    if not asked:
+        return base
+    queues = [[n for n, item in enumerate(base) if q in (item.get("answers") or [])] for q in range(1, asked + 1)]
+    taken = []
+    done = set()
+    while any(queues):
+        for queue in queues:
+            while queue and queue[0] in done:
+                queue.pop(0)
+            if queue:
+                done.add(queue[0])
+                taken.append(queue.pop(0))
+    return [base[n] for n in taken] + [item for n, item in enumerate(base) if n not in done]
 
 
 def rank_accept(run_arg, answers_path):

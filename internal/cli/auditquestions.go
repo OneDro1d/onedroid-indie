@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -126,12 +127,41 @@ func (d *reportData) questionsNodes() []reportNode {
 			}
 		}
 		if len(rows) == 1 {
+			if cut := d.cutAnswers(i + 1); len(cut) > 1 {
+				n = append(n, reportNode{kind: "p", text: fmt.Sprintf("%d listed claim(s) answer it but were not checked (cut by --max %d)", len(cut)-1, d.sel.Max)},
+					reportNode{kind: "table", rows: cut})
+				continue
+			}
 			n = append(n, reportNode{kind: "p", text: reportQuestionNotSeen})
 			continue
 		}
 		n = append(n, reportNode{kind: "table", rows: rows})
 	}
 	return n
+}
+
+// cutAnswers is the table (a header row, then one row a claim) of the listed claims that answer the question and that no
+// selected claim stands for, best first, each marked "not checked". It is empty (nil) when the run has no selection.json
+// or no claims-all.jsonl, or when no such claim exists: the caller then says what it always said.
+func (d *reportData) cutAnswers(question int) [][]string {
+	if d.sel == nil || d.listed == nil {
+		return nil
+	}
+	var found []auditClaim
+	for _, c := range d.listed {
+		if c.Parent == "" && d.answers(c.ID, question) && !containsStr(d.sel.Selected, c.ID) {
+			found = append(found, c)
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	sort.SliceStable(found, func(i, j int) bool { return d.rank[found[i].ID].Rank < d.rank[found[j].ID].Rank })
+	rows := [][]string{{"claim", "words", "verdict"}}
+	for _, c := range found {
+		rows = append(rows, []string{c.ID, c.Claim, "not checked"})
+	}
+	return rows
 }
 
 // questionLabel is the line of a claim's block that says which questions it answers, or that it answers none.

@@ -959,16 +959,20 @@ Limits of 3a:
      questions it answers (`answers`, a list of numbers, added to each item of `ranking.json`; no field is renamed, so older
      readers still read the file). It judges that from the claim and the page alone, in the same step that ranks, before
      any check, evidence or verdict exists, so the sentence "the ranking is made before any check ... exists, so it
-     never sees one" stays true. A claim that answers a question comes first, by the first question it answers, then the
-     rest by importance as before; a claim that answers a question is selected whatever its importance label, and
-     `--max` still cuts the list (`plugins/argus-claims/toolkit/rank.py`, `merge` and `select`).
+     never sees one" stays true. The claims that answer a question come first, taken in turns: the best claim for question
+     1, then the best for question 2, and so on, then a second round, until none is left (a claim that answers several is
+     taken once), then the rest by importance as before; a claim that answers a question is selected whatever its
+     importance label, and `--max` still cuts the list (`plugins/argus-claims/toolkit/rank.py`, `merge` and `select`).
+     With `--max` smaller than the number of questions the page answers, some questions get no checked claim, and the
+     report names the claims that answer them as not checked.
    - **What the report says.** A first section, "Your questions", lists each question in your order with the claims that
-     answer it and their verdicts beside each. A question no selected claim answers shows exactly "not shown on these
-     pages". Every claim block then says which questions it answers, or exactly "the publisher's choice" when it
+     answer it and their verdicts beside each. A question that only claims the maximum cut would answer shows "N listed
+     claim(s) answer it but were not checked (cut by --max M)" and those claims, each marked "not checked". A question
+     no listed claim answers shows exactly "not shown on these pages". Every claim block then says which questions it answers, or exactly "the publisher's choice" when it
      answers none. The ranking sentence says the claims are ranked first by whether they answer your questions.
      Without `--questions` nothing else changes, and the report says exactly "no questions given: ranked by importance
      to a reader" (`internal/cli/auditquestions.go`, `auditreport.go`).
-   - **Limit.** "Not shown on these pages" means no claim the run selected answers the question; it is not a finding that
+   - **Limit.** "Not shown on these pages" means no claim the lister found answers the question; it is not a finding that
      the publisher does not do it. The ranker's judgement that a claim answers a question is a model's, and no check
      confirms it.
 

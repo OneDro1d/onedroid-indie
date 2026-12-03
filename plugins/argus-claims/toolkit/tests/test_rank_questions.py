@@ -147,13 +147,13 @@ class RankAccept(WithQuestions):
         self.assertEqual(code, 0, err)
         self.assertEqual([r["id"] for r in self.ranking(run)], ["C-005", "C-004", "C-001", "C-002", "C-003"])
 
-    def test_two_claims_for_one_question_keep_the_rankers_order_and_a_claim_for_two_goes_with_the_first(self):
+    def test_two_claims_for_one_question_keep_the_rankers_order_and_a_claim_for_two_is_taken_once(self):
         run = self.planned(5)
         items = [item("C-001", answers=[2]), item("C-002", answers=[1, 2]), item("C-003", answers=[1]),
                  item("C-004", "medium", []), item("C-005", "low", [])]
         self.assertEqual(self.accept(run, items)[0], 0)
-        # question 1 first: C-002 (answers 1 and 2) before C-003 (ranker's order), then question 2's C-001
-        self.assertEqual([r["id"] for r in self.ranking(run)], ["C-002", "C-003", "C-001", "C-004", "C-005"])
+        # turn 1 takes C-002 (question 1, and it answers 2 too), turn 2 C-001 (question 2), round two C-003 (question 1)
+        self.assertEqual([r["id"] for r in self.ranking(run)], ["C-002", "C-001", "C-003", "C-004", "C-005"])
 
     def test_shards_put_every_answering_claim_before_every_other(self):
         a = [item("A1", answers=[]), item("A2", answers=[2]), item("A3", "low", [])]

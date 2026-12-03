@@ -146,7 +146,7 @@ var auditReadPrices = func(s recorder.Store, cfg recorder.Config) (claimcheck.Pr
 // check, and the price list's price for a judged claim) plus one page observation for match.text (a page, not a file).
 // Page observations inside the witness's 50 free a day cost 0, so the real cost is often less. Evidence bytes are never
 // kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
-func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string) auditCost {
+func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string, questions bool) auditCost {
 	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}.fromList(auditReadPrices(s, cfg))
 	pages := 0
 	if kind == "url" {
@@ -161,7 +161,13 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 	} else {
 		b.WriteString(", and no page observation (a local file has no live page)")
 	}
-	fmt.Fprintf(&b, ". Total: at most %d credits. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. Only the %d most important claims are checked (importance and the maximum are your --importance and --max); the witness step stops when its exact estimate is over --max-credits (%d).\n", total, max, maxCredits)
+	fmt.Fprintf(&b, ". Total: at most %d credits. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. ", total)
+	if questions {
+		fmt.Fprintf(&b, "Only the %d claims are checked, ranked with the answers to your questions first, one per question in turn, then by importance (the maximum and the importance are your --max and --importance); ", max)
+	} else {
+		fmt.Fprintf(&b, "Only the %d most important claims are checked (importance and the maximum are your --importance and --max); ", max)
+	}
+	fmt.Fprintf(&b, "the witness step stops when its exact estimate is over --max-credits (%d).\n", maxCredits)
 	return auditCost{total: total, text: b.String()}
 }
 
