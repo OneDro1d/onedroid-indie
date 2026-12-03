@@ -47,7 +47,11 @@ func TestDoctorShowsRefusedCallsApart(t *testing.T) {
 	}
 	const sid = "99999999-2222-3333-4444-555555555555"
 	line := func(typ string, block map[string]any) string {
-		b, _ := json.Marshal(map[string]any{"type": typ, "message": map[string]any{"role": typ, "content": []any{block}}})
+		l := map[string]any{"type": typ, "message": map[string]any{"role": typ, "content": []any{block}}}
+		if typ == "user" { // the result Claude Code writes itself beside the message for a call it turned down
+			l["toolUseResult"] = "Error: String to replace not found in file."
+		}
+		b, _ := json.Marshal(l)
 		return string(b)
 	}
 	proj := filepath.Join(cfg, "projects", "-x")
