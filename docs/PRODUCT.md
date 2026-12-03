@@ -149,6 +149,10 @@ Then:
 go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest
 ```
 
+Right after a release, `go install …@latest` may still install the previous version for a while (the Go module proxy
+caches); `@v0.6.2` names the release. The v0.6.2 release run showed it: about 25 minutes after publishing, the Linux and
+WSL `go install` legs got 0.6.1 first and 0.6.2 on a later try.
+
 `go install` puts the binary in `$(go env GOPATH)/bin`, usually `~/go/bin`. Put that folder on your `PATH`:
 
 <!-- install-check: go-path -->
@@ -213,7 +217,7 @@ Output (trimmed): `Added or moved to this binary: 11 recording hook(s) in <scrat
 SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11` and `2`.
 `PreToolUse` and `UserPromptSubmit` carry `"onFailure": "block"`.
 
-Source: `internal/recorder/hook.go:35` (`ClaudeEvents`, the list), `internal/recorder/claude.go:127-131` (`failClosed`:
+Source: `internal/recorder/hook.go:35` (`ClaudeEvents`, the list), `internal/recorder/claude.go:128-132` (`failClosed`:
 which hooks can refuse, and why they fail closed), `:181` (`cmd["onFailure"] = "block"`).
 Tests: `internal/cli/initclaims_test.go`, `internal/install` package tests.
 
