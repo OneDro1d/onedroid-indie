@@ -26,6 +26,10 @@ var pytestValued = flagSpec{map[string]bool{"k": true, "m": true, "c": true, "p"
 	"log-level": true, "import-mode": true, "confcutdir": true, "timeout": true, "dist": true, "numprocesses": true, "color": true,
 	"capture": true, "show-capture": true, "assert": true, "durations-min": true, "log-file": true, "cache-dir": true}}
 
+// unittestValued: the flags of `python -m unittest [discover]` that take a value (`discover -h`).
+var unittestValued = flagSpec{map[string]bool{"k": true, "s": true, "start-directory": true, "p": true, "pattern": true, "t": true,
+	"top-level-directory": true, "durations": true}}
+
 var jsValued = flagSpec{map[string]bool{"t": true, "w": true, "c": true, "r": true, "maxWorkers": true, "config": true, "testTimeout": true,
 	"reporters": true, "reporter": true, "coverageDirectory": true, "shard": true, "outputFile": true, "project": true, "root": true,
 	"testNamePattern": true, "testPathPattern": true, "environment": true, "pool": true,
@@ -70,6 +74,25 @@ func selection(kind string, args []string) []string {
 			if flag == "" && pos != "." && pos != "./" {
 				sel = append(sel, pos)
 			}
+			return true
+		})
+	case "unittest":
+		// `unittest a.b.C.test_x` runs the named modules, classes and tests. `unittest discover [start [pattern [top]]]`
+		// walks a directory: its start and top-level directory do not narrow it, its pattern (-p, or the second word) does.
+		discover, pos := false, 0
+		unittestValued.scan(args, func(flag, val string, hasVal bool, word string) bool {
+			if flag != "" {
+				return true
+			}
+			switch {
+			case !discover && pos == 0 && word == "discover":
+				discover = true
+			case !discover:
+				sel = append(sel, word)
+			case pos == 2: // discover's second word after "discover": the pattern
+				sel = append(sel, word)
+			}
+			pos++
 			return true
 		})
 	case "js", "vitest":
