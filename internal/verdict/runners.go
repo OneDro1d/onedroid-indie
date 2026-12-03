@@ -5,6 +5,8 @@ package verdict
 import (
 	"regexp"
 	"strings"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 // narrowFlagsByRunner: the flags that select part of a test run, for the runners whose command line is known. A short flag
@@ -151,18 +153,6 @@ var goValued = flagSpec{map[string]bool{"run": true, "skip": true, "bench": true
 	"modfile": true, "C": true, "gcflags": true, "ldflags": true, "asmflags": true, "overlay": true, "pkgdir": true, "toolexec": true, "trace": true,
 	"list": true, "shuffle": true}}
 
-// goAfterChdir drops the `-C dir` (or `-C=dir`) that `go` takes before its subcommand: it must be the first flag
-// (`go help build`), and `go -C dir test ./...` is `go test ./...` run in dir.
-func goAfterChdir(args []string) []string {
-	if len(args) >= 2 && args[0] == "-C" {
-		return args[2:]
-	}
-	if len(args) >= 1 && strings.HasPrefix(args[0], "-C=") {
-		return args[1:]
-	}
-	return args
-}
-
 // goTest reads the arguments of `go test`: whether it runs tests at all, and what it notes.
 func goTest(args []string) (notes []string, runs bool) {
 	if before, _ := cutArgs(args); len(before) < len(args) {
@@ -292,7 +282,7 @@ func testRunner(words []string) ([]string, bool) {
 	prog := baseName(words[0])
 	switch {
 	case prog == "go":
-		rest := goAfterChdir(words[1:])
+		rest := shellcmd.WithoutGoChdir(words)[1:] // `go -C dir test ./...` is `go test ./...` run in dir
 		if len(rest) < 1 || rest[0] != "test" {
 			return nil, false
 		}

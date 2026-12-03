@@ -44,10 +44,11 @@ func splitGitGlobals(words []string) (rest, pre []string) {
 	return rest, pre
 }
 
-// withoutGoChdir takes go's leading -C dir (also -C=dir, --C dir) off a recorded go command. go requires -C to be the
-// first flag and it only changes the directory, so `go -C dir vet ./...` is `go vet ./...` run in dir, as
-// `cd dir && go vet ./...` is: the directory is not an argument of the run.
-func withoutGoChdir(words []string) []string {
+// WithoutGoChdir takes go's leading -C dir (also -C=dir, --C dir, --C=dir, the spellings cmd/go's handleChdirFlag takes)
+// off a go command. go requires -C to be the first flag and it only changes the directory, so `go -C dir vet ./...` is
+// `go vet ./...` run in dir, as `cd dir && go vet ./...` is: the directory is not an argument of the run. It is the one
+// place that reads it: the command matcher here, and the test-run and stage readers of the verdict, call it.
+func WithoutGoChdir(words []string) []string {
 	if len(words) < 2 || base(words[0]) != "go" {
 		return words
 	}
@@ -74,7 +75,7 @@ func matchLoose(c Cmd, s seg) ([]string, bool) {
 		cw, pre = splitGitGlobals(cw)
 	}
 	if len(sw) > 1 && !strings.HasPrefix(sw[1], "-") {
-		cw = withoutGoChdir(cw)
+		cw = WithoutGoChdir(cw)
 	}
 	first := 1
 	if len(sw) > 1 && !strings.HasPrefix(sw[1], "-") {
@@ -144,7 +145,7 @@ var (
 // UnknownExtra lists the extra arguments of a hit that are not known to leave the run as cited: verbosity, colour and,
 // for go test, -v -race -cover -json -failfast -count=N -timeout D -p N. A flag with an unknown value is listed whole.
 func (h Hit) UnknownExtra() []string {
-	words := withoutGoChdir(h.Words)
+	words := WithoutGoChdir(h.Words)
 	goTest := len(words) > 1 && base(words[0]) == "go" && words[1] == "test"
 	var out []string
 	ex := h.Extra
