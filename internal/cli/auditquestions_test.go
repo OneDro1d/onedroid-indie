@@ -27,7 +27,12 @@ const (
 
 func writeQuestionsFile(t *testing.T, dir, text string) string {
 	t.Helper()
-	p := filepath.Join(dir, "questions.txt")
+	f, err := os.CreateTemp(dir, "questions-*.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	p := f.Name()
 	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -235,9 +240,9 @@ func TestReportPutsEachClaimUnderTheQuestionItAnswersWithItsVerdict(t *testing.T
 		t.Errorf("html: %q is not before Pages: %d %d", qHeading, i, j)
 	}
 	// the claims follow in the ranking's order; the one that answers nothing is labelled
-	i1, i2, i3 := strings.Index(md, "### C-001"), strings.Index(md, "### C-002"), strings.Index(md, "### C-003")
-	if !(i1 > 0 && i1 < i2 && i2 < i3) {
-		t.Errorf("claims are not in the ranking's order: %d %d %d", i1, i2, i3)
+	at1, at2, at3 := strings.Index(md, "### C-001"), strings.Index(md, "### C-002"), strings.Index(md, "### C-003")
+	if !(at1 > 0 && at1 < at2 && at2 < at3) {
+		t.Errorf("claims are not in the ranking's order: %d %d %d", at1, at2, at3)
 	}
 	if !strings.Contains(claimBlock(md, "C-003"), qChoice) {
 		t.Errorf("a claim that answers no question is not labelled %q:\n%s", qChoice, claimBlock(md, "C-003"))
@@ -247,7 +252,7 @@ func TestReportPutsEachClaimUnderTheQuestionItAnswersWithItsVerdict(t *testing.T
 			t.Errorf("%s answers a question and is labelled %q", id, qChoice)
 		}
 	}
-	if !strings.Contains(html, qChoice) {
+	if !strings.Contains(html, "the publisher&#39;s choice") { // the apostrophe, as HTML writes it
 		t.Error("report.html does not label the publisher's choice")
 	}
 }

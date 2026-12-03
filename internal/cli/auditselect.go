@@ -34,7 +34,10 @@ type auditRankItem struct {
 	ID         string `json:"id"`
 	Importance string `json:"importance"`
 	Why        string `json:"why"`
-	Rank       int    `json:"-"` // 1 is the most important of all the listed claims
+	// Answers is the numbers (1 is the first) of the asker's questions the claim answers, as the ranker judged it before
+	// any check existed. Only a ranking made with questions has it; an older ranking.json has none, and reads as none.
+	Answers []int `json:"answers,omitempty"`
+	Rank    int   `json:"-"` // 1 is the most important of all the listed claims
 }
 
 type auditSelection struct {
@@ -167,3 +170,9 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 const rankingSawParent = "Ranking saw the parent claim, not its children."
 
 const rankingSentence = "The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one."
+
+// rankingSentenceQuestions is the same sentence for a run that was given questions: a claim that answers one comes first.
+const rankingSentenceQuestions = "The claims are ranked first by whether they answer your questions, then by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one."
+
+// rankingNoQuestions is what a report of a ranked run says when no questions were given.
+const rankingNoQuestions = "no questions given: ranked by importance to a reader"

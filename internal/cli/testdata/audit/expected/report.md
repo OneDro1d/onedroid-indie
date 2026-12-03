@@ -4,6 +4,8 @@ Source: a page. Records: private (each record has a share link). The verdicts ar
 
 The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one.
 
+no questions given: ranked by importance to a reader
+
 ## Pages
 
 | page | match.text | statement | link |

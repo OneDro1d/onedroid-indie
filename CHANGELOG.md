@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **`onedroid audit <url|file> --questions FILE` ranks the claims by your questions.** The file has one question to a
+  line (at most 20); a claim that answers one comes first, the report opens with "Your questions" (each question with its
+  claims and their verdicts, or "not shown on these pages"), and without the flag the report says "no questions given:
+  ranked by importance to a reader".
+
 ## v0.6.1 (3 Dec 2026)
 
 The turn-end claim check reads `go -C`, `make -C` and what a command printed more correctly. Linux and macOS, as

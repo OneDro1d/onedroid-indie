@@ -47,9 +47,10 @@ var reportRequiredHeadings = []string{"Pages", "Totals", "Claims", reportNotAFac
 var reportNodesHook func([]reportNode) []reportNode
 
 // missingHeading is the first required heading the Markdown or the HTML lacks, or "".
-func missingHeading(md, htmlText string) string {
+// extra names the headings a report needs only sometimes (reportQuestions, when questions were given).
+func missingHeading(md, htmlText string, extra ...string) string {
 	lines := strings.Split(md, "\n")
-	for _, h := range reportRequiredHeadings {
+	for _, h := range append(append([]string{}, extra...), reportRequiredHeadings...) {
 		if !containsStr(lines, "## "+h) || !strings.Contains(htmlText, "<h2>"+html.EscapeString(h)+"</h2>") {
 			return h
 		}
@@ -58,20 +59,21 @@ func missingHeading(md, htmlText string) string {
 }
 
 type reportData struct {
-	id       string
-	settings auditSettings
-	claims   []auditClaim
-	verdicts map[string]auditVerdictRow
-	lines    []witnessLine
-	sel      *auditSelection // nil: the run was never ranked or selected
-	rank     map[string]auditRankItem
-	breaker  map[string][]breakerRow // the second question's answers, by claim (auditbreaker.go)
-	revised  map[string]revisedRow   // what a claim's author did when it came back (auditrevise.go)
-	history  map[string][]historyRow // every step after the witness, by claim (a fact's under its claim)
-	notFact  []auditClaim            // opinions, goals and forecasts (checkability N): listed, never graded or witnessed
-	notFor   []auditClaim            // the publisher's statements of who the product is not for (kind not-for)
-	owner    map[string]string       // a not-shown claim's owner, as the prover named it (prove.jsonl)
-	graders  string                  // the passes' models, as run.json pins them, else the plugin's
+	id        string
+	settings  auditSettings
+	claims    []auditClaim
+	verdicts  map[string]auditVerdictRow
+	lines     []witnessLine
+	sel       *auditSelection // nil: the run was never ranked or selected
+	rank      map[string]auditRankItem
+	questions []string                // the asker's questions, in the asker's order; none when none were given
+	breaker   map[string][]breakerRow // the second question's answers, by claim (auditbreaker.go)
+	revised   map[string]revisedRow   // what a claim's author did when it came back (auditrevise.go)
+	history   map[string][]historyRow // every step after the witness, by claim (a fact's under its claim)
+	notFact   []auditClaim            // opinions, goals and forecasts (checkability N): listed, never graded or witnessed
+	notFor    []auditClaim            // the publisher's statements of who the product is not for (kind not-for)
+	owner     map[string]string       // a not-shown claim's owner, as the prover named it (prove.jsonl)
+	graders   string                  // the passes' models, as run.json pins them, else the plugin's
 }
 
 func loadReport(runDir string) (*reportData, error) {
@@ -93,8 +95,14 @@ func loadReport(runDir string) (*reportData, error) {
 	if d.sel, d.rank, err = loadSelection(runDir); err != nil {
 		return nil, err
 	}
+	if d.questions, err = loadQuestions(runDir, set); err != nil {
+		return nil, err
+	}
+	if err = d.checkAnswers(); err != nil {
+		return nil, err
+	}
 	if d.sel != nil {
-		// most important first, as the ranker ordered them
+		// most important first, as the ranker ordered them (a claim that answers a question first of all)
 		rankOf := func(c auditClaim) int { // a fact is ranked as its claim is
 			if c.Parent != "" {
 				return d.rank[c.Parent].Rank
@@ -256,11 +264,17 @@ func (d *reportData) nodes() []reportNode {
 		{kind: "h1", text: "Claims audit " + d.id},
 		{kind: "p", text: fmt.Sprintf("Source: %s. Records: %s. The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. %s", map[string]string{"url": "a page", "file": "a local file"}[d.settings.Kind], vis, reportLinkWarning)},
 	}
-	if d.sel != nil {
-		n = append(n, reportNode{kind: "p", text: rankingSentence})
+	switch {
+	case d.sel != nil && len(d.questions) > 0:
+		n = append(n, reportNode{kind: "p", text: rankingSentenceQuestions})
+	case d.sel != nil:
+		n = append(n, reportNode{kind: "p", text: rankingSentence}, reportNode{kind: "p", text: rankingNoQuestions})
 	}
 	if d.hasSplit() {
 		n = append(n, reportNode{kind: "p", text: rankingSawParent})
+	}
+	if len(d.questions) > 0 {
+		n = append(n, d.questionsNodes()...)
 	}
 
 	// pages
@@ -381,6 +395,9 @@ func (d *reportData) nodes() []reportNode {
 			where = fmt.Sprintf("sources/%s, line %d", f, claimLine(c))
 		}
 		var facts []string
+		if len(d.questions) > 0 {
+			facts = append(facts, d.questionLabel(c.ID))
+		}
 		if r, ok := d.rank[c.ID]; ok && d.sel != nil {
 			facts = append(facts, fmt.Sprintf("rank: %d of %d listed", r.Rank, d.sel.Listed), "importance: "+r.Importance, "why: "+r.Why)
 		}
@@ -771,7 +788,11 @@ func auditReport(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	md, htmlText := d.markdown(), d.html()
-	if h := missingHeading(md, htmlText); h != "" {
+	var extra []string
+	if len(d.questions) > 0 {
+		extra = append(extra, reportQuestions)
+	}
+	if h := missingHeading(md, htmlText, extra...); h != "" {
 		fmt.Fprintf(stderr, "onedroid audit report: the report lacks the required heading %q; nothing was written\n", h)
 		return 3
 	}

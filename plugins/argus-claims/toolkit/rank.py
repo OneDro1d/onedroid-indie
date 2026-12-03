@@ -15,6 +15,13 @@ only the selection.
 Not a fact: an opinion, a goal or a forecast (checkability N) is dropped in listed() below, the one place: the ranker never
 sees it, ranking.json doesn't hold it, and claims.jsonl (the selection) can't. claims-all.jsonl keeps it for the reports.
 
+Questions: the asker may have given up to MAX_QUESTIONS (`onedroid audit --questions FILE`). They are in RUN/questions.json
+(rank next copies them there from the audit's settings file) and the ranker's task lists them, numbered from 1. The ranker
+then also says, for each claim, which questions it answers ("answers", a list of numbers, in ranking.json: a field added to
+each item, none renamed), judged from the claim and the page alone, before any check exists. A claim that answers a
+question comes before every claim that answers none (by the first question it answers), and `select` keeps it whatever its
+label. With no questions nothing changes: no "answers" key is asked for or written.
+
 How the full list is kept, and why the gates still accept a selected run:
 - `select` copies claims.jsonl, byte for byte, to claims-all.jsonl (once), then rewrites claims.jsonl with the selected
   claims only, in their original order and as the same lines, and writes selection.json last: it is the mark that a run
@@ -51,8 +58,10 @@ SHARD = re.compile(r"r[0-9]{3,}")  # a ranker's shard, as rank next names it
 CLAIM_ID = re.compile(r"C-[0-9]{3,}")
 RANKER_FORMAT = ("ARGUS-CLAIMS-RANKER run={run} shard={shard}\n\n"
                  "## Run\npublisher: {publisher}\ndomain: {domain}\n\n"
-                 "## Claims\n{claims}")
+                 "{questions}## Claims\n{claims}")
 ALL = "claims-all.jsonl"
+MAX_QUESTIONS = 20
+QUESTIONS_FILE = "questions.json"
 
 
 # the list --------------------------------------------------------------------------------------------------
@@ -98,6 +107,58 @@ def _page(row):
     return url if isinstance(url, str) else ""
 
 
+def _checked_questions(value, where):
+    """The questions, checked: a list of 1 to MAX_QUESTIONS lines of text, none blank. QUESTIONS_INVALID otherwise."""
+    def bad(detail):
+        return S.Refusal("QUESTIONS_INVALID", f"{where}: {detail}")
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_QUESTIONS:
+        raise bad(f"the questions must be a list of 1 to {MAX_QUESTIONS}")
+    out = []
+    for n, q in enumerate(value, 1):
+        if not isinstance(q, str) or not q.strip() or "\n" in q or "\r" in q:
+            raise bad(f"question {n} must be one line of text")
+        try:
+            q.encode("utf-8")
+        except UnicodeEncodeError:
+            raise bad(f"question {n} holds text UTF-8 can't encode (a lone surrogate)") from None
+        out.append(q.strip())
+    return out
+
+
+def questions_of(run_arg):
+    """The questions the asker gave this run, in the asker's order: RUN/questions.json when there is one (rank next wrote
+    it, and a later step reads it from there), else "questions" in <runs folder>/<run id>.onedroid.json, which `onedroid
+    audit --questions FILE` writes; [] when there are none. QUESTIONS_INVALID for a list that isn't one."""
+    run = pathlib.Path(run_arg)
+    path = run / QUESTIONS_FILE
+    if path.is_file():
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))["questions"]
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            raise S.Refusal("QUESTIONS_INVALID", f'{QUESTIONS_FILE} isn\'t {{"questions": [...]}}') from None
+        return _checked_questions(value, QUESTIONS_FILE)
+    run = run.resolve()
+    settings = run.parent / f"{run.name}.onedroid.json"
+    if not settings.is_file():
+        return []
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        raise S.Refusal("SETTINGS_INVALID", f"{settings.name} isn't JSON") from None
+    if not isinstance(data, dict):
+        raise S.Refusal("SETTINGS_INVALID", f"{settings.name} isn't a JSON object")
+    if "questions" not in data:
+        return []
+    return _checked_questions(data["questions"], f"{settings.name} questions")
+
+
+def _questions_block(questions):
+    """What the ranker reads of the questions: numbered from 1, the numbers it names in "answers". Nothing without any."""
+    if not questions:
+        return ""
+    return "## Questions\n" + "".join(f"{n}. {q}\n" for n, q in enumerate(questions, 1)) + "\n"
+
+
 def _claim_line(row):
     """One claim as the ranker reads it: a JSON object, so no claim text can run into the next line."""
     return json.dumps({"id": row["id"], "kind": row.get("kind"), "checkability": row.get("checkability"),
@@ -125,6 +186,7 @@ def rank_plan(run_arg):
     run = pathlib.Path(run_arg)
     meta = S._meta(run)
     rows = listed(run)
+    questions = questions_of(run)
     cut, current, size = [], [], 0
     for _cid, _line, row in rows:
         width = len(_claim_line(row)) + 1
@@ -139,9 +201,11 @@ def rank_plan(run_arg):
         shard = f"r{n:03d}"
         plan.append({"shard": shard, "ids": [r["id"] for r in part]})
         task = RANKER_FORMAT.format(run=run.resolve(), shard=shard, publisher=meta["publisher"],
-                                    domain=meta["domain"], claims="\n".join(_claim_line(r) for r in part))
+                                    domain=meta["domain"], questions=_questions_block(questions),
+                                    claims="\n".join(_claim_line(r) for r in part))
         out.append({"shard": shard, "task": task})
-    return {"shards": plan}, out
+    # the questions are part of the plan: rank accept refuses answers made for other questions than rank next gave
+    return ({"shards": plan, "questions": questions} if questions else {"shards": plan}), out
 
 
 def rank_next(run_arg):
@@ -151,6 +215,9 @@ def rank_next(run_arg):
     if (run / "ranking.json").exists():
         raise S.Refusal("RANKED", "ranking.json exists: this run is ranked")
     data, out = rank_plan(run)
+    if data.get("questions") and not (run / QUESTIONS_FILE).exists():  # from here on the run folder holds them
+        S._write(run, run / QUESTIONS_FILE,
+                 (json.dumps({"questions": data["questions"]}, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     S.remove_relay(run / "rank" / "answers.json")
     S._write(run, run / "rank" / "plan.json", (json.dumps(data, indent=1) + "\n").encode("utf-8"))
     return out
@@ -158,16 +225,19 @@ def rank_next(run_arg):
 
 # rank accept -----------------------------------------------------------------------------------------------
 
-def _answer_items(shard, answer, ids):
-    """The shard's ranking, checked: every id of the shard once, a label and a reason each. RANKING_INVALID otherwise."""
+def _answer_items(shard, answer, ids, asked=0):
+    """The shard's ranking, checked: every id of the shard once, a label and a reason each, and, when `asked` questions
+    were given, the numbers (1 to asked) of the questions each claim answers, as "answers". RANKING_INVALID otherwise."""
     def bad(detail):
         return S.Refusal("RANKING_INVALID", f"{shard}: {detail}")
     if not isinstance(answer, dict) or set(answer) != {"ranking"} or not isinstance(answer["ranking"], list):
         raise bad('the answer must be {"ranking": [...]}, with no other key')
+    keys = {"id", "importance", "why"} | ({"answers"} if asked else set())
     items, seen = [], set()
     for n, item in enumerate(answer["ranking"], 1):
-        if not isinstance(item, dict) or set(item) != {"id", "importance", "why"}:
-            raise bad(f"item {n} must be an object with exactly id, importance and why")
+        if not isinstance(item, dict) or set(item) != keys:
+            raise bad(f"item {n} must be an object with exactly "
+                      + ("id, importance, why and answers" if asked else "id, importance and why"))
         cid, label, why = item["id"], item["importance"], item["why"]
         if not isinstance(cid, str):
             raise bad(f"item {n} has an id that isn't text")
@@ -182,8 +252,17 @@ def _answer_items(shard, answer, ids):
         why = " ".join(why.split())
         if len(why) > WHY_MAX:
             raise bad(f"the reason of {cid} is over {WHY_MAX} characters: one sentence")
+        row = {"id": cid, "importance": label, "why": why}
+        if asked:
+            nums = item["answers"]
+            if not isinstance(nums, list) or any(isinstance(q, bool) or not isinstance(q, int) for q in nums):
+                raise bad(f"{cid} has answers that isn't a list of question numbers")
+            if len(set(nums)) != len(nums) or any(not 1 <= q <= asked for q in nums):
+                raise bad(f"{cid} has answers {nums}: each is a different number from 1 to {asked}, "
+                          f"the questions asked")
+            row["answers"] = sorted(nums)
         seen.add(cid)
-        items.append({"id": cid, "importance": label, "why": why})
+        items.append(row)
     missing = [cid for cid in ids if cid not in seen]
     if missing:
         raise bad(f"{missing[0]} is missing" + (f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""))
@@ -191,14 +270,18 @@ def _answer_items(shard, answer, ids):
 
 
 def merge(shard_items):
-    """One global order from each shard's own: see the module's text. shard_items = [[{id, importance, why}, ...], ...]."""
+    """One global order from each shard's own: see the module's text. shard_items = [[{id, importance, why[, answers]}, ...], ...].
+    A claim that answers a question comes before every claim that answers none, and among those by the first question it
+    answers; the rest of the order is the one described above."""
     keyed = []
     for s, items in enumerate(shard_items):
         count = {label: sum(1 for i in items if i["importance"] == label) for label in LABELS}
         seen = dict.fromkeys(LABELS, 0)
         for item in items:
             label = item["importance"]
-            keyed.append(((LABELS.index(label), (seen[label] + 0.5) / count[label], s, seen[label]), item))
+            answers = item.get("answers") or []
+            asked = (0, min(answers)) if answers else (1, 0)
+            keyed.append((asked + (LABELS.index(label), (seen[label] + 0.5) / count[label], s, seen[label]), item))
             seen[label] += 1
     return [item for _key, item in sorted(keyed, key=lambda k: k[0])]
 
@@ -224,7 +307,8 @@ def rank_accept(run_arg, answers_path):
         raise S.Refusal("RANKING_INVALID", f"planned shard {missing[0]} has no answer")
     if set(value) - {s for s, _ids in shards}:
         raise S.Refusal("RANKING_INVALID", "an answer for a shard rank/plan.json doesn't plan")
-    merged = merge([_answer_items(s, value[s], set(ids)) for s, ids in shards])
+    asked = len(plan.get("questions") or [])
+    merged = merge([_answer_items(s, value[s], set(ids), asked) for s, ids in shards])
     body = json.dumps({"ranking": merged}, indent=1, ensure_ascii=False) + "\n"
     try:
         data = body.encode("utf-8")
@@ -232,7 +316,8 @@ def rank_accept(run_arg, answers_path):
         raise S.Refusal("RANKING_INVALID", "an answer holds text UTF-8 can't encode (a lone surrogate)") from None
     S._write(run, run / "ranking.json", data)
     counts = {label: sum(1 for i in merged if i["importance"] == label) for label in LABELS}
-    return {"ranked": len(merged), "shards": len(shards), **counts}
+    extra = {"answering": sum(1 for i in merged if i["answers"])} if asked else {}
+    return {"ranked": len(merged), "shards": len(shards), **counts, **extra}
 
 
 # select ----------------------------------------------------------------------------------------------------
@@ -282,7 +367,8 @@ def select(run_arg, max_n, importance):
     if sorted(r[0] for r in rows) != sorted(i["id"] for i in ranking) or len({i["id"] for i in ranking}) != len(ranking):
         raise S.Refusal("RANKING_INVALID", "ranking.json doesn't rank exactly the listed claims")
     floor = LABELS.index(importance)
-    eligible = [i for i in ranking if LABELS.index(i["importance"]) <= floor]
+    # a claim that answers one of the asker's questions is kept whatever its label: they asked for it
+    eligible = [i for i in ranking if i.get("answers") or LABELS.index(i["importance"]) <= floor]
     chosen = eligible[:max_n]
     if not chosen:
         counts = {label: sum(1 for i in ranking if i["importance"] == label) for label in LABELS}
