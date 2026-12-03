@@ -54,7 +54,8 @@ func SaveVerdict(s Store, v verdict.Verdict) error {
 // sentences only from it, never from an earlier turn end's. Built at this Stop: written at since or later, or, on a
 // file system that keeps whole seconds, in since's second with this Stop's final message. The kernel stamps the file
 // from a coarse clock that can lag time.Now by up to a tick (a few milliseconds), so a file written just after since
-// can carry a time in the second before it: mtimeLag widens the window back over that, with the same message check.
+// can carry a time in the second before it. So when since is in its second's first mtimeLag, a file from anywhere in
+// the previous second counts too, with the same message check.
 func VerdictAtThisStop(s Store, session string, since time.Time, lastMessage string) *verdict.Verdict {
 	fi, err := os.Stat(verdictPath(s, session))
 	if err != nil || fi.ModTime().Before(since.Add(-mtimeLag).Truncate(time.Second)) {

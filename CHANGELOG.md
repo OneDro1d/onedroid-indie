@@ -9,8 +9,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   file from a clock that can run up to a millisecond or so behind, so a check saved just after a second began could carry
   a time in the second before, and the turn's sentences were then not checked at all (about one turn end in five
   thousand, estimated from a measurement on Linux 7.0: 69 of 200 checks were stamped before the turn end began, by under
-  half a millisecond; it also made `TestStopAuditIgnoresAnEarlierTurnsVerdict` fail once in a while). A file stamped up
-  to 100 ms before the turn end began now counts when its final message is this turn's, as one in the same second did.
+  half a millisecond; it also made `TestStopAuditIgnoresAnEarlierTurnsVerdict` fail once in a while). A file stamped
+  before the turn end began now counts when its final message is this turn's and it is from the turn end's second, or
+  from the second before when the turn end began in a second's first 100 ms (as one in the same second did before).
 
 - **The release install check waits longer for the Go module proxy.** A run for a named release now tries each install
   up to 15 times, a minute apart (was 8). On v0.6.2 the proxy served the previous version for about ten minutes, and
