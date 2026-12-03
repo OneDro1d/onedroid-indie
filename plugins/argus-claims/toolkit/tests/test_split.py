@@ -412,6 +412,45 @@ class OneFactRules(Base):
         self.assertEqual(split.check_children("It uses more memory than Redis",
                                               ["It uses more memory than", "than Redis"]), "dangling than")
 
+    def test_r4b_an_end_word_is_complete_only_when_the_claim_closes_the_phrase_after_it(self):
+        # what follows the word in the claim decides: the end, punctuation or a joiner closes it; anything else does not
+        refused = {
+            "at most": ("A seat costs at most 40 credits", ["A seat costs at most", "40 credits"], "at most"),
+            "the most": ("It is the most stable release", ["It is the most", "stable release"], "most"),
+            "lower than": ("Errors are lower than 2 percent", ["Errors are lower", "than 2 percent"], None),
+            "more nouns": ("We hired more engineers in June", ["We hired more", "engineers in June"], "more"),
+            "less noun": ("It needs less disk and boots faster", ["It needs less", "disk and boots faster"], "less"),
+            "all noun": ("The linter checks all modules in the tree", ["The linter checks all", "modules in the tree"],
+                         "all"),
+            "uses more memory": ("It uses more memory", ["It uses more", "memory"], "more"),
+        }
+        for name, (parent, kids, word) in refused.items():
+            with self.subTest(name):
+                got = split.check_children(parent, kids)
+                self.assertIsNotNone(got)
+                if word is not None:
+                    self.assertEqual(got, f"dangling {word}")
+        accepted = {
+            "end of claim": ("The fix shipped and the image is smaller", ["The fix shipped", "the image is smaller"]),
+            "costs less at the end": ("Version 4 ships in June and costs less", ["Version 4 ships in June", "costs less"]),
+            "punctuation": ("It costs less, and it starts faster", ["It costs less", "it starts faster"]),
+            "joiner": ("Day load is higher but night load is lower", ["Day load is higher", "night load is lower"]),
+            "all at the end": ("We found the leaks and fixed them all", ["We found the leaks", "fixed them all"]),
+        }
+        for name, (parent, kids) in accepted.items():
+            with self.subTest(name):
+                self.assertIsNone(split.check_children(parent, kids))
+
+    def test_r4b_the_place_is_found_by_the_span_not_by_the_word(self):
+        # the same word twice: only the place of the child's own span counts
+        self.assertIsNone(split.check_children("A uses less memory and B uses less",
+                                               ["A uses less memory", "B uses less"]))
+        self.assertEqual(split.check_children("It uses less memory than before and costs less",
+                                              ["It uses less", "memory than before and costs less"]), "dangling less")
+
+    def test_r4b_at_most_is_a_qualifier_beside_at_least(self):
+        self.assertIn(("qualifiers", "at most"), coverage.required("Each run costs at most 25 credits"))
+
     def test_r4_more_than_split_apart_is_refused(self):
         refusal = split.check_children("It serves more than 5 users", ["It serves more", "than 5 users"])
         self.assertIsNotNone(refusal)
