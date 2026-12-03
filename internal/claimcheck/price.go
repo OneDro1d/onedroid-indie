@@ -121,7 +121,8 @@ func (c *Client) priceList(ctx context.Context) (any, bool) {
 // less the check line plus the run fee: the old top model's credits_per_run (else model_run) + 2. That is one credit more
 // than that list charged (check 1), on purpose: the estimate guards --max-credits, and a run refused for one credit is
 // raised with a flag, while one that starts and costs more than the ceiling cannot be taken back. ok is false when the
-// list names no minimum at all (none of min_per_run, model_run or a model's credits_per_run), or has no object shape.
+// list names no minimum at all (none of min_per_run, model_run or a model's credits_per_run), even when it names a run
+// fee, or has no object shape.
 func findJudgePrice(v any) (int, bool) {
 	m, ok := v.(map[string]any)
 	if !ok {
@@ -140,11 +141,9 @@ func findJudgePrice(v any) (int, bool) {
 	if !feeFound {
 		fee, feeFound = priceNumber(listed["run_fee"])
 	}
-	if !found && !feeFound {
-		return 0, false
-	}
 	if !found {
-		least = defaultJudgeMinimum
+		// a run fee alone is no judge price: the minimum would be assumed, and the caller says so
+		return 0, false
 	}
 	if !feeFound {
 		fee = defaultJudgeRunFee
@@ -152,10 +151,7 @@ func findJudgePrice(v any) (int, bool) {
 	return least + fee, true
 }
 
-const (
-	defaultJudgeMinimum = 10 // credits: the per-claim minimum when the list names none
-	defaultJudgeRunFee  = 2  // credits: the run fee when the list names none
-)
+const defaultJudgeRunFee = 2 // credits: the run fee when the list names a minimum but no fee
 
 // topModelRun is the credits_per_run of the top-ranked model of an old-shape list.
 func topModelRun(models any) (int, bool) {

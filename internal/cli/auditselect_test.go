@@ -246,3 +246,20 @@ func TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice(t *tes
 		t.Fatalf("with 13: %d", got.total)
 	}
 }
+
+// A price list that was read but names no per-claim minimum gives no judge price: the default 12 is used and the line
+// says it was assumed, not "(price list)".
+func TestAuditPricesFromAListWithNoMinimumSayAssumed(t *testing.T) {
+	base := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}
+	got := base.fromList(claimcheck.Prices{Observation: 5, ObservationKnown: true}, true)
+	if got.judge != 12 || !strings.Contains(got.judgeNote, "assumed") || strings.Contains(got.judgeNote, "(price list)") {
+		t.Fatalf("no minimum: judge %d note %q, want 12 and an assumed note", got.judge, got.judgeNote)
+	}
+	if strings.Contains(got.judgeNote, "unreadable") {
+		t.Fatalf("the list was read: note %q", got.judgeNote)
+	}
+	known := base.fromList(claimcheck.Prices{Judge: 12, JudgeKnown: true}, true)
+	if known.judgeNote != " at the least (price list)" {
+		t.Fatalf("known: note %q", known.judgeNote)
+	}
+}

@@ -1193,7 +1193,7 @@ func (p auditPrices) fromList(l claimcheck.Prices, ok bool) auditPrices {
 	if l.JudgeKnown {
 		p.judge, p.judgeNote = l.Judge, " at the least (price list)"
 	} else {
-		p.judgeNote = " at the least (price list unreadable, assumed)"
+		p.judgeNote = " at the least (the price list names no minimum, assumed)"
 	}
 	if l.ObservationKnown {
 		p.observation, p.observationNote = l.Observation, " each (price list)"

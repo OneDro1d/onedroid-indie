@@ -46,7 +46,9 @@ func TestJudgePriceReadsTheListWithoutAKeyAndLogsIt(t *testing.T) {
 		{"unlisted run_fee wins over listed", `{"model_run":10,"unlisted_models":{"min_per_run":10,"run_fee":2},"listed_models":{"run_fee":4}}`, 12, true},
 		{"min_per_run missing: model_run", `{"model_run":11,"unlisted_models":{"run_fee":2}}`, 13, true},
 		{"min_per_run wins over the models' credits_per_run", `{"models":[{"rank":1,"credits_per_run":99}],"unlisted_models":{"min_per_run":10,"run_fee":2}}`, 12, true},
-		{"run_fee alone", `{"unlisted_models":{"run_fee":2}}`, 12, true},
+		// a run fee with no minimum: not a judge price, so the caller assumes one and says so
+		{"run_fee alone, no minimum", `{"unlisted_models":{"run_fee":2}}`, 0, false},
+		{"listed run_fee alone, no minimum", `{"listed_models":{"run_fee":2}}`, 0, false},
 		{"nothing priced", `{"currency":"credits"}`, 0, false},
 		{"not JSON", `<html>`, 0, false},
 		{"a fraction", `{"model_run":10.5,"unlisted_models":{"run_fee":2.5}}`, 0, false},

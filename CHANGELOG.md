@@ -9,7 +9,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   witness's price list (read 3 Dec 2026) prices it per claim as at least 10 credits plus a run fee of 2, says
   `credits_per_run` is not charged, and adds no `check` line for it: so the least it costs is 12, and more when the models'
   reported cost is above the 10-credit minimum. The estimate now takes the minimum and the run fee from the price list (12
-  on today's list; 12 when the list cannot be read) and says it is a minimum: "x 12 at the least", "Total: at least 325
+  on today's list; 12, marked "assumed", when the list cannot be read or names no per-claim minimum) and says it is a minimum: "x 12 at the least", "Total: at least 325
   credits", and the consent question "This check costs at least 325 credits". This matters for `--max-credits`: a run whose
   real least cost was over the ceiling could pass it (25 claims were estimated at 300 against a least real cost of 325). A
   price list in the old shape (no per-claim minimum or run fee) is read as its old model price plus the run fee 2.
