@@ -136,25 +136,25 @@ func loadHistory(runDir string) (map[string][]historyRow, error) {
 func (h historyRow) line() string {
 	who := ""
 	if h.ClaimID != "" && strings.Contains(h.ClaimID, ".") {
-		who = "fact " + h.ClaimID + ": "
+		who = "part " + h.ClaimID + ": "
 	}
 	switch h.Kind {
 	case "breaker":
 		q := map[string]string{"yes": "after a yes", "missing": "after a can't-tell"}[h.Question]
 		if h.NotShown != nil {
-			return fmt.Sprintf("%s %s%s, the second agent named a fact not shown: %q", h.At, who, q, *h.NotShown)
+			return fmt.Sprintf("%s %s%s, the second agent named a part not shown: %q", h.At, who, q, *h.NotShown)
 		}
-		return fmt.Sprintf("%s %s%s, the second agent found every fact shown", h.At, who, q)
+		return fmt.Sprintf("%s %s%s, the second agent found every part shown", h.At, who, q)
 	case "proposal":
 		return fmt.Sprintf("%s the author proposed other words, NOT used in place of the claim: %q (%s)", h.At, h.Wording, h.Note)
 	case "revision":
 		sent := fmt.Sprintf("sent back with %q missing", h.Missing)
 		if h.Missing == "" {
-			sent = "sent back with no missing fact named (the second agent found every fact shown)"
+			sent = "sent back with no missing part named (the second agent found every part shown)"
 		}
 		switch h.Action {
 		case "split":
-			return fmt.Sprintf("%s %s; the author split it into %d facts: %s (%s)", h.At, sent, len(h.Facts), strings.Join(h.Facts, " | "), h.Note)
+			return fmt.Sprintf("%s %s; the author split it into %d parts: %s (%s)", h.At, sent, len(h.Facts), strings.Join(h.Facts, " | "), h.Note)
 		case "evidence":
 			return fmt.Sprintf("%s %s; the author added evidence (%s)", h.At, sent, h.Note)
 		case "unproven":
@@ -191,9 +191,9 @@ func (d *reportData) splitResult(id string) string {
 	}
 	open := d.factsOpen(id, rev)
 	if len(open) == 0 {
-		return fmt.Sprintf("result: shown, fact by fact (split into %d facts; the witness said yes to each and the second agent broke none)", len(rev.Facts))
+		return fmt.Sprintf("result: shown, part by part (split into %d parts; the witness said yes to each and the second agent broke none)", len(rev.Facts))
 	}
-	return fmt.Sprintf("result: NOT shown (split into %d facts; not shown: %s)", len(rev.Facts), strings.Join(open, ", "))
+	return fmt.Sprintf("result: NOT shown (split into %d parts; not shown: %s)", len(rev.Facts), strings.Join(open, ", "))
 }
 
 // factsOpen lists the facts of a split claim that are not shown, each with why: no witness answer, not SUPPORTED, red, or
@@ -210,7 +210,7 @@ func (d *reportData) factsOpen(id string, rev revisedRow) []string {
 		case l.Outcome != "SUPPORTED":
 			open = append(open, fid+" ("+outcomeName(l.Outcome)+")")
 		case asked && b.red():
-			open = append(open, fid+" (RED: the second agent found a fact not shown)")
+			open = append(open, fid+" (RED: the second agent found a part not shown)")
 		case !asked:
 			open = append(open, fid+" (the second question is not asked yet)")
 		}
@@ -225,7 +225,7 @@ func (d *reportData) revisionNodes(id string) []reportNode {
 	if rev, ok := d.revised[id]; ok {
 		switch rev.Action {
 		case "split":
-			rows := [][]string{{"fact", "words", "witness", "second question"}}
+			rows := [][]string{{"part", "words", "witness", "second question"}}
 			for i, f := range rev.Facts {
 				fid := factID(id, i+1)
 				witness, second := "no answer", "not asked"
@@ -237,13 +237,13 @@ func (d *reportData) revisionNodes(id string) []reportNode {
 				}
 				rows = append(rows, []string{fid, f.Fact, witness, second})
 			}
-			n = append(n, reportNode{kind: "p", text: "The claim came back as one fact per claim. The claim as written stands, and counts as shown only when every fact is:"},
+			n = append(n, reportNode{kind: "p", text: "The claim came back split into parts, one checkable statement each. The claim as written stands, and counts as shown only when every part is:"},
 				reportNode{kind: "table", rows: rows})
 		case "unproven":
 			n = append(n, reportNode{kind: "p", text: "Its author marked it unproven: " + rev.Note})
 		case "propose":
 			if rev.Wording != nil {
-				n = append(n, reportNode{kind: "p", text: "Its author proposed other words, for the person running the audit to take or leave; they are not judged in place of the claim: " + *rev.Wording})
+				n = append(n, reportNode{kind: "p", text: "Its author proposed other words, for the person running the check to take or leave; they are not judged in place of the claim: " + *rev.Wording})
 			}
 		}
 	}

@@ -81,7 +81,7 @@ func TestTheReportListsFactsUnderTheirClaimAndCountsClaimsOnce(t *testing.T) {
 		t.Fatalf("report exit %d %s", code, e.stderr.String())
 	}
 	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
-	for _, want := range []string{"3 claims, 4 facts checked", "Ranking saw the parent claim, not its children.",
+	for _, want := range []string{"3 claims checked (4 parts and claims checked: a split claim counts as its parts, which are listed under it)", "Ranking saw the parent claim, not its children.",
 		"argus verdicts: CONTRADICTED 1, NO EVIDENCE PUBLISHED 2"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the report lacks %q:\n%s", want, md)
@@ -93,7 +93,7 @@ func TestTheReportListsFactsUnderTheirClaimAndCountsClaimsOnce(t *testing.T) {
 	c1, _, _ := strings.Cut(md[strings.Index(md, "### C-001"):], "\n### ")
 	i1, i2 := strings.Index(c1, "| C-001.1 | We ship | EVIDENCED |"), strings.Index(c1, "| C-001.2 | every Friday | NO EVIDENCE PUBLISHED |")
 	if i1 < 0 || i2 < i1 {
-		t.Errorf("C-001's section does not list its facts, in order, with their verdicts:\n%s", c1)
+		t.Errorf("C-001's section does not list its parts, in order, with their verdicts:\n%s", c1)
 	}
 	if !strings.Contains(c1, "- argus verdict: NO EVIDENCE PUBLISHED\n") {
 		t.Errorf("the claim's verdict is not the computed one:\n%s", c1)

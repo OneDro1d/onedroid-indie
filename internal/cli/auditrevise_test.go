@@ -12,7 +12,7 @@ import (
 const (
 	awRefDay  = `{"ref":"sources/example.com-index.html#L2","quote":"We ship every Friday."}`
 	awRefLog  = `{"ref":"repo/CHANGELOG.md#L2-3","quote":"Friday 2026-11-27: release 1.4."}`
-	awSplitC1 = `{"id":"C-001","action":"split","facts":[{"fact":"We ship.","refs":[` + awRefLog + `]},{"fact":"We ship on Fridays.","refs":[` + awRefLog + `]}],"refs":[],"wording":null,"note":"Two facts.","missing":"every Friday","at":"2026-12-02T12:00:00Z"}`
+	awSplitC1 = `{"id":"C-001","action":"split","facts":[{"fact":"We ship.","refs":[` + awRefLog + `]},{"fact":"We ship on Fridays.","refs":[` + awRefLog + `]}],"refs":[],"wording":null,"note":"Two parts.","missing":"every Friday","at":"2026-12-02T12:00:00Z"}`
 )
 
 func writeAskback(t *testing.T, run, name, body string) {
@@ -104,7 +104,7 @@ func TestAProposalIsNeverJudgedInPlaceOfTheClaim(t *testing.T) {
 // Every can't-tell goes back (D104 A); one whose second question named nothing missing says so, never `"" missing`.
 func TestACantTellSentBackWithNoMissingFactSaysSo(t *testing.T) {
 	h := historyRow{ClaimID: "C-001", At: "2026-12-02T13:00:00Z", Kind: "revision", Action: "unproven", Note: "Looked."}
-	want := "2026-12-02T13:00:00Z sent back with no missing fact named (the second agent found every fact shown); the author marked it unproven (Looked.)"
+	want := "2026-12-02T13:00:00Z sent back with no missing part named (the second agent found every part shown); the author marked it unproven (Looked.)"
 	if got := h.line(); got != want {
 		t.Errorf("line:\n got %q\nwant %q", got, want)
 	}
@@ -152,7 +152,7 @@ func TestTheReportShowsTheFactsUnderTheirClaim(t *testing.T) {
 	f := &awFake{}
 	e := awStart(t, f, true, true)
 	writeAskback(t, e.run, "revised.jsonl", awSplitC1+"\n")
-	writeAskback(t, e.run, "history.jsonl", `{"claim_id":"C-001","at":"2026-12-02T12:00:00Z","kind":"revision","action":"split","missing":"every Friday","facts":["We ship.","We ship on Fridays."],"note":"Two facts."}`+"\n")
+	writeAskback(t, e.run, "history.jsonl", `{"claim_id":"C-001","at":"2026-12-02T12:00:00Z","kind":"revision","action":"split","missing":"every Friday","facts":["We ship.","We ship on Fridays."],"note":"Two parts."}`+"\n")
 	if code := e.witness(t); code != 0 {
 		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
 	}
@@ -171,12 +171,12 @@ func TestTheReportShowsTheFactsUnderTheirClaim(t *testing.T) {
 		t.Errorf("a fact has a section of its own:\n%s", md)
 	}
 	for _, want := range []string{
-		"The claim came back as one fact per claim",
-		"result: NOT shown (split into 2 facts; not shown: C-001.1 (the second question is not asked yet), C-001.2 (RED: the second agent found a fact not shown))",
+		"The claim came back split into parts, one checkable statement each",
+		"result: NOT shown (split into 2 parts; not shown: C-001.1 (the second question is not asked yet), C-001.2 (RED: the second agent found a part not shown))",
 		"Every attempt, oldest first:",
-		`sent back with "every Friday" missing; the author split it into 2 facts: We ship. | We ship on Fridays. (Two facts.)`,
+		`sent back with "every Friday" missing; the author split it into 2 parts: We ship. | We ship on Fridays. (Two parts.)`,
 		// #40: the split has a fact not shown, so the claim is no longer counted EVIDENCED (it was, before)
-		"argus verdicts: CONTRADICTED 1, NO EVIDENCE PUBLISHED 1, UNPROVEN (a fact not shown) 1",
+		"argus verdicts: CONTRADICTED 1, NO EVIDENCE PUBLISHED 1, UNPROVEN (a part not shown) 1",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report.md lacks %q", want)

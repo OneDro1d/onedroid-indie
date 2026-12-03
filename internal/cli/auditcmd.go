@@ -141,7 +141,7 @@ func parseAuditTarget(arg string) (auditTarget, error) {
 			return auditTarget{}, fmt.Errorf("%q is not an address onedroid audit can read", arg)
 		}
 		if u.Scheme != "https" {
-			return auditTarget{}, fmt.Errorf("only https pages can be audited, not %q", arg)
+			return auditTarget{}, fmt.Errorf("only https pages can be checked, not %q", arg)
 		}
 		host := strings.ToLower(u.Hostname())
 		return auditTarget{kind: "url", source: arg, domain: host, publisher: host}, nil
@@ -362,7 +362,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	}
 	for _, p := range []string{filepath.Join(runs, id, "run.json"), filepath.Join(runs, id+".onedroid.json")} {
 		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
-			fmt.Fprintf(stderr, "onedroid audit resume: %s is missing: run it from the folder the audit was started in\n", p)
+			fmt.Fprintf(stderr, "onedroid audit resume: %s is missing: run it from the folder the check was started in\n", p)
 			return 2
 		}
 	}
@@ -508,7 +508,7 @@ func auditConsent(s recorder.Store, cfg recorder.Config, public bool, cost audit
 			fmt.Fprintln(stderr, "onedroid audit: no consent is on record and this is not a terminal, so nothing was sent. Run it in a terminal and answer the question.")
 			return 2
 		}
-		if !ask(fmt.Sprintf("Go ahead? The most this audit can cost is %d credits. [y/N] ", cost.total)) {
+		if !ask(fmt.Sprintf("Go ahead? The most this check can cost is %d credits. [y/N] ", cost.total)) {
 			fmt.Fprintln(stderr, "onedroid audit: not agreed; nothing was sent")
 			return 2
 		}

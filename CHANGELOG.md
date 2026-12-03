@@ -4,6 +4,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The claims check is worded as a check, not a certification.** The report is titled "Claims check" (Markdown
+  heading and HTML title), its totals line says "N claims checked (M parts and claims checked: a split claim counts as
+  its parts, which are listed under it)" instead of calling checked claims facts, a statement a claim was split into
+  is a "part" everywhere (the report's table header and prose, "UNPROVEN (a part not shown)", the merge report, the
+  docs and the agent prompts; only the heading "Not a fact (opinion, goal, forecast)" and the JSON keys keep "fact"),
+  and the consent and cost notices, the run skill and the agent prompts say "check" where they named the run an audit. The command `onedroid audit`, its subcommands, flags,
+  file names (`audit-report.md`, `audit-report.html`) and JSON keys are unchanged.
+
 - **`onedroid audit <url|file> --questions FILE` ranks the claims by your questions.** The file has one question to a
   line (at most 20); the claims that answer them come first, one per question in turn, so a small `--max` still keeps a
   claim for each question; the report opens with "Your questions" (each question with its claims and their verdicts, the

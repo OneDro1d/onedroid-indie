@@ -40,7 +40,7 @@ func TestAReportShowsAYesTheBreakerBrokeAsRed(t *testing.T) {
 	for name, text := range map[string]string{"md": md, "html": html} {
 		for _, want := range []string{
 			"result: RED (the witness and the second agent disagree)",
-			`RED: the witness said yes, and a second agent on another model found a fact the evidence does not show: &#34;We ship every Friday.&#34;`,
+			`RED: the witness said yes, and a second agent on another model found a part the evidence does not show: &#34;We ship every Friday.&#34;`,
 			"1 yes answer(s) asked, 1 red",
 		} {
 			if name == "md" {
@@ -59,7 +59,7 @@ func TestAReportShowsAYesTheBreakerAgreedWith(t *testing.T) {
 	if strings.Contains(md, "RED") {
 		t.Errorf("a yes the breaker agreed with is red:\n%s", md)
 	}
-	for _, want := range []string{"found every fact of the claim shown by the evidence (We ship every Friday.)", "1 yes answer(s) asked, 0 red"} {
+	for _, want := range []string{"found every part of the claim shown by the evidence (We ship every Friday.)", "1 yes answer(s) asked, 0 red"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report.md lacks %q", want)
 		}
@@ -92,7 +92,7 @@ func TestACantTellIsNeverRed(t *testing.T) {
 // maker's model, without a key the breaker agent's.
 func TestAReportNamesTheBreakersModel(t *testing.T) {
 	md, html := fixtureReport(t, `{"id":"C-001","question":"yes","record_id":"`+c001Record+`","facts":["We ship every Friday."],"not_shown":"We ship every Friday.","note":"n","at":"x","model":"openai/gpt-6.2-sol"}`+"\n")
-	want := "RED: the witness said yes, and a second agent on another model (openai/gpt-6.2-sol) found a fact"
+	want := "RED: the witness said yes, and a second agent on another model (openai/gpt-6.2-sol) found a part"
 	for name, text := range map[string]string{"md": md, "html": html} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%s lacks %q", name, want)
