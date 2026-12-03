@@ -8,6 +8,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   undefined local variable or method 'staged_path'", because the step that removes the download quarantine flag was
   written in plain Ruby, which Homebrew's `postflight_steps` block does not accept. It now uses Homebrew's own steps
   (`on_macos` and `run`), so the cask loads and the flag is removed after install. Linux installs were not affected.
+
+- **A team set-up guide in `docs/PRODUCT.md`.** "Set up Indie for a team's repository" (T1 to T10) says what each
+  developer runs once per machine and once per clone, what the repository commits (`.github/valor.yml`) and what it
+  cannot (Indie writes no project-level Claude Code settings), how to point the optional claim witness at a private
+  `https://` address, and how to remove it; every step was run with two developer clones in isolated homes.
+
 - **`onedroid doctor` no longer counts a tool call Claude Code refused before it ran as a record gap.** A call that
   Claude Code turned down (an Edit whose old text is not in the file, an MCP tool that is not loaded) and that no
   hook saw ran nothing, so nothing is missing: doctor shows it on its own line ("N tool call(s) refused by Claude
