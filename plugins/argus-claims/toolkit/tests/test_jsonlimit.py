@@ -116,6 +116,17 @@ class ReportScansStayLinear(unittest.TestCase):
     def test_a_valid_nest_deeper_than_the_limit(self):
         self.check('{"a":' * 20000 + "1" + "}" * 20000 + ' {"rows": []}', limit=1)
 
+    # Every "{" a read fails on, far along one long line: json's error for a failed scan counts lines and columns up to
+    # where it failed, so asking json to fail at each of them costs the text's length each time.
+    def test_many_failed_starts_far_along_one_line(self):
+        self.check(']\\{"' * 100000 + ' {"rows": []}', limit=1)
+
+    def test_many_failed_starts_after_a_long_prefix(self):
+        self.check('"]' * 60000 + ']\\{"' * 100000 + ' {"rows": []}', limit=1)
+
+    def test_many_bad_strings_and_numbers_far_along(self):
+        self.check('{"a": "\\x"} {"a": 01} {"a": -} ' * 20000 + ' {"rows": []}', limit=1)
+
 
 def old_scan(text):
     """The scan the report readers used to make: raw_decode at every "{" they reach, one try each."""

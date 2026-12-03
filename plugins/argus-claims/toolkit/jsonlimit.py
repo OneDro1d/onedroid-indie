@@ -66,13 +66,31 @@ def raw_decode(text, idx=0):
 
 
 _SPACE = re.compile(r"[ \t\n\r]*")
-_scan_once = json.JSONDecoder().scan_once  # one string, number or literal at an index; never called on { or [
+# One string, number or literal, as the json module reads them (strict strings: no control characters, only its escapes,
+# a lone surrogate allowed). Matched here rather than by asking json to scan: a scan json fails on builds an error that
+# counts lines and columns up to where it failed, so a failure late in a long text costs its whole position.
+_STRING = re.compile(r'"(?:[^"\\\x00-\x1f]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*"')
+_NUMBER = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?")
+_LITERALS = ("-Infinity", "Infinity", "NaN", "null", "true", "false")
+
+
+def _scalar_end(text, i):
+    """The index after the string, number or literal at text[i], or -1 when none starts there."""
+    if text.startswith('"', i):
+        m = _STRING.match(text, i)
+        return m.end() if m else -1
+    for lit in _LITERALS:
+        if text.startswith(lit, i):
+            return i + len(lit)
+    m = _NUMBER.match(text, i)
+    return m.end() if m else -1
 
 
 def _spans(text, start, spans):
     """Read the JSON object that starts at text[start] == "{" with one explicit stack (no recursion).
 
-    The json module's grammar, with its own scanner reading every string, number and literal. Every "{" this read reaches,
+    The json module's grammar; strings, numbers and literals matched by _scalar_end, so a failed read raises nothing and
+    costs only what it read. Every "{" this read reaches,
     the first one and every one nested in it, gets a verdict in `spans`: (end, height) when the object closes validly
     (end is the index after its "}", height its nesting depth: 1 for an object holding no object or array), None when the
     read fails inside it or before it closes. A nested "{" has the same verdict whoever reads it, so each is read once."""
@@ -92,17 +110,15 @@ def _spans(text, start, spans):
                     i += 1
                     want = "first"
                     continue
-                try:
-                    _, i = _scan_once(text, i)
-                except (StopIteration, ValueError, RecursionError):
+                i = _scalar_end(text, i)
+                if i < 0:
                     break
                 want = "after"
                 continue
             if c != '"':  # an object's key
                 break
-            try:
-                _, i = _scan_once(text, i)
-            except (StopIteration, ValueError, RecursionError):
+            i = _scalar_end(text, i)
+            if i < 0:
                 break
             want = "colon"
         elif want == "colon":
@@ -142,7 +158,9 @@ def top_level_objects(text):
     object inside a failed span is still found). The answer is that of calling raw_decode at each of those "{" in turn, in
     time linear in len(text): raw_decode is called only where one read of the text (_spans) has found a valid object, so a
     start json would fail on costs nothing, and a read that fails deep inside a chain of unclosed objects is not repeated
-    at each "{" of the chain. A value nested deeper than MAX_DEPTH is not found (RecursionError in raw_decode, as ever)."""
+    at each "{" of the chain. _spans raises nothing, so no failed json scan builds its line-and-column error; the one
+    raw_decode that can still fail on a valid read is a number past Python's integer digit limit, which takes thousands
+    of characters each time. A value nested deeper than MAX_DEPTH is not found (RecursionError in raw_decode, as ever)."""
     spans = {}
     i = text.find("{")
     while i != -1:
