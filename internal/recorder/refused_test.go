@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
 )
 
 // tResultText is a user tool_result line with the given content (a string, or a list of content blocks).
@@ -27,6 +26,8 @@ func TestHeartbeatRefusedCallIsNotAGap(t *testing.T) {
 	for name, content := range map[string]any{
 		"string": editRefusal,
 		"blocks": []any{map[string]any{"type": "text", "text": editRefusal}},
+		// an MCP tool that is not loaded, in the shape Claude Code writes it
+		"mcp": "<tool_use_error>Error: No such tool available: mcp__example__tool</tool_use_error>",
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, settings, _ := doctorEnv(t)

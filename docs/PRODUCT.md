@@ -1518,12 +1518,13 @@ note      session cccccccc-...: Claude Code's transcript for it was not found (i
 ```
 
 A gap found is also written into that session's record, so `onedroid show` and `onedroid verdict` carry it.
+A tool call that Claude Code refused before it ran (its result is a `<tool_use_error>`, for example an Edit whose old text is not in the file) fires no hook because nothing ran: doctor shows the count on its own line, "N tool call(s) refused by Claude Code before they ran (not gaps)", and does not write it into the record.
 The hooks fail open when they stop running; this check against Claude Code's own transcript is how the
 kit notices. It cannot check hooks in a project's own `.claude/settings.json`, sub-agents' own tool calls, or
 sessions whose transcript Claude Code already deleted.
-Source: `internal/recorder/heartbeat.go:489` (a hook that does not fail closed), `internal/cli/doctorcmd.go`.
+Source: `internal/recorder/heartbeat.go:523` (a hook that does not fail closed), `internal/recorder/heartbeat.go:262` (`toolUseRefused`), `internal/cli/doctorcmd.go`.
 Tests: `TestHeartbeatFindsMissedCalls` (`internal/recorder/heartbeat_test.go:60`), `TestHeartbeatCompleteRecord`,
-`TestDoctorCommand` (`internal/cli/doctorcmd_test.go:35`).
+`TestHeartbeatRefusedCallIsNotAGap`, `TestDoctorCommand` (`internal/cli/doctorcmd_test.go:78`).
 
 ### D5. A worktree snapshot is taken when a recorded session starts, and `onedroid restore` brings a file back as it was.
 

@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid doctor` no longer counts a tool call Claude Code refused before it ran as a record gap.** A call whose
+  result is a `<tool_use_error>` (an Edit whose old text is not in the file, an MCP tool that is not loaded) and that
+  no hook saw ran nothing, so nothing is missing: doctor shows it on its own line ("N tool call(s) refused by Claude
+  Code before they ran (not gaps)") and writes nothing into the record. A call that ran and has no hook event is
+  still a gap.
 - **`onedroid audit <url|file> --questions FILE` ranks the claims by your questions.** The file has one question to a
   line (at most 20); the claims that answer them come first, one per question in turn, so a small `--max` still keeps a
   claim for each question; the report opens with "Your questions" (each question with its claims and their verdicts, the

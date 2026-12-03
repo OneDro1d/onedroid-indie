@@ -36,6 +36,7 @@ type coverage struct {
 	firstCall            string
 	firstResult          string
 	before               int // tool calls the transcript dates before the kit's first entry for the session
+	refused              int // calls Claude Code refused before they ran (a <tool_use_error> result) that no hook saw: not gaps
 	inFlight             int // calls and results of an open session not judged yet (see crossCheck)
 }
 
@@ -109,7 +110,7 @@ func crossCheck(es []record.Entry, path string, o checkOpts) (coverage, error) {
 	names, callTS := map[string]string{}, map[string]string{}
 	var calls []string
 	var results []tResultSeen
-	seenCall, seenResult, beforeKit := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	seenCall, seenResult, beforeKit, notRun := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	for sc.Scan() {
@@ -136,6 +137,11 @@ func crossCheck(es []record.Entry, path string, o checkOpts) (coverage, error) {
 			// Only results of the main thread's own calls: a sub-agent's results are not its to account for.
 			case l.Type == "user" && b.Type == "tool_result" && seenCall[b.ToolUseID] && !beforeKit[b.ToolUseID] && !seenResult[b.ToolUseID]:
 				seenResult[b.ToolUseID] = true
+				// Refused by Claude Code before it ran and no hook saw it: counted apart, neither a call nor a result to judge.
+				if !called[b.ToolUseID] && !resulted[b.ToolUseID] && toolUseRefused(b.Content) {
+					notRun[b.ToolUseID] = true
+					continue
+				}
 				results = append(results, tResultSeen{b.ToolUseID, l.Timestamp,
 					refused[b.ToolUseID] || l.ToolDenialKind != "" || stopped(b.Content) || hookRefused(b.Content)})
 			}
@@ -150,6 +156,10 @@ func crossCheck(es []record.Entry, path string, o checkOpts) (coverage, error) {
 	// StaleAfter ago, or not dated, is judged: the session has gone quiet, not paused on a prompt. A result is given
 	// resultGrace for its PostToolUse, which runs right after it. An ended session is judged in full.
 	for _, id := range calls {
+		if notRun[id] {
+			c.refused++
+			continue
+		}
 		if o.open && !called[id] && !seenResult[id] && datedAfter(callTS[id], o.now.Add(-StaleAfter)) {
 			c.inFlight++
 			continue
@@ -244,6 +254,24 @@ func hookRefused(content json.RawMessage) bool {
 		s = parts[0].Text
 	}
 	return strings.HasPrefix(s, "PreToolUse:") && strings.Contains(strings.SplitN(s, "\n", 2)[0], " hook error")
+}
+
+// toolUseRefused: Claude Code validated the call before running it and turned it down (an Edit whose old text is not in
+// the file, an MCP tool that is not loaded). Its result text STARTS with <tool_use_error>, as a plain string or as the
+// first text block of a list; nothing ran, so no hook fires. A result that only mentions the tag is a real result.
+func toolUseRefused(content json.RawMessage) bool {
+	var s string
+	if json.Unmarshal(content, &s) != nil {
+		var parts []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(content, &parts) != nil || len(parts) == 0 {
+			return false
+		}
+		s = parts[0].Text
+	}
+	return strings.HasPrefix(s, "<tool_use_error>")
 }
 
 func stopped(content json.RawMessage) bool {
@@ -556,6 +584,10 @@ func checkSession(s Store, ss Session, now time.Time, write bool, add func(sev, 
 		explained = c.calls+c.before > 0 && c.missCalls == 0 && c.missResults == 0
 		if c.before > 0 {
 			add("note", ss.ID, fmt.Sprintf("%d tool calls in Claude Code's transcript came before the hooks were installed (the session was already running), so they were not checked", c.before))
+		}
+		if c.refused > 0 {
+			// Nothing ran, so nothing is missing from the record: shown, never written into it.
+			add("note", ss.ID, fmt.Sprintf("%d tool call(s) refused by Claude Code before they ran (not gaps): Claude Code turned them down before running them, so no hook fired and there was nothing to record", c.refused))
 		}
 		if len(gaps) > 0 {
 			if !write {
