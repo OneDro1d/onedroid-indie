@@ -632,6 +632,10 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		}
 	}
 	witnessURL := remoteURL(cfg)
+	if why := publicWitnessRefusal(key, witnessURL); why != "" {
+		fmt.Fprintf(stderr, "onedroid audit witness: %s (onedroid claims remote show --url ...), so nothing was sent.\n", why)
+		return 2
+	}
 	agent, _ := remoteAgent(s, witnessURL, key, false, "audit witness")
 	client, err := claimcheck.New(claimcheck.Options{URL: witnessURL, Key: key, Home: s.Dir, Cmd: "audit witness", Version: kitVersion(), Agent: agent})
 	if err != nil {

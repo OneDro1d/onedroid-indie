@@ -92,6 +92,34 @@ func remoteKey(s recorder.Store) (key, source string) {
 	return line, "file"
 }
 
+// odkKey: a key of OneDroid's own witness (evidence.onedroid.ai): odk_ and more, no space.
+func odkKey(k string) bool {
+	return strings.HasPrefix(k, "odk_") && len(k) > len("odk_") && !strings.ContainsAny(k, " \t\r\n")
+}
+
+// privateInstanceKey: the shape of a private Evidence instance's API key: 43 base64url characters (32 random bytes, no
+// padding), never odk_ (onedroid-witness tools/private_keys.py, secrets.token_urlsafe(32)).
+func privateInstanceKey(k string) bool {
+	if len(k) != 43 || strings.HasPrefix(strings.ToLower(k), "odk_") {
+		return false
+	}
+	for _, r := range k {
+		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// publicWitnessRefusal is why a key may not go to the address: a key that is not odk_ belongs to a private instance and
+// is never sent to OneDroid's public witness. "" when it may.
+func publicWitnessRefusal(key, url string) string {
+	if strings.HasPrefix(key, "odk_") || url != claimcheck.DefaultURL {
+		return ""
+	}
+	return fmt.Sprintf("the key is not an odk_ key, so it is a private Evidence instance's, and the address is OneDroid's public witness (%s): give the instance's address with --url (the key is never sent to %s)", claimcheck.DefaultURL, claimcheck.DefaultURL)
+}
+
 func keyStatus(s recorder.Store) string {
 	switch _, src := remoteKey(s); src {
 	case "environment":
@@ -212,9 +240,9 @@ func remoteKeyCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		return 1
 	}
 	key := strings.TrimSpace(line)
-	if !strings.HasPrefix(key, "odk_") || len(key) == len("odk_") || strings.ContainsAny(key, " \t\r\n") {
+	if !odkKey(key) && !privateInstanceKey(key) {
 		// the key is never echoed, not even a wrong one
-		fmt.Fprintln(stderr, "onedroid claims remote key: a key starts with odk_ and has no spaces; write it on one line of standard input (nothing was stored)")
+		fmt.Fprintln(stderr, "onedroid claims remote key: a key starts with odk_ (OneDroid's witness), or is a private Evidence instance's key (43 letters, digits, - and _); no spaces; write it on one line of standard input (nothing was stored)")
 		return 1
 	}
 	if err := os.MkdirAll(remoteDir(s), 0o700); err != nil {
@@ -259,8 +287,13 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		}
 		c.ClaimsRemoteRounds = *rounds
 	}
-	if key, _ := remoteKey(s); key == "" {
-		fmt.Fprintf(stderr, "onedroid claims remote %s: no claim witness key. Store yours first: run `onedroid claims remote key` and write the key (odk_...) on one line, or set %s. Make a key at https://evidence.onedroid.ai/account/api-keys (it asks you to sign in). Nothing was changed.\n", mode, keyEnv)
+	key, _ := remoteKey(s)
+	if key == "" {
+		fmt.Fprintf(stderr, "onedroid claims remote %s: no claim witness key. Store yours first: run `onedroid claims remote key` and write the key (odk_...) on one line, or set %s. Make a key at https://evidence.onedroid.ai/account/api-keys (it asks you to sign in). A private Evidence instance's key comes from its operator: store it the same way and give the instance's address with --url. Nothing was changed.\n", mode, keyEnv)
+		return 1
+	}
+	if why := publicWitnessRefusal(key, remoteURL(c)); why != "" {
+		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed.\n", mode, why)
 		return 1
 	}
 	text := consentText(remoteURL(c))
