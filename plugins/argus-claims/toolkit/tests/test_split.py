@@ -559,6 +559,20 @@ class OrIsNeverDropped(Base):
         self.assertIn("or", coverage.JOINERS + coverage.NEVER_DROPPED)
         self.assertNotIn("or", coverage._PHRASE_CLOSERS)
 
+    def test_a_child_that_ends_on_or_or_starts_after_it_is_refused(self):
+        # review 2 of #63: O18 ends ON the "or", O19 starts right after it; the neighbour rule runs on the verbatim path too
+        self.assertEqual(split.check_children("Exports CSV or PDF", ["Exports CSV or", "PDF"]), "cut at or")
+        self.assertEqual(split.check_children("Runs on Linux or Windows servers",
+                                              ["Runs on Linux or Windows", "Windows servers"]), "cut at or")
+        # both children hold an "or", but the first ends on it
+        self.assertEqual(split.check_children("Exports CSV or PDF", ["Exports CSV or", "Exports CSV or PDF"]), "cut at or")
+        self.assertEqual(split.check_children("Exports CSV or PDF and runs on Linux",
+                                              ["It exports CSV or.", "It exports CSV or PDF and runs on Linux."],
+                                              verbatim=False), "cut at or")
+        # O20: an honest verbatim split stays accepted
+        self.assertIsNone(split.check_children("Runs on Linux or Windows and logs every call",
+                                               ["Runs on Linux or Windows", "logs every call"]))
+
     def test_a_reviser_fact_with_one_side_of_an_or_alone_is_refused(self):
         # every fact that holds the nearest content word before or after an "or" must hold an "or" too
         self.assertEqual(split.check_children("Exports CSV or PDF", ["It exports CSV.", "It exports PDF or CSV."],
