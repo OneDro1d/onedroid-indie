@@ -223,16 +223,7 @@ def report(path):
         text = pathlib.Path(path).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         raise S.Refusal("BREAKER_INVALID", "report: the file can't be read as UTF-8") from None
-    found, i = [], text.find("{")
-    while i != -1:
-        try:
-            value, end = JL.raw_decode(text, i)
-        except (ValueError, RecursionError):
-            i = text.find("{", i + 1)
-            continue
-        if isinstance(value, dict) and list(value) == ["rows"]:
-            found.append(value)
-        i = text.find("{", end)
+    found = [v for v in JL.top_level_objects(text) if isinstance(v, dict) and list(v) == ["rows"]]
     if len(found) != 1:
         raise S.Refusal("BREAKER_INVALID", 'report: the answer must hold exactly one JSON object whose only key is "rows"; '
                                            f"it holds {len(found)}")

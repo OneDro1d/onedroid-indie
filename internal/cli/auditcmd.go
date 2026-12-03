@@ -44,7 +44,7 @@ const (
 
 	auditRunsFolder     = "argus-claims-runs"
 	auditDefaultShare   = 30
-	auditDefaultCredits = 300
+	auditDefaultCredits = 325 // the default --max claims (25) at their least cost: 25 x (1 quote check + 12 judged claim)
 	auditMaxShareDays   = 365
 
 	// auditPublicConfirm is the sentence the witness asks a person to confirm before a record is public.
@@ -508,7 +508,7 @@ func auditConsent(s recorder.Store, cfg recorder.Config, public bool, cost audit
 			fmt.Fprintln(stderr, "onedroid audit: no consent is on record and this is not a terminal, so nothing was sent. Run it in a terminal and answer the question.")
 			return 2
 		}
-		if !ask(fmt.Sprintf("Go ahead? The most this check can cost is %d credits. [y/N] ", cost.total)) {
+		if !ask(fmt.Sprintf("Go ahead? This check costs at least %d credits. [y/N] ", cost.total)) {
 			fmt.Fprintln(stderr, "onedroid audit: not agreed; nothing was sent")
 			return 2
 		}

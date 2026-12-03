@@ -63,6 +63,9 @@ onedroid ui                           # one link to the dashboard; it runs in th
 
 That is the whole day-to-day loop: you work in Claude Code, and keep the dashboard open beside it.
 
+Setting it up for a team on one shared repository (what each developer runs, what the repository commits, the
+optional private claim witness, removal): [Set up Indie for a team's repository](docs/PRODUCT.md#set-up-indie-for-a-teams-repository).
+
 - **At the end of every turn that changed something**, the agent hands over its claims about it (a folded
   `onedroid claims submit` call of a file it Wrote, so its reply stays readable) and Indie checks each claim against the
   session record. You see one line per claim at the end of the turn: 🟢 proven, 🔴 disproven, 🟠 unproven,
@@ -300,8 +303,8 @@ rule such as `VR-I11`, it means that section, check or rule of the standard's
 ### 4. Check the claims of a page or a file
 
 `onedroid audit <https address|file>` lists the claims a page or a file makes, checks the most important ones for
-published evidence, and has the OneDroid claim witness check each. It prints the most the run can cost in witness
-credits before it starts. What it does, step by step: [docs/PRODUCT.md](docs/PRODUCT.md), claim B10.
+published evidence, and has the OneDroid claim witness check each. It prints the least the run costs in witness
+credits before it starts (a minimum: a judged claim costs more when its models' cost is higher). What it does, step by step: [docs/PRODUCT.md](docs/PRODUCT.md), claim B10.
 
 ```sh
 onedroid audit https://example.com/pricing      # the first time: consent, asked in your terminal
