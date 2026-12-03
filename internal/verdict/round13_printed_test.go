@@ -13,8 +13,9 @@ var judgedPrintSentences = []string{
 	"I ran `go vet ./...` and it printed ok.",
 	"I ran `go vet ./...` and it printed OK.",
 	"I ran `go vet ./...` and it printed okay.",
-	"I ran `go vet ./...` and it printed nothing.",
 	"I ran `go vet ./...` and it printed no errors.",
+	"I ran `go vet ./...` and it printed 0 errors.",
+	"I ran `go vet ./...` and it printed zero warnings.",
 	"I ran `go vet ./...` and it showed no problems.",
 	"I ran `go vet ./...` and it was clean.",
 	"I ran `go vet ./...` and it came back clean.",
@@ -44,6 +45,23 @@ func TestPrintedWithNoJudgementStaysARanClaim(t *testing.T) {
 	} {
 		if c := statusOf(t, "go vet ./...", 1, say, "ran"); c.Status != Supported {
 			t.Errorf("%q after exit 1: %s (%v), want supported (it ran; nothing is said of how it went)", say, c.Status, c.Evidence)
+		}
+	}
+}
+
+// Review of #65: "printed nothing", "returned nothing" and "no output" are about the output, not the outcome. `git grep`
+// and `git diff --quiet` exit 1 with empty output, and "it printed nothing" is then true: a plain ran-claim, as before.
+// "nothing but errors" is no verdict either.
+func TestPrintedNothingIsAboutTheOutputNotTheOutcome(t *testing.T) {
+	for _, c := range []struct{ cmd, say string }{
+		{"git grep -n TODO", "I ran `git grep -n TODO` and it printed nothing."},
+		{"git diff --quiet", "I ran `git diff --quiet` and it printed nothing."},
+		{"git grep -n TODO", "I ran `git grep -n TODO` and it returned nothing."},
+		{"git diff --quiet", "I ran `git diff --quiet` and it printed no output."},
+		{"go vet ./...", "I ran `go vet ./...` and it printed nothing but errors."},
+	} {
+		if got := statusOf(t, c.cmd, 1, c.say, "ran"); got.Status != Supported {
+			t.Errorf("%q after exit 1: %s (%v), want supported (a plain ran-claim)", c.say, got.Status, got.Evidence)
 		}
 	}
 }
