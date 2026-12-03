@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The two readers of an agent's answer no longer slow down on an answer full of unclosed braces.** A long run of
+  `{"a":` that never closed made them re-read the rest of the text at every brace (about 17 seconds for 100 KB); they now
+  read the answer once. Which answers they accept or refuse is unchanged.
+
 - **`brew install --cask OneDro1d/tap/onedroid` works on macOS.** It failed with "Cask 'onedroid' is unreadable:
   undefined local variable or method 'staged_path'", because the step that removes the download quarantine flag was
   written in plain Ruby, which Homebrew's `postflight_steps` block does not accept. It now uses Homebrew's own steps
