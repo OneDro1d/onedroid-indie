@@ -84,8 +84,13 @@ release:
 # GoReleaser 2.x deprecated `brews` (formulas; `goreleaser check` fails on it) in favour of
 # `homebrew_casks`, so the package is a cask named onedroid (macOS and Linux), written to Casks/onedroid.rb.
 # Homebrew quarantines what a cask downloads, and onedroid is not notarised, so the
-# cask removes the quarantine flag after install (GoReleaser's documented step); without it,
-# macOS Gatekeeper would block the first run.
+# cask removes the quarantine flag after install; without it, macOS Gatekeeper would block the
+# first run. The step goes in Homebrew's declarative `postflight_steps` block, which accepts only
+# its own DSL (`on_macos`, `run`, `{{staged_path}}`), not plain Ruby such as `OS.mac?` or
+# `system_command`; `{{ .StagedPath }}` is GoReleaser's token for Homebrew's `{{staged_path}}`.
+# `xattr -dr` exits 0 whether or not the flag is there (checked on macOS 26, Homebrew 7.0.17); must_succeed is false
+# so that a failure of xattr for any other reason leaves the install in place: the binaries work, and only the first
+# run may then ask Gatekeeper.
 homebrew_casks:
   - name: onedroid
     ids: [onedroid, valor]
@@ -101,8 +106,8 @@ homebrew_casks:
     hooks:
       post:
         install_steps: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/onedroid", "#{staged_path}/valor"]
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/onedroid", "{{ .StagedPath }}/valor"], must_succeed: false
           end
 
 # Scoop and winget (Windows): not yet, as there is no Windows build (above). Scoop goes back in

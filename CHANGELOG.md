@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`brew install --cask OneDro1d/tap/onedroid` works on macOS.** It failed with "Cask 'onedroid' is unreadable:
+  undefined local variable or method 'staged_path'", because the step that removes the download quarantine flag was
+  written in plain Ruby, which Homebrew's `postflight_steps` block does not accept. It now uses Homebrew's own steps
+  (`on_macos` and `run`), so the cask loads and the flag is removed after install. Linux installs were not affected.
 - **`onedroid doctor` no longer counts a tool call Claude Code refused before it ran as a record gap.** A call that
   Claude Code turned down (an Edit whose old text is not in the file, an MCP tool that is not loaded) and that no
   hook saw ran nothing, so nothing is missing: doctor shows it on its own line ("N tool call(s) refused by Claude
