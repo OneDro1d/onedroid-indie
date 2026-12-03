@@ -18,8 +18,8 @@ func TestAuditConsentCostAndRefusalsSayCheckNotAudit(t *testing.T) {
 	var all strings.Builder
 	_, out, errs := audit(t, "n\n", "https://example.com/", "--run", "w1", "--max", "3")
 	all.WriteString(out + errs)
-	if !strings.Contains(out, "Go ahead? The most this check can cost is 41 credits. [y/N] ") ||
-		!strings.Contains(out, "The most this check can cost, before it starts: ") {
+	if !strings.Contains(out, "Go ahead? This check costs at least 39 credits. [y/N] ") ||
+		!strings.Contains(out, "The least this check can cost, before it starts: ") {
 		t.Errorf("the consent question and the cost text do not say \"check\":\n%s", out)
 	}
 	e.consent(t)

@@ -14,7 +14,7 @@ import (
 )
 
 // A claim that tests pass or fail, with a recorded test-runner log, goes to the witness's mechanical method tests.pass
-// (1 credit, no model, names the failing tests) instead of judge.supports (one language model, 11 credits). The row says
+// (1 credit, no model, names the failing tests) instead of judge.supports (one language model, 12 credits at the least). The row says
 // so with `expect`; the kit never infers it from the row's text. These tests drive the Stop hook against the fake witness
 // on 127.0.0.1, as claimsremote_test.go does.
 

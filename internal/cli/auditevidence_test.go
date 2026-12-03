@@ -455,7 +455,7 @@ func TestAuditWitnessTheCeilingHoldsWhenAResentPageIsANewRecord(t *testing.T) {
 				// with room for it the judgement is asked again, and no more of them than the estimate said
 				e.setSettings(t, high)
 				n := e.step(t)
-				m := regexp.MustCompile(`estimate: at most 0 quote check\(s\) x 1 \+ (\d+) judged claim\(s\) x 11`).FindStringSubmatch(e.stdout.String())
+				m := regexp.MustCompile(`estimate: at most 0 quote check\(s\) x 1 \+ (\d+) judged claim\(s\) x 12`).FindStringSubmatch(e.stdout.String())
 				if n == 0 || m == nil {
 					t.Fatalf("%d judge calls\n%s", n, e.stdout.String())
 				}

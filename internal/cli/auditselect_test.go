@@ -62,14 +62,14 @@ func TestAuditTheDefaultIs25ClaimsOfHighImportance(t *testing.T) {
 func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 	e := acStart(t, "3 12", "claude", 0)
 	e.consent(t)
-	// the default: 25 x (1 + 11) + 5 for the page = 305
+	// the default: 25 x (1 + 12) = 325 at the least, 330 with the page observation charged
 	code, out, errs := audit(t, "", "https://example.com/", "--run", "c1")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
-	for _, want := range []string{"25 claim(s) x (1 quote check + 11 judged claim (price list)) = 300 credits",
+	for _, want := range []string{"25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits",
 		"plus 1 page observation x 5 credits each (price list) for match.text = 5 credits", "first 50 observations a day do not cost (then 0)",
-		"Total: at most 305 credits", "Evidence bytes kept: 0, no evidence bytes are kept"} {
+		"Total: at least 325 credits, 330 if the page observation is charged", "Evidence bytes kept: 0, no evidence bytes are kept"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the cost text lacks %q:\n%s", want, out)
 		}
@@ -79,7 +79,7 @@ func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 	}
 	// another maximum, a file (no page observation), and an unreadable price list
 	_, out, _ = audit(t, "", "https://example.com/", "--run", "c2", "--max", "10")
-	if !strings.Contains(out, "Total: at most 125 credits") {
+	if !strings.Contains(out, "Total: at least 130 credits, 135 if the page observation is charged") {
 		t.Errorf("--max 10:\n%s", out)
 	}
 	file := filepath.Join(e.project, "notes.md")
@@ -87,12 +87,12 @@ func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, out, _ = audit(t, "", "notes.md", "--run", "c3")
-	if !strings.Contains(out, "Total: at most 300 credits") || !strings.Contains(out, "no page observation (a local file has no live page)") {
+	if !strings.Contains(out, "Total: at least 325 credits;") || !strings.Contains(out, "no page observation (a local file has no live page)") {
 		t.Errorf("a file:\n%s", out)
 	}
 	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) { return claimcheck.Prices{}, false }
 	_, out, _ = audit(t, "", "https://example.com/", "--run", "c4")
-	if !strings.Contains(out, "(price list unreadable, assumed)") || !strings.Contains(out, "Total: at most 305 credits") {
+	if !strings.Contains(out, "(price list unreadable, assumed)") || !strings.Contains(out, "Total: at least 325 credits, 330 if") {
 		t.Errorf("unreadable price list:\n%s", out)
 	}
 }
@@ -104,7 +104,7 @@ func TestAuditTheConsentQuestionStatesTheMostItCanCost(t *testing.T) {
 	if code != 2 || e.claudeRan() {
 		t.Fatalf("%d %s", code, errs)
 	}
-	if !strings.Contains(out, "Go ahead? The most this check can cost is 41 credits. [y/N] ") { // 3 x 12 + 5
+	if !strings.Contains(out, "Go ahead? This check costs at least 39 credits. [y/N] ") { // 3 x (1 + 12)
 		t.Fatalf("the question:\n%s", out)
 	}
 }
@@ -212,5 +212,54 @@ func TestAuditReportOfARunThatWasNeverRankedStillWorks(t *testing.T) {
 	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
 	if !strings.Contains(md, "claims: 3 (no ranking or selection was made: every listed claim is here)") || strings.Contains(md, "rank:") {
 		t.Errorf("report:\n%s", md)
+	}
+}
+
+// With the default 25 claims, a judged claim at its least price 12 makes the least the run costs 25 x (1 + 12) = 325. The
+// default --max-credits is that figure, so the default run fits its own default ceiling at the least price (300, the old
+// default, fitted only the old, too low price 11), and a run whose claims cost one credit more each is over it.
+func TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice(t *testing.T) {
+	if auditDefaultCredits != 325 {
+		t.Fatalf("default --max-credits %d, want 325", auditDefaultCredits)
+	}
+	e := acStart(t, "3 12", "claude", 0)
+	cfg := recorder.LoadConfig(e.store)
+	got := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false)
+	if got.total != 325 || got.total > auditDefaultCredits {
+		t.Fatalf("total %d, want 325, within the default ceiling %d", got.total, auditDefaultCredits)
+	}
+	if got := auditMaxCost(e.store, cfg, 25, 300, "file", false); got.total <= 300 {
+		t.Fatalf("total %d is within the old default 300: the old default would have let it through", got.total)
+	}
+	// the number the old price (11) gave
+	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
+		return claimcheck.Prices{Judge: 11, JudgeKnown: true}, true
+	}
+	if old := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false); old.total != 300 {
+		t.Fatalf("with 11: %d", old.total)
+	}
+	// one credit more per judged claim: over the default ceiling
+	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
+		return claimcheck.Prices{Judge: 13, JudgeKnown: true}, true
+	}
+	if got := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false); got.total != 350 || got.total <= auditDefaultCredits {
+		t.Fatalf("with 13: %d", got.total)
+	}
+}
+
+// A price list that was read but names no per-claim minimum gives no judge price: the default 12 is used and the line
+// says it was assumed, not "(price list)".
+func TestAuditPricesFromAListWithNoMinimumSayAssumed(t *testing.T) {
+	base := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}
+	got := base.fromList(claimcheck.Prices{Observation: 5, ObservationKnown: true}, true)
+	if got.judge != 12 || !strings.Contains(got.judgeNote, "assumed") || strings.Contains(got.judgeNote, "(price list)") {
+		t.Fatalf("no minimum: judge %d note %q, want 12 and an assumed note", got.judge, got.judgeNote)
+	}
+	if strings.Contains(got.judgeNote, "unreadable") {
+		t.Fatalf("the list was read: note %q", got.judgeNote)
+	}
+	known := base.fromList(claimcheck.Prices{Judge: 12, JudgeKnown: true}, true)
+	if known.judgeNote != " at the least (price list)" {
+		t.Fatalf("known: note %q", known.judgeNote)
 	}
 }
