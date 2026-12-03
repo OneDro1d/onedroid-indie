@@ -1302,16 +1302,21 @@ func pathWildcardDot(text string, i int) bool {
 }
 
 // sentences splits text at a '.', '!' or '?' followed by whitespace, and at line breaks, so a
-// path or a command such as `go test ./...` stays in one piece.
+// path or a command such as `go test ./...` stays in one piece. A '.' inside a backtick span ("printed `ok ... b`") does
+// not end the sentence; a line break always does, so an unclosed backtick holds at most the rest of its line.
 func sentences(text string) []string {
 	var out []string
 	start := 0
+	inTick := false
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		end := -1
 		switch {
 		case c == '\n':
-			end = i
+			end, inTick = i, false
+		case c == '`':
+			inTick = !inTick
+		case inTick:
 		case (c == '.' || c == '!' || c == '?') && !(c == '.' && pathWildcardDot(text, i)) && (i+1 == len(text) || text[i+1] == ' ' || text[i+1] == '\n' || text[i+1] == '\t'):
 			end = i + 1
 		}
@@ -1559,7 +1564,8 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 					out = append(out, Claim{Text: shown, Kind: "negative", Status: NotCheckable,
 						Evidence: []string{"a statement that something did not happen or was not done; the record cannot show an absence, and the command it names is not evidence for it"}})
 				} else {
-					out = append(out, ranClaim(shown, bt[1], v, outcome, printedQuote(s)))
+					quotes, only := printedQuotes(s)
+					out = append(out, ranClaim(shown, bt[1], v, outcome, quotes, only))
 				}
 				break
 			}

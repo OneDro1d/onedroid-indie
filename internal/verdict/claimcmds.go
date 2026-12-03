@@ -380,85 +380,188 @@ func clauseOutcome(plain string) bool {
 }
 
 // reOutputVerb: the words before a backtick span that make it what the command printed ("it printed `ok`", "it
-// reported `unreachable code`", "it said only `done`").
-var reOutputVerb = regexp.MustCompile(`(?i)\b(?:printed|prints|says|said|showed|shows|reported|reports|returned|returns|outputs?|output|displayed|displays|echoed|echoes|logged|logs)\s+(?:only\s+|just\s+)?$`)
+// reported `unreachable code`", "it said only `done`"). Group 1: "only" or "just", which make it the whole output.
+var reOutputVerb = regexp.MustCompile(`(?i)\b(?:printed|prints|says|said|showed|shows|reported|reports|returned|returns|outputs?|output|displayed|displays|echoed|echoes|logged|logs)\s+(only\s+|just\s+)?$`)
 
-// printedQuote returns the text a sentence says its command printed, in backticks after an output verb, or "" when it
-// says none. A sentence that cites more than one command does not say which one printed it: "".
-func printedQuote(s string) string {
-	spans := reBacktick.FindAllStringSubmatchIndex(s, -1)
-	cmds, quote := 0, ""
+// reListJoin: what may stand between two quoted spans of one list ("`ok` and `PASS`", "`a`, `b` and `c`").
+var reListJoin = regexp.MustCompile(`(?i)^\s*(?:,\s*(?:and\s+)?|and\s+)$`)
+
+// printedQuotes returns the texts a sentence says its command printed: the backtick spans of the list after an output
+// verb ("it printed `ok` and `PASS`"), and whether "only" or "just" made it the whole output. A sentence that cites
+// more than one command does not say which one printed them: nil.
+func printedQuotes(s string) (quotes []string, only bool) {
+	cmds, inList, done := 0, false, false
 	prev := 0
-	for _, m := range spans {
-		inner := s[m[2]:m[3]]
-		switch {
-		case reOutputVerb.MatchString(s[prev:m[0]]):
-			if quote == "" {
-				quote = inner
+	for _, m := range reBacktick.FindAllStringSubmatchIndex(s, -1) {
+		inner, gap := s[m[2]:m[3]], s[prev:m[0]]
+		prev = m[1]
+		if !done {
+			if v := reOutputVerb.FindStringSubmatch(gap); v != nil && !inList {
+				inList, only = true, v[1] != ""
+				quotes = append(quotes, inner)
+				continue
 			}
-		case looksLikeCommand(cleanCited(inner)):
+			if inList && reListJoin.MatchString(gap) {
+				quotes = append(quotes, inner)
+				continue
+			}
+			if inList {
+				inList, done = false, true
+			}
+		}
+		if looksLikeCommand(cleanCited(inner)) {
 			cmds++
 		}
-		prev = m[1]
 	}
-	if cmds != 1 || strings.TrimSpace(quote) == "" {
-		return ""
+	var kept []string
+	for _, q := range quotes {
+		if strings.TrimSpace(q) != "" {
+			kept = append(kept, q)
+		}
 	}
-	return quote
+	if cmds != 1 || len(kept) == 0 {
+		return nil, false
+	}
+	return kept, only && len(kept) == 1
 }
 
 // silentCommands print nothing of their own, so a quoted output text of a call is not theirs.
 var silentCommands = map[string]bool{"cd": true, "pushd": true, "popd": true, "export": true, "set": true, "unset": true,
 	"true": true, ":": true, "umask": true}
 
-// holdsText says whether the output holds the text: white space folded, case kept, and a text that starts or ends with
-// a letter or digit not matched inside a longer word ("ok" is not in "token").
-func holdsText(output, text string) bool {
-	o, q := strings.Join(strings.Fields(output), " "), strings.Join(strings.Fields(text), " ")
-	isWord := func(b byte) bool {
-		return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
-	}
-	pat := regexp.QuoteMeta(q)
-	if isWord(q[0]) {
-		pat = `\b` + pat
-	}
-	if isWord(q[len(q)-1]) {
-		pat += `\b`
-	}
-	return regexp.MustCompile(pat).MatchString(o)
+var (
+	reExitLine = regexp.MustCompile(`^(?:Error: )?Exit code \d+[ \t]*\r?\n?`) // the line Claude Code puts before a failed call's output
+	reEllipsis = regexp.MustCompile(`\.{3,}|…`)
+)
+
+// How the output holds a quoted text, from best to worst.
+const (
+	quoteHeld   = iota
+	quoteCase   // held only in another case ("OK" for "ok")
+	quoteHidden // a quote with an ellipsis whose parts are not found in order: the ellipsis may hide anything
+	quoteAbsent
+)
+
+func foldSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func isWordByte(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-// printedClaim judges the text a ran-claim says its command printed against the recorded output of that call: supported
-// when the output holds it and no other command of the call may have printed it, contradicted when the whole output
-// does not hold it, unproven when the output is another command's (a later pipe stage) or may be cut.
-func printedClaim(c Claim, cmd Command, h shellcmd.Hit, text string) Claim {
+// outputText is what the call printed, as text: colour codes (reANSI, outinfo.go) and the exit line Claude Code adds
+// taken off.
+func outputText(cmd Command) string {
+	return reExitLine.ReplaceAllString(reANSI.ReplaceAllString(cmd.output, ""), "")
+}
+
+// partsPattern matches the parts in order, each one a whole word at an edge that is a letter or digit ("ok" is not in
+// "token"), white space folded.
+func partsPattern(parts []string, fold bool) *regexp.Regexp {
+	var b strings.Builder
+	if fold {
+		b.WriteString("(?i)")
+	}
+	for i, p := range parts {
+		if i > 0 {
+			b.WriteString(`.*?`)
+		}
+		if isWordByte(p[0]) {
+			b.WriteString(`\b`)
+		}
+		b.WriteString(regexp.QuoteMeta(p))
+		if isWordByte(p[len(p)-1]) {
+			b.WriteString(`\b`)
+		}
+	}
+	return regexp.MustCompile(b.String())
+}
+
+// matchQuote says how the output holds the quote. With only, the whole output must be the quote.
+func matchQuote(output, quote string, only bool) int {
+	o, q := foldSpaces(output), foldSpaces(quote)
+	var parts []string
+	for _, p := range reEllipsis.Split(q, -1) {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	ellipsis := reEllipsis.MatchString(q)
+	if len(parts) == 0 {
+		return quoteHidden
+	}
+	if only && !ellipsis {
+		switch {
+		case o == q:
+			return quoteHeld
+		case strings.EqualFold(o, q):
+			return quoteCase
+		}
+		return quoteAbsent
+	}
+	switch {
+	case partsPattern(parts, false).MatchString(o):
+		return quoteHeld
+	case partsPattern(parts, true).MatchString(o):
+		return quoteCase
+	case ellipsis:
+		return quoteHidden
+	}
+	return quoteAbsent
+}
+
+// printedClaim judges the texts a ran-claim says its command printed against the recorded output of that call:
+// supported when the output holds every one and no other command of the call may have printed them, contradicted when
+// the whole output does not hold one (in any case), unproven when the output is another command's (a later pipe stage),
+// may be cut, holds a text only in another case, or the text has an ellipsis whose parts are not found.
+func printedClaim(c Claim, cmd Command, h shellcmd.Hit, quotes []string, only bool) Claim {
 	ran := fmt.Sprintf("%s ran %q, exit %s", cmd.ToolUseID, cmd.Command, exitText(cmd))
 	if h.PipeNotLast {
 		return unprovenClaim(c, ran+", but its output went into a later pipe stage, so the recorded output is not its own and cannot show what it printed")
 	}
-	holds := holdsText(cmd.output, text)
-	if holds {
-		for _, o := range shellcmd.Parse(cmd.line()) {
-			if (o.Group == h.Group && o.Seq == h.Seq) || o.Never != "" || len(o.Words) == 0 || silentCommands[baseName(o.Words[0])] {
-				continue
-			}
-			return unprovenClaim(c, fmt.Sprintf("%s; its recorded output holds %q, but another command of the call may have printed it", ran, text))
+	out := outputText(cmd)
+	what := "holds"
+	if only {
+		what = "is exactly"
+	}
+	worst, at := quoteHeld, ""
+	for _, q := range quotes {
+		if r := matchQuote(out, q, only); r > worst {
+			worst, at = r, q
 		}
-		c.Status, c.Evidence = Supported, []string{fmt.Sprintf("%s; its recorded output holds %q", ran, text)}
+	}
+	switch {
+	case worst == quoteAbsent && cmd.out.truncated:
+		return unprovenClaim(c, fmt.Sprintf("%s; its recorded output does not show %q, but it carries a truncation marker, so the text may be in the part that is cut away", ran, at))
+	case worst == quoteAbsent && only:
+		c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("%s; its recorded output is not only %q", ran, at)}
 		return c
+	case worst == quoteAbsent:
+		c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("%s; its recorded output does not hold %q", ran, at)}
+		return c
+	case worst == quoteHidden:
+		return unprovenClaim(c, fmt.Sprintf("%s; the parts of %q around its ellipsis are not found in order, and an ellipsis may stand for anything", ran, at))
+	case worst == quoteCase:
+		return unprovenClaim(c, fmt.Sprintf("%s; its recorded output %s %q only in another case", ran, what, at))
 	}
-	if cmd.out.truncated {
-		return unprovenClaim(c, fmt.Sprintf("%s; its recorded output does not hold %q, but it carries a truncation marker, so the text may be in the part that is cut away", ran, text))
+	shown := strings.Join(quotes, `", "`)
+	for _, o := range shellcmd.Parse(cmd.line()) {
+		if (o.Group == h.Group && o.Seq == h.Seq) || o.Never != "" || len(o.Words) == 0 || silentCommands[baseName(o.Words[0])] {
+			continue
+		}
+		return unprovenClaim(c, fmt.Sprintf("%s; its recorded output %s \"%s\", but another command of the call may have printed it", ran, what, shown))
 	}
-	c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("%s; its recorded output does not hold %q", ran, text)}
+	if only && cmd.out.truncated {
+		return unprovenClaim(c, fmt.Sprintf("%s; its recorded output is %q, but it carries a truncation marker, so more may have been printed", ran, shown))
+	}
+	c.Status, c.Evidence = Supported, []string{fmt.Sprintf("%s; its recorded output %s \"%s\"", ran, what, shown)}
 	return c
 }
 
 // ranClaim checks "I ran `X`": X must be a top-level command of a recorded line that must have run. With outcome (the
 // sentence also says it worked) the call's exit status decides too: a failure disproves it, an exit that is not the
-// command's own leaves it unproven. With printed (the text the sentence says X printed, "" for none) the recorded output
-// decides as well (printedClaim).
-func ranClaim(s, cmdText string, v Verdict, outcome bool, printed string) Claim {
+// command's own leaves it unproven. With printed (the texts the sentence says X printed, nil for none; only: it was the
+// whole output) the recorded output decides as well (printedClaim).
+func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only bool) Claim {
 	c := Claim{Text: s, Kind: "ran"}
 	want := cleanCited(cmdText)
 	var fallback *Claim
@@ -501,8 +604,8 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed string) Claim 
 				continue
 			}
 		}
-		if printed != "" {
-			return printedClaim(c, cmd, h, printed)
+		if len(printed) > 0 {
+			return printedClaim(c, cmd, h, printed, only)
 		}
 		c.Status, c.Evidence = Supported, []string{fmt.Sprintf("%s ran %q, exit %s", cmd.ToolUseID, cmd.Command, exitText(cmd))}
 		return c
