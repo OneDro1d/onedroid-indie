@@ -2,6 +2,35 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.1 (3 Dec 2026)
+
+The turn-end claim check reads `go -C`, `make -C` and what a command printed more correctly. Linux and macOS, as
+before.
+
+What changed in the turn-end claim check (Claude Code hooks):
+- **`go -C <dir> vet` is the vet stage.** In `go test ./... && go -C <dir> vet ./...` that exits 1, the test output
+  decides "the tests pass", as it does with plain `go vet`; v0.6.0 left it unproven. The test-run reader, the stage
+  reader and the command matcher now read the flag the same way, in each spelling go takes (`-C dir`, `--C dir`,
+  `-C=dir`, `--C=dir`), so `go --C <dir> test` counts as a test run too (#69).
+- **`make -C <dir> vet` is a known stage.** The value of make's `-C`, `-f`, `-o`, `-W` and `-I` (and their long forms)
+  is no longer read as a target, so in `go test ./... && make -C sub vet` that exits 1 the test output decides, as with
+  `make vet`. make's `-j` and `-l` (and `--jobs`, `--load-average`, `--max-load`) take a separate word as their value
+  only when it is a number: `make -l test vet` runs the test target, which then owns the exit, and `make -l test`
+  counts as a test run (#72).
+- **A quoted output text is checked.** "I ran `X` and it printed `ok`" is judged against what that call printed:
+  supported when the output holds every quoted text of the list after the verb ("printed `ok` and `PASS`"),
+  contradicted when it does not. White space is folded and case kept; colour codes and the "Exit code N" line Claude
+  Code adds are left out; a word is not matched inside a longer word ("ok" is not in "token"). "printed only `ok`" or
+  "just `ok`" means the whole output. It is unproven when the output went into a later pipe stage, may be cut, holds a
+  text only in another case, or may have been printed by another command of the call, and when a quote with an ellipsis
+  ("..." or "…") does not have its parts in order. A sentence that cites two commands is not checked this way. A "."
+  inside backticks no longer ends a sentence (#67).
+
+`docs/PRODUCT.md` now describes what v0.6.0 added (one fact per claim in `onedroid audit`, and the turn-end changes),
+and the `go -C` reading above (#70).
+
+Known: Windows is still not supported (#38).
+
 ## v0.6.0 (3 Dec 2026)
 
 `onedroid audit` now checks one fact per claim, and the turn-end claim check reads more of what agents write correctly.
