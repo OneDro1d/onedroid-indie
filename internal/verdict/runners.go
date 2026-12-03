@@ -7,17 +7,52 @@ import (
 	"strings"
 )
 
-// narrowFlags select part of a test run: a run with one of them is not "all the tests".
+// narrowFlagsByRunner: the flags that select part of a test run, for the runners whose command line is known. A short flag
+// means different things to different runners (-t is a test name filter for jest and vitest, the top-level directory for
+// unittest discover; -p is the file pattern for unittest discover, a plugin for pytest and the parallelism for go), so a
+// runner is judged by its own list. What each list rests on:
+//   - go: `go help testflag` (-run, -skip, -short; the go flag parser takes one or two dashes).
+//   - pytest: `pytest --help` of pytest 8 (-k, -m, --deselect, --lf/--last-failed, --ignore, --ignore-glob).
+//     -p is "early-load plugin", not a filter.
+//   - unittest: `python -m unittest -h` and `python -m unittest discover -h` (-k; discover -p/--pattern). -s and -t are
+//     the start and the top-level directory: the whole suite below them still runs. A module or test name narrows
+//     too: that is read in selection (selection.go).
+//   - jest: `jest --help` of jest 29 (-t/--testNamePattern, --testPathPattern, --findRelatedTests, -o/--onlyChanged,
+//     -f/--onlyFailures, --changedSince, --lastCommit, --testRegex, --testMatch, --shard, --selectProjects, --filter)
+//     and jest 30's --testPathPatterns.
+//   - vitest: `vitest --help` of vitest 1 (-t/--testNamePattern, --dir, --shard, --changed).
+//     jest reads its command line with yargs and vitest with cac: both take the kebab-case spelling of a camelCase flag
+//     (--test-name-pattern), so both spellings are listed. A runner's list keeps every filter the shared list knew for it.
+var narrowFlagsByRunner = map[string][]string{
+	"go":       {"-run", "--run", "-skip", "--skip", "-short", "--short"},
+	"pytest":   {"-k", "-m", "--deselect", "--lf", "--last-failed", "--ignore", "--ignore-glob"},
+	"unittest": {"-k", "-p", "--pattern"},
+	"jest": {"-t", "--testNamePattern", "--test-name-pattern", "--testPathPattern", "--test-path-pattern",
+		"--testPathPatterns", "--test-path-patterns", "--findRelatedTests", "--find-related-tests", "-o", "--onlyChanged",
+		"--only-changed", "-f", "--onlyFailures", "--only-failures", "--changedSince", "--changed-since", "--lastCommit",
+		"--last-commit", "--filter", "--testRegex", "--test-regex", "--testMatch", "--test-match", "--shard",
+		"--selectProjects", "--select-projects"},
+	"vitest": {"-t", "--testNamePattern", "--test-name-pattern", "--dir", "--shard", "--changed"},
+}
+
+// narrowFlags select part of a test run when the runner is not one of narrowFlagsByRunner (a script that runs a runner
+// that is not known, make, gradle, mvn, bun, deno and the rest): a run with one of them is not "all the tests". A flag that
+// means something else for a runner that is known is not in the list of that runner.
 var narrowFlags = []string{"-run", "-skip", "-short", "-k", "-m", "--deselect", "--lf", "--last-failed",
 	"-t", "--testNamePattern", "--testPathPattern", "--findRelatedTests", "--onlyChanged", "-g", "--grep", "--filter",
 	"--tests", "-Dtest", "-Dit.test", "--skip",
 	// pytest leaves paths and globs out, jest and vitest match files by pattern, shard the run or look at a directory
 	"--ignore", "--ignore-glob", "--test-name-pattern", "--testRegex", "--testMatch", "--shard", "--dir", "--changed", "--selectProjects"}
 
-func narrower(args []string) []string {
+// narrower lists the narrowing flags among the arguments of a run of the given runner ("" when it is not known).
+func narrower(runner string, args []string) []string {
+	flags, ok := narrowFlagsByRunner[runner]
+	if !ok {
+		flags = narrowFlags
+	}
 	var out []string
 	for _, a := range args {
-		for _, f := range narrowFlags {
+		for _, f := range flags {
 			if a == f || strings.HasPrefix(a, f+"=") || (strings.HasPrefix(f, "-D") && strings.HasPrefix(a, f)) {
 				out = append(out, f)
 				break
@@ -115,6 +150,18 @@ var goValued = flagSpec{map[string]bool{"run": true, "skip": true, "bench": true
 	"exec": true, "vet": true, "o": true, "covermode": true, "coverpkg": true, "fuzz": true, "fuzztime": true, "fuzzminimizetime": true, "mod": true,
 	"modfile": true, "C": true, "gcflags": true, "ldflags": true, "asmflags": true, "overlay": true, "pkgdir": true, "toolexec": true, "trace": true,
 	"list": true, "shuffle": true}}
+
+// goAfterChdir drops the `-C dir` (or `-C=dir`) that `go` takes before its subcommand: it must be the first flag
+// (`go help build`), and `go -C dir test ./...` is `go test ./...` run in dir.
+func goAfterChdir(args []string) []string {
+	if len(args) >= 2 && args[0] == "-C" {
+		return args[2:]
+	}
+	if len(args) >= 1 && strings.HasPrefix(args[0], "-C=") {
+		return args[1:]
+	}
+	return args
+}
 
 // goTest reads the arguments of `go test`: whether it runs tests at all, and what it notes.
 func goTest(args []string) (notes []string, runs bool) {
@@ -240,20 +287,22 @@ func testRunner(words []string) ([]string, bool) {
 	}
 	var args, notes []string
 	kind := ""         // which runner, for the selection by path, package or name
+	runner := ""       // which runner, for the flags that narrow it (narrowFlagsByRunner)
 	var extra []string // what the launcher already selected (a pnpm --filter, a yarn workspace)
 	prog := baseName(words[0])
 	switch {
 	case prog == "go":
-		if len(words) < 2 || words[1] != "test" {
+		rest := goAfterChdir(words[1:])
+		if len(rest) < 1 || rest[0] != "test" {
 			return nil, false
 		}
-		n, runs := goTest(words[2:])
+		n, runs := goTest(rest[1:])
 		if !runs {
 			return nil, false
 		}
-		notes, args, kind = n, words[2:], "go"
+		notes, args, kind, runner = n, rest[1:], "go", "go"
 	case prog == "pytest" || prog == "py.test":
-		args, kind = words[1:], "pytest"
+		args, kind, runner = words[1:], "pytest", "pytest"
 		if pytestNoRun(args) {
 			return nil, false
 		}
@@ -267,11 +316,12 @@ func testRunner(words []string) ([]string, bool) {
 		}
 		switch mod {
 		case "pytest":
-			kind = "pytest"
+			kind, runner = "pytest", "pytest"
 			if pytestNoRun(args) {
 				return nil, false
 			}
 		case "unittest":
+			kind, runner = "unittest", "unittest"
 			if hasAny(args, "-h", "--help") {
 				return nil, false
 			}
@@ -436,9 +486,9 @@ func testRunner(words []string) ([]string, bool) {
 		args = words[1:]
 		switch prog {
 		case "jest":
-			kind = "js"
+			kind, runner = "js", "jest"
 		case "vitest":
-			kind = "vitest"
+			kind, runner = "vitest", "vitest"
 		case "rspec":
 			kind = "rspec"
 		}
@@ -468,7 +518,7 @@ func testRunner(words []string) ([]string, bool) {
 	if sel := append(append([]string(nil), extra...), selection(kind, args)...); len(sel) > 0 {
 		notes = append(notes, narrowSetPrefix+strings.Join(sel, " "))
 	}
-	if n := narrower(args); len(n) > 0 {
+	if n := narrower(runner, args); len(n) > 0 {
 		notes = append(notes, "ran a narrower set of tests than all of them ("+strings.Join(n, " ")+")")
 	}
 	return notes, true
