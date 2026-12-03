@@ -839,7 +839,8 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
 2. It asks for consent and prints the most the run can cost (below).
 3. It starts Claude Code with the argus-claims plugin, which ships inside the binary (`plugins/argus-claims`, embedded
    by `plugins/plugins.go`). The plugin fetches the page (or reads the file), lists every claim in it, and ranks them.
-   The ranker orders them by how much a reader would act on each, never by how easy they are to prove. Only the top ones
+   The ranker orders them by how much a reader would act on each, never by how easy they are to prove, unless you gave
+   questions (`--questions FILE`, 3b below): then a claim that answers one of them comes first. Only the top ones
    go on: by default those of high importance, at most 25 (`--max N`, `--importance high|medium|low`; the smaller limit
    wins). Then each selected claim is split into one fact per claim (3a, below), and prove and disprove graders give
    each claim, or each fact of a split claim, a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED.
@@ -948,6 +949,32 @@ Limits of 3a:
   (`internal/cli/auditselect.go:152` to `:155`). The witness step prints its own estimate of the checks actually pending, facts included, and stops when it
   is over `--max-credits` (`auditwitness.go:746`, `:759`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:38`).
+
+3b. **Your questions** (`onedroid audit <url|file> --questions FILE`). The file is UTF-8 text, one question to a line;
+   blank lines are skipped, and there are at most 20. A missing or empty file, a file that is not UTF-8 and more than 20
+   questions are a usage error (exit 2, one line that names the flag) and nothing starts. The questions travel with the
+   run: the command saves them in the run's settings file (`<run id>.onedroid.json`), the rank step copies them into
+   `RUN/questions.json`, and a report rebuilt from the run folder reads them there, with no flag the second time.
+   - **What the ranker does with them.** Its task lists the questions, numbered from 1, and it says for each claim which
+     questions it answers (`answers`, a list of numbers, added to each item of `ranking.json`; no field is renamed, so older
+     readers still read the file). It judges that from the claim and the page alone, in the same step that ranks, before
+     any check, evidence or verdict exists, so the sentence "the ranking is made before any check ... exists, so it
+     never sees one" stays true. The claims that answer a question come first, taken in turns: the best claim for question
+     1, then the best for question 2, and so on, then a second round, until none is left (a claim that answers several is
+     taken once), then the rest by importance as before; a claim that answers a question is selected whatever its
+     importance label, and `--max` still cuts the list (`plugins/argus-claims/toolkit/rank.py`, `merge` and `select`).
+     With `--max` smaller than the number of questions the page answers, some questions get no checked claim, and the
+     report names the claims that answer them as not checked.
+   - **What the report says.** A first section, "Your questions", lists each question in your order with the claims that
+     answer it and their verdicts beside each. A question that only claims the maximum cut would answer shows "N listed
+     claim(s) answer it but were not checked (cut by --max M)" and those claims, each marked "not checked". A question
+     no listed claim answers shows exactly "not shown on these pages". Every claim block then says which questions it answers, or exactly "the publisher's choice" when it
+     answers none. The ranking sentence says the claims are ranked first by whether they answer your questions.
+     Without `--questions` nothing else changes, and the report says exactly "no questions given: ranked by importance
+     to a reader" (`internal/cli/auditquestions.go`, `auditreport.go`).
+   - **Limit.** "Not shown on these pages" means no claim the lister found answers the question; it is not a finding that
+     the publisher does not do it. The ranker's judgement that a claim answers a question is a model's, and no check
+     confirms it.
 
 **What the witness is asked.**
 - **The saved page.** Each page is compared with its live copy (`match.text`). Its record names the observation the

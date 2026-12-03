@@ -34,7 +34,10 @@ type auditRankItem struct {
 	ID         string `json:"id"`
 	Importance string `json:"importance"`
 	Why        string `json:"why"`
-	Rank       int    `json:"-"` // 1 is the most important of all the listed claims
+	// Answers is the numbers (1 is the first) of the asker's questions the claim answers, as the ranker judged it before
+	// any check existed. Only a ranking made with questions has it; an older ranking.json has none, and reads as none.
+	Answers []int `json:"answers,omitempty"`
+	Rank    int   `json:"-"` // 1 is the most important of all the listed claims
 }
 
 type auditSelection struct {
@@ -143,7 +146,7 @@ var auditReadPrices = func(s recorder.Store, cfg recorder.Config) (claimcheck.Pr
 // check, and the price list's price for a judged claim) plus one page observation for match.text (a page, not a file).
 // Page observations inside the witness's 50 free a day cost 0, so the real cost is often less. Evidence bytes are never
 // kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
-func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string) auditCost {
+func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string, questions bool) auditCost {
 	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}.fromList(auditReadPrices(s, cfg))
 	pages := 0
 	if kind == "url" {
@@ -158,7 +161,13 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 	} else {
 		b.WriteString(", and no page observation (a local file has no live page)")
 	}
-	fmt.Fprintf(&b, ". Total: at most %d credits. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. Only the %d most important claims are checked (importance and the maximum are your --importance and --max); the witness step stops when its exact estimate is over --max-credits (%d).\n", total, max, maxCredits)
+	fmt.Fprintf(&b, ". Total: at most %d credits. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. ", total)
+	if questions {
+		fmt.Fprintf(&b, "Only the %d claims are checked, ranked with the answers to your questions first, one per question in turn, then by importance (the maximum and the importance are your --max and --importance); ", max)
+	} else {
+		fmt.Fprintf(&b, "Only the %d most important claims are checked (importance and the maximum are your --importance and --max); ", max)
+	}
+	fmt.Fprintf(&b, "the witness step stops when its exact estimate is over --max-credits (%d).\n", maxCredits)
 	return auditCost{total: total, text: b.String()}
 }
 
@@ -167,3 +176,9 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 const rankingSawParent = "Ranking saw the parent claim, not its children."
 
 const rankingSentence = "The claims are ranked by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one."
+
+// rankingSentenceQuestions is the same sentence for a run that was given questions: a claim that answers one comes first.
+const rankingSentenceQuestions = "The claims are ranked first by whether they answer your questions, then by how much each matters to a reader of the page, never by how easy it is to prove or disprove, and the ranking is made before any check, evidence or verdict exists, so it never sees one."
+
+// rankingNoQuestions is what a report of a ranked run says when no questions were given.
+const rankingNoQuestions = "no questions given: ranked by importance to a reader"

@@ -25,7 +25,7 @@ import (
 
 // `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
 //
-//	onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]
+//	onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]
 //	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
 //	onedroid audit resume RUN-ID [--print]   start Claude Code again on a run that stopped
@@ -37,7 +37,7 @@ import (
 // The skill ends by calling the other two forms.
 
 const (
-	auditUsageLine = "usage: onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]\n" +
+	auditUsageLine = "usage: onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
 		"       onedroid audit witness RUN\n" +
 		"       onedroid audit report RUN\n" +
 		"       onedroid audit resume RUN-ID [--print]\n"
@@ -82,6 +82,9 @@ type auditSettings struct {
 	// PublicConsent is when the person confirmed the public-information sentence for this run. A run that says public
 	// without it is private.
 	PublicConsent string `json:"public_consent,omitempty"`
+	// Questions is the asker's questions (--questions FILE), in the file's order. The run's rank step reads them from this
+	// file, saves them in RUN/questions.json and has the ranker put the claims that answer them first.
+	Questions []string `json:"questions,omitempty"`
 }
 
 func (a auditSettings) withDefaults() auditSettings {
@@ -173,6 +176,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	maxClaims := fs.Int("max", auditDefaultMax, "check at most this many claims, the most important first")
 	importance := fs.String("importance", auditDefaultImportance, "check only claims of this importance or higher: high, medium or low")
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
+	questionsFile := fs.String("questions", "", fmt.Sprintf("a text file of the questions you want answered, one to a line, at most %d: the claims that answer them come first", auditMaxQuestions))
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -184,6 +188,8 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 			args = args[1:]
 		}
 	}
+	questionsGiven := false
+	fs.Visit(func(f *flag.Flag) { questionsGiven = questionsGiven || f.Name == "questions" })
 	if len(rest) != 1 || *shareDays < 1 || *shareDays > auditMaxShareDays || *maxCredits < 1 || *maxClaims < 1 || !validImportance(*importance) {
 		fmt.Fprint(stderr, auditUsageLine)
 		return 2
@@ -210,18 +216,26 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		return 2
 	}
 
+	var questions []string
+	if questionsGiven {
+		if questions, err = readAuditQuestions(*questionsFile); err != nil {
+			fmt.Fprintln(stderr, "onedroid audit:", err)
+			return 2
+		}
+	}
+
 	claude, code := auditTools(stderr)
 	if code != 0 {
 		return code
 	}
 
 	cfg := recorder.LoadConfig(s)
-	cost := auditMaxCost(s, cfg, *maxClaims, *maxCredits, target.kind)
+	cost := auditMaxCost(s, cfg, *maxClaims, *maxCredits, target.kind, len(questions) > 0)
 	if code := auditConsent(s, cfg, *public, cost, stdin, stdout, stderr); code != 0 {
 		return code
 	}
 	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: target.kind,
-		Max: *maxClaims, Importance: *importance}
+		Max: *maxClaims, Importance: *importance, Questions: questions}
 	if *public {
 		settings.PublicConsent = time.Now().UTC().Format(time.RFC3339)
 	}
