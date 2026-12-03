@@ -199,7 +199,7 @@ Source: `.github/workflows/install-check.yml` runs every command above, word for
 every change to this section: Linux in clean `ubuntu:24.04` containers (one per method), macOS, and Windows with WSL
 Ubuntu (archive and `go install`). On a release, `.github/workflows/release.yml` starts it by dispatch with the tag as
 its version, after the release is published and the cask is pushed (a `release` event would not start it, because
-that workflow publishes with `GITHUB_TOKEN`); a run for a named version retries the install 8 times, a minute apart,
+that workflow publishes with `GITHUB_TOKEN`); a run for a named version tries the install up to 15 times, a minute apart,
 while the Go module proxy and the tap catch up. Each job ends with `onedroid version` and fails when it does not name the release. The workflow takes the
 commands out of this file (`.github/scripts/doc-blocks.sh`), so they cannot differ from what is printed here; its
 `docs-sync` job fails when a block here is not run, or when the README's install commands differ from these.
