@@ -204,9 +204,14 @@ var rePython = regexp.MustCompile(`^python[0-9.]*$`)
 // makeTargets reads `make` arguments: whether it only prints or checks (-n, -q), and its targets. A word that is the
 // value of -f, -C, -o, -W is not a target.
 func makeTargets(args []string) (targets []string, noRun bool) {
-	valuedShort := "fCoWIl"
+	valuedShort := "fCoWI"
 	valuedLong := map[string]bool{"file": true, "makefile": true, "directory": true, "old-file": true, "assume-old": true, "what-if": true, "new-file": true,
 		"assume-new": true, "include-dir": true}
+	// -j (jobs) and -l (load average) take an optional value: a separate word is theirs only when it is a number
+	// (GNU make: `make -l test vet` runs test and vet, `make -j 4 build` runs build).
+	optionalShort := "jl"
+	optionalLong := map[string]bool{"jobs": true, "load-average": true, "max-load": true}
+	numberNext := func(i int) bool { return i+1 < len(args) && args[i+1] != "" && args[i+1][0] >= '0' && args[i+1][0] <= '9' }
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -218,7 +223,7 @@ func makeTargets(args []string) (targets []string, noRun bool) {
 			if prefixOf(name, "dry-run", 2) || prefixOf(name, "just-print", 4) || prefixOf(name, "recon", 3) || prefixOf(name, "question", 2) {
 				noRun = true
 			}
-			if valuedLong[name] && !hasVal {
+			if valuedLong[name] && !hasVal || optionalLong[name] && !hasVal && numberNext(i) {
 				i++
 			}
 		case strings.HasPrefix(a, "-") && len(a) > 1:
@@ -226,8 +231,15 @@ func makeTargets(args []string) (targets []string, noRun bool) {
 				if r == 'n' || r == 'q' {
 					noRun = true
 				}
+				last := k == len(a)-2
 				if strings.ContainsRune(valuedShort, r) {
-					if k == len(a)-2 {
+					if last {
+						i++
+					}
+					break
+				}
+				if strings.ContainsRune(optionalShort, r) {
+					if last && numberNext(i) {
 						i++
 					}
 					break
