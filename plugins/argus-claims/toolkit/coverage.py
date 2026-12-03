@@ -42,8 +42,9 @@ HEDGES = ("may", "might", "could", "can", "will", "would", "should", "expected",
 JOINERS = ("and", "but", "also", "while", "which", "that", "then")
 # words no split may drop, verbatim or the reviser's, counted with multiplicity: "A or B" says less than "A" and "B" do
 NEVER_DROPPED = ("or",)
-# words after which a phrase is closed (_closed_in): the joiners, and "or" as before it left them
-_PHRASE_CLOSERS = JOINERS + NEVER_DROPPED
+# words after which a phrase is closed (_closed_in): the joiners only. A phrase followed by "or" is not closed: a child
+# that ends there states one alternative alone (#61, review of #63)
+_PHRASE_CLOSERS = JOINERS
 
 CLASSES = ("numbers", "dates", "names", "qualifiers", "negation", "comparison", "symbols", "time bounds", "fractions",
            "hedges")
@@ -338,3 +339,42 @@ def dropped(parent, children, verbatim=False):
     if verbatim:
         return _unheld_word(parent, children)
     return _unheld_word(parent, children, only=NEVER_DROPPED)
+
+
+def _is_or(word):
+    return word.lower() in NEVER_DROPPED
+
+
+def cut_at_or(parent, children, verbatim=True):
+    """The first child that states one side of an "or" of `parent` alone, else None (#61).
+    verbatim=True (spans of the parent): a child that starts with "or", or whose span in the parent is followed by "or"
+    at any of its places (found by the child's words as a run of the parent's words, never by a word search).
+    verbatim=False (the reviser's own sentences): for each "or" of the parent, the nearest word before and after it that
+    is not a STOP word; a fact that holds either one (by stem) must hold an "or" too."""
+    have = words(norm(parent))
+    if verbatim:
+        for child in children:
+            want = words(child)
+            if want and _is_or(want[0]):
+                return child
+            for i in range(len(have) - len(want) + 1):
+                nxt = i + len(want)
+                if want and have[i:nxt] == want and nxt < len(have) and _is_or(have[nxt]):
+                    return child
+        return None
+    near = set()
+    for i, word in enumerate(have):
+        if not _is_or(word):
+            continue
+        for side in (range(i - 1, -1, -1), range(i + 1, len(have))):
+            for j in side:
+                if have[j].lower() not in STOP and not _is_or(have[j]):
+                    near.add(stem(have[j]))
+                    break
+    for child in children:
+        ws = words(child)
+        if any(_is_or(w) for w in ws):
+            continue
+        if near & {stem(w) for w in ws if w.lower() not in STOP}:
+            return child
+    return None

@@ -57,6 +57,8 @@ def check_children(parent, children, verbatim=True):
     word = CV.dropped(parent, children, verbatim)
     if word is not None:
         return f"coverage {word}"
+    if CV.cut_at_or(parent, children, verbatim) is not None:
+        return "cut at or"
     word = CV.dangling(children, parent if verbatim else None)
     if word is not None:
         return f"dangling {word}"

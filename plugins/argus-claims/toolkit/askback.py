@@ -482,6 +482,11 @@ def revise_rows(run, value, items):
             if word is not None:
                 raise bad(f"row {n}: the split drops {word!r} of the claim: every content word of the claim must be in some fact, "
                           f"as it is or in another tense or plural (coverage {word})")
+            # an "or" of the claim stays with both of its sides in one fact (#61)
+            fact = CV.cut_at_or(wanted[cid]["claim"] or "", [f["fact"] for f in out["facts"]], verbatim=False)
+            if fact is not None:
+                raise bad(f"row {n}: the fact {fact!r} states one side of an \"or\" of the claim alone: keep each \"or\" "
+                          f"with both of its sides in one fact (cut at or)")
             word = CV.dangling([f["fact"] for f in out["facts"]])
             if word is not None:
                 raise bad(f"row {n}: a fact ends on {word!r}, a word that limits what follows it: end each fact on the thing "
