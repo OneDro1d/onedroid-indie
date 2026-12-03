@@ -477,6 +477,11 @@ def revise_rows(run, value, items):
             if word is not None:
                 raise bad(f"row {n}: the split drops {word!r} of the claim: every number, date, name, qualifier, negation, "
                           f"comparison, symbol, unit, time bound, fraction and hedge must be in some fact (coverage {word})")
+            # and every content word of the claim, by stem: the reviser keeps the claim's own words (tense and plural may change)
+            word = CV.unheld_content(wanted[cid]["claim"] or "", [f["fact"] for f in out["facts"]])
+            if word is not None:
+                raise bad(f"row {n}: the split drops {word!r} of the claim: every content word of the claim must be in some fact, "
+                          f"as it is or in another tense or plural (coverage {word})")
             word = CV.dangling([f["fact"] for f in out["facts"]])
             if word is not None:
                 raise bad(f"row {n}: a fact ends on {word!r}, a word that limits what follows it: end each fact on the thing "
