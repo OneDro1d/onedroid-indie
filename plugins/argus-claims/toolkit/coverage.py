@@ -26,7 +26,7 @@ NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "
                 "dozen")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
           "December", "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec")
-QUALIFIERS = ("up to", "at least", "over", "more than", "less than", "under", "only", "every", "all", "first", "since",
+QUALIFIERS = ("up to", "at least", "at most", "over", "more than", "less than", "under", "only", "every", "all", "first", "since",
               "on average", "about", "around", "approximately", "fully", "never", "always", "per")
 NEGATION = ("not", "no", "none", "nor", "without", "cannot", "neither")
 NEGATION_SUFFIX = "n't"
@@ -66,13 +66,18 @@ _RE = {"qualifiers": _phrase(QUALIFIERS), "negation": _phrase(NEGATION), "compar
 
 # the words of a claim: letters and digits, with an inner ' ’ . , kept (doesn't, 99.9, 1,000); punctuation is no word
 _TOKEN = re.compile(r"[^\W_]+(?:['’.,][^\W_]+)*")
-# A fact may end with a qualifier that stands after its noun: "for admins only", "ranked first", "tested them all",
-# "is supported fully" are complete facts, and so is one that ends with a comparison word ("costs less", "helped
-# most"): only "than" leaves the comparison open. Every other limiting word at the end leaves the fact dangling.
-MAY_END = ("only", "first", "all", "fully") + tuple(w for w in COMPARISON if w != "than")
-_LIMITING = sorted((w for w in QUALIFIERS + NEGATION + COMPARISON + TIME_BOUNDS + FRACTIONS + HEDGES if w not in MAY_END),
-                   key=len, reverse=True)
+# A fact may end with a qualifier that stands after its noun ("for admins only", "ranked first", "fixed them all", "is
+# supported fully") or with a comparison word ("costs less", "is higher"), but only when the claim closes the phrase
+# there: in the claim, the word at that place is followed by the end, punctuation or a joiner. "checks all modules" and
+# "uses less memory" cut there leave the fact dangling. "than" and every other limiting word at the end always do.
+MAY_END = ("only", "first", "all", "fully")
+COMPARISON_END = tuple(w for w in COMPARISON if w != "than")
+_CLOSABLE_WORDS = MAY_END + COMPARISON_END
+_LIMITING = sorted((w for w in QUALIFIERS + NEGATION + COMPARISON + TIME_BOUNDS + FRACTIONS + HEDGES
+                    if w not in _CLOSABLE_WORDS), key=len, reverse=True)
 _DANGLING = re.compile(_WORD % ("(" + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in _LIMITING) + ")") + r"[\W_]*$", re.I)
+_CLOSABLE = re.compile(_WORD % ("(" + "|".join(_CLOSABLE_WORDS) + ")") + r"[\W_]*$", re.I)
+_CLOSES = ".,;:!?"
 _NT_END = re.compile(r"[A-Za-z]+n[’']t[\W_]*$", re.I)
 
 # "May" is the month or the hedge. Lower-case "may" is always the hedge. A capitalised "May" is the month when a day
@@ -181,9 +186,32 @@ def is_span(parent, child):
     return any(have[i:i + len(want)] == want for i in range(len(have) - len(want) + 1))
 
 
-def dangling(children):
+def _closed_in(parent, child):
+    """True when every place of `child`'s span in `parent` is followed by the end of the parent, punctuation or a joiner.
+    The place is found by the child's words as a run of the parent's words, never by searching for its last word."""
+    text = norm(parent)
+    toks = list(_TOKEN.finditer(text))
+    have, want = [t.group(0) for t in toks], words(child)
+    places = [i for i in range(len(have) - len(want) + 1) if want and have[i:i + len(want)] == want]
+    if not places:
+        return False
+    for i in places:
+        end = toks[i + len(want) - 1].end()
+        rest = text[end:].lstrip()
+        if not rest or rest[0] in _CLOSES:
+            continue
+        nxt = i + len(want)
+        if nxt < len(toks) and not text[end:toks[nxt].start()].strip() and toks[nxt].group(0).lower() in JOINERS:
+            continue
+        return False
+    return True
+
+
+def dangling(children, parent=None):
     """The limiting word (a negation, qualifier, comparison, time bound, fraction or hedge) that a child ends on, else None.
-    A child that ends on it hands the limit to whatever follows, so the fact it states is no longer what the claim says."""
+    A child that ends on it hands the limit to whatever follows, so the fact it states is no longer what the claim says.
+    A child may end with a MAY_END or COMPARISON_END word when, in `parent`, the claim closes the phrase there (_closed_in).
+    With no parent (the reviser writes its own sentences) a MAY_END word may end a fact and a comparison word may not."""
     for child in children:
         text = norm(child)
         m = _DANGLING.search(text)
@@ -191,6 +219,14 @@ def dangling(children):
             return norm(m.group(1)).lower()
         if _NT_END.search(text):
             return NEGATION_SUFFIX
+        m = _CLOSABLE.search(text)
+        if m:
+            word = m.group(1).lower()
+            if parent is None:
+                if word in COMPARISON_END:
+                    return word
+            elif not _closed_in(parent, child):
+                return word
     return None
 
 
