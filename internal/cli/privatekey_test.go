@@ -16,6 +16,7 @@ var publicSpellings = []string{
 	"https://evidence.onedroid.ai/mcp/",
 	"https://EVIDENCE.OneDroid.AI/mcp",
 	"https://evidence.onedroid.ai./mcp",
+	"https://evidence.onedroid.ai../mcp",
 	"https://evidence.onedroid.ai:443/mcp",
 	"https://evidence.onedroid.ai/other",
 }
