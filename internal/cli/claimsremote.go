@@ -130,13 +130,13 @@ func onPublicWitnessHost(addr string) bool {
 	return h == "" || h == witnessHost(claimcheck.DefaultURL)
 }
 
-// witnessHost is addr's host in lower case, without port, brackets or a trailing dot; "" when addr does not parse.
+// witnessHost is addr's host in lower case, without port, brackets or trailing dots; "" when addr does not parse.
 func witnessHost(addr string) string {
 	u, err := neturl.Parse(strings.TrimSpace(addr))
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	return strings.TrimRight(strings.ToLower(u.Hostname()), ".")
 }
 
 func keyStatus(s recorder.Store) string {

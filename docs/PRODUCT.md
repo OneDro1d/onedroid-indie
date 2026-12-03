@@ -2031,7 +2031,7 @@ A private Evidence instance (a witness an organisation runs for itself) makes it
 and `_`, never starting `odk_`. Its operator hands each developer one. `claims remote key` stores such a key too, and
 Indie never sends a key that does not start `odk_` to OneDroid's public witness: `show` and `fix` refuse it until the
 instance's address is given with `--url`, the turn-end check stays off, and `onedroid audit witness` sends nothing. The
-host decides, not the spelling: a trailing slash or dot, another path, a port or upper case on `evidence.onedroid.ai`
+host decides, not the spelling: a trailing slash or dots, another path, a port or upper case on `evidence.onedroid.ai`
 is still the public witness. The same holds for a key in `ONEDROID_WITNESS_KEY`. dev-c, with the key its operator gave
 it (a placeholder of the same shape here):
 
@@ -2068,7 +2068,7 @@ Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck
 `TestAPrivateKeyIsRefusedOnEverySpellingOfThePublicAddress`, `TestTurnEndCheckStaysOffForAPrivateKeyOnThePublicAddress`,
 `TestAuditWitnessSendsNoPrivateKeyToThePublicAddress`, `TestRemoteKeyTakesAPrivateInstanceKey`,
 `TestAPrivateKeyNeedsItsInstancesAddress` and `TestNoKeyMessageNamesThePrivateInstanceRoute`
-(`internal/cli/privatekey_test.go:35`, `:61`, `:98`, `:130`, `:162`, `:199`).
+(`internal/cli/privatekey_test.go:36`, `:62`, `:99`, `:131`, `:163`, `:200`).
 
 ### T7. At the end of a turn that changed something, each developer sees one line per claim with a mark, in their own Claude Code, and a disproven or unproven claim goes back to their agent.
 
