@@ -26,16 +26,20 @@ What changed in `onedroid audit`:
 - **A split never drops or cuts an "or".** "Exports CSV or PDF" is one fact: a split that drops the "or", ends or starts
   a part on it, or states one side of it alone is refused ("cut at or") and the claim stays whole.
 - **End words.** A part may end on only, first, all, fully or a comparison word (more, less, ...) only where the claim
-  closes the phrase there; "at most" is a qualifier like "at least".
+  closes the phrase there; "at most" is a qualifier like "at least". In an author's own facts (no claim text to read)
+  only, first, all and fully may end a fact anywhere, and a comparison word never.
 - **Mixed-case names** (macOS, iOS, eBay) are read as whole words: a claim with macOS can be split, and "an iOS app" is
   no longer held by "an OS app".
-- The coding-claims skill says to write one fact per row.
 
 What changed in the turn-end claim check (Claude Code hooks):
-- **`go -C <dir> test` and `go -C <dir> vet`** are read as the test or vet run they are, for "tests pass" and for a
-  cited command.
-- **Narrowing flags per runner.** unittest's `-t` (the top folder) no longer counts as running fewer tests; jest and
-  vitest keep every filter spelling (`--test-name-pattern`, `-o`, `--changedSince`, ...).
+- The `onedroid-claims` skill says one fact per row, each with its own evidence, and to keep every word that limits the
+  fact (only, not, up to, since, a number's unit).
+- **`go -C <dir>`.** `go -C <dir> test` counts as a test run for "tests pass", and a recorded `go -C <dir> <cmd>`
+  matches a cited `go <cmd>` (for example `go vet ./...`).
+- **Narrowing flags per runner.** unittest's `-t` (the top folder) no longer counts as running fewer tests, while
+  `python -m unittest` with named modules, classes or tests, or discover's pattern (`-p`, or its second word), now counts
+  as a narrower set than all the tests. jest keeps every filter spelling (`--test-name-pattern`, `-o`,
+  `--changedSince`, ...), and vitest its own (`-t`, `--dir`, `--shard`, `--changed`).
 - **"It printed ok" is a verdict.** "I ran X and it printed ok", "printed no errors" or "printed 0 errors" after a failed
   run is contradicted, like "it passed". "It printed nothing" is about the output and stays a plain ran-claim (`git grep`
   exits 1 when nothing matches). Over a pipe, where the exit status is the last stage's, it is unproven.
