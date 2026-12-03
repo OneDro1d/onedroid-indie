@@ -213,7 +213,8 @@ Output (trimmed): `Added or moved to this binary: 11 recording hook(s) in <scrat
 SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11` and `2`.
 `PreToolUse` and `UserPromptSubmit` carry `"onFailure": "block"`.
 
-Source: `internal/recorder/claude.go:121` (the list and why), `:173` (`cmd["onFailure"] = "block"`).
+Source: `internal/recorder/hook.go:35` (`ClaudeEvents`, the list), `internal/recorder/claude.go:127-131` (`failClosed`:
+which hooks can refuse, and why they fail closed), `:181` (`cmd["onFailure"] = "block"`).
 Tests: `internal/cli/initclaims_test.go`, `internal/install` package tests.
 
 The other side: with the binary gone, Claude Code refuses every prompt and tool call until you
@@ -351,7 +352,7 @@ The Per day table shows `2026-11-01 ... $5.40`, `2026-11-02 ... $9.20`,
 "These are list-price estimates, not a bill." The numbers are the same as `onedroid report --by`
 (C4). A commit subject such as `fix <b>edge</b> case` is shown as text, not as HTML.
 
-Source: route `internal/ui/ui.go:253`, page `internal/ui/costs.go:50`.
+Source: route `internal/ui/ui.go:552`, page `internal/ui/costs.go:50`.
 Tests: `TestCostsPageShowsDayAndSessionAsEstimates` (`internal/ui/costs_test.go:92`),
 `TestCostsPageShowsRepoAndCommitFromValorLines` (`:106`), `TestCostsPageEscapesCommitSubjectsAndSessionNames` (`:121`),
 `TestCostsPageIsReadOnlyAndLoopbackOnly` (`:133`), `TestCostsPageNamesSessionsWithoutATranscript` (`:147`).
@@ -381,7 +382,7 @@ The signature is checked offline on every load. A list changed after signing, or
 key that is not this machine's, is flagged (test below). A valid signature proves only that the
 list was not changed after signing, not that the checks ran as written.
 
-Source: route `internal/ui/ui.go:256`, page `internal/ui/tests.go:50`.
+Source: route `internal/ui/ui.go:555`, page `internal/ui/tests.go:50`.
 Tests: `TestTestsPageListsEachScenarioAndWhetherTheSignatureVerifies` (`internal/ui/tests_test.go:62`),
 `TestTestsPageFlagsAChangedListAndAForeignKey` (`:78`), `TestTestsPageEscapesWhatTheListsHold` (`:104`),
 `TestTestsPageListsTheRunnersRunRecords` (`:124`), `TestTestsPageIsReadOnly` (`:155`).
@@ -1205,7 +1206,7 @@ information, or information I am legally allowed to publish." every time. A loca
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.
-3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:382`)
+3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:464`)
    checks that the first two are there, and python's version. It does not check that Claude Code is signed in, nor
    `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:50`). The check
    runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
@@ -1266,7 +1267,7 @@ Before the commit, `onedroid status` listed the same numbers as "not in a commit
 `claude-sonnet-5-5  4,000  500  20,000  3,000  0  $0.02`, `Owner decided by: paths 100%`.
 The transcript here was the replayed one (A0 note); the counting code reads the same files Claude
 Code writes.
-Source: `internal/valorline/valorline.go:63` (the line format), `internal/account/account.go:46` (`Run`),
+Source: `internal/valorline/valorline.go:38` (`String`, the line format), `:63` (`Parse`), `internal/account/account.go:47` (`Run`),
 `internal/transcript/scan.go:37` (`Scan`), hooks in `internal/hook`.
 Tests: `internal/cli/scenario_test.go` (`TestScenarioAmend` `:79`, `TestScenarioOptInCommitWritesNothing` `:418`,
 `TestScenarioTicketFromFirstPromptAndExtraPattern` `:514`). How a commit is counted:
@@ -1296,7 +1297,7 @@ Total: 27,500 tokens, $0.02 at list price (prices of 2026-11-23; not a bill).
 `--csv FILE` writes a CSV; `--pr N` builds it from a GitHub PR's commits. Prices are list prices with
 a source URL each in `internal/prices/prices.json`; they are not your bill (on a subscription an extra token
 costs nothing until the limit).
-Source: `internal/report/report.go:77` (`Build`), `internal/prices/prices.go:96`.
+Source: `internal/report/report.go:77` (`Build`), `internal/prices/prices.go:96` (`Parse`: every entry dated and checked), `:141` (`At`: the price in force on a date).
 Tests: `TestBuildCountsOnceAndPrices` (`internal/report/report_test.go:18`), `TestNoTicketBucketAndEstimates` (`:85`),
 `TestScenarioReportCSV` (`internal/cli/scenario_test.go:543`).
 
@@ -1355,7 +1356,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:829`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:895`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -2085,7 +2086,7 @@ the author is in the CSV and JSON rows, and `git log --format='%an | %s'` shows 
 reads the commits this clone has, so a developer pulls first. A commit made before the opt-in commit has no line
 (the report says "4 commit(s), 2 with 'Valor:' lines"). List prices, not a bill (C2).
 
-Source: `internal/valorline/valorline.go:63`, `internal/report/report.go:25,34` (the `Author` field), `internal/report/report.go:87`, `internal/report/report.go:318` (`CSVHeader`).
+Source: `internal/valorline/valorline.go:63` (`Parse`), `internal/report/report.go:25,34` (the `Author` field), `internal/report/report.go:87`, `internal/report/report.go:318` (`CSVHeader`).
 Tests: `TestScenarioAmend` and `TestScenarioReportCSV` (`internal/cli/scenario_test.go:79,548`), `TestReportByCommit`
 (`internal/cli/reportby_test.go:60`).
 
