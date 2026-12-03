@@ -70,7 +70,7 @@ type Options struct {
 type Client struct {
 	o    Options
 	base *url.URL
-	poll time.Duration // how long to wait between claim_job calls for a pending check
+	poll time.Duration                              // how long to wait between claim_job calls for a pending check
 	wait func(context.Context, time.Duration) error // the wait after a rate limit (ratelimit.go); nil = a real wait
 }
 

@@ -231,17 +231,15 @@ func knownNonTestStage(words []string) bool {
 			return knownNonTestStage(words[2:])
 		}
 	case "make", "gmake":
-		n := 0
-		for _, w := range words[1:] {
-			if strings.HasPrefix(w, "-") || strings.Contains(w, "=") {
-				continue
-			}
+		// makeTargets skips the value of -C, -f, -o, -W, -I, -l (`make -C sub vet` has one target, vet), as the test-run
+		// reader does
+		targets, _ := makeTargets(words[1:])
+		for _, w := range targets {
 			if !knownMakeTargets[base(w)] {
 				return false
 			}
-			n++
 		}
-		return n > 0
+		return len(targets) > 0
 	}
 	return false
 }
