@@ -757,7 +757,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		pendingPages, prices.observation, prices.observationNote, auditFreeObservations, pendingPages*prices.observation)
 	fmt.Fprintln(stdout, "evidence bytes kept: 0, no evidence bytes kept, so the price list's kept-evidence charge does not apply; a keep or share may cost more, and the report adds up what the answers say")
 	if estimate > set.MaxCredits {
-		fmt.Fprintf(stderr, "onedroid audit witness: the estimate, %d credits, is over the ceiling, %d. Nothing was sent. Raise it with --max-credits when you start the audit, or edit max_credits in %s.onedroid.json\n",
+		fmt.Fprintf(stderr, "onedroid audit witness: the estimate, %d credits, is over the ceiling, %d. Nothing was sent. Raise it with --max-credits when you start the check, or edit max_credits in %s.onedroid.json\n",
 			estimate, set.MaxCredits, run.id)
 		return 2
 	}

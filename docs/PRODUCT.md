@@ -868,7 +868,7 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    (`plugins/argus-claims/agents/reviser.md`, with the graders' tools). The author may add evidence for the missing fact,
    split the claim into one fact per claim with each fact's own references, or mark it unproven. Every quote is checked
    at its place, as the graders' are. Nothing changes what the claim says: other words are kept as a proposal for the
-   person running the audit and never judged in its place, and a split claim counts as shown only when the witness said
+   person running the check and never judged in its place, and a split claim counts as shown only when the witness said
    yes to every fact and the second agent broke none. A claim that 3a already split is not asked and not sent back: its
    facts are (`askback.py:161`, `:383`). The author's own facts get the same word check as 3a (below, `askback.py:476`
    to `:490`), and the author must keep every content word of the claim (below). The witness is then asked again of what changed
@@ -895,7 +895,7 @@ The cost line printed before the run starts, from the first real run (`onedroid 
 Nov 2026, price list of that day):
 
 ```
-The most this audit can cost, before it starts: 25 claim(s) x (1 quote check + 11 judged claim (price list)) = 300 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits, which the first 50 observations a day do not cost (then 0). Total: at most 305 credits. ...
+The most this check can cost, before it starts: 25 claim(s) x (1 quote check + 11 judged claim (price list)) = 300 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits, which the first 50 observations a day do not cost (then 0). Total: at most 305 credits. ...
 ```
 
 **One fact per claim (3a), what the code checks.** The splitter proposes and the code decides. For each selected claim
@@ -934,7 +934,7 @@ under it.
   NO EVIDENCE PUBLISHED, naming the first fact not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:142`;
   after the ask-back, `register.py:295`). The witness is sent the facts and never the claim
   (`internal/cli/auditwitness.go:206`).
-- **Reports.** Both reports list the facts under their claim, count each claim once ("N claims, M facts checked"), and
+- **Reports.** Both reports list the facts under their claim, count each claim once ("N claims checked (M checks: a split claim counts as its facts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
   facts (`internal/cli/auditreport.go:263`, `:343`, `:411`, `internal/cli/auditselect.go:167`). A claim that was not
   split shows its "split:" reason (`auditreport.go:389`).
@@ -1037,7 +1037,7 @@ information, or information I am legally allowed to publish." every time. A loca
   price, and then both answers are listed. The estimate, which the ceiling limits, counts each quote check and judgement sent
   again, and each judgement that a page sent again may change; page observations, keeps and shares are not in it. If the call is refused, or the step is stopped before it, the answer the line had stays.
 
-**From another agent or a script.** Any program that can run a command can start an audit. Three conditions, and one flag:
+**From another agent or a script.** Any program that can run a command can start a check. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
    `internal/cli/auditcmd.go:411`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
    `~/.valor`: `Home`, `internal/recorder/store.go:39`), so another user or another `VALOR_HOME` needs its own. With none
@@ -1054,12 +1054,12 @@ information, or information I am legally allowed to publish." every time. A loca
    the run.
 3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:382`)
    checks that the first two are there, and python's version. It does not check that Claude Code is signed in, nor
-   `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:50`). The audit
+   `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:50`). The check
    runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
    Claude login or API key, whichever agent called it: the caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`; `claudeCommand`,
    `internal/cli/auditcmd.go:359`). A run without it and without a terminal has not been
-   tested with a real audit.
+   tested with a real check.
 
 The first real run, on https://onedroid.ai/privacy (30 Nov 2026, witness step and report):
 
@@ -1648,7 +1648,7 @@ Each is stated by the product or its docs, not found by this page.
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
-- **The split of a claim into facts reads words, not meaning,** and the cost line printed before an audit counts claims
+- **The split of a claim into facts reads words, not meaning,** and the cost line printed before a check counts claims
   up to `--max`, not their facts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
   test, not a certificate ([SIGNING.md](SIGNING.md), B7, B8).

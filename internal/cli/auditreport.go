@@ -263,7 +263,7 @@ func (d *reportData) nodes() []reportNode {
 		vis = "public"
 	}
 	n := []reportNode{
-		{kind: "h1", text: "Claims audit " + d.id},
+		{kind: "h1", text: "Claims check " + d.id},
 		{kind: "p", text: fmt.Sprintf("Source: %s. Records: %s. The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. %s", map[string]string{"url": "a page", "file": "a local file"}[d.settings.Kind], vis, reportLinkWarning)},
 	}
 	switch {
@@ -356,7 +356,7 @@ func (d *reportData) nodes() []reportNode {
 		"argus verdicts: " + strings.Join(vparts, ", "),
 	}
 	if d.hasSplit() {
-		totals = append(totals, fmt.Sprintf("%d claims, %d facts checked (a split claim counts once; its facts are listed under it)", len(d.topClaims()), d.factsChecked()))
+		totals = append(totals, fmt.Sprintf("%d claims checked (%d checks: a split claim counts as its facts, which are listed under it)", len(d.topClaims()), d.factsChecked()))
 	}
 	for _, m := range methods {
 		var outs []string
@@ -722,7 +722,7 @@ func (d *reportData) html() string {
 	var b strings.Builder
 	e := html.EscapeString
 	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
-	fmt.Fprintf(&b, "<title>Claims audit %s</title>\n<style>%s</style>\n</head>\n<body>\n", e(d.id), reportCSS)
+	fmt.Fprintf(&b, "<title>Claims check %s</title>\n<style>%s</style>\n</head>\n<body>\n", e(d.id), reportCSS)
 	cell := func(s string) string {
 		if strings.HasPrefix(s, "https://") && !strings.ContainsAny(s, " \t\n") {
 			return fmt.Sprintf(`<a href="%s" rel="noopener noreferrer">%s</a>`, e(s), e(s))

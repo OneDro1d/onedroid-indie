@@ -152,7 +152,7 @@ def report(run_dir, low_rule="confidence-field"):
     def ruling(cid):
         return f"Ruled: {judge[cid].get('note', '')}"
 
-    out = [f"# Claims audit: {pub}'s own public claims against {pub}'s own public evidence ({date})", "",
+    out = [f"# Claims check: {pub}'s own public claims against {pub}'s own public evidence ({date})", "",
            f"**What this is.** A claims register for {pub} ({run['domain']}). A lister agent extracted every checkable claim from the sources below; a prove-it agent",
            "looked for the strongest evidence for each on the publisher's own public surfaces (the saved pages, the public repo when there is one, unauthenticated GETs); a",
            "disprove-it agent looked for contradictions on the same surfaces. Three verdicts only: **EVIDENCED** (an independent artefact on the publisher's own surfaces would be",
@@ -166,7 +166,7 @@ def report(run_dir, low_rule="confidence-field"):
     out += [f"| {w} | {shown.get(w, 0)} |" for w in columns]
     out += [f"| total | {len(rows)} |", ""]
     if kids:
-        out += [f"{len(rows)} claims, {len(facts)} facts checked. A split claim counts once; its facts are listed under it below.",
+        out += [f"{len(rows)} claims checked ({len(facts)} checks: a split claim counts as its facts, which are listed under it below).",
                 RANKING_SAW_PARENT, ""]
     out += [
             "By the lister's checkability class (A = checkable from the pages, B = needs outside evidence or live product access, C = value statement embedding a fact):",
@@ -237,7 +237,7 @@ def report(run_dir, low_rule="confidence-field"):
             "- A claim repeated on several pages is one claim and counts as restated, never as evidence.",
             "- The prove pass may grade an artefact that lives outside the pages (a repo path, a live endpoint); those are listed in the EVIDENCED refs so a reader can check without the pages.",
             "- Not covered: anything outside the sources above, anything behind a sign-in.",
-            "- The verdict words are deliberate: nothing here says true or false. Outside evidence would be a second audit.",
+            "- The verdict words are deliberate: nothing here says true or false. Outside evidence would be a second check.",
             "", f"## {LIMITS}", "",
             f"- Read: the {len(src_rows)} page(s) listed under Sources, as fetched on {date}, and the public repo when there is one. "
             "Not read: pages behind a sign-in, pages in other languages than the ones fetched, and pages outside the source list. "

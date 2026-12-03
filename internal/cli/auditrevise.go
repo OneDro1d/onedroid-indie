@@ -243,7 +243,7 @@ func (d *reportData) revisionNodes(id string) []reportNode {
 			n = append(n, reportNode{kind: "p", text: "Its author marked it unproven: " + rev.Note})
 		case "propose":
 			if rev.Wording != nil {
-				n = append(n, reportNode{kind: "p", text: "Its author proposed other words, for the person running the audit to take or leave; they are not judged in place of the claim: " + *rev.Wording})
+				n = append(n, reportNode{kind: "p", text: "Its author proposed other words, for the person running the check to take or leave; they are not judged in place of the claim: " + *rev.Wording})
 			}
 		}
 	}

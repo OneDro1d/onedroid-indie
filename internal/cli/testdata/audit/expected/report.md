@@ -1,4 +1,4 @@
-# Claims audit a-fixture
+# Claims check a-fixture
 
 Source: a page. Records: private (each record has a share link). The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. The links below are the witness's. A private record's share link is a secret: whoever has it reads the record until it expires. Do not publish this report unless the records are public.
 

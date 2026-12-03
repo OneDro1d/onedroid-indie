@@ -60,7 +60,7 @@ BREAKER_RULES = """FOR EACH CLAIM:
 2. For each fact, look only at the quoted evidence. A fact is shown when a quote states it, or states something from which it follows without assuming anything else. A fact is not shown when no quote states it, when a quote states something weaker (a "many" for an "all", a 2019 for a "since 2015", a plan for a fact), when a quote names an exception the fact leaves out (an "at least 10" where a quote also gives a 0), or when it is shown only by the claim's own sentence quoted back.
 3. "not_shown": the first fact, in your list's order, that the evidence does not show, copied exactly as you wrote it in "facts"; null when the evidence shows every fact.
 The question tells you why the claim is here: "yes" means the witness said the evidence supports it, and you check whether that is so; "missing" means the witness could not tell, and you name what is missing. Answer both the same way: do not lean toward agreeing with the witness, and do not invent a gap."""
-API_SYSTEM = ("You are the breaker in a claims audit of the publisher named in the Run section. Other agents graded "
+API_SYSTEM = ("You are the breaker in a claims check of the publisher named in the Run section. Other agents graded "
               "these claims, and a witness's judge answered each one: either yes, the evidence supports the claim, or "
               "it could not tell. You are a different model from both, and your job is to look for what they let "
               "through.\n\nThe user message is a Run section with the publisher and the domain, then the claims, one "

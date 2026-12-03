@@ -1,5 +1,5 @@
 ---
-description: Run an Argus Claims audit in this session. Lists, checks and grades a publisher's claims against its own saved pages with the argus-claims agents, then gates and merges the run.
+description: Run an Argus claims check in this session. Lists, checks and grades a publisher's claims against its own saved pages with the argus-claims agents, then gates and merges the run.
 argument-hint: new [run-id] [domain] [publisher] [sources.json] [exclusions.json|none] [previous-run|none] [baseline|none] | resume [run-id] [baseline|none]
 disable-model-invocation: true
 allowed-tools: Bash(python3 -I ${CLAUDE_PLUGIN_ROOT}/toolkit/plugin_launch.py --data ${CLAUDE_PLUGIN_DATA} *) Bash(onedroid audit witness *) Bash(onedroid audit report *)
