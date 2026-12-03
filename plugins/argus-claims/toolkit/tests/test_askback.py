@@ -5,6 +5,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -352,6 +353,87 @@ class Revise(unittest.TestCase):
         self.set_claim("Acme won the 1st prize and the 2nd prize.")
         self.draw()
         code, _out, err = self.accept(self.split_rows("Acme won the 1st prize.", "Acme won the 2nd prize."))
+        self.assertEqual(code, 0, err)
+
+    # every content word of the claim is held by some fact: the reviser's split, by stems --------------------------------
+    def refused_word(self, claim, *facts):
+        """Accept a split of `claim` into `facts` and return the word the refusal names as dropped."""
+        self.set_claim(claim)
+        self.draw()
+        code, _out, err = self.accept(self.split_rows(*facts))
+        self.assertEqual(code, 3, err)
+        self.assertTrue(err.startswith("REVISE_INVALID: "), err)
+        self.assertRegex(err, r"row 1: the split drops '[^']+' of the claim")
+        self.assertFalse((self.run / "askback" / "revised.jsonl").exists())
+        found = re.search(r"\(coverage (.+)\)\s*$", err)
+        self.assertIsNotNone(found, err)
+        return found.group(1)
+
+    def test_a_second_fact_may_not_repeat_the_first_and_drop_a_word_of_the_claim(self):
+        err_word = self.refused_word("Ships in March and supports exports", "It ships in March.", "It ships in March.")
+        self.assertEqual(err_word, "supports")
+
+    def test_the_refusal_ends_with_the_coverage_word_in_todays_shape(self):
+        self.set_claim("Ships in March and supports exports")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("It ships in March.", "It ships in March."))
+        self.assertEqual(code, 3, err)
+        self.assertIn("row 1: the split drops 'supports' of the claim", err)
+        self.assertTrue(err.rstrip().endswith("(coverage supports)"), err)
+
+    def test_a_split_that_changes_only_tense_and_plural_is_accepted(self):
+        self.set_claim("Ships in March and supports exports")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("It shipped in March.", "It supported exports."))
+        self.assertEqual(code, 0, err)
+
+    def test_the_claims_verb_is_kept_a_synonym_is_refused_and_the_verb_accepted(self):
+        self.assertEqual(self.refused_word("Stores logs for 30 days", "It keeps logs.", "It keeps them for 30 days."), "Stores")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("It stores logs.", "It stores them for 30 days."))
+        self.assertEqual(code, 0, err)
+
+    def test_support_for_supply_and_generate_for_general_are_refused(self):
+        self.assertEqual(self.refused_word("Acme supports exports", "Acme supplies exports.", "Acme has exports."), "supports")
+        self.assertEqual(self.refused_word("Acme builds general tools", "Acme builds tools.", "Acme generates tools."), "general")
+
+    def test_a_word_the_claim_says_twice_must_be_in_the_facts_twice(self):
+        self.assertEqual(self.refused_word("Exports CSV and exports PDF", "It exports CSV.", "It supports PDF."), "exports")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("It exports CSV.", "It exports PDF."))
+        self.assertEqual(code, 0, err)
+
+    def test_stop_words_of_the_claim_are_never_required(self):
+        self.set_claim("It is the fastest")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("Fastest here.", "Fastest there."))
+        self.assertEqual(code, 0, err)
+
+    def test_two_letter_all_caps_tokens_stay_required(self):
+        for tok in ("EU", "US", "UK", "AI"):
+            with self.subTest(tok):
+                self.assertEqual(self.refused_word(f"Acme ships in the {tok} and exports", "Acme ships in Europe.",
+                                                   "Acme exports."), tok)
+
+    def test_a_two_letter_all_caps_token_that_starts_the_claim_stays_required(self):
+        self.assertEqual(self.refused_word("US customers pay monthly", "Customers pay.", "Customers pay monthly."), "US")
+
+    def test_a_lower_case_mixed_token_with_a_digit_is_caught_by_the_word_coverage(self):
+        # no class finds the digit of v2 (the numbers class needs a figure that no letter touches), so the word coverage must
+        self.assertEqual(self.refused_word("Acme supports API v2", "Acme supports API.", "Acme supports exports."), "v2")
+
+    def test_capitalised_mixed_tokens_with_a_digit_are_refused_when_dropped(self):
+        cases = {"S3": ("Acme stores data in S3", "Acme stores data.", "Acme stores data again."),
+                 "P3": ("Acme runs on P3", "Acme runs.", "Acme runs again."),
+                 "X2": ("Acme sells Model X2", "Acme sells Model.", "Acme sells Model again.")}
+        for tok, (claim, *facts) in cases.items():
+            with self.subTest(tok):
+                self.assertEqual(self.refused_word(claim, *facts), tok)
+
+    def test_mixed_tokens_with_a_digit_held_by_a_fact_are_accepted(self):
+        self.set_claim("Acme supports API v2 and stores data in S3")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("Acme supports API v2.", "Acme stores data in S3."))
         self.assertEqual(code, 0, err)
 
     def test_added_evidence_joins_the_claims_references(self):
