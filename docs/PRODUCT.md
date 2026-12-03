@@ -410,9 +410,11 @@ tests are under each point.
   (`internal/verdict/claimcmds.go:366`, `:371`). Tests: `TestPrintedOkAfterAFailedRunIsContradicted`,
   `TestPrintedOkAfterAGoodRunIsSupported`, `TestPrintedNothingIsAboutTheOutputNotTheOutcome`
   (`internal/verdict/round13_printed_test.go`).
-- **Limit: `go -C <dir> vet` is not read as the vet stage.** A sentence such as "go vet fails" is not tied to a call
-  written `go -C <dir> vet ./...`, because the stage reader looks at the word after `go` and sees `-C`
-  (`internal/verdict/stage.go:198`; issue #69, open). The matching of a cited command above does see through it.
+- **Limit: a later `go -C <dir> vet` stage hides a test pass.** When the tests run first and `go -C <dir> vet` runs
+  after them in one call that exits 1 (`go test ./... && go -C <dir> vet ./...`), "the tests pass" stays unproven,
+  where plain `go vet` gives supported from the test output. The reader of a later stage looks at the word after `go`
+  and sees `-C` (`internal/verdict/stage.go:198`, `:251`; issue #69, open). The matching of a cited command above does
+  see through it.
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
@@ -938,8 +940,8 @@ under it.
 Limits of 3a:
 - **It reads words, not meaning.** A split is refused when a word is lost; a split that keeps every word and still
   changes the sense is not caught. A refusal costs nothing but the split: the claim is checked whole.
-- **The cost line printed before the run counts the selected claims, not their facts** (`internal/cli/auditselect.go:152`
-  to `:155`). The witness step prints its own estimate of the checks actually pending, facts included, and stops when it
+- **The cost line printed before the run counts claims up to the `--max` limit, not their facts**
+  (`internal/cli/auditselect.go:152` to `:155`). The witness step prints its own estimate of the checks actually pending, facts included, and stops when it
   is over `--max-credits` (`auditwitness.go:746`, `:759`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:38`).
 
@@ -1615,10 +1617,10 @@ Each is stated by the product or its docs, not found by this page.
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
-- **`go -C <dir> vet` is not read as the vet stage** by the turn-end check, so "go vet fails" is not tied to that call
-  (B1, issue #69).
-- **The split of a claim into facts reads words, not meaning,** and the cost line printed before an audit counts claims,
-  not their facts (B10, 3a).
+- **`go test ./... && go -C <dir> vet ./...` that exits 1 leaves "the tests pass" unproven** at the turn-end check,
+  where plain `go vet` gives supported (B1, issue #69).
+- **The split of a claim into facts reads words, not meaning,** and the cost line printed before an audit counts claims
+  up to `--max`, not their facts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
   test, not a certificate ([SIGNING.md](SIGNING.md), B7, B8).
 - **A paused session does not stop a command already running**, or a tool Claude Code runs on its own servers (D3).
