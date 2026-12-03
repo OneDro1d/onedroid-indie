@@ -170,7 +170,7 @@ The second command printed `421`. The first exited 2 with
 each run of `onedroid ui`; the page has no login, so anyone who can reach that port on the
 machine can read it ([SECURITY.md](../SECURITY.md), boundary 3).
 
-Source: `internal/ui/ui.go:39` (`Loopback`), `:50` (listen refuses), `:109-110` (421).
+Source: `internal/ui/ui.go:46` (`Loopback`), `:50` (listen refuses), `:109-110` (421).
 Tests: `TestListenLoopbackOnly` (`internal/ui/ui_test.go:185`), `TestOtherHostRefused` (`:236`),
 `TestPauseNeedsThePageToken` (`:371`), `TestTokenIsPerRun` (`:444`), `TestPagesWriteNothing` (`:461`),
 `TestNoExternalAssets` (`:355`).
@@ -379,7 +379,7 @@ reply that ended turn N (the `#N` that `onedroid claims` lists), on what had hap
 read up to that turn end, plus the turn's own last text when Claude Code wrote it after the Stop hook ran, and stops
 at the next user line (a prompt or the Stop hook's feedback). A later turn's commands are left out. A transcript line
 with no readable time cannot be placed: it is left out, and the verdict says how many.
-Source: `internal/verdict/verdict.go:240` (`Build`), `:252` (`BuildUntil`), `:90` (`Contradicted`), `:136-139` (a
+Source: `internal/verdict/verdict.go:305` (`Build`), `:317` (`BuildUntil`), `:151` (`Contradicted`), `:200-203` (a
 command's `OK`/`Failed`).
 Tests: `TestVerdictWrittenAtStop` (`internal/recorder/stopverdict_test.go:35`), `TestVerdictSeqJudgesAnEarlierTurn`
 (`internal/cli/verdictseq_test.go:22`), the edge cases in `internal/cli/verdictseq_adv_test.go`, and the cases in
@@ -390,10 +390,10 @@ pushed); it says what it cannot see (last block above).
 and tests are under each point.
 - **`go -C <dir> <cmd>` is read as `go <cmd>` run in that folder.** go takes `-C dir` as its first flag and it only
   changes the folder. So `go -C <dir> test` is a test run, and "the tests pass" is judged against it as against
-  `go test` (`internal/verdict/runners.go:285`). Test: `TestGoTestAfterTheChdirFlagIsATestRun`
+  `go test` (`internal/verdict/runners.go:299`). Test: `TestGoTestAfterTheChdirFlagIsATestRun`
   (`internal/verdict/lastrun_runner_test.go`).
 - **After v0.6.0 (issue #69), one helper reads the flag everywhere**, in each of its spellings: `-C dir`, `--C dir`,
-  `-C=dir` and `--C=dir` (`internal/shellcmd/loose.go:51`). The test-run reader calls it (`runners.go:285`), and so does
+  `-C=dir` and `--C=dir` (`internal/shellcmd/loose.go:51`). The test-run reader calls it (`runners.go:299`), and so does
   the stage reader (`internal/verdict/stage.go:199`). v0.6.0's test-run reader took only `-C dir` and `-C=dir`. So
   `go -C <dir> vet` is the vet stage, as `go vet` is. In `go test ./... && go -C <dir> vet ./...` that exits 1, the test
   output decides "the tests pass", as it does with plain `go vet`. v0.6.0 itself left that sentence unproven. The same
@@ -440,7 +440,7 @@ Session aaaaaaaa-1111-4111-8111-000000000001: 1 turn end(s) recorded.
 {"id": "C-002", "text": "cat hello.txt printed hi", "kind": "process", "evidence": [{"command": "cat hello.txt", "output_sha256": "98ea6e4f216f2fb4b69fff9b3a44842c38686ca685f3f55dc48c5d3fb1107be4"}]}
 ```
 
-Source: `internal/claims/claims.go:55` (`Find`), `:291` (`Rows`); the kit "never fixes" a malformed row.
+Source: `internal/claims/claims.go:117` (`Find`), `:402` (`Rows`); the kit "never fixes" a malformed row.
 Tests: `internal/claims` package, `internal/cli/claimscmd_test.go`.
 
 ### B3. Claims are not asked for by default; without a block, `onedroid witness` exits 1 and says how to turn them on.
@@ -508,7 +508,7 @@ onedroid witness aaaaaaaa --seq 6 --dir <repo> --name alice --model human --meth
 
 `--seq` is the turn end's sequence number in the record (`#6` above), not a counter from 0. Unsigned, the
 file is "a claim, not a decision". The witness refuses this machine's own pass-list key.
-Source: `internal/cli/witnesscmd.go:45` (`witnessCmd`), `:511` (`readDecisions`), `:694` (`saveSignature`).
+Source: `internal/cli/witnesscmd.go:45` (`witnessCmd`), `:515` (`readDecisions`), `:698` (`saveSignature`).
 Tests: `TestWitnessShowsEachClaimWithItsEvidence` (`internal/cli/witnesscmd_test.go:53`),
 `TestWitnessUnsignedIsAClaim` (`:67`), `TestWitnessIncompleteDecisionsWriteNothing` (`:94`),
 `TestWitnessSignedVerifiesAndAChangeIsSeen` (`:144`), `TestWitnessRefusesTheMachinesOwnKey` (`:169`).
@@ -1133,7 +1133,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:523` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:589` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -1309,10 +1309,10 @@ v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) befo
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
 Source: `redact/redact.go:457` (`Redact`), `:463` (`Settle`), `:523` (`BesideMarkers`), `:510`
 (`keptJoiners`), `:590` (`Cut`), `:63` (`private-key` v4), `:81` (`aws-access-key-id` v2), `:85`
-(`slack-token` v2); `internal/recorder/guard.go:227` (`AddKey`), `:301` (`KeysToAddAgain`), `:508` (`own`),
-`:776` (`withOwn`), `:858` (`redacted`), `:897` (`hide`), `:913` (`rehide`), `:917` (`kept`), `:1243` (`Pause`),
-`:1324` (`refuseReason`), `:1343` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
-`internal/verdict/verdict.go:1169` (`cutLine`).
+(`slack-token` v2); `internal/recorder/guard.go:241` (`AddKey`), `:315` (`KeysToAddAgain`), `:522` (`own`),
+`:794` (`withOwn`), `:876` (`redacted`), `:915` (`hide`), `:931` (`rehide`), `:935` (`kept`), `:1261` (`Pause`),
+`:1342` (`refuseReason`), `:1361` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+`internal/verdict/verdict.go:1242` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
 `TestWithOwnIsLinear` (`c19r2_quad_test.go`), `TestC19r2*` (`c19r2_*_test.go`) and `TestZzR3*`
@@ -1452,8 +1452,8 @@ Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
 To see what an alert was about: its event link opens the session's timeline at that event, with the call and
 what it returned. The text itself, with the value, is only in Claude Code's own transcript
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
-Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:762` (`findings`), `:1028` (`appendAlerts`),
-`:1153` (`SetAlertStatus`); patterns in `redact/`.
+Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:780` (`findings`), `:1046` (`appendAlerts`),
+`:1171` (`SetAlertStatus`); patterns in `redact/`.
 Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
 `TestAlertStatusIsAppended`.
 
@@ -1473,7 +1473,7 @@ Resumed cccccccc-3333-4333-8333-000000000003.
 ```
 
 The dashboard's session page has the same Pause and Resume button (UI2).
-Source: `internal/recorder/guard.go:1243` (`Pause`), `:1261` (`Resume`), `:1343` (`pauseReason`).
+Source: `internal/recorder/guard.go:1261` (`Pause`), `:1261` (`Resume`), `:1361` (`pauseReason`).
 Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`.
 
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
@@ -1580,7 +1580,7 @@ result is kept as a hash and size. When Claude Code's `settings.json` (in `CLAUD
 a full, unredacted copy of it, secrets included, as `claude-settings.backup-<time>.json` in this folder (`-rw-------`),
 for uninstall to restore from; `onedroid uninstall --purge` (or `--claude --purge`) deletes it.
 The full list of files is in the README, "What stays on your machine".
-Source: `internal/recorder/guard.go:95-114` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
+Source: `internal/recorder/guard.go:109-129` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
 Tests: `TestTextModeFullRedactsAtAnyPosition`, `TestTextModeFullHidesOwnKeyPast200` (`internal/recorder`),
 `internal/cli/textmode_test.go`.
 
