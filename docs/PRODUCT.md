@@ -150,8 +150,9 @@ go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest
 ```
 
 Right after a release, `go install …@latest` may still install the previous version for a while (the Go module proxy
-caches); `@v0.6.2` names the release. The v0.6.2 release run showed it: about 25 minutes after publishing, the Linux and
-WSL `go install` legs got 0.6.1 first and 0.6.2 on a later try.
+caches); `@v0.6.2` names the release. The v0.6.2 release run showed it: for about ten minutes after the release was
+published, the Linux and WSL `go install` legs installed 0.6.1 (six and seven tries, a minute apart) before 0.6.2
+arrived.
 
 `go install` puts the binary in `$(go env GOPATH)/bin`, usually `~/go/bin`. Put that folder on your `PATH`:
 
