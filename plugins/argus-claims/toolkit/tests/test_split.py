@@ -509,6 +509,52 @@ class OneFactRules(Base):
         self.assertEqual([r["id"] for r in rows_of(run)], ["C-001", "C-001.1", "C-001.2"])
 
 
+class OrIsNeverDropped(Base):
+    """#61: "or" makes a claim weaker than its parts, so a split may never drop it. The other joiners stay droppable."""
+
+    def test_a_verbatim_split_that_drops_or_is_refused(self):
+        self.assertEqual(split.check_children("Exports CSV or PDF", ["Exports CSV", "PDF"]), "coverage or")
+        self.assertEqual(coverage.dropped("Exports CSV or PDF", ["Exports CSV", "PDF"], verbatim=True), "or")
+
+    def test_a_reviser_split_that_drops_or_is_refused(self):
+        self.assertEqual(split.check_children("Exports CSV or PDF", ["It exports CSV.", "It exports PDF."],
+                                              verbatim=False), "coverage or")
+        self.assertEqual(coverage.dropped("Exports CSV or PDF", ["It exports CSV.", "It exports PDF."]), "or")
+
+    def test_a_split_that_keeps_or_inside_one_fact_passes(self):
+        parent = "Exports CSV or PDF and runs on Linux"
+        self.assertIsNone(split.check_children(parent, ["Exports CSV or PDF", "runs on Linux"]))
+        self.assertIsNone(split.check_children(parent, ["It exports CSV or PDF.", "It runs on Linux."], verbatim=False))
+
+    def test_or_is_counted_with_multiplicity(self):
+        parent = "Runs on Linux or Windows and exports CSV or PDF"
+        self.assertEqual(split.check_children(parent, ["Runs on Linux or Windows", "exports CSV", "PDF"]), "coverage or")
+        self.assertEqual(split.check_children(parent, ["It runs on Linux or Windows.", "It exports CSV.", "It exports PDF."],
+                                              verbatim=False), "coverage or")
+        self.assertIsNone(split.check_children(parent, ["Runs on Linux or Windows", "exports CSV or PDF"]))
+
+    def test_or_is_matched_as_a_whole_word_in_any_case(self):
+        # "Or" at the start of a fact holds it; "for", "order" and "editor" never do
+        self.assertIsNone(split.check_children("Exports CSV or PDF and runs on Linux",
+                                               ["It exports CSV. Or PDF.", "It runs on Linux."], verbatim=False))
+        self.assertEqual(split.check_children("Exports CSV or PDF", ["It exports CSV for orders.", "The editor exports PDF."],
+                                              verbatim=False), "coverage or")
+
+    def test_the_other_joiners_stay_droppable(self):
+        for joiner in ("and", "but", "also", "while", "which", "that", "then"):
+            with self.subTest(joiner):
+                parent = f"the team builds houses {joiner} sells cars"
+                self.assertIsNone(split.check_children(parent, ["the team builds houses", "sells cars"]))
+                self.assertIsNone(split.check_children(parent, ["The team builds houses.", "The team sells cars."],
+                                                       verbatim=False))
+        self.assertNotIn("or", coverage.JOINERS)
+
+    def test_through_split_accept_the_claim_stays_whole(self):
+        run = selected_run(self.root, ["Exports CSV or PDF"])
+        self.assertEqual(self.split(run, C_001=["Exports CSV", "PDF"])[0], 0)
+        self.assertEqual(rows_of(run)[0].get("split"), "not split: coverage or")
+
+
 class Report(Base):
     """A1.4 and the Python half of "the Go and Python reports agree"."""
     PARENT_LINE = "ranking saw the parent claim, not its children"
