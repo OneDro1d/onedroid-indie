@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The two readers of an agent's answer no longer slow down on an answer full of unclosed braces.** A long run of
+  `{"a":` that never closed made them re-read the rest of the text at every brace (about 17 seconds for 100 KB); they now
+  read the answer once. Which answers they accept or refuse is unchanged.
+
 - **`onedroid doctor` no longer counts a tool call Claude Code refused before it ran as a record gap.** A call that
   Claude Code turned down (an Edit whose old text is not in the file, an MCP tool that is not loaded) and that no
   hook saw ran nothing, so nothing is missing: doctor shows it on its own line ("N tool call(s) refused by Claude

@@ -1300,16 +1300,8 @@ def holdout_report(path):
         raise Refusal("HOLDOUT_INVALID", "report: the file isn't UTF-8") from None
     if text.startswith("\ufeff"):
         raise Refusal("HOLDOUT_INVALID", "report: the file isn't UTF-8 JSON without a BOM")
-    reports, i = [], text.find("{")
-    while i != -1:
-        try:
-            found, end = JL.raw_decode(text, i)
-        except (ValueError, RecursionError):
-            i = text.find("{", i + 1)
-            continue
-        if isinstance(found, dict) and list(found) == ["rows"]:
-            reports.append(found)
-        i = text.find("{", end)  # an object found is skipped whole: one nested in it is never counted
+    # an object found is skipped whole: one nested in it is never counted
+    reports = [v for v in JL.top_level_objects(text) if isinstance(v, dict) and list(v) == ["rows"]]
     if len(reports) != 1:
         raise Refusal("HOLDOUT_INVALID", 'report: the answer must hold exactly one JSON object whose only key is "rows"; '
                                          f"it holds {len(reports)}")
