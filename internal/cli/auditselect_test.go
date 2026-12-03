@@ -62,14 +62,14 @@ func TestAuditTheDefaultIs25ClaimsOfHighImportance(t *testing.T) {
 func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 	e := acStart(t, "3 12", "claude", 0)
 	e.consent(t)
-	// the default: 25 x (1 + 11) + 5 for the page = 305
+	// the default: 25 x (1 + 12) = 325 at the least, 330 with the page observation charged
 	code, out, errs := audit(t, "", "https://example.com/", "--run", "c1")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
-	for _, want := range []string{"25 claim(s) x (1 quote check + 11 judged claim (price list)) = 300 credits",
+	for _, want := range []string{"25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits",
 		"plus 1 page observation x 5 credits each (price list) for match.text = 5 credits", "first 50 observations a day do not cost (then 0)",
-		"Total: at most 305 credits", "Evidence bytes kept: 0, no evidence bytes are kept"} {
+		"Total: at least 325 credits, 330 if the page observation is charged", "Evidence bytes kept: 0, no evidence bytes are kept"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the cost text lacks %q:\n%s", want, out)
 		}
@@ -79,7 +79,7 @@ func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 	}
 	// another maximum, a file (no page observation), and an unreadable price list
 	_, out, _ = audit(t, "", "https://example.com/", "--run", "c2", "--max", "10")
-	if !strings.Contains(out, "Total: at most 125 credits") {
+	if !strings.Contains(out, "Total: at least 130 credits, 135 if the page observation is charged") {
 		t.Errorf("--max 10:\n%s", out)
 	}
 	file := filepath.Join(e.project, "notes.md")
@@ -87,12 +87,12 @@ func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, out, _ = audit(t, "", "notes.md", "--run", "c3")
-	if !strings.Contains(out, "Total: at most 300 credits") || !strings.Contains(out, "no page observation (a local file has no live page)") {
+	if !strings.Contains(out, "Total: at least 325 credits;") ||!strings.Contains(out, "no page observation (a local file has no live page)") {
 		t.Errorf("a file:\n%s", out)
 	}
 	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) { return claimcheck.Prices{}, false }
 	_, out, _ = audit(t, "", "https://example.com/", "--run", "c4")
-	if !strings.Contains(out, "(price list unreadable, assumed)") || !strings.Contains(out, "Total: at most 305 credits") {
+	if !strings.Contains(out, "(price list unreadable, assumed)") || !strings.Contains(out, "Total: at least 325 credits, 330 if") {
 		t.Errorf("unreadable price list:\n%s", out)
 	}
 }
@@ -104,7 +104,7 @@ func TestAuditTheConsentQuestionStatesTheMostItCanCost(t *testing.T) {
 	if code != 2 || e.claudeRan() {
 		t.Fatalf("%d %s", code, errs)
 	}
-	if !strings.Contains(out, "Go ahead? The most this check can cost is 41 credits. [y/N] ") { // 3 x 12 + 5
+	if !strings.Contains(out, "Go ahead? This check costs at least 39 credits. [y/N] ") { // 3 x (1 + 12)
 		t.Fatalf("the question:\n%s", out)
 	}
 }
@@ -212,5 +212,33 @@ func TestAuditReportOfARunThatWasNeverRankedStillWorks(t *testing.T) {
 	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
 	if !strings.Contains(md, "claims: 3 (no ranking or selection was made: every listed claim is here)") || strings.Contains(md, "rank:") {
 		t.Errorf("report:\n%s", md)
+	}
+}
+
+// With the default 25 claims and the default --max-credits 300, 25 x (1 + 11) = 300 used to pass the ceiling; a judged claim
+// is at least 12, so the least the run costs is 25 x (1 + 12) = 325, which is over it.
+func TestAuditDefaultClaimCountIsOverTheDefaultCeilingAtTheLeastJudgedPrice(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	cfg := recorder.LoadConfig(e.store)
+	got := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false)
+	if got.total != 325 || got.total <= auditDefaultCredits {
+		t.Fatalf("total %d, want 325, over the default ceiling %d", got.total, auditDefaultCredits)
+	}
+	// the number the old price (11) gave, and the ceiling that passed it
+	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
+		return claimcheck.Prices{Judge: 11, JudgeKnown: true}, true
+	}
+	if old := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false); old.total != 300 {
+		t.Fatalf("with 11: %d", old.total)
+	}
+	// at the boundary: the most claims whose least cost fits the default ceiling is 23 (23 x 13 = 299), not 25
+	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
+		return claimcheck.Prices{Judge: 12, JudgeKnown: true}, true
+	}
+	if got := auditMaxCost(e.store, cfg, 23, auditDefaultCredits, "file", false); got.total != 299 || got.total > auditDefaultCredits {
+		t.Fatalf("23 claims: %d", got.total)
+	}
+	if got := auditMaxCost(e.store, cfg, 24, auditDefaultCredits, "file", false); got.total != 312 || got.total <= auditDefaultCredits {
+		t.Fatalf("24 claims: %d", got.total)
 	}
 }

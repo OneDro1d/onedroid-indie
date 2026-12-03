@@ -34,13 +34,22 @@ func TestJudgePriceReadsTheListWithoutAKeyAndLogsIt(t *testing.T) {
 		want       int
 		ok         bool
 	}{
-		// the shape the production witness served on 29 Nov 2026, cut down
-		{"the served list", `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10},{"rank":2,"id":"c/d","credits_per_run":10}]}`, 11, true},
-		{"the top rank, not the first listed", `{"check":1,"model_run":10,"models":[{"rank":2,"credits_per_run":30},{"rank":1,"credits_per_run":12}]}`, 13, true},
-		{"no models: model_run", `{"check":2,"model_run":10,"models":[]}`, 12, true},
-		{"no check", `{"model_run":10,"models":[{"rank":1,"credits_per_run":10}]}`, 0, false},
+		// the old shape (check, model_run, models; no unlisted_models): the top model's credits_per_run plus the default run fee 2
+		{"old shape", `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10},{"rank":2,"id":"c/d","credits_per_run":10}]}`, 12, true},
+		{"old shape, the top rank, not the first listed", `{"check":1,"model_run":10,"models":[{"rank":2,"credits_per_run":30},{"rank":1,"credits_per_run":12}]}`, 14, true},
+		{"old shape, no models: model_run", `{"check":2,"model_run":10,"models":[]}`, 12, true},
+		{"old shape, no check is no longer needed", `{"model_run":10,"models":[{"rank":1,"credits_per_run":10}]}`, 12, true},
+		// the current shape: min_per_run and run_fee, and no check line for a judged claim
+		{"min_per_run and run_fee", `{"check":1,"model_run":10,"models":[{"rank":1,"credits_per_run":10}],"unlisted_models":{"min_per_run":15,"run_fee":3}}`, 18, true},
+		{"run_fee missing: 2", `{"check":1,"model_run":10,"models":[{"rank":1,"credits_per_run":10}],"unlisted_models":{"min_per_run":10}}`, 12, true},
+		{"run_fee missing, listed_models has one", `{"model_run":10,"unlisted_models":{"min_per_run":10},"listed_models":{"run_fee":4}}`, 14, true},
+		{"unlisted run_fee wins over listed", `{"model_run":10,"unlisted_models":{"min_per_run":10,"run_fee":2},"listed_models":{"run_fee":4}}`, 12, true},
+		{"min_per_run missing: model_run", `{"model_run":11,"unlisted_models":{"run_fee":2}}`, 13, true},
+		{"min_per_run wins over the models' credits_per_run", `{"models":[{"rank":1,"credits_per_run":99}],"unlisted_models":{"min_per_run":10,"run_fee":2}}`, 12, true},
+		{"run_fee alone", `{"unlisted_models":{"run_fee":2}}`, 12, true},
+		{"nothing priced", `{"currency":"credits"}`, 0, false},
 		{"not JSON", `<html>`, 0, false},
-		{"a fraction", `{"check":1.5,"model_run":10}`, 0, false},
+		{"a fraction", `{"model_run":10.5,"unlisted_models":{"run_fee":2.5}}`, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var seen http.Header
@@ -72,12 +81,28 @@ func TestJudgePriceIsNotOKWhenTheListCannotBeRead(t *testing.T) {
 	}
 }
 
+// the price list as the witness served it on 3 Dec 2026, whole: a judged claim is max(10, ...) + run fee 2, so at least 12
+func TestJudgePriceOfTheLiveListIsTwelve(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("testdata", "price-list-2026-12-03.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := priceServer(t, 200, string(body), nil)
+	if got, ok := newClient(t, srv, t.TempDir()).JudgePrice(context.Background()); !ok || got != 12 {
+		t.Fatalf("got %d %v, want 12 true (min_per_run 10 + run_fee 2, no check line)", got, ok)
+	}
+	got, ok := ReadPrices(context.Background(), Options{URL: srv.URL + "/mcp", Home: t.TempDir()})
+	if !ok || got != (Prices{Judge: 12, JudgeKnown: true, Observation: 5, ObservationKnown: true}) {
+		t.Fatalf("got %+v %v", got, ok)
+	}
+}
+
 func TestReadPricesNeedsNoKeyAndGivesTheJudgeAndObservationPrices(t *testing.T) {
 	var seen http.Header
 	srv := priceServer(t, 200, `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10}]}`, &seen)
 	home := t.TempDir()
 	got, ok := ReadPrices(context.Background(), Options{URL: srv.URL + "/mcp", Home: home, Cmd: "audit", Version: "test"})
-	if !ok || got != (Prices{Judge: 11, JudgeKnown: true, Observation: 5, ObservationKnown: true}) {
+	if !ok || got != (Prices{Judge: 12, JudgeKnown: true, Observation: 5, ObservationKnown: true}) {
 		t.Fatalf("got %+v %v", got, ok)
 	}
 	if seen.Get("Authorization") != "" {
@@ -90,7 +115,7 @@ func TestReadPricesNeedsNoKeyAndGivesTheJudgeAndObservationPrices(t *testing.T) 
 	// a list with no observation price: the judge price is known, the observation price is not
 	srv2 := priceServer(t, 200, `{"check":1,"model_run":10}`, nil)
 	got, ok = ReadPrices(context.Background(), Options{URL: srv2.URL + "/mcp", Home: t.TempDir()})
-	if !ok || !got.JudgeKnown || got.ObservationKnown || got.Judge != 11 {
+	if !ok || !got.JudgeKnown || got.ObservationKnown || got.Judge != 12 {
 		t.Fatalf("got %+v %v", got, ok)
 	}
 	if _, ok := ReadPrices(context.Background(), Options{URL: "not a url"}); ok {

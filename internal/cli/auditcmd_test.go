@@ -62,10 +62,10 @@ exit `+string(rune('0'+claudeExit)))
 	}
 	t.Setenv("PATH", e.bin)
 	t.Chdir(e.project)
-	// the price list as the witness serves it: a judged claim 11, a page observation 5; never the real witness
+	// the price list as the witness serves it: a judged claim 12 (the least: 10 + run fee 2), a page observation 5; never the real witness
 	old := auditReadPrices
 	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
-		return claimcheck.Prices{Judge: 11, JudgeKnown: true, Observation: 5, ObservationKnown: true}, true
+		return claimcheck.Prices{Judge: 12, JudgeKnown: true, Observation: 5, ObservationKnown: true}, true
 	}
 	t.Cleanup(func() { auditReadPrices = old })
 	return e
@@ -412,7 +412,7 @@ func TestAuditAsksForConsentAndNeverAssumesYes(t *testing.T) {
 	if code != 0 || !e.claudeRan() {
 		t.Fatalf("yes: exit %d %q", code, errs)
 	}
-	if !strings.Contains(out, "Go ahead? The most this check can cost is 305 credits. [y/N] ") || recorder.LoadConfig(e.store).AuditConsent == "" {
+	if !strings.Contains(out, "Go ahead? This check costs at least 325 credits. [y/N] ") || recorder.LoadConfig(e.store).AuditConsent == "" {
 		t.Fatalf("the question was not asked or the consent not recorded:\n%s", out)
 	}
 	// recorded: the next run does not ask

@@ -270,7 +270,7 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 			outcome, finding, statement = "NOT_SUPPORTED", "quote-absent", "the quote is not in the source"
 		}
 	case "judge.supports":
-		credits = 11
+		credits = 12
 		finding, statement = "judged-supports", "the evidence supports: "+c.Statement
 		if c.Assertion == false {
 			finding, statement = "judged-contradicted", "the evidence contradicts: "+c.Statement
@@ -384,8 +384,8 @@ func awStart(t *testing.T, f *awFake, consent, key bool) *awEnv {
 	t.Setenv("VALOR_HOME", filepath.Join(home, "valor"))
 	f.t = t
 	if f.priceBody == "" && f.priceStatus == 0 {
-		// the production list's shape (29 Nov 2026), cut down: one judged claim = check 1 + the top model's 10
-		f.priceBody = `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10}]}`
+		// the production list's shape (3 Dec 2026), cut down: one judged claim = min_per_run 10 + run_fee 2, no check line
+		f.priceBody = `{"currency":"credits","check":1,"observation":5,"model_run":10,"models":[{"rank":1,"id":"a/b","credits_per_run":10}],"listed_models":{"pricing":"per claim: max(10, ...) + the run fee 2"},"unlisted_models":{"run_fee":2,"min_per_run":10}}`
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -1219,21 +1219,22 @@ func TestAuditWitnessARefusalStopsTheRestAndARerunFinishes(t *testing.T) {
 func TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything(t *testing.T) {
 	f := &awFake{}
 	e := awStart(t, f, true, true)
-	e.setSettings(t, auditSettings{MaxCredits: 25, Kind: "url"}) // 4 quotes + 2 judgements x 11 = 26
+	// 4 quotes + 2 judgements x 12 = 28; with the old 11 it was 26, so a ceiling of 26 or 27 used to pass and is now refused
+	e.setSettings(t, auditSettings{MaxCredits: 27, Kind: "url"})
 	if code := e.witness(t); code != 2 {
 		t.Fatalf("exit %d, want 2\n%s", code, e.stderr.String())
 	}
 	if len(f.tools()) != 0 {
 		t.Fatalf("calls were made: %v", f.tools())
 	}
-	if !strings.Contains(e.stdout.String(), "4 quote check(s) x 1 + 2 judged claim(s) x 11 (price list) = 26 credits") {
+	if !strings.Contains(e.stdout.String(), "4 quote check(s) x 1 + 2 judged claim(s) x 12 at the least (price list) = 28 credits at the least") {
 		t.Fatalf("the estimate is not printed:\n%s", e.stdout.String())
 	}
 	if _, err := os.Stat(filepath.Join(e.run, "witness.jsonl")); err == nil {
 		t.Fatal("witness.jsonl was written for a refused run")
 	}
 	// at the ceiling it goes
-	e.setSettings(t, auditSettings{MaxCredits: 26, Kind: "url"})
+	e.setSettings(t, auditSettings{MaxCredits: 28, Kind: "url"})
 	if code := e.witness(t); code != 0 {
 		t.Fatalf("at the ceiling: exit %d\n%s", code, e.stderr.String())
 	}
@@ -1243,7 +1244,7 @@ func TestAuditWitnessAnUnreadablePriceListIsAssumedAndSaid(t *testing.T) {
 	f := &awFake{priceStatus: 503}
 	e := awStart(t, f, true, true)
 	e.witness(t)
-	if !strings.Contains(e.stdout.String(), "x 11 (price list unreadable, assumed)") {
+	if !strings.Contains(e.stdout.String(), "x 12 at the least (price list unreadable, assumed)") {
 		t.Fatalf("estimate line: %s", e.stdout.String())
 	}
 }
