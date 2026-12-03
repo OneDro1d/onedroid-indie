@@ -165,6 +165,37 @@ class RankAccept(WithQuestions):
         plain = [{k: v for k, v in i.items() if k != "answers"} for i in a + b]
         self.assertEqual([i["id"] for i in rank.merge([plain[:3], plain[3:]])], ["A1", "B1", "A2", "A3", "B2"])
 
+    def test_the_questions_take_turns_best_claim_first(self):
+        # six medium claims answer question 1, two high ones question 2, one high one answers nothing
+        shard = [item(f"M{n}", "medium", [1]) for n in range(1, 7)]
+        shard += [item("H1", answers=[2]), item("H2", answers=[2]), item("H3", answers=[])]
+        got = [i["id"] for i in rank.merge([shard])]
+        # question 1's best, question 2's best, then each again; question 2 has nothing left after two rounds
+        self.assertEqual(got, ["M1", "H1", "M2", "H2", "M3", "M4", "M5", "M6", "H3"])
+
+    def test_a_claim_for_two_questions_is_taken_once_at_its_first_turn(self):
+        shard = [item("A", answers=[1, 2]), item("B", answers=[1]), item("C", "medium", [2]), item("D", "low", [])]
+        # turn 1 takes A (best for question 1), turn 2 takes C (A is gone), round two takes B
+        self.assertEqual([i["id"] for i in rank.merge([shard])], ["A", "C", "B", "D"])
+
+    def test_the_turns_go_across_shards_by_the_old_key(self):
+        a = [item("A1", answers=[1]), item("A2", answers=[2]), item("A3", "low", [])]
+        b = [item("B1", answers=[2]), item("B2", answers=[1]), item("B3", answers=[])]
+        # the old key of the high claims: B1 1/6, A1 .25, B2 .5, A2 .75, B3 5/6
+        # round 1: question 1 takes A1, question 2 takes B1; round 2: B2, then A2; then the rest
+        self.assertEqual([i["id"] for i in rank.merge([a, b])], ["A1", "B1", "B2", "A2", "B3", "A3"])
+
+    def test_without_questions_the_merge_is_what_it_was(self):
+        def row(cid, label):
+            return {"id": cid, "importance": label, "why": "w"}
+        a = [row("A1", "high"), row("A2", "medium"), row("A3", "high"), row("A4", "low")]
+        b = [row("B1", "medium"), row("B2", "high"), row("B3", "high")]
+        want = ["A1", "B2", "A3", "B3", "A2", "B1", "A4"]
+        self.assertEqual([i["id"] for i in rank.merge([a, b])], want)
+        # an answers key that is empty everywhere is no question either
+        empty = [[dict(i, answers=[]) for i in a], [dict(i, answers=[]) for i in b]]
+        self.assertEqual([i["id"] for i in rank.merge(empty)], want)
+
 
 class Select(WithQuestions):
     def test_a_claim_that_answers_a_question_is_selected_below_the_floor(self):
@@ -190,6 +221,25 @@ class Select(WithQuestions):
         run = self.ranked_plain()
         sel = self.select(run, "--max", "25", "--importance", "high")[1]
         self.assertEqual(sel["selected"], ["C-001", "C-002"])
+
+    def test_with_a_small_maximum_every_answered_question_still_gets_a_claim(self):
+        run = self.planned(9)
+        items = [item(f"C-00{n}", "medium", [1]) for n in range(1, 7)]
+        items += [item("C-007", answers=[2]), item("C-008", answers=[2]), item("C-009", answers=[])]
+        self.assertEqual(self.accept(run, items)[0], 0)
+        self.assertEqual([r["id"] for r in self.ranking(run)],
+                         ["C-001", "C-007", "C-002", "C-008", "C-003", "C-004", "C-005", "C-006", "C-009"])
+        sel = self.select(run, "--max", "5")[1]
+        self.assertEqual(sel["selected"], ["C-001", "C-007", "C-002", "C-008", "C-003"])
+        answers = {r["id"]: r["answers"] for r in self.ranking(run)}
+        self.assertTrue(any(2 in answers[i] for i in sel["selected"]))
+
+    def test_a_maximum_of_the_number_of_questions_gives_each_answered_question_a_claim(self):
+        run = self.planned(9, name="two")
+        items = [item(f"C-00{n}", "medium", [1]) for n in range(1, 7)]
+        items += [item("C-007", answers=[2]), item("C-008", answers=[2]), item("C-009", answers=[])]
+        self.assertEqual(self.accept(run, items)[0], 0)
+        self.assertEqual(self.select(run, "--max", "2")[1]["selected"], ["C-001", "C-007"])
 
     def ranked_plain(self):
         run = TR.listed_run(self.root, 3, name="plain")
