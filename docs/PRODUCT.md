@@ -386,20 +386,28 @@ Tests: `TestVerdictWrittenAtStop` (`internal/recorder/stopverdict_test.go:35`), 
 `internal/verdict`. The verdict only judges sentences it can check (tests pass, a command ran, committed,
 pushed); it says what it cannot see (last block above).
 
-**What the turn-end check reads of a command (v0.6.0).** The same code judges the sentences of B0 and B1. Source and
-tests are under each point.
-- **`go -C <dir> test` is a test run.** "The tests pass" is judged against it as against `go test`: go takes `-C dir` as
-  its first flag and it only changes the folder (`internal/verdict/runners.go:156`, `:295`). Test:
-  `TestGoTestAfterTheChdirFlagIsATestRun` (`internal/verdict/lastrun_runner_test.go`).
-- **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:50`,
-  `:77`; `internal/shellcmd/shellcmd.go:1060`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
+**What the turn-end check reads of a command (since v0.6.0).** The same code judges the sentences of B0 and B1. Source
+and tests are under each point.
+- **`go -C <dir> <cmd>` is read as `go <cmd>` run in that folder.** go takes `-C dir` as its first flag and it only
+  changes the folder. So `go -C <dir> test` is a test run, and "the tests pass" is judged against it as against
+  `go test`. One helper takes the flag off, in each of its spellings: `-C dir`, `--C dir`, `-C=dir` and `--C=dir`
+  (`internal/shellcmd/loose.go:51`). The test-run reader calls it (`internal/verdict/runners.go:285`). Tests:
+  `TestGoTestAfterTheChdirFlagIsATestRun` (`internal/verdict/lastrun_runner_test.go`),
+  `TestGoTestAfterEveryChdirSpellingIsATestRun` (`internal/verdict/gochdir_stage_test.go`).
+- **After v0.6.0 (issue #69), `go -C <dir> vet` is the vet stage**, as `go vet` is (`internal/verdict/stage.go:199`).
+  In `go test ./... && go -C <dir> vet ./...` that exits 1, the test output decides "the tests pass", as it does with
+  plain `go vet`. v0.6.0 itself left that sentence unproven. The same holds for `--C`, and for `go -C <dir> build`.
+  Tests: `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
+  (`internal/verdict/gochdir_stage_test.go`).
+- **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:78`;
+  `internal/shellcmd/shellcmd.go:1060`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
   Tests: `TestFindLooseSeesThroughGoChdir` (`internal/shellcmd/loose_test.go`), `TestFindSeesThroughGoChdir`
   (`internal/shellcmd/shellcmd_test.go`).
 - **Which flags mean "fewer tests than all" depends on the runner.** The lists are per runner (go, pytest, unittest,
   jest, vitest), so a flag that means something else for one runner is not read as narrowing it
-  (`internal/verdict/runners.go:26`; a runner not on the list keeps the shared list, `:41`). For `python -m unittest`,
+  (`internal/verdict/runners.go:28`; a runner not on the list keeps the shared list, `:43`). For `python -m unittest`,
   `-t` (the top folder) and `-s` do not narrow, while `-k`, `-p`/`--pattern`, named modules, classes or tests, and
-  discover's pattern (its second word) do (`runners.go:29`, `internal/verdict/selection.go:79`). jest and vitest keep
+  discover's pattern (its second word) do (`runners.go:31`, `internal/verdict/selection.go:79`). jest and vitest keep
   every filter spelling, `-t` included. Tests: `TestUnittestFlagsThatDoNotNarrowTheRun`,
   `TestUnittestNarrowingIsUnproven`, `TestNameFilterShortFlagStillNarrowsJestAndVitest`,
   `TestJestAndVitestFilterSpellingsStillNarrow`, `TestPytestPluginFlagDoesNotNarrowButItsFiltersDo`
@@ -410,11 +418,6 @@ tests are under each point.
   (`internal/verdict/claimcmds.go:366`, `:371`). Tests: `TestPrintedOkAfterAFailedRunIsContradicted`,
   `TestPrintedOkAfterAGoodRunIsSupported`, `TestPrintedNothingIsAboutTheOutputNotTheOutcome`
   (`internal/verdict/round13_printed_test.go`).
-- **Limit: a later `go -C <dir> vet` stage hides a test pass.** When the tests run first and `go -C <dir> vet` runs
-  after them in one call that exits 1 (`go test ./... && go -C <dir> vet ./...`), "the tests pass" stays unproven,
-  where plain `go vet` gives supported from the test output. The reader of a later stage looks at the word after `go`
-  and sees `-C` (`internal/verdict/stage.go:198`, `:251`; issue #69, open). The matching of a cited command above does
-  see through it.
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
@@ -1617,8 +1620,6 @@ Each is stated by the product or its docs, not found by this page.
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
-- **`go test ./... && go -C <dir> vet ./...` that exits 1 leaves "the tests pass" unproven** at the turn-end check,
-  where plain `go vet` gives supported (B1, issue #69).
 - **The split of a claim into facts reads words, not meaning,** and the cost line printed before an audit counts claims
   up to `--max`, not their facts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
