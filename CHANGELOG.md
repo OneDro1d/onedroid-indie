@@ -5,14 +5,17 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## Unreleased
 
 - **`onedroid audit` no longer under-estimates a claim judged by the witness's models. Fixes #86.** It counted such a claim as
-  11 credits (1 for a quote check plus 10 for the model). The witness's price list (read 3 Dec 2026) prices it per claim as
-  at least 10 credits plus a run fee of 2, so the least it costs is 12, and more when the models' reported cost is above
-  the 10-credit minimum. The estimate now takes the minimum and the run fee from the price list (12 on today's list; 12 when
-  the list cannot be read) and says it is a minimum: "x 12 at the least", "Total: at least 325 credits", and the consent
-  question "This check costs at least 325 credits". This matters for `--max-credits`: with the defaults, 25 claims were
-  estimated at 300 credits and passed `--max-credits 300`, though their least real cost is 325; they are now refused
-  until you raise the ceiling. A price list in the old shape (no per-claim minimum or run fee) is read as its old model
-  price plus the run fee 2.
+  11 credits (the price list's `check` 1 plus the top model's `credits_per_run` 10), on top of each claim's quote check. The
+  witness's price list (read 3 Dec 2026) prices it per claim as at least 10 credits plus a run fee of 2, says
+  `credits_per_run` is not charged, and adds no `check` line for it: so the least it costs is 12, and more when the models'
+  reported cost is above the 10-credit minimum. The estimate now takes the minimum and the run fee from the price list (12
+  on today's list; 12 when the list cannot be read) and says it is a minimum: "x 12 at the least", "Total: at least 325
+  credits", and the consent question "This check costs at least 325 credits". This matters for `--max-credits`: a run whose
+  real least cost was over the ceiling could pass it (25 claims were estimated at 300 against a least real cost of 325). A
+  price list in the old shape (no per-claim minimum or run fee) is read as its old model price plus the run fee 2.
+- **The default `--max-credits` is 325, was 300.** 300 fitted the default 25 claims only at the old, too low price; at the
+  least real price (25 x 13 = 325) the default run would have been refused by its own defaults. A run that costs more than
+  325 is still refused before anything is sent; `--max-credits N` sets your own ceiling.
 
 - **`onedroid doctor` no longer counts a tool call Claude Code refused before it ran as a record gap.** A call that
   Claude Code turned down (an Edit whose old text is not in the file, an MCP tool that is not loaded) and that no

@@ -887,7 +887,7 @@ witness at https://evidence.onedroid.ai/mcp.
 The claims, with the evidence that backs them, go on through the witness to AI models: commercial, publicly available
 or open-weight models, run by their makers or by hosting providers.
 Each check costs credits; the price list is at https://evidence.onedroid.ai/api/witness/price. You set a ceiling with
---max-credits (default 300), and nothing is sent when the estimate is over it.
+--max-credits (default 325), and nothing is sent when the estimate is over it.
 The witness keeps a record of each check, and you get a share link for it. The records are private unless you pass --public.
 ```
 
@@ -900,8 +900,10 @@ those figures (a test with the list's shape, not a new real run); the figure is 
 The least this check can cost, before it starts: 25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits, which the first 50 observations a day do not cost (then 0). Total: at least 325 credits, 330 if the page observation is charged; a judged claim costs more when its models' reported cost passes the minimum. ...
 ```
 
-With the default `--max-credits` 300, 25 claims that each have a quote check and a judged claim no longer pass: the witness
-step's estimate of their least cost, 325, is over it, and nothing is sent until you raise the ceiling (`onedroid audit <url|file> --max-credits 330`).
+The default `--max-credits` is 325: the default 25 claims, each with a quote check and a judged claim, at their least cost
+(25 x 13). It was 300, which fitted 25 claims only at the old, too low price; kept at 300, the default run would have been
+refused by its own defaults. A claim whose models cost more than the minimum raises the witness step's exact estimate, and
+nothing is sent when that is over the ceiling (raise it with `--max-credits N`).
 
 **One checkable statement per claim (3a), what the code checks.** The splitter proposes and the code decides. For each selected claim
 the splitter answers either no children (the claim is one part) or 2 to 8 spans of the claim. Source for each point is

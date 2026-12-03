@@ -215,30 +215,34 @@ func TestAuditReportOfARunThatWasNeverRankedStillWorks(t *testing.T) {
 	}
 }
 
-// With the default 25 claims and the default --max-credits 300, 25 x (1 + 11) = 300 used to pass the ceiling; a judged claim
-// is at least 12, so the least the run costs is 25 x (1 + 12) = 325, which is over it.
-func TestAuditDefaultClaimCountIsOverTheDefaultCeilingAtTheLeastJudgedPrice(t *testing.T) {
+// With the default 25 claims, a judged claim at its least price 12 makes the least the run costs 25 x (1 + 12) = 325. The
+// default --max-credits is that figure, so the default run fits its own default ceiling at the least price (300, the old
+// default, fitted only the old, too low price 11), and a run whose claims cost one credit more each is over it.
+func TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice(t *testing.T) {
+	if auditDefaultCredits != 325 {
+		t.Fatalf("default --max-credits %d, want 325", auditDefaultCredits)
+	}
 	e := acStart(t, "3 12", "claude", 0)
 	cfg := recorder.LoadConfig(e.store)
 	got := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false)
-	if got.total != 325 || got.total <= auditDefaultCredits {
-		t.Fatalf("total %d, want 325, over the default ceiling %d", got.total, auditDefaultCredits)
+	if got.total != 325 || got.total > auditDefaultCredits {
+		t.Fatalf("total %d, want 325, within the default ceiling %d", got.total, auditDefaultCredits)
 	}
-	// the number the old price (11) gave, and the ceiling that passed it
+	if got := auditMaxCost(e.store, cfg, 25, 300, "file", false); got.total <= 300 {
+		t.Fatalf("total %d is within the old default 300: the old default would have let it through", got.total)
+	}
+	// the number the old price (11) gave
 	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
 		return claimcheck.Prices{Judge: 11, JudgeKnown: true}, true
 	}
 	if old := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false); old.total != 300 {
 		t.Fatalf("with 11: %d", old.total)
 	}
-	// at the boundary: the most claims whose least cost fits the default ceiling is 23 (23 x 13 = 299), not 25
+	// one credit more per judged claim: over the default ceiling
 	auditReadPrices = func(recorder.Store, recorder.Config) (claimcheck.Prices, bool) {
-		return claimcheck.Prices{Judge: 12, JudgeKnown: true}, true
+		return claimcheck.Prices{Judge: 13, JudgeKnown: true}, true
 	}
-	if got := auditMaxCost(e.store, cfg, 23, auditDefaultCredits, "file", false); got.total != 299 || got.total > auditDefaultCredits {
-		t.Fatalf("23 claims: %d", got.total)
-	}
-	if got := auditMaxCost(e.store, cfg, 24, auditDefaultCredits, "file", false); got.total != 312 || got.total <= auditDefaultCredits {
-		t.Fatalf("24 claims: %d", got.total)
+	if got := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false); got.total != 350 || got.total <= auditDefaultCredits {
+		t.Fatalf("with 13: %d", got.total)
 	}
 }
