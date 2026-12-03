@@ -2,7 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.2 (3 Dec 2026)
+
+`brew install --cask OneDro1d/tap/onedroid` works on macOS again, the documented install commands are run on every
+release, and `onedroid audit` estimates a judged claim at its real least price. Linux and macOS, as before; on Windows,
+through WSL.
 
 - **The install commands are written down in one place and run on every release.** `docs/PRODUCT.md` has a new claim,
   A00, with the commands for `go install`, Homebrew and the checked release archive on Linux and macOS (and WSL on
@@ -56,6 +60,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   claim for each question; the report opens with "Your questions" (each question with its claims and their verdicts, the
   claims `--max` cut marked "not checked", or "not shown on these pages"), and without the flag the report says "no questions given:
   ranked by importance to a reader".
+
+Known: native Windows is still not supported (#38).
 
 ## v0.6.1 (3 Dec 2026)
 
