@@ -113,6 +113,20 @@ class UnheldContent(unittest.TestCase):
     def test_a_stop_word_the_facts_drop_is_no_drop(self):
         self.assertIsNone(CV.unheld_content("It is the fastest", ["Fastest here.", "Fastest there."]))
 
+    def test_a_stop_word_left_in_a_fact_never_holds_a_content_word(self):
+        # trilix review of #62: "off" stems to "of", "use" to "us", "inn" to "in"; the fact's stop word must not keep them
+        self.assertEqual(CV.unheld_content("It turns off tracking of users",
+                                           ["It turns tracking of users.", "It keeps users."]), "off")
+        self.assertEqual(CV.unheld_content("It lets us use exports and imports",
+                                           ["It lets us export.", "It lets us import."]), "use")
+        self.assertEqual(CV.unheld_content("It books an inn in Cork and a car",
+                                           ["It books a room in Cork.", "It books a car."]), "inn")
+        # the honest splits still pass
+        self.assertIsNone(CV.unheld_content("It turns off tracking of users",
+                                            ["It turns off tracking.", "The tracking is of users."]))
+        self.assertIsNone(CV.unheld_content("It books an inn in Cork and a car",
+                                            ["It books an inn in Cork.", "It books a car."]))
+
     def test_the_word_comes_back_as_the_claim_wrote_it(self):
         self.assertEqual(CV.unheld_content("Supports S3", ["It supports.", "It supports."]), "S3")
 
