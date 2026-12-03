@@ -125,7 +125,7 @@ The black box for Claude Code (records every session on this machine; nothing le
                                            decide claim by claim; signed with --key (never this machine's
                                            pass-list key); unsigned, the file is a claim, not a decision
   onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]
-                                           audit the claims a page or a file makes: Claude Code runs the bundled
+                                           check the claims a page or a file makes: Claude Code runs the bundled
                                            argus-claims plugin (needs python3 3.12 or newer and claude), which lists
                                            the claims and ranks them by importance; only the top ones are checked
                                            (default: high importance, at most 25; --max and --importance change it).

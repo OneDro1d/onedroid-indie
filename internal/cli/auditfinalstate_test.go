@@ -146,14 +146,14 @@ func TestASplitWithAFactNotShownIsUnprovenInTheReport(t *testing.T) {
 	md := e.finalReport(t)
 	c1 := finalSection(md, "C-001")
 	for _, want := range []string{
-		"- argus verdict: UNPROVEN (a fact not shown)\n",
-		"result: NOT shown (split into 2 facts; not shown: C-001.2 (CANNOT WITNESS))",
+		"- argus verdict: UNPROVEN (a part not shown)\n",
+		"result: NOT shown (split into 2 parts; not shown: C-001.2 (CANNOT WITNESS))",
 	} {
 		if !strings.Contains(c1, want) {
 			t.Errorf("C-001's section lacks %q:\n%s", want, c1)
 		}
 	}
-	if want := "UNPROVEN (a fact not shown) 1"; !strings.Contains(md, want) {
+	if want := "UNPROVEN (a part not shown) 1"; !strings.Contains(md, want) {
 		t.Errorf("totals lack %q:\n%s", want, md)
 	}
 	if strings.Contains(md, "EVIDENCED 1") {
@@ -171,7 +171,7 @@ func TestASplitWithEveryFactShownAndUnbrokenStaysEvidenced(t *testing.T) {
 	e.secondQuestion(t)
 	md := e.finalReport(t)
 	c1 := finalSection(md, "C-001")
-	for _, want := range []string{"- argus verdict: EVIDENCED\n", "result: shown, fact by fact"} {
+	for _, want := range []string{"- argus verdict: EVIDENCED\n", "result: shown, part by part"} {
 		if !strings.Contains(c1, want) {
 			t.Errorf("C-001's section lacks %q:\n%s", want, c1)
 		}

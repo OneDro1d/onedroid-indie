@@ -609,7 +609,7 @@ def parser():
     p.add_argument("answers", help='a JSON file: {"<shard>": {"ranking": [{"id", "importance", "why"}, ...]}}; when the run has '
                    'questions each item also has "answers", the numbers of the questions the claim answers')
     p.set_defaults(func=cmd_rank_accept)
-    p = sub.add_parser("split", help="one fact per claim: the splitter's shards, then its answers into claims.jsonl")
+    p = sub.add_parser("split", help="split each claim into parts, one checkable statement each: the splitter's shards, then its answers into claims.jsonl")
     splits = p.add_subparsers(dest="split_command", required=True)
     p = splits.add_parser("next", help="print one task per shard and write split/plan.json")
     p.add_argument("run")

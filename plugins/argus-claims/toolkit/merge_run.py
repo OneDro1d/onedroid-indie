@@ -36,7 +36,7 @@ NOT_STATED = "not stated by the publisher"
 # The gate: every report has these sections. Checked on the rendered text before anything is written. A heading is a
 # "## " line that is exactly the name, or the name and a parenthesis (the verdict sections explain themselves in one).
 REQUIRED_HEADINGS = ("CONTRADICTED", "NO EVIDENCE PUBLISHED", "EVIDENCED", NOT_A_FACT, NOT_FOR, LIMITS)
-SPLIT_HEADING = "Split claims (one fact per claim)"
+SPLIT_HEADING = "Split claims (into parts, one checkable statement each)"
 RANKING_SAW_PARENT = "Ranking saw the parent claim, not its children."  # internal/cli/auditreport.go says the same (a test keeps them equal)
 RENDER_HOOK = None  # test seam: a function of the report's lines, applied before the gate; None in use
 
@@ -152,7 +152,7 @@ def report(run_dir, low_rule="confidence-field"):
     def ruling(cid):
         return f"Ruled: {judge[cid].get('note', '')}"
 
-    out = [f"# Claims audit: {pub}'s own public claims against {pub}'s own public evidence ({date})", "",
+    out = [f"# Claims check: {pub}'s own public claims against {pub}'s own public evidence ({date})", "",
            f"**What this is.** A claims register for {pub} ({run['domain']}). A lister agent extracted every checkable claim from the sources below; a prove-it agent",
            "looked for the strongest evidence for each on the publisher's own public surfaces (the saved pages, the public repo when there is one, unauthenticated GETs); a",
            "disprove-it agent looked for contradictions on the same surfaces. Three verdicts only: **EVIDENCED** (an independent artefact on the publisher's own surfaces would be",
@@ -166,10 +166,10 @@ def report(run_dir, low_rule="confidence-field"):
     out += [f"| {w} | {shown.get(w, 0)} |" for w in columns]
     out += [f"| total | {len(rows)} |", ""]
     if kids:
-        out += [f"{len(rows)} claims, {len(facts)} facts checked. A split claim counts once; its facts are listed under it below.",
+        out += [f"{len(rows)} claims checked ({len(facts)} parts and claims checked: a split claim counts as its parts, which are listed under it below).",
                 RANKING_SAW_PARENT, ""]
     out += [
-            "By the lister's checkability class (A = checkable from the pages, B = needs outside evidence or live product access, C = value statement embedding a fact):",
+            "By the lister's checkability class (A = checkable from the pages, B = needs outside evidence or live product access, C = value statement embedding a checkable statement):",
             "", "| Class | " + " | ".join(columns) + " |", "|---" * (len(columns) + 1) + "|"]
     out += [f"| {cls} | " + " | ".join(str(by_class[cls].get(w, 0)) for w in columns) + " |" for cls in sorted(by_class)]
     out += ["", "## CONTRADICTED (fix these; each quotes both sides)", "", "| id | claim | contradiction (disprove pass) | refs |", "|---|---|---|---|"]
@@ -178,7 +178,7 @@ def report(run_dir, low_rule="confidence-field"):
         row = disprove[cid]
         if "children" in by_id[cid]:
             bad = [k for k in by_id[cid]["children"] if by_id.get(k, {}).get("verdict") == "CONTRADICTED"]
-            row = {"note": "a fact of it is contradicted: " + ", ".join(bad)}
+            row = {"note": "a part of it is contradicted: " + ", ".join(bad)}
         note = (f"⚠️ {disputed[cid]} " if cid in disputed else "") + row.get("note", "")
         if cid in low and cid not in ruled:
             note += " (low-confidence contradiction, not for the witness's judge)"
@@ -187,7 +187,7 @@ def report(run_dir, low_rule="confidence-field"):
     for cid in of("NO EVIDENCE PUBLISHED"):
         why = ruling(cid) if cid in ruled else f"{_why(prove[cid], disprove[cid])}. P: {prove[cid].get('note', '')} D: {disprove[cid].get('note', '')}"
         if "children" in by_id[cid]:
-            why = f"not every fact is shown; the first not shown: {by_id[cid]['not_shown']}"
+            why = f"not every part is shown; the first not shown: {by_id[cid]['not_shown']}"
         owner = prove[cid].get("owner") or DEFAULT_OWNER
         out.append(f"| {cid} | {claims[cid]['checkability']} | {_esc(claims[cid]['claim'])} | {_esc(owner)} | {_esc(why)} |")
     if counts[V.PRIVATE]:
@@ -197,16 +197,16 @@ def report(run_dir, low_rule="confidence-field"):
     for cid in of("EVIDENCED"):
         note = ruling(cid) if cid in ruled else prove[cid].get("note", "")
         if "children" in by_id[cid]:
-            note = "every fact is evidenced: " + ", ".join(by_id[cid]["children"])
+            note = "every part is evidenced: " + ", ".join(by_id[cid]["children"])
         if cid in partial:
             clauses = prove[cid].get("uncovered") or []
             note += (f" (evidenced in part, not for the witness's judge; no evidence for: {'; '.join(clauses)})"
                      if clauses else " (evidenced in part, not for the witness's judge; see the note)")
         out.append(f"| {cid} | {_esc(claims[cid]['claim'])} | {_esc(note)} | {_refs(prove[cid].get('refs') or [], 3)} |")
     if kids or any(c.get("split") for c in claims.values()):
-        out += ["", f"## {SPLIT_HEADING}", "", RANKING_SAW_PARENT + " A claim is split into facts after ranking and selection, before any check; a fact is a span of the claim's own words.", ""]
+        out += ["", f"## {SPLIT_HEADING}", "", RANKING_SAW_PARENT + " A claim is split into parts after ranking and selection, before any check; a part is a span of the claim's own words.", ""]
         if kids:
-            out += ["| id | claim or fact | verdict |", "|---|---|---|"]
+            out += ["| id | claim or part | verdict |", "|---|---|---|"]
             for r in rows:
                 if "children" in r:
                     out.append(f"| {r['id']} | {_esc(claims[r['id']]['claim'])} | {r['verdict']} |")
@@ -237,7 +237,7 @@ def report(run_dir, low_rule="confidence-field"):
             "- A claim repeated on several pages is one claim and counts as restated, never as evidence.",
             "- The prove pass may grade an artefact that lives outside the pages (a repo path, a live endpoint); those are listed in the EVIDENCED refs so a reader can check without the pages.",
             "- Not covered: anything outside the sources above, anything behind a sign-in.",
-            "- The verdict words are deliberate: nothing here says true or false. Outside evidence would be a second audit.",
+            "- The verdict words are deliberate: nothing here says true or false. Outside evidence would be a second check.",
             "", f"## {LIMITS}", "",
             f"- Read: the {len(src_rows)} page(s) listed under Sources, as fetched on {date}, and the public repo when there is one. "
             "Not read: pages behind a sign-in, pages in other languages than the ones fetched, and pages outside the source list. "

@@ -89,13 +89,13 @@ func (b breakerRow) red() bool { return b.Question == "yes" && b.NotShown != nil
 func (b breakerRow) line() string {
 	switch {
 	case b.red():
-		return fmt.Sprintf("RED: the witness said yes, and %s found a fact the evidence does not show: %q. %s", b.who(), *b.NotShown, b.Note)
+		return fmt.Sprintf("RED: the witness said yes, and %s found a part the evidence does not show: %q. %s", b.who(), *b.NotShown, b.Note)
 	case b.Question == "yes":
-		return b.who() + " found every fact of the claim shown by the evidence (" + strings.Join(b.Facts, "; ") + ")."
+		return b.who() + " found every part of the claim shown by the evidence (" + strings.Join(b.Facts, "; ") + ")."
 	case b.NotShown != nil:
 		return fmt.Sprintf("the witness could not tell; what is missing, as %s names it: %q. %s", b.who(), *b.NotShown, b.Note)
 	}
-	return "the witness could not tell, and " + b.who() + " found every fact shown: a person should look at it (" + strings.Join(b.Facts, "; ") + ")."
+	return "the witness could not tell, and " + b.who() + " found every part shown: a person should look at it (" + strings.Join(b.Facts, "; ") + ")."
 }
 
 // breakerNodes is the second question's part of a claim: its answer to the current record first, then any to earlier ones.
@@ -140,5 +140,5 @@ func (d *reportData) breakerTotals() string {
 	if yes+missing == 0 {
 		return ""
 	}
-	return fmt.Sprintf("second question (another agent, another model): %d yes answer(s) asked, %d red (a fact the evidence does not show); %d can't-tell answer(s) asked, %d with what is missing named", yes, red, missing, named)
+	return fmt.Sprintf("second question (another agent, another model): %d yes answer(s) asked, %d red (a part the evidence does not show); %d can't-tell answer(s) asked, %d with what is missing named", yes, red, missing, named)
 }

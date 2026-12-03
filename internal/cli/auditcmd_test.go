@@ -412,7 +412,7 @@ func TestAuditAsksForConsentAndNeverAssumesYes(t *testing.T) {
 	if code != 0 || !e.claudeRan() {
 		t.Fatalf("yes: exit %d %q", code, errs)
 	}
-	if !strings.Contains(out, "Go ahead? The most this audit can cost is 305 credits. [y/N] ") || recorder.LoadConfig(e.store).AuditConsent == "" {
+	if !strings.Contains(out, "Go ahead? The most this check can cost is 305 credits. [y/N] ") || recorder.LoadConfig(e.store).AuditConsent == "" {
 		t.Fatalf("the question was not asked or the consent not recorded:\n%s", out)
 	}
 	// recorded: the next run does not ask
