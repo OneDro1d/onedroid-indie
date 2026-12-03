@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid doctor` no longer counts a tool call Claude Code refused before it ran as a record gap.** A call that
+  Claude Code turned down (an Edit whose old text is not in the file, an MCP tool that is not loaded) and that no
+  hook saw ran nothing, so nothing is missing: doctor shows it on its own line ("N tool call(s) refused by Claude
+  Code before they ran (not gaps)") and writes nothing into the record. It counts as refused only when its result is
+  an error, starts with `<tool_use_error>`, and Claude Code's own result line says "Error: " but not "Error: Exit
+  code". A call that ran and has no hook event is still a gap, even when it printed the tag.
 - **The claims check is worded as a check, not a certification.** The report is titled "Claims check" (Markdown
   heading and HTML title), its totals line says "N claims checked (M parts and claims checked: a split claim counts as
   its parts, which are listed under it)" instead of calling checked claims facts, a statement a claim was split into
