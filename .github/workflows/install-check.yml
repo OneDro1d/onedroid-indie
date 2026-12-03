@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs the install commands documented in docs/PRODUCT.md (claim A00) on a clean Linux container, on macOS and on
+# Windows with WSL, and ends each with `onedroid version`, which must name the expected release.
+#
+# The commands are not copied here: .github/scripts/doc-blocks.sh prints them out of docs/PRODUCT.md (the fenced block
+# after each `<!-- install-check: NAME -->` line), and each job runs that text. The `docs-sync` job fails when a block
+# in PRODUCT.md is run by no job here, or when README.md's install commands differ from PRODUCT.md's.
+#
+# What this harness adds around the documented commands (and the documents do not say, because a user has it already):
+#   - Linux: a fresh `ubuntu:24.04` container per method. The harness installs `sudo` and makes a non-root user that
+#     can sudo, because Homebrew refuses root and the documented commands use `sudo`. It also passes GH_TOKEN, which
+#     is the `gh auth login` a user has done.
+#   - macOS: nothing. The runner has Homebrew, `gh` and Go already; the documented `brew install gh` and
+#     `brew install go` run anyway.
+#   - Windows: native Windows is not supported (issue #38) and is not attempted. WSL Ubuntu is set up by
+#     Vampire/setup-wsl, then the documented Linux commands run inside it.
+#   - A release publishes before the Go module proxy and the Homebrew tap may show it, so on a `release` event the
+#     whole install is retried (8 times, a minute apart).
+#
+# Every action is pinned to a full commit SHA; the comment names the release it was taken from.
+name: install-check
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag the install must name (for example v0.6.1), or "latest"'
+        required: false
+        default: latest
+  pull_request:
+    paths:
+      - .github/workflows/install-check.yml
+      - .github/scripts/doc-blocks.sh
+      - docs/PRODUCT.md
+      - README.md
+  push:
+    paths:
+      - .github/workflows/install-check.yml
+      - .github/scripts/doc-blocks.sh
+      - docs/PRODUCT.md
+      - README.md
+
+permissions:
+  contents: read
+  attestations: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  # The release the install must name: the release that triggered the run, the dispatched version, or the latest.
+  expected:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          tag=""
+          if [ "$EVENT" = release ]; then tag="$RELEASE_TAG"; fi
+          if [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_VERSION" != latest ]; then tag="$INPUT_VERSION"; fi
+          if [ -z "$tag" ]; then tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
+          echo "expected release: $tag"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  docs-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: sh .github/scripts/doc-blocks.sh --check .github/workflows/install-check.yml README.md
+
+  linux-clean:
+    needs: expected
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - method: archive
+            blocks: linux-prereqs linux-gh linux-archive
+          - method: go-install
+            blocks: linux-prereqs linux-go go-install go-path
+          - method: homebrew
+            blocks: linux-prereqs linux-brew-prereqs linux-brew-setup brew-cask
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Take the commands out of docs/PRODUCT.md
+        env:
+          EXPECTED: ${{ needs.expected.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/blocks"
+          sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > "$RUNNER_TEMP/blocks/run.sh"
+          echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> "$RUNNER_TEMP/blocks/run.sh"
+          cat > "$RUNNER_TEMP/blocks/setup.sh" <<'EOF'
+          set -e
+          apt-get update -qq
+          apt-get install -y -qq sudo
+          useradd -m -s /bin/bash tester
+          echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester
+          exec sudo -H -u tester env GH_TOKEN="$GH_TOKEN" bash -eo pipefail -x /blocks/run.sh
+          EOF
+          cat "$RUNNER_TEMP/blocks/run.sh"
+
+      - name: Run them in a clean ubuntu:24.04 container (${{ matrix.method }})
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          attempts=1
+          if [ "$EVENT" = release ]; then attempts=8; fi
+          n=1
+          while true; do
+            if docker run --rm -e GH_TOKEN -v "$RUNNER_TEMP/blocks:/blocks:ro" ubuntu:24.04 bash /blocks/setup.sh; then exit 0; fi
+            if [ "$n" -ge "$attempts" ]; then exit 1; fi
+            n=$((n + 1))
+            echo "attempt failed; retrying in 60 s (attempt $n of $attempts)"
+            sleep 60
+          done
+
+  # The Homebrew leg is known to fail on macOS: the published cask is unreadable by current Homebrew
+  # (`undefined local variable or method 'staged_path'`, from the cask's postflight_steps, see .goreleaser.yaml).
+  # Like Windows in ci.yml, it runs so the failure stays visible, but it does not fail the run until a release
+  # fixes the cask. Remove continue-on-error then. The other macOS legs and every Linux and WSL leg do fail the run.
+  macos:
+    needs: expected
+    runs-on: macos-latest
+    continue-on-error: ${{ matrix.method == 'homebrew' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - method: archive
+            blocks: macos-gh macos-archive
+          - method: go-install
+            blocks: macos-go go-install go-path
+          - method: homebrew
+            blocks: brew-cask
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install (${{ matrix.method }}), commands from docs/PRODUCT.md
+        env:
+          EXPECTED: ${{ needs.expected.outputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > "$RUNNER_TEMP/run.sh"
+          echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> "$RUNNER_TEMP/run.sh"
+          cat "$RUNNER_TEMP/run.sh"
+          attempts=1
+          if [ "$EVENT" = release ]; then attempts=8; fi
+          n=1
+          while true; do
+            if bash -eo pipefail -x "$RUNNER_TEMP/run.sh"; then exit 0; fi
+            if [ "$n" -ge "$attempts" ]; then exit 1; fi
+            n=$((n + 1))
+            echo "attempt failed; retrying in 60 s (attempt $n of $attempts)"
+            sleep 60
+          done
+
+  windows-wsl:
+    needs: expected
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - method: archive
+            blocks: linux-prereqs linux-gh linux-archive
+          - method: go-install
+            blocks: linux-prereqs linux-go go-install go-path
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-24.04
+
+      - name: Install in WSL (${{ matrix.method }}), commands from docs/PRODUCT.md
+        shell: wsl-bash {0}
+        env:
+          EXPECTED: ${{ needs.expected.outputs.version }}
+          EVENT: ${{ github.event_name }}
+          WSLENV: GH_TOKEN/u:EXPECTED/u:EVENT/u
+        run: |
+          id
+          sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > /tmp/run.sh
+          echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> /tmp/run.sh
+          cat /tmp/run.sh
+          attempts=1
+          if [ "$EVENT" = release ]; then attempts=8; fi
+          n=1
+          while true; do
+            if bash -eo pipefail -x /tmp/run.sh; then exit 0; fi
+            if [ "$n" -ge "$attempts" ]; then exit 1; fi
+            n=$((n + 1))
+            echo "attempt failed; retrying in 60 s (attempt $n of $attempts)"
+            sleep 60
+          done

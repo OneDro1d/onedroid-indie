@@ -16,9 +16,19 @@ Twelve questions to ask before you install it, each answered with where to check
 
 ## Install
 
+With Go 1.24 or newer:
+
+<!-- install-check: go-install -->
 ```sh
-go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest   # Go 1.24 or newer
-brew install --cask OneDro1d/tap/onedroid                            # macOS, Linux
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest
+```
+
+`go install` puts `onedroid` in `$(go env GOPATH)/bin`, usually `~/go/bin`: add it to your `PATH` if needed.
+With Homebrew (macOS, Linux):
+
+<!-- install-check: brew-cask -->
+```sh
+brew install --cask OneDro1d/tap/onedroid
 ```
 
 Linux and macOS. Native Windows is not supported yet (many tests still fail there); on Windows,
@@ -31,8 +41,10 @@ and check it. Every release has a `checksums.txt` and a GitHub artifact attestat
 gh attestation verify <file> --repo OneDro1d/onedroid-indie
 ```
 
-proves the file was built by this repository's release workflow. `go install` puts `onedroid` in
-`$(go env GOPATH)/bin`, usually `~/go/bin`: add it to your `PATH` if needed.
+proves the file was built by this repository's release workflow. The full steps for each method (download
+the right archive, check it, put `onedroid` on your `PATH`, Go and Homebrew prerequisites on Linux, WSL) are in
+[docs/PRODUCT.md](docs/PRODUCT.md#a00-indie-installs-on-linux-and-macos-with-go-install-homebrew-or-a-checked-release-archive-on-windows-it-runs-in-wsl),
+and a workflow runs them on every release. Then `onedroid version`.
 
 ## See it work first: three scenarios
 

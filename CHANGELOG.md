@@ -4,6 +4,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The install commands are written down in one place and run on every release.** `docs/PRODUCT.md` has a new claim, A00, with the commands for `go install`, Homebrew and the checked release archive on Linux and macOS (and WSL on Windows), and the `install-check` workflow runs those same commands on a clean Linux container, macOS and Windows with WSL, ending each with `onedroid version`.
 - **`onedroid doctor` no longer counts a tool call Claude Code refused before it ran as a record gap.** A call that
   Claude Code turned down (an Edit whose old text is not in the file, an MCP tool that is not loaded) and that no
   hook saw ran nothing, so nothing is missing: doctor shows it on its own line ("N tool call(s) refused by Claude
