@@ -235,8 +235,9 @@ def content_words(text):
 
 def unheld_content(parent, children):
     """The first content word of `parent` (as written) that the children hold fewer times than the parent has it, else
-    None. Held means the same stem (see stem): tense and plural may change, a synonym is another word."""
-    held = Counter(stem(w) for child in children for w in words(child))
+    None. Held means the same stem (see stem): tense and plural may change, a synonym is another word. A STOP word of a
+    fact holds nothing: "of" never keeps "off", "us" never keeps "use"."""
+    held = Counter(stem(w) for child in children for w in words(child) if w.lower() not in STOP)
     seen = Counter()
     for word in content_words(parent):
         key = stem(word)
