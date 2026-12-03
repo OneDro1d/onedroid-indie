@@ -11,6 +11,7 @@ meaning. A text within the limit is handed to the json module unchanged.
 
 import json
 import re
+import sys
 
 # Why 4000: deep enough for any JSON a person or this toolkit writes (the toolkit's own caps are 100 levels, and 2000 levels
 # must still parse), and below the point (somewhere between 5000 and 20000 levels) where Python 3.12's own parser gives up,
@@ -75,7 +76,12 @@ _LITERALS = ("-Infinity", "Infinity", "NaN", "null", "true", "false")
 
 
 def _scalar_end(text, i):
-    """The index after the string, number or literal at text[i], or -1 when none starts there."""
+    """The index after the string, number or literal at text[i], or -1 when none starts there.
+
+    An integer longer than Python's integer digit limit is no value either: json reads an integer with int(), which
+    refuses it, so the read fails here as raw_decode would. Without this, every object enclosing such an integer would be
+    a valid read, and raw_decode would fail at each of them after reading down to the same number. A number with a
+    fraction or an exponent is read with float(), which has no such limit."""
     if text.startswith('"', i):
         m = _STRING.match(text, i)
         return m.end() if m else -1
@@ -83,7 +89,13 @@ def _scalar_end(text, i):
         if text.startswith(lit, i):
             return i + len(lit)
     m = _NUMBER.match(text, i)
-    return m.end() if m else -1
+    if not m:
+        return -1
+    num = m.group()
+    limit = sys.get_int_max_str_digits()
+    if limit and len(num.lstrip("-")) > limit and not any(c in num for c in ".eE"):
+        return -1
+    return m.end()
 
 
 def _spans(text, start, spans):
@@ -158,9 +170,9 @@ def top_level_objects(text):
     object inside a failed span is still found). The answer is that of calling raw_decode at each of those "{" in turn, in
     time linear in len(text): raw_decode is called only where one read of the text (_spans) has found a valid object, so a
     start json would fail on costs nothing, and a read that fails deep inside a chain of unclosed objects is not repeated
-    at each "{" of the chain. _spans raises nothing, so no failed json scan builds its line-and-column error; the one
-    raw_decode that can still fail on a valid read is a number past Python's integer digit limit, which takes thousands
-    of characters each time. A value nested deeper than MAX_DEPTH is not found (RecursionError in raw_decode, as ever)."""
+    at each "{" of the chain. _spans raises nothing, so no failed json scan builds its line-and-column error, and it
+    fails on an integer past Python's integer digit limit just as raw_decode does (_scalar_end), so no raw_decode is
+    started that will fail. A value nested deeper than MAX_DEPTH is not found (RecursionError in raw_decode, as ever)."""
     spans = {}
     i = text.find("{")
     while i != -1:

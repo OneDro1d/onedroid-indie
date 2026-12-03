@@ -127,6 +127,12 @@ class ReportScansStayLinear(unittest.TestCase):
     def test_many_bad_strings_and_numbers_far_along(self):
         self.check('{"a": "\\x"} {"a": 01} {"a": -} ' * 20000 + ' {"rows": []}', limit=1)
 
+    # One integer past Python's integer digit limit, deep inside a chain of objects: json refuses it, and each object of
+    # the chain must not be a start that reads down to it again (3600 objects times the text's length).
+    def test_an_over_long_integer_inside_a_long_chain_of_objects(self):
+        k = 3600
+        self.check(('{"p": "' + "x" * 160 + '", "a": ') * k + "1" * 4400 + "}" * k + ' {"rows": []}', limit=1)
+
 
 def old_scan(text):
     """The scan the report readers used to make: raw_decode at every "{" they reach, one try each."""
@@ -185,6 +191,12 @@ class TopLevelObjects(unittest.TestCase):
         '{"a":[{"rows": []} {"rows": [3]}]}',
         '{"a":{"b":{"c":{"rows":[]}}}}',
         '{"rows": [' + "1" * 5000 + "]}",
+        '{"a": {"b": {"rows": [' + "1" * 4300 + ']}}} {"rows": []}',
+        '{"a": {"b": {"rows": [' + "1" * 4301 + ']}}} {"rows": []}',
+        '{"a": {"b": {"rows": [-' + "1" * 4301 + ']}}} {"rows": []}',
+        '{"a": {"b": {"rows": [' + "1" * 5000 + 'e1]}}} {"rows": []}',
+        '{"a": {"b": {"rows": [' + "1" * 5000 + '.5]}}} {"rows": []}',
+        '{"a": {"b": {"rows": [1.' + "0" * 5000 + ']}}} {"rows": []}',
         '{"rows": [' + "[" * 3000 + "]" * 3000 + "]}",
         '{"rows": [' + "[" * 4001 + "]" * 4001 + "]} {\"rows\": []}",
         '{"a":' * 4001 + "1" + "}" * 4001 + ' {"rows": []}',
