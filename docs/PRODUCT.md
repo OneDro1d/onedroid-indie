@@ -390,14 +390,15 @@ pushed); it says what it cannot see (last block above).
 and tests are under each point.
 - **`go -C <dir> <cmd>` is read as `go <cmd>` run in that folder.** go takes `-C dir` as its first flag and it only
   changes the folder. So `go -C <dir> test` is a test run, and "the tests pass" is judged against it as against
-  `go test`. One helper takes the flag off, in each of its spellings: `-C dir`, `--C dir`, `-C=dir` and `--C=dir`
-  (`internal/shellcmd/loose.go:51`). The test-run reader calls it (`internal/verdict/runners.go:285`). Tests:
-  `TestGoTestAfterTheChdirFlagIsATestRun` (`internal/verdict/lastrun_runner_test.go`),
-  `TestGoTestAfterEveryChdirSpellingIsATestRun` (`internal/verdict/gochdir_stage_test.go`).
-- **After v0.6.0 (issue #69), `go -C <dir> vet` is the vet stage**, as `go vet` is (`internal/verdict/stage.go:199`).
-  In `go test ./... && go -C <dir> vet ./...` that exits 1, the test output decides "the tests pass", as it does with
-  plain `go vet`. v0.6.0 itself left that sentence unproven. The same holds for `--C`, and for `go -C <dir> build`.
-  Tests: `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
+  `go test` (`internal/verdict/runners.go:285`). Test: `TestGoTestAfterTheChdirFlagIsATestRun`
+  (`internal/verdict/lastrun_runner_test.go`).
+- **After v0.6.0 (issue #69), one helper reads the flag everywhere**, in each of its spellings: `-C dir`, `--C dir`,
+  `-C=dir` and `--C=dir` (`internal/shellcmd/loose.go:51`). The test-run reader calls it (`runners.go:285`), and so does
+  the stage reader (`internal/verdict/stage.go:199`). v0.6.0's test-run reader took only `-C dir` and `-C=dir`. So
+  `go -C <dir> vet` is the vet stage, as `go vet` is. In `go test ./... && go -C <dir> vet ./...` that exits 1, the test
+  output decides "the tests pass", as it does with plain `go vet`. v0.6.0 itself left that sentence unproven. The same
+  holds for `go -C <dir> build`. Tests: `TestGoTestAfterEveryChdirSpellingIsATestRun`,
+  `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
   (`internal/verdict/gochdir_stage_test.go`).
 - **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:78`;
   `internal/shellcmd/shellcmd.go:1060`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
