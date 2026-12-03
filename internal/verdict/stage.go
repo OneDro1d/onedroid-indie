@@ -196,8 +196,8 @@ func knownNonTestStage(words []string) bool {
 		"gofmt", "goimports", "golangci-lint", "staticcheck", "git", "docker", "docker-compose", "kubectl", "helm", "terraform", "rustfmt":
 		return true
 	case "go":
-		if len(words) > 1 {
-			switch words[1] {
+		if w := shellcmd.WithoutGoChdir(words); len(w) > 1 { // `go -C dir vet ./...` is the vet stage
+			switch w[1] {
 			case "build", "vet", "fmt", "install", "generate", "mod", "get", "clean", "env", "version":
 				return true
 			}
