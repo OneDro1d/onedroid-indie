@@ -1889,7 +1889,7 @@ agent, which fixes the claims by itself, at most twice per prompt. A developer w
 marks and nothing is sent back.
 
 Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:93` (the `systemMessage`), `internal/cli/audit.go:121` (`auditTurn`).
-Tests: as B0 (`TestStopAuditMarksAndSendsBack`, `internal/cli/audit_test.go`).
+Tests: as B0 (`TestStopAuditMarksAndSendsBack`, `internal/cli/audit_test.go:122`).
 
 ### T8. Each commit carries its own author's `Valor:` line, and `onedroid report` on the shared repository totals everyone's commits per ticket and per model, with the author in `--csv` and `--json`.
 
@@ -1931,8 +1931,8 @@ the author is in the CSV and JSON rows, and `git log --format='%an | %s'` shows 
 reads the commits this clone has, so a developer pulls first. A commit made before the opt-in commit has no line
 (the report says "4 commit(s), 2 with 'Valor:' lines"). List prices, not a bill (C2).
 
-Source: `internal/valorline/valorline.go:63`, `internal/report/report.go:25,34` (the `Author` field), `:87`, `:318` (`CSVHeader`).
-Tests: `TestScenarioAmend` and `TestScenarioReportCSV` (`internal/cli/scenario_test.go:79,543`), `TestReportByCommit`
+Source: `internal/valorline/valorline.go:63`, `internal/report/report.go:25,34` (the `Author` field), `internal/report/report.go:87`, `internal/report/report.go:318` (`CSVHeader`).
+Tests: `TestScenarioAmend` and `TestScenarioReportCSV` (`internal/cli/scenario_test.go:79,548`), `TestReportByCommit`
 (`internal/cli/reportby_test.go:60`).
 
 ### T9. Each developer's dashboard (`onedroid ui`) and `onedroid doctor` run on their own machine and look only at their own home.
@@ -1985,7 +1985,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:507-514` (`init --uninstall`), `internal/recorder/claude.go:229-330` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:507-514` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none
