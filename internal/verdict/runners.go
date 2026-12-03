@@ -211,7 +211,9 @@ func makeTargets(args []string) (targets []string, noRun bool) {
 	// (GNU make: `make -l test vet` runs test and vet, `make -j 4 build` runs build).
 	optionalShort := "jl"
 	optionalLong := map[string]bool{"jobs": true, "load-average": true, "max-load": true}
-	numberNext := func(i int) bool { return i+1 < len(args) && args[i+1] != "" && args[i+1][0] >= '0' && args[i+1][0] <= '9' }
+	numberNext := func(i int) bool {
+		return i+1 < len(args) && args[i+1] != "" && args[i+1][0] >= '0' && args[i+1][0] <= '9'
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
