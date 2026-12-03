@@ -11,6 +11,8 @@ run a command that sends it, or turn on the optional claim witness check, which 
 with the files and command outputs it cites to the witness.
 
 What it does, claim by claim, with the command to check each one: [docs/PRODUCT.md](docs/PRODUCT.md).
+Twelve questions to ask before you install it, each answered with where to check:
+[docs/QUESTIONS.md](docs/QUESTIONS.md).
 
 ## Install
 
