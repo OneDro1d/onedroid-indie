@@ -24,6 +24,7 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 import corpus as C  # noqa: E402
 import fetch as F  # noqa: E402
@@ -91,7 +92,7 @@ def preflight(run_arg):
     if not found:
         raise Refusal("RUN_NOT_FOUND", f"{run_arg}: no run.json; run init first")
     try:
-        meta = json.loads(path.read_text(encoding="utf-8"))
+        meta = JL.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         meta = None
     if not isinstance(meta, dict):
@@ -122,7 +123,7 @@ def read_json(path, what, code):
     except OSError:
         raise Refusal(code, f"{what}: the file can't be read") from None
     try:
-        return data, json.loads(data.decode("utf-8"))
+        return data, JL.loads(data.decode("utf-8"))
     except (ValueError, RecursionError):
         raise Refusal(code, f"{what}: the file isn't UTF-8 JSON without a BOM") from None
 
@@ -211,7 +212,7 @@ def token_sha256(token):
 def read_lease(path):
     """The lease, or None when there is none or it can't be read (a lost lease counts as run out)."""
     try:
-        lease = json.loads(path.read_text(encoding="utf-8"))
+        lease = JL.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return None
     return lease if isinstance(lease, dict) else None
@@ -340,7 +341,7 @@ def _pairs(claims, ids):
 
 def _meta(run):
     """run.json, read again: the task builders take no line from the command that called them."""
-    return json.loads((pathlib.Path(run) / "run.json").read_text(encoding="utf-8"))
+    return JL.loads((pathlib.Path(run) / "run.json").read_text(encoding="utf-8"))
 
 
 def header_only(line):
@@ -438,7 +439,7 @@ def read_transcript(path):
         if not raw.strip():
             continue
         try:
-            entry = json.loads(raw.decode("utf-8"))
+            entry = JL.loads(raw.decode("utf-8"))
         except (ValueError, RecursionError):
             continue
         if isinstance(entry, dict):
@@ -565,13 +566,13 @@ def parse_report(text):
     block, the block's inside ."""
     text = text.strip()
     try:
-        return json.loads(text), True
+        return JL.loads(text), True
     except (ValueError, RecursionError):
         pass
     m = FENCE.fullmatch(text)
     if m and "```" not in m.group("body"):
         try:
-            return json.loads(m.group("body")), True
+            return JL.loads(m.group("body")), True
         except (ValueError, RecursionError):
             pass
     return None, False
@@ -658,7 +659,7 @@ def _current(ledger, lease, attempt, token):
 
 def _mark_model_differs(run):
     """: run.json gets "model_differs": true, once, as fetch.py writes run.json; never removed."""
-    meta = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    meta = JL.loads((run / "run.json").read_text(encoding="utf-8"))
     if meta.get("model_differs") is True:
         return
     meta["model_differs"] = True
@@ -669,7 +670,7 @@ def accept_from_hook(stdin_text):
     """: the SubagentStop hook's input in, an Outcome out. Rows are stored only as the last write of a
     clean accept; a fault before it stores nothing, and the lease runs out."""
     try:
-        hook_input = json.loads(stdin_text)
+        hook_input = JL.loads(stdin_text)
     except (ValueError, RecursionError):
         return Outcome("IGNORED input: not the SubagentStop hook's JSON")
     if not isinstance(hook_input, dict):
@@ -835,7 +836,7 @@ def check_previous(dir_arg, domain):
     check_run_root(dir_arg)
     prev = pathlib.Path(dir_arg)
     try:
-        meta = json.loads((prev / "run.json").read_text(encoding="utf-8"))
+        meta = JL.loads((prev / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         meta = None
     if not isinstance(meta, dict) or meta.get("domain") != domain:
@@ -863,13 +864,13 @@ def previous_claims(value):
         raise Refusal("PREVIOUS_RUN_INVALID", "run.json's previous_run is neither a folder nor \"none\"")
     prev = pathlib.Path(value)
     try:
-        claims = [json.loads(line) for _cid, line in R.claims(prev)]
+        claims = [JL.loads(line) for _cid, line in R.claims(prev)]
     except C.Refused as refused:
         raise Refusal("PREVIOUS_RUN_INVALID", f"{value}: {refused}") from None
     numbers = [_claim_number(c["id"]) for c in claims]
     for name in ("run.json", "judge.json"):
         try:
-            data = json.loads((prev / name).read_text(encoding="utf-8"))
+            data = JL.loads((prev / name).read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             continue
         if not isinstance(data, dict):
@@ -894,12 +895,12 @@ def pages(run):
     except C.Refused as refused:
         raise _from_corpus(refused) from None
     try:
-        sources = json.loads((run / "request-sources.json").read_bytes().decode("utf-8"))
+        sources = JL.loads((run / "request-sources.json").read_bytes().decode("utf-8"))
     except (OSError, ValueError, RecursionError):
         raise Refusal("INPUT_INVALID", "request-sources.json missing or unreadable") from None
     try:
         path = run / "http-cache.json"
-        cache = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        cache = JL.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, ValueError, RecursionError):
         raise Refusal("INPUT_INVALID", "http-cache.json isn't JSON") from None
     names = {}
@@ -1068,7 +1069,7 @@ def list_accept(run_arg, proposals_path):
     if (run / "claims.jsonl").exists():
         raise Refusal("LISTED", "claims.jsonl exists: this run is listed")
     try:
-        plan = json.loads((run / "lister" / "plan.json").read_text(encoding="utf-8"))
+        plan = JL.loads((run / "lister" / "plan.json").read_text(encoding="utf-8"))
         shards = [s["shard"] for s in plan["shards"]]
         high = plan["id_high_water"]
     except (OSError, ValueError, RecursionError, KeyError, TypeError):
@@ -1087,7 +1088,7 @@ def list_accept(run_arg, proposals_path):
     claims = result["claims"]
     # issue #6: id_high_water is durable BEFORE claims.jsonl, the file that marks the run listed: a crash between the
     # two leaves a run that isn't listed (a retry finishes it), never a listed run whose mark forgets its retired ids
-    now = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    now = JL.loads((run / "run.json").read_text(encoding="utf-8"))
     now["id_high_water"] = result["id_high_water"]
     _write_run_json(run, now)
     _write(run, run / "claims.jsonl","".join(json.dumps(c, ensure_ascii=False) + "\n" for c in claims).encode("utf-8"))
@@ -1123,7 +1124,7 @@ def offline_urls(run):
     urls = []
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
-            row = json.loads(line)
+            row = JL.loads(line)
         except (ValueError, RecursionError):
             continue
         checks = row.get("checks") if isinstance(row, dict) else None
@@ -1143,10 +1144,10 @@ def prefetch_plan(run_arg):
     """(run.json, hosts, http-cache.json's path, the cache, the URLs to fetch): what prefetch would fetch, read only.
     plugin status asks it too, so a check cut off between its two passes runs again ."""
     run = pathlib.Path(run_arg)
-    meta = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    meta = JL.loads((run / "run.json").read_text(encoding="utf-8"))
     hosts = run_hosts(meta)
     cache_path = run / "http-cache.json"
-    cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.is_file() else {}
+    cache = JL.loads(cache_path.read_text(encoding="utf-8")) if cache_path.is_file() else {}
     todo = [u for u in offline_urls(run) if _fetchable(u, hosts) and u not in cache]
     return meta, hosts, cache_path, cache, todo
 
@@ -1299,10 +1300,10 @@ def holdout_report(path):
         raise Refusal("HOLDOUT_INVALID", "report: the file isn't UTF-8") from None
     if text.startswith("\ufeff"):
         raise Refusal("HOLDOUT_INVALID", "report: the file isn't UTF-8 JSON without a BOM")
-    reports, decoder, i = [], json.JSONDecoder(), text.find("{")
+    reports, i = [], text.find("{")
     while i != -1:
         try:
-            found, end = decoder.raw_decode(text, i)
+            found, end = JL.raw_decode(text, i)
         except (ValueError, RecursionError):
             i = text.find("{", i + 1)
             continue
@@ -1476,13 +1477,13 @@ def fetch_complete(run, meta):
     # spec: rule 2 read as: strict UTF-8 JSON (no BOM), a list nested at most MAX_DEPTH levels; init's 1-50
     # count isn't asked again
     try:  # 2
-        sources = json.loads((run / "request-sources.json").read_bytes().decode("utf-8"))
+        sources = JL.loads((run / "request-sources.json").read_bytes().decode("utf-8"))
     except (OSError, ValueError, RecursionError):
         return False
     if not isinstance(sources, list) or depth(sources) > MAX_DEPTH:
         return False
     try:  # 3
-        cache = json.loads((run / "http-cache.json").read_text(encoding="utf-8"))
+        cache = JL.loads((run / "http-cache.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return False
     if not isinstance(cache, dict):
@@ -1527,7 +1528,7 @@ def _launch_ids(path):
     ids = set()
     for raw in path.read_bytes().split(b"\n")[:-1]:  # the last piece is "" or a torn line
         try:
-            row = json.loads(raw.decode("utf-8"))
+            row = JL.loads(raw.decode("utf-8"))
         except (ValueError, RecursionError):
             continue
         if isinstance(row, dict) and isinstance(row.get("tool_use_id"), str):
@@ -1540,7 +1541,7 @@ def launched_from_hook(stdin_text):
     <why>). One row per launch of a grader on its current lease goes to private/launches.jsonl, out of the fingerprint
     and of tools serve's reach; it never holds the lease token or the prompt, and it doesn't set model_differs."""
     try:
-        hook_input = json.loads(stdin_text)
+        hook_input = JL.loads(stdin_text)
     except (ValueError, RecursionError):
         hook_input = None
     if not isinstance(hook_input, dict):  # QA 13, as grade accept answers its own
@@ -1597,7 +1598,7 @@ def gates_current(run_arg, baseline):
     if not path.is_file():
         raise Refusal("GATES_MISSING", "no gates.json: run gates first")
     try:
-        result = json.loads(path.read_text(encoding="utf-8"))
+        result = JL.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         result = None
     version = result.get("version") if isinstance(result, dict) else None

@@ -23,6 +23,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 import verdict as V  # noqa: E402
 
@@ -184,7 +185,7 @@ def revisions(run_dir):
     if p.is_file():
         for line in p.read_text(encoding="utf-8").splitlines():
             if line.strip():
-                row = json.loads(line)
+                row = JL.loads(line)
                 out.setdefault(row.get("id"), row)
     return out
 
@@ -197,7 +198,7 @@ def _jsonl(path):
         return out
     for line in text.splitlines():
         try:
-            value = json.loads(line)
+            value = JL.loads(line)
         except (ValueError, RecursionError):
             continue
         if isinstance(value, dict):

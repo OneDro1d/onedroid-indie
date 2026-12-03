@@ -30,6 +30,7 @@ import urllib.request
 import zipimport
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 from grade_loop import KeyMissing, KeyRejected, TransportError  # noqa: E402,F401 - 3a's contract, re-exported
 from grade_loop import KEY_UNUSABLE  # noqa: E402 - the run reports this one sentence as it is (round 2 #03)
 
@@ -240,7 +241,7 @@ def _events(response):
 
 def _parse(text):
     try:
-        return json.loads(text)
+        return JL.loads(text)
     except (ValueError, RecursionError):
         raise _Fail("BAD_STREAM") from None
 
@@ -397,7 +398,7 @@ class Transport:
             finally:
                 response.close()
             try:
-                value = json.loads(b"".join(chunks)).get("input_tokens")
+                value = JL.loads(b"".join(chunks)).get("input_tokens")
             except (ValueError, AttributeError, RecursionError):
                 value = None
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:

@@ -32,6 +32,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import coverage as CV  # noqa: E402
 import session as S  # noqa: E402
 
@@ -80,7 +81,7 @@ def _rows(run):
         if not line.strip():
             continue
         try:
-            row = json.loads(line)
+            row = JL.loads(line)
         except (ValueError, RecursionError):
             row = None
         if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not isinstance(row.get("claim"), str):
@@ -175,7 +176,7 @@ def split_accept(run_arg, answers_path):
     run = pathlib.Path(run_arg)
     _before(run, "split accept")
     try:
-        plan = json.loads((run / "split" / "plan.json").read_text(encoding="utf-8"))
+        plan = JL.loads((run / "split" / "plan.json").read_text(encoding="utf-8"))
         planned = [(s["shard"], s["ids"]) for s in plan["shards"]]
     except (OSError, ValueError, RecursionError, KeyError, TypeError):
         raise S.Refusal("NOT_PLANNED", "no split/plan.json: run split next first") from None

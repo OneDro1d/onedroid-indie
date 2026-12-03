@@ -25,6 +25,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import askback  # noqa: E402
 import corpus as C  # noqa: E402
 import grade_request as R  # noqa: E402
@@ -224,7 +225,7 @@ class Server:
         if (run / "ranking.json").exists() or (run / "selection.json").exists() or not (run / "claims.jsonl").exists():
             return SHARD_GONE, True
         try:
-            plan = json.loads((run / "rank" / "plan.json").read_text(encoding="utf-8"))
+            plan = JL.loads((run / "rank" / "plan.json").read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             return SHARD_GONE, True
         shards = plan.get("shards") if isinstance(plan, dict) else None
@@ -244,7 +245,7 @@ class Server:
         if (run / "split.json").exists() or (run / "checks.jsonl").exists() or not (run / "claims.jsonl").exists():
             return SHARD_GONE, True
         try:
-            plan = json.loads((run / "split" / "plan.json").read_text(encoding="utf-8"))
+            plan = JL.loads((run / "split" / "plan.json").read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             return SHARD_GONE, True
         shards = plan.get("shards") if isinstance(plan, dict) else None
@@ -264,7 +265,7 @@ class Server:
         if (run / "claims.jsonl").exists():
             return SHARD_GONE, True
         try:
-            plan = json.loads((run / "lister" / "plan.json").read_text(encoding="utf-8"))
+            plan = JL.loads((run / "lister" / "plan.json").read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             return SHARD_GONE, True
         shards = plan.get("shards") if isinstance(plan, dict) else None
@@ -356,7 +357,7 @@ def serve(runs_root, version, stdin=None, stdout=None, fetcher=None):
             if raw is not None and not raw.strip():
                 continue
             try:
-                message = json.loads(raw) if raw is not None else None
+                message = JL.loads(raw) if raw is not None else None
                 if (isinstance(message, dict) and message.get("method") == "tools/call" and "id" in message
                         and message.get("jsonrpc") == "2.0"):
                     pool.submit(work, message)

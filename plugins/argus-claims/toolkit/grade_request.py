@@ -18,7 +18,6 @@ kind is "prove" or "disprove". Refusals: ValueError for a caller's mistake, corp
 (CLAIMS_MISSING, CLAIMS_BAD, CLAIMS_DUPLICATE, NO_CLAIMS); nothing is defaulted. Stdlib only.
 """
 import copy
-import json
 import os
 import pathlib
 import re
@@ -27,6 +26,7 @@ import unicodedata
 import zipimport
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import claims_harness as H  # noqa: E402
 import gates as G  # noqa: E402
 from corpus import Refused  # noqa: E402
@@ -176,7 +176,7 @@ def claims(run_dir):
         if not line.strip():
             continue
         try:
-            row = json.loads(line)
+            row = JL.loads(line)
         except (ValueError, RecursionError):
             row = None
         if (not isinstance(row, dict) or not isinstance(row.get("id"), str) or not CLAIM_ID.fullmatch(row["id"])
@@ -230,7 +230,7 @@ def tools():
 
 
 def answer_schema():
-    schema = json.loads(resource("schemas/answer.schema.json"))
+    schema = JL.loads(resource("schemas/answer.schema.json"))
     return {key: value for key, value in schema.items() if key not in ("$schema", "$id", "title")}
 
 

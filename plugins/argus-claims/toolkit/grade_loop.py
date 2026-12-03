@@ -24,6 +24,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import gates as G  # noqa: E402
 import grade_request as R  # noqa: E402
 import pass_rows as P  # noqa: E402
@@ -194,7 +195,7 @@ def _inputs(kind, batch, claims):
 def _answer(content):
     text = "".join(b.get("text") or "" for b in content if isinstance(b, dict) and b.get("type") == "text")
     try:
-        return json.loads(text), True
+        return JL.loads(text), True
     except (ValueError, RecursionError):
         return None, False
 

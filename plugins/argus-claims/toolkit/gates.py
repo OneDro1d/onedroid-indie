@@ -44,6 +44,7 @@ import sys
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 import gate as K  # noqa: E402
 import locate as L  # noqa: E402
@@ -242,7 +243,7 @@ class Snapshot:
         path = self.run / "sources" / "github-repo.json"
         if not path.is_file():
             return "no-such-file"
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = JL.loads(path.read_text(encoding="utf-8"))
         for key in m["keys"].split("."):
             if not isinstance(value, dict) or key not in value:
                 return "no-such-key"
@@ -467,7 +468,7 @@ def g5_lister(run):
     path = run / "lister-rejects.jsonl"
     if not path.exists():
         return _gate("G5", "soft", "n/a", detail="no lister-rejects.jsonl")
-    rejects = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rejects = [JL.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     # a selected run: claims.jsonl holds the selection, claims-all.jsonl what the lister proposed and had accepted
     listed = run / "claims-all.jsonl" if (run / "claims-all.jsonl").exists() else run / "claims.jsonl"
     accepted = sum(1 for c in V.load_jsonl(listed).values() if c.get("status") in ("new", "reworded") and not c.get("parent"))
@@ -492,7 +493,7 @@ def _assertion(gid, checks):
 
 
 def _lines(path):
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [JL.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _bad_refs(items):
@@ -539,7 +540,7 @@ def _rows_readable(folder):
 def _fetches_readable(run):
     cache = V.load_json(run / "http-cache.json")
     path = run / "tool-fetches.json"
-    tools = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    tools = JL.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     good = isinstance(cache, dict) and all(isinstance(e, dict) for e in cache.values()) \
         and isinstance(tools, list) and all(isinstance(f, dict) and "url" in f for f in tools)
     return good, "the fetch records are the wrong shape"
@@ -711,7 +712,7 @@ def main(argv=None):
     ap.add_argument("--low-rule", default="confidence-field", choices=V.LOW_RULES)
     ap.add_argument("--out", help="write gates.json here")
     a = ap.parse_args(argv)
-    rules = json.loads(pathlib.Path(a.rules).read_text(encoding="utf-8")) if a.rules else None
+    rules = JL.loads(pathlib.Path(a.rules).read_text(encoding="utf-8")) if a.rules else None
     result = run_gates(a.run_dir, a.baseline, a.flip_rate, rules, low_rule=a.low_rule, previous=a.previous)
     if a.out:
         CT.write_text(a.out, json.dumps(result, indent=1) + "\n", "ascii")

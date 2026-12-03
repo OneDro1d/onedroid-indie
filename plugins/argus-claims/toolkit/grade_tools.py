@@ -25,6 +25,9 @@ import time
 import unicodedata
 import urllib.parse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus as C  # noqa: E402
@@ -377,7 +380,7 @@ class Tools:
         except (ValueError, AttributeError, TypeError, KeyError):
             raise C.Refused("BAD_EXCLUSIONS", "an exclusion rule locate.py refuses") from None
         C._listed(self.root)  # sources.sha256 as G3 reads it; a bad one made every read fail quietly (round 20)
-        meta = json.loads((self.root / "run.json").read_text(encoding="utf-8"))
+        meta = JL.loads((self.root / "run.json").read_text(encoding="utf-8"))
         self.hosts = frozenset(h.lower() for h in meta.get("hosts", []) if isinstance(h, str))
         self.fetcher = fetcher if fetcher is not None else F.Fetcher(allowed_hosts=self.hosts)
         # the session door's grader also has source_grep and source_read ; the API door's holds the corpus
@@ -454,7 +457,7 @@ class Tools:
             return f"{tool}: the search took too long: narrow the pattern or path_glob"
         if done.returncode:
             return f"{tool}: the tool failed"
-        return _found_shown(tool, root, json.loads(done.stdout))
+        return _found_shown(tool, root, JL.loads(done.stdout))
 
     # source_read, source_grep (the session door's) --------------------------------------------------------
 
@@ -511,7 +514,7 @@ class Tools:
             entry.update(sha256=digest, bytes=len(data))
         with _held(self.root, "tool-fetches"):
             path = self.root / "tool-fetches.json"
-            entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+            entries = JL.loads(path.read_text(encoding="utf-8")) if path.exists() else []
             entries.append(entry)
             _write(self.root, path, (json.dumps(entries, indent=1) + "\n").encode("utf-8"))
         return entry

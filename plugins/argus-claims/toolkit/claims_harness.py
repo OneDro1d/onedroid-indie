@@ -45,6 +45,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -115,7 +116,7 @@ def read_jsonl(path):
         for line in f:
             line = line.strip()
             if line:
-                rows.append(json.loads(line))
+                rows.append(JL.loads(line))
     return rows
 
 
@@ -123,7 +124,7 @@ def load_run(run_dir):
     p = os.path.join(run_dir, "run.json")
     if os.path.exists(p):
         with open(p, encoding="utf-8") as f:
-            return json.load(f)
+            return JL.load(f)
     return {"publisher": "", "domain": "", "hosts": [], "repo_commit": "", "fetched_at": ""}
 
 
@@ -406,7 +407,7 @@ def check_metadata(run_dir):
         return {"check": "repo-metadata", "query": "sources/github-repo.json", "fields": {}, "status": "no-file"}
     try:
         with open(p, encoding="utf-8") as f:
-            d = json.load(f)
+            d = JL.load(f)
     except (OSError, ValueError) as e:
         return {"check": "repo-metadata", "query": "sources/github-repo.json", "fields": {},
                 "status": f"error:{type(e).__name__}"}
@@ -431,7 +432,7 @@ class HttpClient:
         self.requests_made = 0
         if os.path.exists(self.cache_path):
             with open(self.cache_path, encoding="utf-8") as f:
-                self.cache = json.load(f)
+                self.cache = JL.load(f)
 
     def allowed(self, host):
         return host.lower() in self.hosts

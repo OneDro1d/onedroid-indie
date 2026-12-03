@@ -19,6 +19,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 
 VERDICTS = ("EVIDENCED", "CONTRADICTED", "NO EVIDENCE PUBLISHED")
@@ -122,7 +123,7 @@ def load_jsonl(path):
     p, rows = pathlib.Path(path), {}
     for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
         if line.strip():
-            row = json.loads(line)
+            row = JL.loads(line)
             if not isinstance(row, dict) or "id" not in row:
                 raise ValueError(f"{p.name}:{n}: a row needs an id")
             rows[row["id"]] = row
@@ -180,7 +181,7 @@ def parents_of(path):
 def load_json(path):
     """A run's optional JSON file (judge.json, private-evidence.json), {} when it isn't there."""
     p = pathlib.Path(path)
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    return JL.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
 def load_run(run_dir, low_rule="confidence-field"):

@@ -12,7 +12,6 @@ resolve, and a quote must hold words as G3 counts them. The answer is never chan
 raises. Stdlib only.
 """
 import collections
-import json
 import os
 import re
 import sys
@@ -20,6 +19,7 @@ import unicodedata
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import gates as G  # noqa: E402
 
 EVIDENCE = ("artefact", "restated", "none")
@@ -321,7 +321,7 @@ def _claim_texts(claims):
         if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not all(isinstance(x, str) for x in pair):
             return None
         try:
-            row = json.loads(pair[1])
+            row = JL.loads(pair[1])
         except (ValueError, RecursionError):
             return None
         if not isinstance(row, dict) or row.get("id") != pair[0] or not isinstance(row.get("claim"), str):

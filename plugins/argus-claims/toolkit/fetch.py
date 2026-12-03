@@ -43,6 +43,7 @@ import urllib.parse
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 
 USER_AGENT = "Mozilla/5.0 (compatible; ArgusClaims/1.0; +https://onedroid.ai/evidence/method)"
@@ -562,7 +563,7 @@ def fetch_repo(run_dir, source, fetcher, taken, sleep=time.sleep, now=time.time)
         owner, name, ref = parse_repo(source)
         body = answered(get(f"https://api.github.com/repos/{owner}/{name}"), {404: "repo-not-found"})
         try:
-            info = json.loads(body.decode("utf-8"))  # UTF-8 only: the harness and the gates read it so (review 7)
+            info = JL.loads(body.decode("utf-8"))  # UTF-8 only: the harness and the gates read it so (review 7)
         except ValueError:
             raise Refused("bad-response") from None
         full = info.get("full_name") if isinstance(info, dict) else None
@@ -660,8 +661,8 @@ def fetch_sources(run_dir, sources, fetcher):
     (run / "sources").mkdir(parents=True, exist_ok=True)
     (run / "http-bodies").mkdir(exist_ok=True)
     cache_path, meta_path = run / "http-cache.json", run / "run.json"
-    cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.is_file() else {}
-    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+    cache = JL.loads(cache_path.read_text(encoding="utf-8")) if cache_path.is_file() else {}
+    meta = JL.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
     # when the fetch began, in UTC, set once (null or "" count as unset); merge dates the report with it
     if not meta.get("fetched_at"):
         # time.time, not gmtime's own read: that one comes from a coarser clock and can be a second behind
@@ -770,7 +771,7 @@ def main(argv=None):
     ap.add_argument("--extra-blocked", action="append", default=[], metavar="CIDR",
                     help="also refuse these ranges (the cluster's pod and service CIDRs)")
     a = ap.parse_args(argv)
-    sources = json.loads(pathlib.Path(a.sources).read_text(encoding="utf-8"))
+    sources = JL.loads(pathlib.Path(a.sources).read_text(encoding="utf-8"))
     cache = fetch_sources(a.run_dir, sources, Fetcher(extra_blocked=a.extra_blocked))
     counts = {"fetched": sum(isinstance(v.get("status"), int) for v in cache.values()),
               "refused": sum(not isinstance(v.get("status"), int) for v in cache.values())}

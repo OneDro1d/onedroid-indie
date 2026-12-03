@@ -12,6 +12,10 @@ and never written through. Stdlib only."""
 import json
 import os
 import tempfile
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 
 _replace = os.replace  # bound now: a test that patches os.replace to watch run.json's own rename isn't answered for these
 RUNS_ROOT_ENV = "ARGUS_CLAIMS_RUNS_ROOT"
@@ -76,7 +80,7 @@ def check_source_file(path):
     allowed = set()
     try:
         with open(listed, "rb") as f:
-            entries = json.loads(f.read().decode("utf-8"))
+            entries = JL.loads(f.read().decode("utf-8"))
         for entry in entries:
             if isinstance(entry, dict) and isinstance(entry.get("file"), str) and "url" not in entry:
                 allowed.add(os.path.realpath(entry["file"]))

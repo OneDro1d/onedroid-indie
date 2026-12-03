@@ -22,6 +22,7 @@ RUNS = TOOLKIT.parent / "testdata" / "runs"
 R5, R6 = RUNS / "onedroid-2026-10-28-r5", RUNS / "onedroid-2026-10-28-r6"
 sys.path.insert(0, str(TOOLKIT))
 sys.path.insert(0, str(TOOLKIT / "tests"))
+import jsonlimit as JL  # noqa: E402
 import test_gates as TG  # noqa: E402
 
 LINE = re.compile(r"\A([A-Z][A-Z_]+): (.+)\n?\Z")
@@ -991,7 +992,7 @@ class ReviewThirteen(Base):
     def test_02_deep_json_is_a_refusal_not_a_traceback(self):
         deep = "[" * 100000 + "]" * 100000
         with self.assertRaises(RecursionError):
-            json.loads(deep)
+            JL.loads(deep)  # the toolkit's own limit refuses it, on every Python and every stack size
         run = make_synth(self.root / "run")
         (run / "run.json").write_text(deep, encoding="utf-8")
         before = tree(run)
