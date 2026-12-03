@@ -15,15 +15,17 @@
 #     `brew install go` run anyway.
 #   - Windows: native Windows is not supported (issue #38) and is not attempted. WSL Ubuntu is set up by
 #     Vampire/setup-wsl, then the documented Linux commands run inside it.
-#   - A release publishes before the Go module proxy and the Homebrew tap may show it, so on a `release` event the
-#     whole install is retried (8 times, a minute apart).
+#   - A release publishes before the Go module proxy and the Homebrew tap may show it, so a run for a named release
+#     (a dispatch with a version) retries the whole install (8 times, a minute apart).
+#
+# On a release, release.yml starts this workflow by dispatch (`gh workflow run install-check.yml -f version=<tag>`)
+# once the release is published and the cask is pushed. A `release: published` trigger would never fire: release.yml
+# publishes with GITHUB_TOKEN, and GitHub starts no workflow for an event made with that token, except a dispatch.
 #
 # Every action is pinned to a full commit SHA; the comment names the release it was taken from.
 name: install-check
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       version:
@@ -51,24 +53,29 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  # The release the install must name: the release that triggered the run, the dispatched version, or the latest.
+  # The release the install must name: the dispatched version, or the latest. A run for a named release (release.yml's
+  # dispatch, or one by hand) tries the install 8 times, because the module proxy and the tap may not show it yet.
   expected:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      attempts: ${{ steps.v.outputs.attempts }}
     steps:
       - id: v
         env:
           EVENT: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
           INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
           tag=""
-          if [ "$EVENT" = release ]; then tag="$RELEASE_TAG"; fi
-          if [ "$EVENT" = workflow_dispatch ] && [ "$INPUT_VERSION" != latest ]; then tag="$INPUT_VERSION"; fi
+          attempts=1
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != latest ]; then
+            tag="$INPUT_VERSION"
+            attempts=8
+          fi
           if [ -z "$tag" ]; then tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
-          echo "expected release: $tag"
+          echo "expected release: $tag, attempts: $attempts"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
 
   docs-sync:
     runs-on: ubuntu-latest
@@ -111,10 +118,9 @@ jobs:
 
       - name: Run them in a clean ubuntu:24.04 container (${{ matrix.method }})
         env:
-          EVENT: ${{ github.event_name }}
+          ATTEMPTS: ${{ needs.expected.outputs.attempts }}
         run: |
-          attempts=1
-          if [ "$EVENT" = release ]; then attempts=8; fi
+          attempts=${ATTEMPTS:-1}
           n=1
           while true; do
             if docker run --rm -e GH_TOKEN -v "$RUNNER_TEMP/blocks:/blocks:ro" ubuntu:24.04 bash /blocks/setup.sh; then exit 0; fi
@@ -145,13 +151,12 @@ jobs:
       - name: Install (${{ matrix.method }}), commands from docs/PRODUCT.md
         env:
           EXPECTED: ${{ needs.expected.outputs.version }}
-          EVENT: ${{ github.event_name }}
+          ATTEMPTS: ${{ needs.expected.outputs.attempts }}
         run: |
           sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > "$RUNNER_TEMP/run.sh"
           echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> "$RUNNER_TEMP/run.sh"
           cat "$RUNNER_TEMP/run.sh"
-          attempts=1
-          if [ "$EVENT" = release ]; then attempts=8; fi
+          attempts=${ATTEMPTS:-1}
           n=1
           while true; do
             if bash -eo pipefail -x "$RUNNER_TEMP/run.sh"; then exit 0; fi
@@ -183,15 +188,14 @@ jobs:
         shell: wsl-bash {0}
         env:
           EXPECTED: ${{ needs.expected.outputs.version }}
-          EVENT: ${{ github.event_name }}
-          WSLENV: GH_TOKEN/u:EXPECTED/u:EVENT/u
+          ATTEMPTS: ${{ needs.expected.outputs.attempts }}
+          WSLENV: GH_TOKEN/u:EXPECTED/u:ATTEMPTS/u
         run: |
           id
           sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > /tmp/run.sh
           echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> /tmp/run.sh
           cat /tmp/run.sh
-          attempts=1
-          if [ "$EVENT" = release ]; then attempts=8; fi
+          attempts=${ATTEMPTS:-1}
           n=1
           while true; do
             if bash -eo pipefail -x /tmp/run.sh; then exit 0; fi

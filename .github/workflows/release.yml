@@ -4,7 +4,8 @@
 #
 # Order: build everything into dist/ as a DRAFT release (not visible to the public), check that the
 # cask was written, attest the archives, the checksums and the SBOMs, and only then publish the
-# release and push the cask to OneDro1d/homebrew-tap. Nothing reaches a user before it is attested.
+# release and push the cask to OneDro1d/homebrew-tap. Nothing reaches a user before it is attested. Last, it starts
+# install-check for the tag, which installs the published release with the documented commands.
 # Linux and macOS only, so no Scoop manifest yet (.goreleaser.yaml).
 #
 # Every action is pinned to a full commit SHA; the comment names the release it was taken from.
@@ -27,6 +28,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+      actions: write # only to start install-check by dispatch (last step)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -104,3 +106,11 @@ jobs:
           if git -C tap diff --cached --quiet; then echo "cask unchanged"; exit 0; fi
           git -C tap commit -m "onedroid $GITHUB_REF_NAME"
           git -C tap push
+
+      # Install the published release the way docs/PRODUCT.md (A00) says, on Linux, macOS and WSL. A dispatch is the
+      # only event made with GITHUB_TOKEN that starts another workflow, so install-check has no `release` trigger; the
+      # version input makes it name this release and retry while the module proxy and the tap catch up.
+      - name: Start the install check for this release
+        run: gh workflow run install-check.yml --repo "$GITHUB_REPOSITORY" --ref main -f version="$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

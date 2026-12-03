@@ -58,7 +58,7 @@ A hook prints nothing and exits 0 unless it refuses something.
 
 Pick one method. Each ends with `onedroid version`. Native Windows is not supported yet
 ([issue #38](https://github.com/OneDro1d/onedroid-indie/issues/38)): on Windows, open a WSL shell (Ubuntu) and follow
-the Linux steps there.
+the Linux steps there. In WSL the workflow below runs the release archive and `go install`, not Homebrew.
 
 **1. Release archive (Linux, macOS).** It needs the GitHub CLI (`gh`), logged in (`gh auth login`, or `GH_TOKEN` set),
 for the download and for `gh attestation verify`. Set `TAG=v0.6.1` first to pick a release; leave it unset for the
@@ -88,7 +88,7 @@ attestation, and put `onedroid` on your `PATH`:
 mkdir -p "$HOME/onedroid-download"
 cd "$HOME/onedroid-download"
 OS=linux
-case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; esac
+case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
 gh release download ${TAG:-} --repo OneDro1d/onedroid-indie --clobber --pattern "onedroid_*_${OS}_${ARCH}.tar.gz" --pattern checksums.txt
 sha256sum -c --ignore-missing checksums.txt
 gh attestation verify onedroid_*_${OS}_${ARCH}.tar.gz --repo OneDro1d/onedroid-indie
@@ -110,7 +110,7 @@ brew install gh
 mkdir -p "$HOME/onedroid-download"
 cd "$HOME/onedroid-download"
 OS=darwin
-case "$(uname -m)" in x86_64) ARCH=amd64 ;; arm64) ARCH=arm64 ;; esac
+case "$(uname -m)" in x86_64) ARCH=amd64 ;; arm64) ARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
 gh release download ${TAG:-} --repo OneDro1d/onedroid-indie --clobber --pattern "onedroid_*_${OS}_${ARCH}.tar.gz" --pattern checksums.txt
 shasum -a 256 -c --ignore-missing checksums.txt
 gh attestation verify onedroid_*_${OS}_${ARCH}.tar.gz --repo OneDro1d/onedroid-indie
@@ -129,7 +129,7 @@ release from go.dev:
 <!-- install-check: linux-go -->
 ```sh
 GO_VERSION=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n 1)
-case "$(uname -m)" in x86_64) GOARCH=amd64 ;; aarch64) GOARCH=arm64 ;; esac
+case "$(uname -m)" in x86_64) GOARCH=amd64 ;; aarch64) GOARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
 mkdir -p "$HOME/.local"
 curl -fsSL "https://go.dev/dl/${GO_VERSION}.linux-${GOARCH}.tar.gz" | tar -C "$HOME/.local" -xz
 export PATH="$HOME/.local/go/bin:$PATH"
@@ -192,7 +192,10 @@ version of the toolchain that built it.
 
 Source: `.github/workflows/install-check.yml` runs every command above, word for word, on every release and on
 every change to this section: Linux in clean `ubuntu:24.04` containers (one per method), macOS, and Windows with WSL
-Ubuntu. Each job ends with `onedroid version` and fails when it does not name the release. The workflow takes the
+Ubuntu (archive and `go install`). On a release, `.github/workflows/release.yml` starts it by dispatch with the tag as
+its version, after the release is published and the cask is pushed (a `release` event would not start it, because
+that workflow publishes with `GITHUB_TOKEN`); a run for a named version retries the install 8 times, a minute apart,
+while the Go module proxy and the tap catch up. Each job ends with `onedroid version` and fails when it does not name the release. The workflow takes the
 commands out of this file (`.github/scripts/doc-blocks.sh`), so they cannot differ from what is printed here; its
 `docs-sync` job fails when a block here is not run, or when the README's install commands differ from these.
 Tests: the `install-check` workflow, not a Go test.
