@@ -49,7 +49,7 @@ def check_children(parent, children, verbatim=True):
     """None when `children` is a good split of the claim text `parent`, else the reason it is not (no "not split: "
     in front). verbatim=False is the reviser's check: its facts are its own sentences, so only the count and coverage."""
     if len(children) == 1:
-        return "one fact"
+        return "one part"
     if not MIN_CHILDREN <= len(children) <= MAX_CHILDREN:
         return f"{len(children)} children (a split has {MIN_CHILDREN} to {MAX_CHILDREN})"
     if verbatim and not all(CV.is_span(parent, child) for child in children):

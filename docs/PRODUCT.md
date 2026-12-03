@@ -842,14 +842,14 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    The ranker orders them by how much a reader would act on each, never by how easy they are to prove, unless you gave
    questions (`--questions FILE`, 3b below): then a claim that answers one of them comes first. Only the top ones
    go on: by default those of high importance, at most 25 (`--max N`, `--importance high|medium|low`; the smaller limit
-   wins). Then each selected claim is split into one fact per claim (3a, below), and prove and disprove graders give
-   each claim, or each fact of a split claim, a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED.
-3a. **One fact per claim** (step 4c of the plugin's own list of steps, `plugins/argus-claims/skills/run/SKILL.md:43`; it
+   wins). Then each selected claim is split into one checkable statement per claim (3a, below), and prove and disprove graders give
+   each claim, or each part of a split claim, a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED.
+3a. **One checkable statement per claim** (step 4c of the plugin's own list of steps, `plugins/argus-claims/skills/run/SKILL.md:43`; it
    is not the same list as 4a and 4b here, which come after the witness). After the claims are selected and before any
    is checked, `split next` hands them to the splitter agent (`plugins/argus-claims/agents/splitter.md`, claude-opus-5-5)
    and `split accept` checks its answer. A claim such as "Version 2 ships in March with 11 languages" becomes three
    rows, `C-001.1` to `C-001.3`, each an exact span of the claim's words. Each row is checked, graded and sent to the
-   witness on its own. The claim itself is never graded: its verdict is computed from its facts (details below).
+   witness on its own. The claim itself is never graded: its verdict is computed from its parts (details below).
 4. `onedroid audit witness RUN` sends the checks to the claim witness (the plugin's last step runs it; you can run it
    again by hand).
 4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more model.
@@ -861,16 +861,16 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    Authorization header). What each ask cost is added to `askback/spend.jsonl`. Without a key the run launches the
    breaker agent instead (`plugins/argus-claims/agents/breaker.md`, claude-sonnet-5-5: another model than the graders,
    but the same maker). Both get the same rules, and the report names the model that answered. It sees only the claim
-   and the references it was graded with, lists the claim's facts, and names the first one the evidence does not show. A yes it breaks is **red** in the report: the witness and the second agent
+   and the references it was graded with, lists the claim's parts, and names the first one the evidence does not show. A yes it breaks is **red** in the report: the witness and the second agent
    disagree. For a can't-tell it names what is missing. Only EVIDENCED claims are asked (`askback.py`).
-4b. **The loop.** Every can't-tell goes back to its author once, with the fact the second question named as missing,
-   or with none named when it found every fact shown (the author then looks for why the witness could not tell)
-   (`plugins/argus-claims/agents/reviser.md`, with the graders' tools). The author may add evidence for the missing fact,
-   split the claim into one fact per claim with each fact's own references, or mark it unproven. Every quote is checked
+4b. **The loop.** Every can't-tell goes back to its author once, with the part the second question named as missing,
+   or with none named when it found every part shown (the author then looks for why the witness could not tell)
+   (`plugins/argus-claims/agents/reviser.md`, with the graders' tools). The author may add evidence for the missing part,
+   split the claim into one checkable statement per claim with each part's own references, or mark it unproven. Every quote is checked
    at its place, as the graders' are. Nothing changes what the claim says: other words are kept as a proposal for the
    person running the check and never judged in its place, and a split claim counts as shown only when the witness said
-   yes to every fact and the second agent broke none. A claim that 3a already split is not asked and not sent back: its
-   facts are (`askback.py:161`, `:383`). The author's own facts get the same word check as 3a (below, `askback.py:476`
+   yes to every part and the second agent broke none. A claim that 3a already split is not asked and not sent back: its
+   parts are (`askback.py:161`, `:383`). The author's own parts get the same word check as 3a (below, `askback.py:476`
    to `:490`), and the author must keep every content word of the claim (below). The witness is then asked again of what changed
    (`internal/cli/auditrevise.go`), and the second question again of each new answer.
 5. `onedroid audit report RUN` writes `audit-report.md` and `audit-report.html` in the run folder, with every attempt of
@@ -898,55 +898,55 @@ Nov 2026, price list of that day):
 The most this check can cost, before it starts: 25 claim(s) x (1 quote check + 11 judged claim (price list)) = 300 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits, which the first 50 observations a day do not cost (then 0). Total: at most 305 credits. ...
 ```
 
-**One fact per claim (3a), what the code checks.** The splitter proposes and the code decides. For each selected claim
-the splitter answers either no children (the claim is one fact) or 2 to 8 spans of the claim. Source for each point is
+**One checkable statement per claim (3a), what the code checks.** The splitter proposes and the code decides. For each selected claim
+the splitter answers either no children (the claim is one part) or 2 to 8 spans of the claim. Source for each point is
 under it.
 - **Shape of a split.** 2 to 8 children (`plugins/argus-claims/toolkit/coverage.py:23`, `split.py:41`, `:53`). Each is an
   exact span of the claim that starts and ends on word boundaries: "5 seats" is no span of "15 seats"
-  (`coverage.py:256`, `split.py:55`). A split into one fact is refused as "one fact" (`split.py:51`). Children are
+  (`coverage.py:256`, `split.py:55`). A split into one part is refused as "one part" (`split.py:51`). Children are
   numbered `<claim id>.1`, `.2`, ... (`split.py:212`).
 - **Nothing that limits the claim is dropped.** Every number, date, name, qualifier (up to, at least, at most, only,
   every, since, ...), negation, comparison, symbol, unit (ms, s, GB, MB, credits, tokens), time bound, fraction and hedge
   of the claim must be in some child. It is one list for the splitter and for the author's split in 4b
   (`coverage.py:31` to `:50`, `dropped` at `:324`; `askback.py:476`). Words other than the joiners (and, but, also,
   while, which, that, then) must be held by the children as many times as the claim has them (`coverage.py:42`, `:340`).
-- **An "or" is never dropped or cut.** "Exports CSV or PDF" is one fact: a split that drops the "or", ends or starts a
+- **An "or" is never dropped or cut.** "Exports CSV or PDF" is one part: a split that drops the "or", ends or starts a
   part on it, or states one side of it alone is refused as "cut at or" (`coverage.py:44`, `:349`, `split.py:60`).
 - **No child ends on a word that limits what follows.** A child that ends on a negation, qualifier, comparison, time
   bound, fraction or hedge word is refused as "dangling <word>" (`coverage.py:286`, `split.py:62`). Only, first, all and
   fully, and a comparison word other than "than" (more, less, ...), may end a child, and only where the claim itself
   closes the phrase there (`coverage.py:81` to `:82`, `_closed_in` at `:265`). "At most" is a qualifier like "at least"
-  (`coverage.py:31`). In the author's own facts there is no claim text to read, so only, first, all and fully may end a
-  fact anywhere and a comparison word never may (`coverage.py:289` to `:290`, `:301` to `:303`).
+  (`coverage.py:31`). In the author's own parts there is no claim text to read, so only, first, all and fully may end a
+  part anywhere and a comparison word never may (`coverage.py:289` to `:290`, `:301` to `:303`).
 - **Mixed-case names are whole words.** macOS, iOS and eBay are read as one word, so a claim with macOS can be split
   and "an iOS app" is not held by "an OS app" (`coverage.py:58`).
 - **A refused split keeps the claim whole.** The claim is checked as one and the run records "not split: <reason>", for
-  coverage exactly "not split: coverage <word>" (`split.py:207` to `:211`). The reasons are "one fact", the child count,
+  coverage exactly "not split: coverage <word>" (`split.py:207` to `:211`). The reasons are "one part", the child count,
   "a child is not a span of the claim", "coverage <word>", "cut at or" and "dangling <word>" (`split.py:52` to `:64`).
 - **The author's split keeps every content word.** When an author splits a claim the witness could not tell (4b), every
-  content word of the claim must be in some fact, as it is or in another tense or plural: "exports" holds "export", a
-  synonym does not. Stop words (a, the, of, is, ...) need not be kept, and a stop word of a fact holds nothing: "of"
+  content word of the claim must be in some part, as it is or in another tense or plural: "exports" holds "export", a
+  synonym does not. Stop words (a, the, of, is, ...) need not be kept, and a stop word of a part holds nothing: "of"
   never holds "off". A word with a mark or a digit in it (a possessive, S3, v2, 99.9) is only lower-cased, so it must
   appear letter for letter, case aside. Irregular forms (ran for run) do not match, so such a split is refused and the claim stays whole
   (`coverage.py:188` for `stem`, `:222` for `STOP`, `:229` for `content_words`, `:242` for `unheld_content`;
   `askback.py:481`).
-- **The claim's verdict is computed, never graded.** EVIDENCED only when every fact is, CONTRADICTED when any is, else
-  NO EVIDENCE PUBLISHED, naming the first fact not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:142`;
-  after the ask-back, `register.py:295`). The witness is sent the facts and never the claim
+- **The claim's verdict is computed, never graded.** EVIDENCED only when every part is, CONTRADICTED when any is, else
+  NO EVIDENCE PUBLISHED, naming the first part not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:142`;
+  after the ask-back, `register.py:295`). The witness is sent the parts and never the claim
   (`internal/cli/auditwitness.go:206`).
-- **Reports.** Both reports list the facts under their claim, count each claim once ("N claims checked (M checks: a split claim counts as its facts, which are listed under it)"), and
+- **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
-  facts (`internal/cli/auditreport.go:263`, `:343`, `:411`, `internal/cli/auditselect.go:167`). A claim that was not
+  parts (`internal/cli/auditreport.go:263`, `:343`, `:411`, `internal/cli/auditselect.go:167`). A claim that was not
   split shows its "split:" reason (`auditreport.go:389`).
-- **`register.jsonl`.** A split claim's row has `children` (its fact ids) and, when NO EVIDENCE PUBLISHED, `not_shown`;
-  a fact's row has `parent`. The three fields are optional and were added within `register@1`, which only adds to it
+- **`register.jsonl`.** A split claim's row has `children` (its part ids) and, when NO EVIDENCE PUBLISHED, `not_shown`;
+  a part's row has `parent`. The three fields are optional and were added within `register@1`, which only adds to it
   (`register.py:35`, `:51`, `:336`; CHANGELOG.md, v0.6.0).
 
 Limits of 3a:
 - **It reads words, not meaning.** A split is refused when a word is lost; a split that keeps every word and still
   changes the sense is not caught. A refusal costs nothing but the split: the claim is checked whole.
-- **The cost line printed before the run counts claims up to the `--max` limit, not their facts**
-  (`internal/cli/auditselect.go:152` to `:155`). The witness step prints its own estimate of the checks actually pending, facts included, and stops when it
+- **The cost line printed before the run counts claims up to the `--max` limit, not their parts**
+  (`internal/cli/auditselect.go:152` to `:155`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
   is over `--max-credits` (`auditwitness.go:746`, `:759`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:38`).
 
@@ -1648,8 +1648,8 @@ Each is stated by the product or its docs, not found by this page.
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
-- **The split of a claim into facts reads words, not meaning,** and the cost line printed before a check counts claims
-  up to `--max`, not their facts (B10, 3a).
+- **The split of a claim into parts reads words, not meaning,** and the cost line printed before a check counts claims
+  up to `--max`, not their parts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
   test, not a certificate ([SIGNING.md](SIGNING.md), B7, B8).
 - **A paused session does not stop a command already running**, or a tool Claude Code runs on its own servers (D3).
