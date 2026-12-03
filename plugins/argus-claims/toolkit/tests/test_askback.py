@@ -340,6 +340,25 @@ class Revise(unittest.TestCase):
                 self.assertTrue(err.startswith("REVISE_INVALID: "), err)
                 self.assertIn(f"'{word}'", err)
 
+    def test_61_a_reviser_split_that_drops_or_is_refused_and_one_that_keeps_it_passes(self):
+        self.set_claim("Acme exports CSV or PDF")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("Acme exports CSV.", "Acme exports PDF."))
+        self.assertEqual(code, 3, err)
+        self.assertTrue(err.startswith("REVISE_INVALID: "), err)
+        self.assertIn("'or'", err)
+        self.assertIn("(coverage or)", err)
+        self.assertFalse((self.run / "askback" / "revised.jsonl").exists())
+        self.set_claim("Acme exports CSV or PDF")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("Acme exports CSV.", "Acme exports PDF or CSV."))
+        self.assertEqual(code, 3, err)
+        self.assertIn("(cut at or)", err)
+        self.set_claim("Acme exports CSV or PDF and runs on Linux")
+        self.draw()
+        code, _out, err = self.accept(self.split_rows("Acme exports CSV or PDF.", "Acme runs on Linux."))
+        self.assertEqual(code, 0, err)
+
     def test_r4_a_reviser_fact_may_not_end_on_a_word_that_limits_it_and_says_dangling(self):
         self.set_claim("Acme does not store prompts since 1990.")
         self.draw()

@@ -39,7 +39,12 @@ TIME_BOUNDS = ("before", "after", "until", "by", "within", "between")
 FRACTIONS = ("half", "quarter", "third", "twice", "double", "triple", "percent", "per cent")
 HEDGES = ("may", "might", "could", "can", "will", "would", "should", "expected", "planned")
 # words a verbatim split (splitter) may drop: they join two facts and say nothing of their own
-JOINERS = ("and", "but", "or", "also", "while", "which", "that", "then")
+JOINERS = ("and", "but", "also", "while", "which", "that", "then")
+# words no split may drop, verbatim or the reviser's, counted with multiplicity: "A or B" says less than "A" and "B" do
+NEVER_DROPPED = ("or",)
+# words after which a phrase is closed (_closed_in): the joiners only. A phrase followed by "or" is not closed: a child
+# that ends there states one alternative alone (#61, review of #63)
+_PHRASE_CLOSERS = JOINERS
 
 CLASSES = ("numbers", "dates", "names", "qualifiers", "negation", "comparison", "symbols", "time bounds", "fractions",
            "hedges")
@@ -271,7 +276,7 @@ def _closed_in(parent, child):
         if not rest or rest[0] in _CLOSES:
             continue
         nxt = i + len(want)
-        if nxt < len(toks) and not text[end:toks[nxt].start()].strip() and toks[nxt].group(0).lower() in JOINERS:
+        if nxt < len(toks) and not text[end:toks[nxt].start()].strip() and toks[nxt].group(0).lower() in _PHRASE_CLOSERS:
             continue
         return False
     return True
@@ -300,13 +305,14 @@ def dangling(children, parent=None):
     return None
 
 
-def _unheld_word(parent, children):
-    """The first word of `parent`, outside JOINERS, that the children hold fewer times than the parent does."""
+def _unheld_word(parent, children, only=None):
+    """The first word of `parent`, outside JOINERS (and inside `only` when given), that the children hold fewer times
+    than the parent does."""
     held = Counter(w.lower() for child in children for w in words(child))
     seen = Counter()
     for word in words(parent):
         key = word.lower()
-        if key in JOINERS:
+        if key in JOINERS or (only is not None and key not in only):
             continue
         seen[key] += 1
         if seen[key] > held[key]:
@@ -317,7 +323,8 @@ def _unheld_word(parent, children):
 def dropped(parent, children, verbatim=False):
     """The first (word) of `parent` that the children do not hold, else None. A child holds an item when its own text
     matches it; a number is held as many times as the parent has it. verbatim=True (the splitter's children are spans of
-    the parent) also wants every word of the parent outside JOINERS held, with multiplicity."""
+    the parent) also wants every word of the parent outside JOINERS held, with multiplicity; the reviser's facts (its own
+    sentences) want every NEVER_DROPPED word held, with multiplicity."""
     kids = [norm(c) for c in children]
     need = {}
     for _pos, cls, word, how in items(parent):
@@ -331,4 +338,47 @@ def dropped(parent, children, verbatim=False):
             return word
     if verbatim:
         return _unheld_word(parent, children)
+    return _unheld_word(parent, children, only=NEVER_DROPPED)
+
+
+def _is_or(word):
+    return word.lower() in NEVER_DROPPED
+
+
+def cut_at_or(parent, children, verbatim=True):
+    """The first child that states one side of an "or" of `parent` alone, else None (#61).
+    verbatim=True (spans of the parent): a child that starts with "or", or whose span in the parent is followed by "or"
+    at any of its places (found by the child's words as a run of the parent's words, never by a word search).
+    Both paths: a child that ends on "or"; and for each "or" of the parent, the nearest word before and after it that is
+    not a STOP word: a child that holds either one (by stem) must hold an "or" too (on the verbatim path this catches a
+    child that starts right after the "or": "Windows servers" of "Linux or Windows servers")."""
+    have = words(norm(parent))
+    for child in children:
+        want = words(child)
+        if want and _is_or(want[-1]):
+            return child
+    if verbatim:
+        for child in children:
+            want = words(child)
+            if want and _is_or(want[0]):
+                return child
+            for i in range(len(have) - len(want) + 1):
+                nxt = i + len(want)
+                if want and have[i:nxt] == want and nxt < len(have) and _is_or(have[nxt]):
+                    return child
+    near = set()
+    for i, word in enumerate(have):
+        if not _is_or(word):
+            continue
+        for side in (range(i - 1, -1, -1), range(i + 1, len(have))):
+            for j in side:
+                if have[j].lower() not in STOP and not _is_or(have[j]):
+                    near.add(stem(have[j]))
+                    break
+    for child in children:
+        ws = words(child)
+        if any(_is_or(w) for w in ws):
+            continue
+        if near & {stem(w) for w in ws if w.lower() not in STOP}:
+            return child
     return None
