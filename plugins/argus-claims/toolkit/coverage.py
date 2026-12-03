@@ -47,7 +47,8 @@ _FIGURE = re.compile(r"(?P<pre>[€$£])?(?P<num>(?<![A-Za-z0-9.,])[0-9]+(?:[.,]
                      r"(?:(?P<post>%|(?:\s?[×x](?![A-Za-z0-9]))|(?:\s?(?:ms|s|GB|MB|credits|tokens)(?![A-Za-z0-9]))))?")
 _NUMBER_WORD = re.compile(_WORD % ("(" + "|".join(NUMBER_WORDS) + ")"), re.I)
 _MONTH = re.compile(_WORD % ("(" + "|".join(MONTHS) + ")"))
-_CAP = re.compile(r"[A-Z][A-Za-z0-9’'-]*")
+# a word with a capital, read from the start of the word (the same boundary as _WORD), so macOS is "macOS", never "OS"
+_CAP = re.compile(r"(?<![A-Za-z0-9_'’])[a-z]*[A-Z][A-Za-z0-9’'-]*")
 _SENTENCE_END = re.compile(r"[.!?:;]\s*$")
 _NT = re.compile(r"[A-Za-z]+n[’']t(?![A-Za-z])", re.I)
 
