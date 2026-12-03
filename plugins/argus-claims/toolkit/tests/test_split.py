@@ -553,5 +553,33 @@ class Report(Base):
         self.assertIn("claims, %d facts checked", (cli / "auditreport.go").read_text(encoding="utf-8"))
 
 
+class MixedCaseNames(unittest.TestCase):
+    """#64: a name that starts lower-case and has a capital inside (macOS, iOS, eBay) was read from its first capital
+    ("OS"), which the children never hold as a word, so every split of such a claim said "coverage OS"."""
+
+    def names(self, text):
+        return [w for _pos, cls, w, _how in coverage.items(text) if cls == "names"]
+
+    def test_the_name_is_the_whole_word(self):
+        self.assertEqual(self.names("Runs on macOS"), ["macOS"])
+        self.assertEqual(self.names("Ships for iOS and iPadOS on eBay"), ["iOS", "iPadOS", "eBay"])
+
+    def test_a_split_that_keeps_the_word_passes(self):
+        parent = "Runs on macOS and exports CSV"
+        self.assertIsNone(split.check_children(parent, ["Runs on macOS", "exports CSV"]))
+        self.assertIsNone(split.check_children(parent, ["It runs on macOS.", "It exports CSV."], verbatim=False))
+        self.assertIsNone(split.check_children("Ships for iOS and iPadOS", ["Ships for iOS", "iPadOS"]))
+
+    def test_a_split_that_drops_the_word_is_still_refused(self):
+        parent = "Runs on macOS and exports CSV"
+        self.assertEqual(split.check_children(parent, ["It runs.", "It exports CSV."], verbatim=False), "coverage macOS")
+        self.assertEqual(split.check_children(parent, ["Runs on", "exports CSV"]), "coverage macOS")
+
+    def test_other_names_are_unchanged(self):
+        self.assertEqual(self.names("It ships OneDroid on GitHub with SOC 2 for Acme"), ["OneDroid", "GitHub", "SOC", "Acme"])
+        self.assertEqual(self.names("It covers non-English pages"), ["English"])
+        self.assertEqual(self.names("Acme ships today"), [])  # a capital only at the start of the sentence
+
+
 if __name__ == "__main__":
     unittest.main()
