@@ -2,8 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.0 (3 Dec 2026)
 
+`onedroid audit` now checks one fact per claim, and the turn-end claim check reads more of what agents write correctly.
+Linux and macOS, as before.
+
+What changed in `onedroid audit`:
 - **One fact per claim.** After the claims are ranked and selected, and before they are checked, each selected claim is
   split into one fact per row (new step 4c, `split next` and `split accept`, agent `splitter`). A claim such as
   "Version 2 ships in March with 11 languages" becomes three rows, `C-001.1` to `C-001.3`, each an exact span of its
@@ -15,6 +19,28 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   split an author makes when a can't-tell goes back to it. Both reports list the facts under their claim, count claims
   once ("N claims, M facts checked") and say that ranking saw the claim, not its facts. `register.jsonl` gains `parent`,
   `children` and `not_shown` (added within register@1).
+- **A split keeps every content word.** When an author splits a claim it could not prove, every content word of the claim
+  must be in some fact, as it is or in another tense or plural ("exports" holds "export"; a synonym does not). A stop
+  word of a fact holds nothing ("of" never holds "off"). Irregular forms (ran/run) and possessives are refused, which
+  keeps the claim whole.
+- **A split never drops or cuts an "or".** "Exports CSV or PDF" is one fact: a split that drops the "or", ends or starts
+  a part on it, or states one side of it alone is refused ("cut at or") and the claim stays whole.
+- **End words.** A part may end on only, first, all, fully or a comparison word (more, less, ...) only where the claim
+  closes the phrase there; "at most" is a qualifier like "at least".
+- **Mixed-case names** (macOS, iOS, eBay) are read as whole words: a claim with macOS can be split, and "an iOS app" is
+  no longer held by "an OS app".
+- The coding-claims skill says to write one fact per row.
+
+What changed in the turn-end claim check (Claude Code hooks):
+- **`go -C <dir> test` and `go -C <dir> vet`** are read as the test or vet run they are, for "tests pass" and for a
+  cited command.
+- **Narrowing flags per runner.** unittest's `-t` (the top folder) no longer counts as running fewer tests; jest and
+  vitest keep every filter spelling (`--test-name-pattern`, `-o`, `--changedSince`, ...).
+- **"It printed ok" is a verdict.** "I ran X and it printed ok", "printed no errors" or "printed 0 errors" after a failed
+  run is contradicted, like "it passed". "It printed nothing" is about the output and stays a plain ran-claim (`git grep`
+  exits 1 when nothing matches). Over a pipe, where the exit status is the last stage's, it is unproven.
+
+Known: Windows is still not supported (#38).
 
 ## v0.5.0 (2 Dec 2026)
 
