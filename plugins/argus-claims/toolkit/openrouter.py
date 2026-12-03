@@ -18,6 +18,10 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 KEY_ENV = "OPENROUTER_API_KEY"
@@ -126,7 +130,7 @@ def complete(model, system, user, *, urlopen=None, sleep=time.sleep):
     if len(body) > MAX_BODY:
         raise Failed("BAD_RESPONSE")
     try:
-        answer = json.loads(body)
+        answer = JL.loads(body)
         content = answer["choices"][0]["message"]["content"]
     except (ValueError, KeyError, IndexError, TypeError, RecursionError):
         raise Failed("BAD_RESPONSE") from None

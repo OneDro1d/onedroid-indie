@@ -45,6 +45,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import session as S  # noqa: E402
 from lister import not_a_fact  # noqa: E402
 
@@ -85,7 +86,7 @@ def listed(run):
         if not line.strip():
             continue
         try:
-            row = json.loads(line)
+            row = JL.loads(line)
         except (ValueError, RecursionError):
             row = None
         if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not CLAIM_ID.fullmatch(row["id"]) \
@@ -133,7 +134,7 @@ def questions_of(run_arg):
     path = run / QUESTIONS_FILE
     if path.is_file():
         try:
-            value = json.loads(path.read_text(encoding="utf-8"))["questions"]
+            value = JL.loads(path.read_text(encoding="utf-8"))["questions"]
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
             raise S.Refusal("QUESTIONS_INVALID", f'{QUESTIONS_FILE} isn\'t {{"questions": [...]}}') from None
         return _checked_questions(value, QUESTIONS_FILE)
@@ -142,7 +143,7 @@ def questions_of(run_arg):
     if not settings.is_file():
         return []
     try:
-        data = json.loads(settings.read_text(encoding="utf-8"))
+        data = JL.loads(settings.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         raise S.Refusal("SETTINGS_INVALID", f"{settings.name} isn't JSON") from None
     if not isinstance(data, dict):
@@ -307,7 +308,7 @@ def rank_accept(run_arg, answers_path):
     if (run / "ranking.json").exists():
         raise S.Refusal("RANKED", "ranking.json exists: this run is ranked")
     try:
-        plan = json.loads((run / "rank" / "plan.json").read_text(encoding="utf-8"))
+        plan = JL.loads((run / "rank" / "plan.json").read_text(encoding="utf-8"))
         shards = [(s["shard"], s["ids"]) for s in plan["shards"]]
     except (OSError, ValueError, RecursionError, KeyError, TypeError):
         raise S.Refusal("NOT_PLANNED", "no rank/plan.json: run rank next first") from None
@@ -344,7 +345,7 @@ def settings_for(run_arg):
     if not path.is_file():
         return DEFAULT_MAX, DEFAULT_IMPORTANCE
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = JL.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         raise S.Refusal("SETTINGS_INVALID", f"{path.name} isn't JSON") from None
     if not isinstance(data, dict):
@@ -354,7 +355,7 @@ def settings_for(run_arg):
 
 def _read_ranking(run):
     try:
-        value = json.loads((run / "ranking.json").read_text(encoding="utf-8"))
+        value = JL.loads((run / "ranking.json").read_text(encoding="utf-8"))
         items = value["ranking"]
         if not all(isinstance(i, dict) and i.get("importance") in LABELS and isinstance(i.get("id"), str)
                    for i in items):

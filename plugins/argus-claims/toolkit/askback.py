@@ -34,6 +34,7 @@ import re
 import time
 
 import corpus as C
+import jsonlimit as JL
 import coverage as CV
 import gates as G
 import openrouter
@@ -100,7 +101,7 @@ def _jsonl(path):
         return out
     for line in text.splitlines():
         try:
-            value = json.loads(line)
+            value = JL.loads(line)
         except (ValueError, RecursionError):
             continue
         if isinstance(value, dict):
@@ -222,10 +223,10 @@ def report(path):
         text = pathlib.Path(path).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         raise S.Refusal("BREAKER_INVALID", "report: the file can't be read as UTF-8") from None
-    found, decoder, i = [], json.JSONDecoder(), text.find("{")
+    found, i = [], text.find("{")
     while i != -1:
         try:
-            value, end = decoder.raw_decode(text, i)
+            value, end = JL.raw_decode(text, i)
         except (ValueError, RecursionError):
             i = text.find("{", i + 1)
             continue
@@ -514,7 +515,7 @@ def _register_outcome(run):
     path = run / "register.jsonl"
     if not path.is_file():
         return
-    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    rows = [JL.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
     new = R.final_rows(rows, run)
     if new == rows:
         return

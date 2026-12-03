@@ -26,11 +26,14 @@ Nothing here says true or false.
 import argparse
 import collections
 import hashlib
-import json
 import pathlib
 import random
 import re
 import sys
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 
 PASSES = {"prove": ("evidence", {"artefact", "restated", "none"}), "disprove": ("contradiction", {"yes", "no", "unverifiable"})}
 NO_REFS_NEEDED = {"none", "unverifiable"}
@@ -39,7 +42,7 @@ STATUSES = {"kept", "reworded", "new"}
 
 
 def jsonl(path):
-    return [json.loads(line) for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [JL.loads(line) for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def sha(path):
@@ -58,7 +61,7 @@ def gate_claims(run):
 
 
 def gate_run_json(run):
-    data = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    data = JL.loads((run / "run.json").read_text(encoding="utf-8"))
     missing = [k for k in ("publisher", "domain", "hosts", "fetched_at") if not data.get(k)]
     return not missing, f"missing {missing}"
 
@@ -125,7 +128,7 @@ def gate_previous(run, prev):
 
 
 def gate_private(run):
-    records = json.loads((run / "private-evidence.json").read_text(encoding="utf-8"))
+    records = JL.loads((run / "private-evidence.json").read_text(encoding="utf-8"))
     claims = {c["id"] for c in units(run)}
     prove = {r["id"]: r for r in jsonl(run / "prove.jsonl")}
     disprove = {r["id"]: r for r in jsonl(run / "disprove.jsonl")}

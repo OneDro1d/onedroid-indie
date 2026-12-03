@@ -35,6 +35,7 @@ except ImportError:  # pragma: no cover - not on Linux
     fcntl = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 import check_blocks as B  # noqa: E402
 import corpus as C  # noqa: E402
@@ -127,7 +128,7 @@ def _spent(run):
     text = path.read_text(encoding="utf-8")
     if text and not text.endswith("\n"):
         text = text[:text.rfind("\n") + 1]
-    return _costs(json.loads(line) for line in text.splitlines() if line.strip())
+    return _costs(JL.loads(line) for line in text.splitlines() if line.strip())
 
 
 def _span(ids):
@@ -168,7 +169,7 @@ def _blocks(run, ids):
         text = (run / "checks.jsonl").read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         raise ValueError("checks.jsonl is missing or isn't UTF-8") from None
-    blocks = B.blocks([json.loads(line) for line in text.splitlines() if line.strip()])
+    blocks = B.blocks([JL.loads(line) for line in text.splitlines() if line.strip()])
     missing = [cid for cid in ids if cid not in blocks]
     if missing:
         raise ValueError(f"{missing[0]} has no checks.jsonl row (the check stage writes one per claim)")
@@ -200,7 +201,7 @@ def _read_ledger(path, kind, unit, ids):
     """The unit's ledger, or a new one. A broken ledger is a broken run folder: ValueError, before anything is sent."""
     if not path.exists():
         return {"unit": unit, "ids": list(ids), "attempts": []}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = JL.loads(path.read_text(encoding="utf-8"))
     ok = (isinstance(data, dict) and set(data) <= LEDGER_KEYS and {"unit", "ids", "attempts"} <= set(data)
           and data["unit"] == unit and data["ids"] == list(ids) and isinstance(data["attempts"], list)
           and all(_attempt_ok(a) for a in data["attempts"])
@@ -290,7 +291,7 @@ def _call_keys(run):
     if path.is_file():
         for line in path.read_bytes().split(b"\n"):
             try:
-                key = _call_key(json.loads(line.decode("utf-8")))
+                key = _call_key(JL.loads(line.decode("utf-8")))
             except (ValueError, RecursionError):
                 continue
             if key is not None:
@@ -658,7 +659,7 @@ def inputs(run, fetcher=None):
     corpus, _digest = C.build(run)
     claims = R.claims(run)
     tools = T.Tools(run, fetcher=fetcher)
-    meta = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    meta = JL.loads((run / "run.json").read_text(encoding="utf-8"))
     if not isinstance(meta.get("run_id"), str) or not meta["run_id"]:
         raise ValueError("run.json has no run_id")
     models = _models(meta)

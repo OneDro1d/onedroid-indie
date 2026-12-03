@@ -19,6 +19,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jsonlimit as JL  # noqa: E402
 import containment as CT  # noqa: E402
 import fetch  # noqa: E402
 import locate as L  # noqa: E402
@@ -59,7 +60,7 @@ def _listed(run):
 
 def _rules(run):
     try:
-        meta = json.loads((run / "run.json").read_text(encoding="utf-8"))
+        meta = JL.loads((run / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise Refused("EXCLUSIONS_UNKNOWN", "run.json is missing or isn't JSON") from None
     if not isinstance(meta, dict) or not isinstance(meta.get("exclusions"), list):
@@ -110,8 +111,8 @@ def _urls(run, digests):
     """{sha256: the url fetch saved a file with that hash for}: request-sources.json's order first, then the rest of
     http-cache.json's keys sorted. A hash no cache entry names has no url."""
     try:
-        cache = json.loads((run / "http-cache.json").read_text(encoding="utf-8"))
-        sources = json.loads((run / "request-sources.json").read_text(encoding="utf-8"))
+        cache = JL.loads((run / "http-cache.json").read_text(encoding="utf-8"))
+        sources = JL.loads((run / "request-sources.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return {}
     if not isinstance(cache, dict):
