@@ -1056,6 +1056,9 @@ func claimSegs(claimed string) []seg {
 }
 
 func matchSeg(c Cmd, s seg, exact bool) ([]string, bool) {
+	if len(s.words) > 1 && !strings.HasPrefix(s.words[1], "-") {
+		c.Words = withoutGoChdir(c.Words) // c is a copy: the recorded command keeps its words
+	}
 	if len(s.words) == 0 || len(c.Words) < len(s.words) {
 		return nil, false
 	}

@@ -44,6 +44,22 @@ func splitGitGlobals(words []string) (rest, pre []string) {
 	return rest, pre
 }
 
+// withoutGoChdir takes go's leading -C dir (also -C=dir, --C dir) off a recorded go command. go requires -C to be the
+// first flag and it only changes the directory, so `go -C dir vet ./...` is `go vet ./...` run in dir, as
+// `cd dir && go vet ./...` is: the directory is not an argument of the run.
+func withoutGoChdir(words []string) []string {
+	if len(words) < 2 || base(words[0]) != "go" {
+		return words
+	}
+	switch w := words[1]; {
+	case (w == "-C" || w == "--C") && len(words) > 2:
+		return append([]string{words[0]}, words[3:]...)
+	case strings.HasPrefix(w, "-C=") || strings.HasPrefix(w, "--C="):
+		return append([]string{words[0]}, words[2:]...)
+	}
+	return words
+}
+
 // matchLoose matches a cited command to a recorded one that may carry more arguments than the cited one, in any
 // position. The program and the subcommand must be the cited ones (the subcommand directly after the program, git's
 // global options aside); every other cited word must be among the recorded ones; the rest are the extras, in the
@@ -56,6 +72,9 @@ func matchLoose(c Cmd, s seg) ([]string, bool) {
 	var pre []string
 	if base(cw[0]) == "git" && len(sw) > 1 && !strings.HasPrefix(sw[1], "-") {
 		cw, pre = splitGitGlobals(cw)
+	}
+	if len(sw) > 1 && !strings.HasPrefix(sw[1], "-") {
+		cw = withoutGoChdir(cw)
 	}
 	first := 1
 	if len(sw) > 1 && !strings.HasPrefix(sw[1], "-") {
@@ -125,7 +144,8 @@ var (
 // UnknownExtra lists the extra arguments of a hit that are not known to leave the run as cited: verbosity, colour and,
 // for go test, -v -race -cover -json -failfast -count=N -timeout D -p N. A flag with an unknown value is listed whole.
 func (h Hit) UnknownExtra() []string {
-	goTest := len(h.Words) > 1 && base(h.Words[0]) == "go" && h.Words[1] == "test"
+	words := withoutGoChdir(h.Words)
+	goTest := len(words) > 1 && base(words[0]) == "go" && words[1] == "test"
 	var out []string
 	ex := h.Extra
 	for i := 0; i < len(ex); i++ {
