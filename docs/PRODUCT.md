@@ -1643,6 +1643,357 @@ plane sends, as you (SECURITY.md, boundary 2).
 
 ---
 
+## Set up Indie for a team's repository
+
+This section is for a team that wants every developer on one shared repository to use Indie. Nothing here is a
+new feature: it says which command each person runs, where its result lives, and what the team commits.
+
+How it was shown. On 3 Dec 2026 a bare "origin" repository and two developer clones, dev-a and dev-b, were set up,
+each developer with a home of their own (`HOME`, `VALOR_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and the git config
+all inside a fresh folder), with a binary built from this tree (`onedroid 0.1.0-dev`, Go 1.24.0, Linux). Every
+command below was run there, in the order shown. The sessions are replayed, as in "How to read this page": no real
+Claude Code session ran. The witness part is configuration only: the keys are placeholders and no call to any witness
+was made. Paths are shortened to `<walk>`.
+
+First, the binary: each developer installs it as in Install (A00), in [Install and record](#install-and-record). Then
+this note is all a new developer needs. It is short enough to put in your own `CONTRIBUTING.md` or README, because
+Indie has no project-level setup of its own (T2):
+
+```sh
+onedroid init --claude --claims-ask   # once per developer: your Claude Code settings and your own record
+onedroid init                         # once per clone: the git hooks (the repository already has .github/valor.yml)
+onedroid doctor                       # is it recording? exit 1 when something is wrong
+onedroid ui                           # one link to your own dashboard
+```
+
+| Where it lives | What | Who runs what | In the repository? |
+|---|---|---|---|
+| This machine | the `onedroid` binary; every hook calls it by its absolute path | each developer installs it | no |
+| This user | Claude Code's user settings with 11 hooks (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`), two skills beside it, and Indie's home (`$VALOR_HOME`, else `~/.valor`: the record, `config.json`, the witness key) | each developer: `onedroid init --claude` | no |
+| This clone | four git hooks in `.git/hooks`, the mark in `.git/valor` | each developer, in each clone: `onedroid init` | no |
+| This repository | `.github/valor.yml` | one person: `onedroid init --opt-in`, commit, push | yes |
+
+### T1. Each developer runs `onedroid init --claude --claims-ask` once on their own machine; it changes that developer's Claude Code user settings and Indie home, and nothing in the repository.
+
+```sh
+onedroid init --claude --claims-ask
+git status --short
+ls -a
+grep -c 'hook claude' "$CLAUDE_CONFIG_DIR/settings.json"
+ls "$VALOR_HOME"
+```
+
+Output (trimmed): `Skill installed: <walk>/dev-a/claude/skills/onedroid-claims/SKILL.md` (and `onedroid-witness`),
+`Claims ask: on, for every session. ...`, `Added or moved to this binary: 11 recording hook(s) in
+<walk>/dev-a/claude/settings.json:`, then the 11 event names. `git status --short` printed nothing; `ls -a` listed
+`.git` and `README.md` only; the `grep -c` printed `11`; `ls "$VALOR_HOME"` listed `claude-install.json
+claude-skills.json config.json machine-id passlist.key sessions`. Each hook line names the binary by its path on that
+machine: `'<walk>/bin/onedroid' hook claude Stop`. So the same file cannot be copied to another machine, and the two
+hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail closed (A0).
+
+`--claims-ask` is the developer's choice, kept in their own `config.json` (T5): without it, recording works and the
+agent is not asked for claims (B3). Run again later without the flag, `init --claude` keeps the choice.
+
+Source: `internal/cli/main.go:451-467` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+`:45-88` (`claimsSetup`), `internal/recorder/claude.go:21` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
+(skills beside the settings file), `internal/recorder/store.go:39` (`Home`).
+Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
+
+### T2. Indie has no project-level Claude Code setup: `init --claude` writes only the user's settings, and a project that commits recording hooks of its own is warned that every event would be recorded twice.
+
+`onedroid init --claude` has no flag for a project scope and no option to write into the repository: its only
+settings file is the user's (`ClaudeSettingsPath`, T1). After it, the clone was unchanged (T1: `git status --short`
+printed nothing, no `.claude` folder). What a team can put in the repository instead is the setup note above, and
+`.github/valor.yml` (T3). Do not commit recording hooks to the project's `.claude/settings.json`: they would name one
+machine's binary path, and with the user's hooks also installed they record twice. A throwaway repository whose
+`.claude/settings.json` held one Indie hook line, then `onedroid init --claude`:
+
+```sh
+cat .claude/settings.json
+onedroid init --claude
+```
+
+```
+{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/opt/onedroid/onedroid hook claude Stop"}]}]}}
+...
+WARNING: this project's own Claude Code settings also run recording hooks (<walk>/dev-b/dupe/.claude/settings.json: Stop). With the hooks above, every event of a session here is recorded twice: remove one set.
+```
+
+`onedroid doctor` checks the user's settings only: when none of Indie's hooks is there, its problem line adds "hooks in
+a project's own .claude/settings.json are not checked".
+
+Source: `internal/cli/blackbox.go:82-86` (the warning), `internal/recorder/skillsinstall.go:160-189`
+(`ProjectRecordingHooks`: reads `.claude/settings.json` and `settings.local.json` of the folder), `internal/recorder/heartbeat.go:513`
+(the doctor line).
+Tests: `TestInitClaudeLeavesAForeignSkillAndWarnsOfDoubleHooks` (`internal/cli/initclaims_test.go:80`),
+`internal/cli/uninstall_kitfiles_test.go:120,139`.
+
+### T3. One person runs `onedroid init --opt-in` and commits `.github/valor.yml`; from the next commit on, every developer's commits carry `Valor:` lines, and the file says that this shows spend per author.
+
+```sh
+onedroid init --opt-in
+cat .github/valor.yml
+git add .github/valor.yml
+git commit -q -m 'Opt in to OneDroid cost lines'
+git push -q origin main
+git -C <origin.git> ls-tree -r --name-only main
+```
+
+Output (trimmed): the four git hooks `Installed`, `Mark set at ...`, `Wrote <walk>/dev-a/repo/.github/valor.yml. Commit it
+to opt this repository in: the commit that adds it carries no 'Valor:' lines, the commits after it do.`, and
+
+```
+WARNING: On an opted-in repository, `git log` shows AI spend per author: every commit carries its author's token counts, readable by anyone who can read the repository. "Admins only" applies to the hosted page only.
+Not opted in yet: the hooks write nothing until HEAD has .github/valor.yml (`onedroid init --opt-in`, then commit it; staged does not count).
+```
+
+The file opens with a warning of its own saying the same, then `enabled: true` and the ticket-key settings (`ticket.patterns`, `ticket.pattern`,
+`ticket.hash_numbers`), all commented. The commit that adds it printed no `Valor:` line. `git ls-tree` on origin listed
+`.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
+repository can read each author's token counts in `git log` (C1).
+
+Source: `internal/cli/main.go:562-580`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+`:20` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
+Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
+
+### T4. The git hooks are per clone and are not committed: a fresh clone has the file but no hooks, so each developer runs `onedroid init` in each clone.
+
+```sh
+git clone -q origin.git dev-b/repo       # dev-b
+ls .git/hooks | grep -v sample
+onedroid status
+onedroid init
+ls .git/hooks | grep -v sample
+git status --short
+ls .git/valor
+tail -n 4 .git/hooks/post-commit
+```
+
+dev-b's clone had `.github/valor.yml` and no hook: the `ls | grep` printed nothing (exit 1), and `onedroid status` said
+`onedroid status: no mark in this worktree yet; run `onedroid init` here` (exit 1). After `onedroid init`: `Installed`
+for `prepare-commit-msg`, `commit-msg`, `post-commit` and `post-rewrite`, `Mark set at ...`, and the same warning as
+T3. `git status --short` printed nothing again; `ls .git/valor` printed `mark.json`. The hook ends with
+`"$valor_bin" hook post-commit "$@" </dev/null >/dev/null || :` and `exit 0`: it calls the binary by the path it was
+installed with, falls back to `onedroid` on the `PATH`, and never blocks a commit (an earlier hook of your own runs first,
+unchanged). The mark starts counting at that moment: spend before it is not counted unless the developer runs `onedroid
+init --backfill` (C3). A clone whose hooks are managed by another tool (husky, a `core.hooksPath` folder) gets a note
+saying what to add instead; that case was not run here (`TestManagersDetected`, `internal/install/install_test.go:228`).
+
+Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
+(the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
+folder), `internal/cli/main.go:518,538-561`.
+Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
+
+### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
+
+```sh
+onedroid claims ask                 # dev-a
+onedroid claims tools
+onedroid claims ask off             # dev-b
+onedroid claims fix off
+onedroid text hash
+grep -E 'claims_ask|claims_fix_off|text_mode' "$VALOR_HOME/config.json"    # dev-b, then dev-a
+```
+
+dev-a's `claims ask` printed `Claims ask: on, for every session. ...`; `claims tools` listed which calls make a turn
+"changed something" (`Edit, Write, MultiEdit, NotebookEdit: always`, Bash unless it plainly cannot change a file, an MCP
+tool by the first of the words `create update edit write ...`; `claims tools count|skip <word>` changes them). dev-b's
+three commands printed `Claims ask: off. ...`, `Claims fix: off. Each turn's claims are still checked and shown at its
+end (🟢 proven, 🔴 disproven, 🟠 unproven, ⚪ not checkable); none is sent back.` and `Text mode: hash. From the next
+event, the record keeps the sha256 of prompts, ...`. dev-b's `config.json` then held `"claims_ask": false`,
+`"claims_fix_off": true`, `"text_mode": "hash"`; dev-a's still held only `"claims_ask": true`. (Both were then set back.)
+
+What each mode keeps, for the developer to choose (P2): `short`, the default, the first 200 characters of each prompt,
+message and tool input; `full`, all of it, so whole prompts sit on disk in that home; `hash`, only a sha256. A team that
+wants one policy writes it in the setup note: Indie has no way to set it for others. `claims fix off` and `text` change
+only what is shown and kept on that machine.
+
+Source: `internal/cli/claimscmd.go:209` (`claimsAsk`), `internal/cli/claimsfix.go:14`, `internal/cli/claimstools.go:22`,
+`internal/cli/textcmd.go:34` (`textCmd`), `internal/recorder/guard.go:56-89` (the `config.json` fields).
+Tests: `TestClaimsTools` (`internal/cli/claimstools_test.go:12`), `TestTextCommand` (`internal/cli/textmode_test.go:35`).
+
+### T6. The claim witness is optional and per developer: a developer stores a key and may point Indie at their own `https://` witness with `--url`; `onedroid claims remote` and `onedroid egress` show which one is in use.
+
+(Experimental, B9. Off by default.) Each developer does this in their own home, because the key, the address and the
+consent are kept there. The key is one line on standard input, starting `odk_`; the address comes with `show` or `fix`:
+
+```sh
+onedroid claims remote
+printf '%s\n' odk_PLACEHOLDER_not_a_real_key | onedroid claims remote key
+onedroid claims remote show --url http://witness.example.internal/mcp --yes
+onedroid claims remote show --url ftp://witness.example.internal/mcp --yes
+onedroid claims remote show --url https://witness.example.internal/mcp --yes
+onedroid claims remote
+grep claims_remote "$VALOR_HOME/config.json"
+onedroid egress
+```
+
+Output (trimmed). First `claims remote`: `Claims remote check: off. Nothing leaves the machine. (experimental)`,
+`address: https://evidence.onedroid.ai/mcp`, `key: not set`, `consent: never given`. The key command:
+`Claim witness key stored in <walk>/dev-a/valor/claims-remote/key (mode 0600). It is never printed or logged.` The first two
+addresses were refused with exit 2:
+
+```
+onedroid claims remote: the claim witness address must be https://host/path, or http:// to this machine only
+```
+
+The third printed the consent text (it names the address: `to the OneDroid claim witness at
+https://witness.example.internal/mcp.`) and `Claims remote check: show (consent recorded 2026-12-03T09:47:09Z).` Then
+`claims remote` printed `address: https://witness.example.internal/mcp`, `key: set (file)` and `consent: given ...`;
+`config.json` held `"claims_remote": "show"`, `"claims_remote_url": "https://witness.example.internal/mcp"` and the consent time;
+`onedroid egress` said `The kit opened no connections.` and, because the check is on, `the kit calls the OneDroid claim
+witness at https://witness.example.internal/mcp at the end of a turn that has a claims block ... Turn it off: onedroid
+claims remote off`. No claim was sent in this walk: the check was turned on only to show its configuration, and no
+turn ended while it was on.
+
+What `--url` accepts: `https://host/path`, with no user name, no query and no fragment, or `http://` to this machine
+only (`localhost`, `127.0.0.1`, `::1`). It is checked when you give it, and kept in `config.json` (empty when it is the
+default). Indie does not check that the host is a OneDroid witness; it sends to whatever `https` address you gave, with the
+key you stored, so name only a host you run or trust. A bad address changes nothing. The consent text always points
+to the public price list (`https://evidence.onedroid.ai/api/witness/price`), whatever the address: the prices of a private
+instance are its operator's.
+
+Where the key comes from: `ONEDROID_WITNESS_KEY`, when it is not empty, wins over the file. dev-b used it:
+
+```sh
+ONEDROID_WITNESS_KEY=odk_PLACEHOLDER_env_key onedroid claims remote show --url https://witness.example.internal/mcp --yes
+onedroid claims remote
+ls "$VALOR_HOME/claims-remote"
+```
+
+The first command was accepted and the second, run without the variable, said `key: not set`; the third said the folder
+does not exist (exit 2): an environment key is never written to disk. The hooks read the variable when they run, so
+it has to be set in the environment Claude Code is started from. The walk then ran `onedroid claims remote off` in both
+homes and `onedroid claims remote key --remove` in dev-a; `onedroid egress` named no witness afterwards.
+
+Source: `internal/cli/claimsremote.go:41` (`keyEnv`), `:66-71` (`remoteURL`), `:75-93` (`remoteKey`), `:156-180` (the status),
+`:215` (`odk_`), `:232-261` (`remoteOn`, `--url`), `internal/claimcheck/claimcheck.go:167` and `:181-197` (`checkURL`),
+`internal/cli/egresscmd.go:26`.
+Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
+`TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
+`TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:964`).
+
+### T7. At the end of a turn that changed something, each developer sees one line per claim with a mark, in their own Claude Code, and a disproven or unproven claim goes back to their agent.
+
+Replayed, as in B0: dev-a's session wrote `hello.txt` and ended with two claims, dev-b's wrote `bye.txt`, ran a failing
+`go test ./...` and said "Done: all tests pass.", citing a `go vet` run that never happened. What Claude Code received
+from `onedroid hook claude Stop`:
+
+```
+{"systemMessage":"OneDroid Indie · 2 claim(s): 1 🟢 1 ⚪\n🟢 C-001 hello.txt contains hi\n     hello.txt:1: hi\n⚪ C-002 I will open the pull request\n     a promise: the record cannot show what has not happened yet"}
+{"decision":"block","reason":"OneDroid Indie checked this turn's claims against the session record (check 1 of 2). Fix each one below by yourself: ...\n🔴 \"Done: all tests pass.\": the last test run (toolu_msg_b1_t) exited 1. To fix: correct or withdraw the sentence, ...\n🟠 C-002 \"go vet is clean\": no call in this session ran exactly `go vet ./...` as its own call, in this folder. To fix: run `go vet ./...` ..."}
+```
+
+The first is what the developer sees (🟢 proven, ⚪ not checkable: B0's table has all four marks); the second goes to the
+agent, which fixes the claims by itself, at most twice per prompt. A developer who set `claims fix off` (T5) sees the
+marks and nothing is sent back.
+
+Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:93` (the `systemMessage`), `internal/cli/audit.go:121` (`auditTurn`).
+Tests: as B0 (`TestStopAuditMarksAndSendsBack`, `internal/cli/audit_test.go:122`).
+
+### T8. Each commit carries its own author's `Valor:` line, and `onedroid report` on the shared repository totals everyone's commits per ticket and per model, with the author in `--csv` and `--json`.
+
+dev-a committed `ABC-7` after the opt-in, dev-b pulled and committed `ABC-8`. The two commits:
+
+```
+ABC-7 add hello.txt
+
+Valor: id=01M8XMSXD580D1V86SQNV5DKVC ticket=ABC-7 model=claude-sonnet-5-5 in=4020 out=560 cr=20000 cw5=3000 cw1h=0
+```
+
+```
+ABC-8 add bye.txt
+
+Valor: id=01M8XMSXPKZCFSB0RK8P85D2G5 ticket=ABC-8 model=claude-opus-5-5 in=10070 out=2140 cr=0 cw5=0 cw1h=0
+```
+
+Each line is read from the Claude Code transcripts on that developer's own machine (`onedroid status` before the
+commit listed the same numbers as "not in a commit yet"). Then, in dev-a's clone after `git pull`:
+
+```sh
+onedroid report
+onedroid report --csv - | cut -d, -f1,3,5,7,8,9
+```
+
+```
+4 commit(s), 2 with 'Valor:' lines; 2 line(s) counted.
+
+ticket                                   in          out     cache read    cache wr 5m    cache wr 1h   list price
+ABC-8                                10,070        2,140              0              0              0        $0.08
+ABC-7                                 4,020          560         20,000          3,000              0        $0.02
+...
+Total: 39,790 tokens, $0.11 at list price (prices of 2026-11-23; not a bill).
+```
+
+and the CSV rows `35af3f87aa2cb68e...,Dev B,ABC-8,claude-opus-5-5,10070,2140` and `ec75553384fac873...,Dev A,ABC-7,claude-sonnet-5-5,4020,560`
+(the first column is the commit's hash, cut here; hashes and ids differ in every run). The text report groups by ticket and model, not by author:
+the author is in the CSV and JSON rows, and `git log --format='%an | %s'` shows who wrote each commit. `onedroid report`
+reads the commits this clone has, so a developer pulls first. A commit made before the opt-in commit has no line
+(the report says "4 commit(s), 2 with 'Valor:' lines"). List prices, not a bill (C2).
+
+Source: `internal/valorline/valorline.go:63`, `internal/report/report.go:25,34` (the `Author` field), `internal/report/report.go:87`, `internal/report/report.go:318` (`CSVHeader`).
+Tests: `TestScenarioAmend` and `TestScenarioReportCSV` (`internal/cli/scenario_test.go:79,548`), `TestReportByCommit`
+(`internal/cli/reportby_test.go:60`).
+
+### T9. Each developer's dashboard (`onedroid ui`) and `onedroid doctor` run on their own machine and look only at their own home.
+
+```sh
+onedroid ui --port 8794
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' http://127.0.0.1:8794/
+onedroid ui stop
+onedroid doctor
+```
+
+Output (trimmed): `OneDroid Indie dashboard: http://127.0.0.1:8794/`, `200 text/html; charset=utf-8`,
+`Stopped the dashboard at http://127.0.0.1:8794/`. `onedroid doctor` in each clone, after setup:
+
+```
+Settings  <walk>/dev-a/claude/settings.json
+Record    <walk>/dev-a/valor
+Sessions  0 checked
+
+OK: every hook is installed and runs, and each checked session's record matches Claude Code's transcript.
+```
+
+There is no shared dashboard: the page shows the record in that developer's `VALOR_HOME` (UI1, UI2). The team's
+shared view is `onedroid report` on the repository (T8). A developer whose recording stopped is told by `onedroid
+doctor`, which exits 1 (T10 shows its output after removal).
+
+Source: `internal/cli/uicmd.go:80` (`uiCmd`), `internal/cli/doctorcmd.go:16` (`doctorCmd`).
+Tests: `internal/cli/uicmd_test.go`, `TestDoctorCommand` (`internal/cli/doctorcmd_test.go:82`).
+
+### T10. To remove it, each developer runs `onedroid uninstall --claude` before deleting the binary, then `onedroid init --uninstall` in each clone; the commits keep their `Valor:` lines.
+
+```sh
+onedroid uninstall --claude
+grep -c 'hook claude' "$CLAUDE_CONFIG_DIR/settings.json"
+ls .git/hooks | grep -v sample
+onedroid init --uninstall
+onedroid doctor
+```
+
+Output (trimmed): `Skill removed: ...` (two), `Removed 11 recording hook(s) from <walk>/dev-a/claude/settings.json:`, one line per hook,
+`The record already written stays in <walk>/dev-a/valor: onedroid uninstall --claude --purge deletes it (and leaves the git hooks).`
+The settings file did not exist afterwards (`grep: ...: No such file or directory`): `init --claude` had created it, so
+uninstall removed it; a file that held other settings keeps them. `uninstall --claude` left the four git hooks
+(`ls .git/hooks | grep -v sample` still listed them). `onedroid init --uninstall` printed `Removed 4 onedroid hook(s) from
+<walk>/dev-a/repo/.git/hooks; put back 0 earlier hook(s).` and the hooks were gone. `onedroid doctor` then said
+`problem   no Claude Code settings at <walk>/dev-a/claude/settings.json, so nothing is recorded: run `onedroid init --claude`` (exit 1).
+On dev-b the same two commands ran, and `git log --format=%B -n 2 | grep -c '^Valor:'` still printed `2`: the lines are
+history. Order matters: with the hooks installed and the binary gone, Claude Code refuses every prompt and tool call (A0,
+P3), while the git hooks never block a commit. `.github/valor.yml` is the team's file: delete it, or set `enabled: false`,
+and commit that, to stop the lines for everyone.
+
+Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
+`internal/cli/main.go:507-514` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
+Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
+
+**Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none
+was made, and the keys were placeholders); a repository whose hooks are managed by husky or a `core.hooksPath`
+folder (T4); `onedroid init --global`; `onedroid connect` (P4); Windows (not supported).
+
+---
+
 ## 6. Known limits
 
 Each is stated by the product or its docs, not found by this page.
