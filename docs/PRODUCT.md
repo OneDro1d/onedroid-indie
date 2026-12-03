@@ -953,7 +953,7 @@ reads the outcome from the signed record's payload but does not verify the signa
 it can be verified later); so what you see is the witness's word, which is a language model's reading of the evidence,
 not proof that the claim is true.
 
-Source: `internal/cli/claimsremote.go:115` (the command), `internal/cli/remotecheck.go:251` (the check at a Stop),
+Source: `internal/cli/claimsremote.go:170` (the command), `internal/cli/remotecheck.go:251` (the check at a Stop),
 `internal/claimcheck/claimcheck.go` (the client), `internal/cli/audit.go` (`render`, `fixReason`),
 `internal/ui/audits.go`. Tests: `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:244`),
 `TestRemoteShowAndFixNeedAKeyAndConsent` (`:302`), `TestRemoteOffConnectsNowhere` (`:379`),
@@ -1202,11 +1202,11 @@ information, or information I am legally allowed to publish." every time. A loca
    `~/.valor`: `Home`, `internal/recorder/store.go:39`), so another user or another `VALOR_HOME` needs its own. With none
    on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
    read, to print the cost). `--public` needs a terminal every time, so a run without one makes private records only.
-   The check is that standard input is a character device (`isTerminal`, `internal/cli/claimsremote.go:297`). It
+   The check is that standard input is a character device (`isTerminal`, `internal/cli/claimsremote.go:349`). It
    cannot tell a person from a script that answers through a pseudo-terminal. `/dev/null` is one such device: it
    gives no answer, so the run is refused, with "not agreed; nothing was sent".
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
-   the file (`remoteKey`, `internal/cli/claimsremote.go:75`), on an account with enough credits. `onedroid audit witness`
+   the file (`remoteKey`, `internal/cli/claimsremote.go:76`), on an account with enough credits. `onedroid audit witness`
    refuses without one (`internal/cli/auditwitness.go:576`). Nothing looks for the key before Claude Code starts, so a
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
@@ -1975,7 +1975,8 @@ Tests: `TestClaimsTools` (`internal/cli/claimstools_test.go:12`), `TestTextComma
 ### T6. The claim witness is optional and per developer: a developer stores a key and may point Indie at their own `https://` witness with `--url`; `onedroid claims remote` and `onedroid egress` show which one is in use.
 
 (Experimental, B9. Off by default.) Each developer does this in their own home, because the key, the address and the
-consent are kept there. The key is one line on standard input, starting `odk_`; the address comes with `show` or `fix`:
+consent are kept there. The key is one line on standard input, starting `odk_` (a private Evidence instance's key looks
+different: see below); the address comes with `show` or `fix`:
 
 ```sh
 onedroid claims remote
@@ -2026,12 +2027,48 @@ does not exist (exit 2): an environment key is never written to disk. The hooks 
 it has to be set in the environment Claude Code is started from. The walk then ran `onedroid claims remote off` in both
 homes and `onedroid claims remote key --remove` in dev-a; `onedroid egress` named no witness afterwards.
 
-Source: `internal/cli/claimsremote.go:41` (`keyEnv`), `:66-71` (`remoteURL`), `:75-93` (`remoteKey`), `:156-180` (the status),
-`:215` (`odk_`), `:232-261` (`remoteOn`, `--url`), `internal/claimcheck/claimcheck.go:167` and `:181-197` (`checkURL`),
-`internal/cli/egresscmd.go:26`.
+A private Evidence instance (a witness an organisation runs for itself) makes its own API keys: 43 letters, digits, `-`
+and `_`, never starting `odk_`. Its operator hands each developer one. `claims remote key` stores such a key too, and
+Indie never sends a key that does not start `odk_` to OneDroid's public witness: `show` and `fix` refuse it until the
+instance's address is given with `--url`, the turn-end check stays off, and `onedroid audit witness` sends nothing. The
+host decides, not the spelling: a trailing slash or dot, another path, a port or upper case on `evidence.onedroid.ai`
+is still the public witness. The same holds for a key in `ONEDROID_WITNESS_KEY`. dev-c, with the key its operator gave
+it (a placeholder of the same shape here):
+
+```sh
+printf '%s\n' private_instance_key_PLACEHOLDER_0000000000 | onedroid claims remote key
+onedroid claims remote show --yes
+onedroid claims remote show --url https://evidence.onedroid.ai/mcp/ --yes
+onedroid claims remote show --url https://witness.example.internal/mcp --yes
+printf '%s\n' not-a-key | onedroid claims remote key
+```
+
+The key was stored (`Claim witness key stored in <walk>/dev-c/valor/claims-remote/key (mode 0600). It is never printed
+or logged.`). The first two `show`s were refused with exit 1 and changed nothing, each with:
+
+```
+onedroid claims remote show: the key is not an odk_ key, so it is a private Evidence instance's, and the address is on OneDroid's public witness (evidence.onedroid.ai): give the instance's address with --url (the key is never sent to evidence.onedroid.ai). Nothing was changed.
+```
+
+The third printed the consent text naming `https://witness.example.internal/mcp` and `Claims remote check: show
+(consent recorded ...)`; `onedroid claims remote` then showed that address and `key: set (file)`. The last key was
+refused with exit 1: `onedroid claims remote key: a key starts with odk_ (OneDroid's witness), or is a private Evidence
+instance's key (43 letters, digits, - and _); no spaces; write it on one line of standard input (nothing was stored)`.
+With no key at all, `show` and `fix` say both ways to get one: a key from https://evidence.onedroid.ai/account/api-keys,
+or a private instance's key from its operator, given with the instance's address.
+
+Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
+`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:262`
+(which keys are stored), `:279-317` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
+`internal/cli/auditwitness.go:635`,
+`internal/claimcheck/claimcheck.go:167` and `:181-197` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
 `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
-`TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:964`).
+`TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:964`),
+`TestAPrivateKeyIsRefusedOnEverySpellingOfThePublicAddress`, `TestTurnEndCheckStaysOffForAPrivateKeyOnThePublicAddress`,
+`TestAuditWitnessSendsNoPrivateKeyToThePublicAddress`, `TestRemoteKeyTakesAPrivateInstanceKey`,
+`TestAPrivateKeyNeedsItsInstancesAddress` and `TestNoKeyMessageNamesThePrivateInstanceRoute`
+(`internal/cli/privatekey_test.go:35`, `:61`, `:98`, `:130`, `:162`, `:199`).
 
 ### T7. At the end of a turn that changed something, each developer sees one line per claim with a mark, in their own Claude Code, and a disproven or unproven claim goes back to their agent.
 

@@ -367,8 +367,8 @@ func remoteActive(s recorder.Store, c recorder.Config) (remoteSettings, bool) {
 		return remoteSettings{}, false
 	}
 	key, _ := remoteKey(s)
-	if key == "" {
-		return remoteSettings{}, false
+	if key == "" || publicWitnessRefusal(key, remoteURL(c)) != "" {
+		return remoteSettings{}, false // a private instance's key never goes to the public witness (set later in the environment)
 	}
 	return remoteSettings{mode: mode, url: remoteURL(c), key: key, rounds: remoteRounds(c)}, true
 }
