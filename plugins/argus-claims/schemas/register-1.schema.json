@@ -10,7 +10,7 @@
     "schema": {"const": "argus-claims/register@1"},
     "run_id": {"type": "string", "minLength": 1},
     "domain": {"type": "string", "minLength": 1},
-    "id": {"type": "string", "pattern": "^C-[0-9]{3,}(\\.[0-9]+)*$", "description": "C-nnn; a fact a claim was split into is C-nnn.N."},
+    "id": {"type": "string", "pattern": "^C-[0-9]{3,}(\\.[0-9]+)*$", "description": "C-nnn; a part a claim was split into is C-nnn.N."},
     "text": {"type": "string", "minLength": 1, "description": "The claim, word for word as published; fragments joined by ' [...] '."},
     "source": {"type": "string", "pattern": "^(http|file://)", "description": "URL of the first place the claim appears (source order); file:// and the path for a local file."},
     "locator": {"type": "string", "minLength": 1, "description": "File and lines in that source's snapshot, with page and heading."},
@@ -64,22 +64,22 @@
     "missing": {
       "type": "string",
       "pattern": "[A-Za-z0-9]",
-      "description": "Present only with verdict unproven, when a fact was named: the fact of the claim the evidence does not show, as the second agent named it."
+      "description": "Present only with verdict unproven, when a part was named: the part of the claim the evidence does not show, as the second agent named it."
     },
     "why": {
       "enum": ["author", "added-evidence", "fact-not-shown", "proposed-wording"],
-      "description": "Present exactly when verdict is unproven: author (its author marked it unproven), added-evidence (evidence was added and the claim is still not shown), fact-not-shown (it was split and a fact is not shown), proposed-wording (only other words were proposed). Added within @1."
+      "description": "Present exactly when verdict is unproven: author (its author marked it unproven), added-evidence (evidence was added and the claim is still not shown), fact-not-shown (it was split and a part is not shown), proposed-wording (only other words were proposed). Added within @1."
     },
     "parent": {
       "type": "string",
       "pattern": "^C-[0-9]{3,}(\\.[0-9]+)*$",
-      "description": "Present only on a fact a claim was split into (one fact per claim): the id of the claim it was split from. Added within @1."
+      "description": "Present only on a part a claim was split into (split into parts, one checkable statement each): the id of the claim it was split from. Added within @1."
     },
     "children": {
       "type": "array",
       "minItems": 1,
       "items": {"type": "string", "pattern": "^C-[0-9]{3,}(\\.[0-9]+)*$"},
-      "description": "Present only on a claim that was split into facts, each a row of its own: this row's verdict is computed from theirs (evidenced only when every fact is, contradicted when any is, else no_evidence_published). It was never graded itself. Added within @1."
+      "description": "Present only on a claim that was split into parts, each a row of its own: this row's verdict is computed from theirs (evidenced only when every part is, contradicted when any is, else no_evidence_published). It was never graded itself. Added within @1."
     },
     "not_shown": {
       "type": "string",

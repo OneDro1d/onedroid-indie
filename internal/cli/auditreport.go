@@ -32,7 +32,7 @@ const (
 	reportDefaultOwn  = "the publisher" // who could publish the evidence of a not-shown claim, unless the prover names a third party
 	reportNoEvidence  = "NO EVIDENCE PUBLISHED"
 	reportNotCheckd   = "not checked"
-	reportOneRoundMsg = "A claim the witness could not tell goes back to its author once (one round), with the fact that is missing; there is no second round, so a claim still unclear after it stays unclear."
+	reportOneRoundMsg = "A claim the witness could not tell goes back to its author once (one round), with the part that is missing; there is no second round, so a claim still unclear after it stays unclear."
 	// The argus-claims prove and disprove passes' model when run.json pins none: the plugin's own (toolkit/grade_request.py
 	// MODEL and EFFORT; a test keeps them equal).
 	reportGradersModel  = "claude-opus-5-5"
@@ -263,7 +263,7 @@ func (d *reportData) nodes() []reportNode {
 		vis = "public"
 	}
 	n := []reportNode{
-		{kind: "h1", text: "Claims audit " + d.id},
+		{kind: "h1", text: "Claims check " + d.id},
 		{kind: "p", text: fmt.Sprintf("Source: %s. Records: %s. The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. %s", map[string]string{"url": "a page", "file": "a local file"}[d.settings.Kind], vis, reportLinkWarning)},
 	}
 	switch {
@@ -356,7 +356,7 @@ func (d *reportData) nodes() []reportNode {
 		"argus verdicts: " + strings.Join(vparts, ", "),
 	}
 	if d.hasSplit() {
-		totals = append(totals, fmt.Sprintf("%d claims, %d facts checked (a split claim counts once; its facts are listed under it)", len(d.topClaims()), d.factsChecked()))
+		totals = append(totals, fmt.Sprintf("%d claims checked (%d parts and claims checked: a split claim counts as its parts, which are listed under it)", len(d.topClaims()), d.factsChecked()))
 	}
 	for _, m := range methods {
 		var outs []string
@@ -423,11 +423,11 @@ func (d *reportData) nodes() []reportNode {
 		n = append(n, reportNode{kind: "ul", rows: cells(facts)})
 		kids := d.factsOf(c)
 		if len(kids) > 0 {
-			frows := [][]string{{"fact", "words", "argus verdict"}}
+			frows := [][]string{{"part", "words", "argus verdict"}}
 			for _, k := range kids {
 				frows = append(frows, []string{k.ID, k.Claim, verdictOf(d, k.ID)})
 			}
-			n = append(n, reportNode{kind: "p", text: "The claim was split into one fact per claim before it was checked; each fact was graded and sent to the witness, the claim itself was not. Its verdict is computed: EVIDENCED only when every fact is, CONTRADICTED when any is, else NO EVIDENCE PUBLISHED."},
+			n = append(n, reportNode{kind: "p", text: "The claim was split into parts, one checkable statement each, before it was checked; each part was graded and sent to the witness, the claim itself was not. Its verdict is computed: EVIDENCED only when every part is, CONTRADICTED when any is, else NO EVIDENCE PUBLISHED."},
 				reportNode{kind: "table", rows: frows})
 		}
 		var rows [][]string
@@ -614,7 +614,7 @@ const unprovenLabel = "UNPROVEN (its author's answer)"
 // The other ways the round ends with an evidenced claim not shown (#40), each named for its reason, as the register's `why`.
 var unprovenWhy = map[string]string{
 	"evidence": "UNPROVEN (the added evidence did not show it)",
-	"split":    "UNPROVEN (a fact not shown)",
+	"split":    "UNPROVEN (a part not shown)",
 	"propose":  "UNPROVEN (only other words proposed)",
 }
 
@@ -722,7 +722,7 @@ func (d *reportData) html() string {
 	var b strings.Builder
 	e := html.EscapeString
 	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
-	fmt.Fprintf(&b, "<title>Claims audit %s</title>\n<style>%s</style>\n</head>\n<body>\n", e(d.id), reportCSS)
+	fmt.Fprintf(&b, "<title>Claims check %s</title>\n<style>%s</style>\n</head>\n<body>\n", e(d.id), reportCSS)
 	cell := func(s string) string {
 		if strings.HasPrefix(s, "https://") && !strings.ContainsAny(s, " \t\n") {
 			return fmt.Sprintf(`<a href="%s" rel="noopener noreferrer">%s</a>`, e(s), e(s))

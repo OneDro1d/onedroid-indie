@@ -155,7 +155,7 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 	perClaim := 1 + p.judge
 	total := max*perClaim + pages*p.observation
 	var b strings.Builder
-	fmt.Fprintf(&b, "The most this audit can cost, before it starts: %d claim(s) x (1 quote check + %d judged claim%s) = %d credits", max, p.judge, p.judgeNote, max*perClaim)
+	fmt.Fprintf(&b, "The most this check can cost, before it starts: %d claim(s) x (1 quote check + %d judged claim%s) = %d credits", max, p.judge, p.judgeNote, max*perClaim)
 	if pages > 0 {
 		fmt.Fprintf(&b, ", plus %d page observation x %d credits%s for match.text = %d credits, which the first %d observations a day do not cost (then 0)", pages, p.observation, p.observationNote, pages*p.observation, auditFreeObservations)
 	} else {

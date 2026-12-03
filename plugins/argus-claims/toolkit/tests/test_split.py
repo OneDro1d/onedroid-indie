@@ -207,7 +207,7 @@ class A1(Base):
         rows = rows_of(run)
         self.assertEqual([r["id"] for r in rows], ["C-001", "C-002"])  # [] is not split
         self.assertNotIn("split", rows[0])
-        self.assertEqual(rows[1]["split"], "not split: one fact")  # one child is refused as one fact
+        self.assertEqual(rows[1]["split"], "not split: one part")  # one child is refused as one part
         self.assertEqual(json.loads(out)["not_split"], 1)
 
     def test_the_other_refusals_of_the_check_keep_the_claim_whole(self):
@@ -606,14 +606,19 @@ class Report(Base):
 
     def test_children_are_listed_under_their_parent_and_totals_count_parents(self):
         run, text = self.merged()
-        self.assertIn("2 claims, 4 facts checked", text)
+        self.assertIn("2 claims checked (4 parts and claims checked: a split claim counts as its parts, which are listed under it below)", text)
+        self.assertNotIn("facts checked", text)
+        self.assertNotIn("facts", text.lower())  # a statement a claim was split into is a "part"
+        self.assertNotIn("| fact |", text)
+        self.assertNotRegex(text.replace(merge_run.NOT_A_FACT, ""), r"(?i)\bfact\b")  # only the "Not a fact" heading keeps it
+        self.assertIn("| id | claim or part | verdict |", text)
         self.assertIn("| total | 2 |", text)
         self.assertIn(self.PARENT_LINE, text.lower())
         lines = text.splitlines()
         at = [i for i, l in enumerate(lines) if l.startswith("| C-001 |") and "Version 2" in l and "NO EVIDENCE" in l]
         self.assertEqual(len(at), 1, text)
         self.assertEqual([l.split("|")[1].strip() for l in lines[at[0] + 1:at[0] + 4]], ["↳ C-001.1", "↳ C-001.2", "↳ C-001.3"])
-        self.assertTrue(re.search(r"not every fact is shown; the first not shown: C-001\.2", text))
+        self.assertTrue(re.search(r"not every part is shown; the first not shown: C-001\.2", text))
 
     def test_the_register_and_verdicts_files_carry_the_parent(self):
         run, _text = self.merged()
@@ -629,7 +634,14 @@ class Report(Base):
     def test_the_go_report_says_the_same_sentence(self):
         cli = TOOLKIT.parent.parent.parent / "internal" / "cli"
         self.assertIn(merge_run.RANKING_SAW_PARENT, (cli / "auditselect.go").read_text(encoding="utf-8"))
-        self.assertIn("claims, %d facts checked", (cli / "auditreport.go").read_text(encoding="utf-8"))
+        self.assertIn("claims checked (%d parts and claims checked: a split claim counts as its parts", (cli / "auditreport.go").read_text(encoding="utf-8"))
+
+    def test_the_report_is_a_claims_check_and_certifies_nothing(self):
+        _run, text = self.merged()
+        self.assertTrue(text.startswith("# Claims check: "), text.splitlines()[0])
+        low = text.lower()
+        for word in ("claims audit", "certif", "notaris", "notariz", "second audit"):
+            self.assertNotIn(word, low)
 
 
 class MixedCaseNames(unittest.TestCase):

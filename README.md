@@ -285,7 +285,7 @@ whose `check.py` checks them. When a message names `SPEC 13`, `SPEC 16`, a check
 rule such as `VR-I11`, it means that section, check or rule of the standard's
 [SPEC.md](https://github.com/OneDro1d/onedroid-claims/blob/main/SPEC.md).
 
-### 4. Audit the claims of a page or a file
+### 4. Check the claims of a page or a file
 
 `onedroid audit <https address|file>` lists the claims a page or a file makes, checks the most important ones for
 published evidence, and has the OneDroid claim witness check each. It prints the most the run can cost in witness
@@ -298,7 +298,7 @@ onedroid audit resume <run id>                  # start Claude Code again on a r
 
 #### Run it from another agent or a script
 
-Any program that can run a command can start an audit: another Claude Code session, Codex, a CI job. Three conditions, and one flag:
+Any program that can run a command can start a check: another Claude Code session, Codex, a CI job. Three conditions, and one flag:
 
 1. **A person's consent is on record in the store.** A person runs `onedroid audit <url|file>` once in a terminal and
    answers yes. The answer is kept in that store's `config.json` (`$VALOR_HOME`, else `~/.valor`), not for the whole
@@ -312,7 +312,7 @@ Any program that can run a command can start an audit: another Claude Code sessi
    With a key added later, `onedroid audit witness RUN` and `onedroid audit report RUN` finish such a run.
 3. **`claude` (Claude Code, signed in), `python3` 3.12 or newer, and `onedroid` are on the PATH**, whichever agent
    calls. Only that `claude` and `python3` are there, and python's version, is checked before the start: not that Claude
-   Code is signed in, nor that `onedroid` is on the PATH, which the run's last two steps need. The audit runs in a
+   Code is signed in, nor that `onedroid` is on the PATH, which the run's last two steps need. The check runs in a
    Claude Code session with Claude Opus 5.5 sub-agents, on that machine's Claude login or API key, and with that user's
    Claude Code settings and hooks. The caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`). A run without it and without a terminal has not been
