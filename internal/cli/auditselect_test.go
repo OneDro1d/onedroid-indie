@@ -104,7 +104,7 @@ func TestAuditTheConsentQuestionStatesTheMostItCanCost(t *testing.T) {
 	if code != 2 || e.claudeRan() {
 		t.Fatalf("%d %s", code, errs)
 	}
-	if !strings.Contains(out, "Go ahead? The most this audit can cost is 41 credits. [y/N] ") { // 3 x 12 + 5
+	if !strings.Contains(out, "Go ahead? The most this check can cost is 41 credits. [y/N] ") { // 3 x 12 + 5
 		t.Fatalf("the question:\n%s", out)
 	}
 }

@@ -81,7 +81,7 @@ func TestTheReportListsFactsUnderTheirClaimAndCountsClaimsOnce(t *testing.T) {
 		t.Fatalf("report exit %d %s", code, e.stderr.String())
 	}
 	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
-	for _, want := range []string{"3 claims, 4 facts checked", "Ranking saw the parent claim, not its children.",
+	for _, want := range []string{"3 claims checked (4 checks: a split claim counts as its facts, which are listed under it)", "Ranking saw the parent claim, not its children.",
 		"argus verdicts: CONTRADICTED 1, NO EVIDENCE PUBLISHED 2"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the report lacks %q:\n%s", want, md)

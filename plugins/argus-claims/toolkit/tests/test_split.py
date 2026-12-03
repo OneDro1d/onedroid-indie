@@ -606,7 +606,8 @@ class Report(Base):
 
     def test_children_are_listed_under_their_parent_and_totals_count_parents(self):
         run, text = self.merged()
-        self.assertIn("2 claims, 4 facts checked", text)
+        self.assertIn("2 claims checked (4 checks: a split claim counts as its facts, which are listed under it below)", text)
+        self.assertNotIn("facts checked", text)
         self.assertIn("| total | 2 |", text)
         self.assertIn(self.PARENT_LINE, text.lower())
         lines = text.splitlines()
@@ -629,7 +630,14 @@ class Report(Base):
     def test_the_go_report_says_the_same_sentence(self):
         cli = TOOLKIT.parent.parent.parent / "internal" / "cli"
         self.assertIn(merge_run.RANKING_SAW_PARENT, (cli / "auditselect.go").read_text(encoding="utf-8"))
-        self.assertIn("claims, %d facts checked", (cli / "auditreport.go").read_text(encoding="utf-8"))
+        self.assertIn("claims checked (%d checks: a split claim counts as its facts", (cli / "auditreport.go").read_text(encoding="utf-8"))
+
+    def test_the_report_is_a_claims_check_and_certifies_nothing(self):
+        _run, text = self.merged()
+        self.assertTrue(text.startswith("# Claims check: "), text.splitlines()[0])
+        low = text.lower()
+        for word in ("claims audit", "certif", "notaris", "notariz", "second audit"):
+            self.assertNotIn(word, low)
 
 
 class MixedCaseNames(unittest.TestCase):
