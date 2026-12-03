@@ -66,8 +66,42 @@ class JsonLimit(unittest.TestCase):
         value, end = JL.raw_decode('x [1, 2] ' + deep(100000), 2)
         self.assertEqual((value, end), ([1, 2], 8))
         with self.assertRaises(RecursionError):
-            JL.raw_decode("  " + deep(100000), 0)
+            JL.raw_decode("  " + deep(100000), 2)
         self.assertEqual(JL.raw_decode("1 " + deep(100000), 0), (1, 1))
+        # deep and never closed: never a value. json may run out of stack (RecursionError) or reach the end (ValueError)
+        # depending on the machine; every caller skips both alike, so either is the same answer
+        with self.assertRaises((ValueError, RecursionError)):
+            JL.raw_decode('{"a":' * 100000, 0)
+
+
+class ReportScansStayLinear(unittest.TestCase):
+    """The report readers try raw_decode at every "{" of a text an agent wrote. Many "{" followed by balanced pairs that
+    never close them must not make each try scan to the end of the text (K tries times the whole text)."""
+
+    def answer(self):
+        import tempfile
+        d = pathlib.Path(tempfile.mkdtemp())
+        p = d / "answer.txt"
+        p.write_text("{" * 1000 + "[]" * 100000 + ' {"rows": []}', encoding="utf-8")
+        return p
+
+    def timed(self, fn, path):
+        import time
+        t = time.monotonic()
+        value = fn(path)
+        return value, time.monotonic() - t
+
+    def test_breaker_report(self):
+        import askback
+        value, took = self.timed(askback.report, self.answer())
+        self.assertEqual(value, {"rows": []})
+        self.assertLess(took, 5, f"askback.report took {took:.1f}s on a 200 KB answer")
+
+    def test_holdout_report(self):
+        import session
+        value, took = self.timed(session.holdout_report, self.answer())
+        self.assertEqual(value, {"rows": []})
+        self.assertLess(took, 5, f"session.holdout_report took {took:.1f}s on a 200 KB answer")
 
 
 if __name__ == "__main__":

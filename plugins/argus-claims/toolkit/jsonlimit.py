@@ -23,18 +23,10 @@ _TOKEN = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|[\[\]{}]|"', re.DOTALL)
 _OPEN = "[{"
 
 
-def _check(text, start=0, first_value_only=False):
-    """Raise RecursionError when text[start:] nests brackets deeper than MAX_DEPTH. With first_value_only, stop where the
-    value that starts at `start` (after white space) ends, so what follows it is not measured."""
+def _check(text):
+    """Raise RecursionError when text nests brackets deeper than MAX_DEPTH."""
     depth = 0
-    if first_value_only:
-        i = start
-        while i < len(text) and text[i] in " \t\n\r":
-            i += 1
-        if i >= len(text) or text[i] not in _OPEN:
-            return  # a string, number or literal: nothing in it can nest
-        start = i
-    for m in _TOKEN.finditer(text, start):
+    for m in _TOKEN.finditer(text):
         tok = m.group()
         if tok in _OPEN:
             depth += 1
@@ -43,8 +35,6 @@ def _check(text, start=0, first_value_only=False):
         elif tok in "]}":
             if depth:
                 depth -= 1
-                if depth == 0 and first_value_only:
-                    return
         elif tok == '"' and len(tok) == 1:
             return  # an unterminated string: the rest of the text is inside it
 
@@ -64,6 +54,12 @@ def load(fp, **kwargs):
 
 
 def raw_decode(text, idx=0):
-    """json.JSONDecoder().raw_decode(text, idx), refusing (RecursionError) a value nested deeper than MAX_DEPTH."""
-    _check(text, idx, first_value_only=True)
-    return json.JSONDecoder().raw_decode(text, idx)
+    """json.JSONDecoder().raw_decode(text, idx), refusing (RecursionError) a value nested deeper than MAX_DEPTH.
+
+    The json module reads first and only what it read is measured: callers try raw_decode at every "{" of a text an
+    agent wrote, and json gives up on a bad start at once, where measuring from each start first could scan to the end
+    of the text every time ("{" * K then balanced pairs: K times the whole text). A value json parses is measured in
+    full, so the answer is the same as measuring first; one json itself finds too deep is a RecursionError either way."""
+    value, end = json.JSONDecoder().raw_decode(text, idx)
+    _check(text[idx:end])
+    return value, end
