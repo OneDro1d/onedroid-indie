@@ -16,7 +16,9 @@
 #   - Windows: native Windows is not supported (issue #38) and is not attempted. WSL Ubuntu is set up by
 #     Vampire/setup-wsl, then the documented Linux commands run inside it.
 #   - A release publishes before the Go module proxy and the Homebrew tap may show it, so a run for a named release
-#     (a dispatch with a version) retries the whole install (8 times, a minute apart).
+#     (a dispatch with a version) tries the whole install up to 15 times, a minute apart. On v0.6.2 the proxy served
+#     the old version for about ten minutes, and the WSL leg got the new one on its 8th and last try, so 15 is about
+#     1.5 times the delay seen.
 #
 # On a release, release.yml starts this workflow by dispatch (`gh workflow run install-check.yml -f version=<tag>`)
 # once the release is published and the cask is pushed. A `release: published` trigger would never fire: release.yml
@@ -54,7 +56,7 @@ env:
 
 jobs:
   # The release the install must name: the dispatched version, or the latest. A run for a named release (release.yml's
-  # dispatch, or one by hand) tries the install 8 times, because the module proxy and the tap may not show it yet.
+  # dispatch, or one by hand) tries the install up to 15 times, because the module proxy and the tap may not show it yet.
   expected:
     runs-on: ubuntu-latest
     outputs:
@@ -70,7 +72,7 @@ jobs:
           attempts=1
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != latest ]; then
             tag="$INPUT_VERSION"
-            attempts=8
+            attempts=15
           fi
           if [ -z "$tag" ]; then tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
           echo "expected release: $tag, attempts: $attempts"

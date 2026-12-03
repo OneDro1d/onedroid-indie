@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **The release install check waits longer for the Go module proxy.** A run for a named release now tries each install
+  up to 15 times, a minute apart (was 8). On v0.6.2 the proxy served the previous version for about ten minutes, and
+  the WSL `go install` leg got the new one on its 8th and last try.
+
 ## v0.6.2 (3 Dec 2026)
 
 `brew install --cask OneDro1d/tap/onedroid` works on macOS again, the documented install commands are run on every
