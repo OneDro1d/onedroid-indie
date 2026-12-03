@@ -51,8 +51,12 @@ func TestPipefailKeepsTheExitStatus(t *testing.T) {
 
 func TestPipedRanStaysPlain(t *testing.T) {
 	for _, cmd := range []string{"go test ./... | tail -3", "cd repo && go test ./... 2>&1 | tail -20", "go test ./... | tee out", "bash -lc \"cd repo && go test ./... 2>&1 | tail -20\""} {
-		if c := claimOut(t, cmd, 0, goFail, sayRan, "ran"); c.Status != Supported {
+		if c := claimOut(t, cmd, 0, goFail, sayRanPlain, "ran"); c.Status != Supported {
 			t.Errorf("%q: %+v", cmd, c)
+		}
+		// #59: "it printed ok" judges the run; the exit status is the pipe's last stage's, so it is not supported
+		if c := claimOut(t, cmd, 0, goFail, sayRan, "ran"); c.Status == Supported {
+			t.Errorf("%q, printed ok over FAIL output: %+v", cmd, c)
 		}
 	}
 }

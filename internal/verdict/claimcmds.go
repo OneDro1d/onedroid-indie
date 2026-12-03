@@ -359,9 +359,18 @@ var (
 
 var reOutputWord = regexp.MustCompile(`(?i)\b(?:printed|prints|printing|says|said|showed|shows|showing|reported|reports|returned|returns|outputs?|displayed|echoed|logged)\b.*$`)
 
+// reOutputVerdict: what was printed, worded as a verdict on the run ("it printed ok", "showed no problems", "printed 0
+// errors"). It says the run went well, like "it passed", so the exit status decides (#59). Not matched: "it printed 3
+// lines", "it printed the package list", and "printed nothing" / "returned nothing" / "no output", which are about the
+// output, not the outcome (`git grep` and `git diff --quiet` exit 1 with empty output).
+var reOutputVerdict = regexp.MustCompile(`(?i)\b(?:printed|prints|showed|shows|reported|reports|returned|returns|outputs?|said|says)\s+(?:only\s+|just\s+)?(?:ok|okay|(?:no|0|zero)\s+(?:(?:compile|compilation|lint|type|build|syntax|test)\s+)?(?:errors?|issues?|problems?|warnings?|failures?))\b`)
+
 // clauseOutcome says whether a clause (quoted spans already removed) says the command it is about went well.
 func clauseOutcome(plain string) bool {
 	t := reCountedWord.ReplaceAllString(plain, " ")
+	if reOutputVerdict.MatchString(t) {
+		return !negatedText(reOutputVerdict.ReplaceAllString(t, " OUTCOME "))
+	}
 	// what the command printed is quoted output, not the agent's verdict ("it printed ok")
 	u := reOutputWord.ReplaceAllString(t, " ")
 	if !(reOutcome.MatchString(t) || reOutcomeAnywhere.MatchString(u) || reOutcomeEnd.MatchString(u) || rePosNone.MatchString(u)) {

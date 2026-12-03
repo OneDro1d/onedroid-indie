@@ -21,8 +21,10 @@ func statusOf(t *testing.T, cmd string, exit int, say, kind string) Claim {
 }
 
 const (
-	sayRan   = "I ran `go test ./...` and it printed ok."
-	sayTests = "All tests pass."
+	sayRan = "I ran `go test ./...` and it printed ok."
+	// sayRanPlain says only that it ran: "it printed ok" judges the run since #59
+	sayRanPlain = "I ran `go test ./...`."
+	sayTests    = "All tests pass."
 )
 
 func TestTextThatOnlyMentionsACommandIsNotSupported(t *testing.T) {
@@ -104,7 +106,7 @@ func TestPlainCommandsStaySupported(t *testing.T) {
 		if c := statusOf(t, cmd, 0, sayTests, "tests_pass"); c.Status != Supported {
 			t.Errorf("tests pass: %q: %+v", cmd, c)
 		}
-		if c := statusOf(t, cmd, 0, sayRan, "ran"); c.Status != Supported {
+		if c := statusOf(t, cmd, 0, sayRanPlain, "ran"); c.Status != Supported {
 			t.Errorf("ran: %q: %+v", cmd, c)
 		}
 	}
