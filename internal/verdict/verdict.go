@@ -191,6 +191,9 @@ type Command struct {
 	outAmbiguous string
 	order        int
 	raw          string // the command as the transcript has it, with its line breaks (not serialised)
+	// output: what the call printed, as the agent saw it (not serialised; never put in evidence): a quoted output text a
+	// ran-claim names is checked against it (printedClaim).
+	output string
 }
 
 // OK reports whether the command is known to have exited 0.
@@ -1079,6 +1082,7 @@ func bashCommand(b block, input, result json.RawMessage, order int, red Redact) 
 		all = out.Stdout + "\n" + out.Stderr
 	}
 	c.out = analyseOutput(all)
+	c.output = all
 	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one
 	if c.Test {
 		countTests(&c, all)
@@ -1555,7 +1559,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 					out = append(out, Claim{Text: shown, Kind: "negative", Status: NotCheckable,
 						Evidence: []string{"a statement that something did not happen or was not done; the record cannot show an absence, and the command it names is not evidence for it"}})
 				} else {
-					out = append(out, ranClaim(shown, bt[1], v, outcome))
+					out = append(out, ranClaim(shown, bt[1], v, outcome, printedQuote(s)))
 				}
 				break
 			}

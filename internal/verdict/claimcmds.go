@@ -379,10 +379,86 @@ func clauseOutcome(plain string) bool {
 	return !negatedText(rePosNone.ReplaceAllString(t, " OUTCOME "))
 }
 
+// reOutputVerb: the words before a backtick span that make it what the command printed ("it printed `ok`", "it
+// reported `unreachable code`", "it said only `done`").
+var reOutputVerb = regexp.MustCompile(`(?i)\b(?:printed|prints|says|said|showed|shows|reported|reports|returned|returns|outputs?|output|displayed|displays|echoed|echoes|logged|logs)\s+(?:only\s+|just\s+)?$`)
+
+// printedQuote returns the text a sentence says its command printed, in backticks after an output verb, or "" when it
+// says none. A sentence that cites more than one command does not say which one printed it: "".
+func printedQuote(s string) string {
+	spans := reBacktick.FindAllStringSubmatchIndex(s, -1)
+	cmds, quote := 0, ""
+	prev := 0
+	for _, m := range spans {
+		inner := s[m[2]:m[3]]
+		switch {
+		case reOutputVerb.MatchString(s[prev:m[0]]):
+			if quote == "" {
+				quote = inner
+			}
+		case looksLikeCommand(cleanCited(inner)):
+			cmds++
+		}
+		prev = m[1]
+	}
+	if cmds != 1 || strings.TrimSpace(quote) == "" {
+		return ""
+	}
+	return quote
+}
+
+// silentCommands print nothing of their own, so a quoted output text of a call is not theirs.
+var silentCommands = map[string]bool{"cd": true, "pushd": true, "popd": true, "export": true, "set": true, "unset": true,
+	"true": true, ":": true, "umask": true}
+
+// holdsText says whether the output holds the text: white space folded, case kept, and a text that starts or ends with
+// a letter or digit not matched inside a longer word ("ok" is not in "token").
+func holdsText(output, text string) bool {
+	o, q := strings.Join(strings.Fields(output), " "), strings.Join(strings.Fields(text), " ")
+	isWord := func(b byte) bool {
+		return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+	}
+	pat := regexp.QuoteMeta(q)
+	if isWord(q[0]) {
+		pat = `\b` + pat
+	}
+	if isWord(q[len(q)-1]) {
+		pat += `\b`
+	}
+	return regexp.MustCompile(pat).MatchString(o)
+}
+
+// printedClaim judges the text a ran-claim says its command printed against the recorded output of that call: supported
+// when the output holds it and no other command of the call may have printed it, contradicted when the whole output
+// does not hold it, unproven when the output is another command's (a later pipe stage) or may be cut.
+func printedClaim(c Claim, cmd Command, h shellcmd.Hit, text string) Claim {
+	ran := fmt.Sprintf("%s ran %q, exit %s", cmd.ToolUseID, cmd.Command, exitText(cmd))
+	if h.PipeNotLast {
+		return unprovenClaim(c, ran+", but its output went into a later pipe stage, so the recorded output is not its own and cannot show what it printed")
+	}
+	holds := holdsText(cmd.output, text)
+	if holds {
+		for _, o := range shellcmd.Parse(cmd.line()) {
+			if (o.Group == h.Group && o.Seq == h.Seq) || o.Never != "" || len(o.Words) == 0 || silentCommands[baseName(o.Words[0])] {
+				continue
+			}
+			return unprovenClaim(c, fmt.Sprintf("%s; its recorded output holds %q, but another command of the call may have printed it", ran, text))
+		}
+		c.Status, c.Evidence = Supported, []string{fmt.Sprintf("%s; its recorded output holds %q", ran, text)}
+		return c
+	}
+	if cmd.out.truncated {
+		return unprovenClaim(c, fmt.Sprintf("%s; its recorded output does not hold %q, but it carries a truncation marker, so the text may be in the part that is cut away", ran, text))
+	}
+	c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("%s; its recorded output does not hold %q", ran, text)}
+	return c
+}
+
 // ranClaim checks "I ran `X`": X must be a top-level command of a recorded line that must have run. With outcome (the
 // sentence also says it worked) the call's exit status decides too: a failure disproves it, an exit that is not the
-// command's own leaves it unproven.
-func ranClaim(s, cmdText string, v Verdict, outcome bool) Claim {
+// command's own leaves it unproven. With printed (the text the sentence says X printed, "" for none) the recorded output
+// decides as well (printedClaim).
+func ranClaim(s, cmdText string, v Verdict, outcome bool, printed string) Claim {
 	c := Claim{Text: s, Kind: "ran"}
 	want := cleanCited(cmdText)
 	var fallback *Claim
@@ -424,6 +500,9 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool) Claim {
 				}
 				continue
 			}
+		}
+		if printed != "" {
+			return printedClaim(c, cmd, h, printed)
 		}
 		c.Status, c.Evidence = Supported, []string{fmt.Sprintf("%s ran %q, exit %s", cmd.ToolUseID, cmd.Command, exitText(cmd))}
 		return c
