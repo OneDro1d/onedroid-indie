@@ -97,5 +97,5 @@ none: the lister found no opinion, goal or forecast on these pages.
 - Read: the pages the run saved (sources/ in the run folder), as the run fetched them, and the public repo when there is one. Not read: pages behind a sign-in, pages in other languages than the ones fetched, and pages outside the source list. A claim made only there is not in this report, and its absence is not a finding.
 - A witness yes (SUPPORTED) means the evidence shows the claim, not that the evidence is true. No verdict or outcome here says a claim is true or false.
 - Models: the argus-claims passes ran on prove claude-opus-5-5 (effort high), disprove claude-opus-5-5 (effort high); the witness's judge models are chosen by the witness service and are not recorded in this run; no second agent answered in this run.
-- A claim the witness could not tell goes back to its author once (one round), with the fact that is missing; there is no second round, so a claim still unclear after it stays unclear.
+- A claim the witness could not tell goes back to its author once (one round), with the part that is missing; there is no second round, so a claim still unclear after it stays unclear.
 

@@ -4,12 +4,13 @@ package cli
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
 
 // A claims check is not a certification. The report calls itself a "Claims check", calls what it looked at "checked
-// claims", never calls a checked claim a "fact" (a fact is a part of a split claim), and never says "certified",
+// claims", never calls a checked claim or a part of a split claim a "fact", and never says "certified",
 // "certificate" or "notarised" about its own output. The command name, the file names and the JSON keys keep "audit".
 
 // wordingBanned are the words no report may use about itself (case-insensitive).
@@ -60,16 +61,71 @@ func TestReportIsACheckNotAnAudit(t *testing.T) {
 	}
 }
 
-func TestReportTotalsCountClaimsCheckedAndTheirChecks(t *testing.T) {
+func TestReportTotalsCountClaimsCheckedAndTheirParts(t *testing.T) {
 	md, _ := wordingReport(t, splitStart(t, &awFake{}))
-	want := "3 claims checked (4 checks: a split claim counts as its facts, which are listed under it)"
+	want := "3 claims checked (4 parts and claims checked: a split claim counts as its parts, which are listed under it)"
 	if !strings.Contains(md, want) {
 		t.Errorf("the totals line lacks %q:\n%s", want, md)
 	}
-	// "fact" still names a part of a split claim, and the heading for what is not checked
-	for _, keep := range []string{"| fact | words | argus verdict |", "Not a fact (opinion, goal, forecast)", "one fact per claim"} {
+	// a statement a claim was split into is a "part"; only the heading for what is not checked says "fact"
+	for _, keep := range []string{"| part | words | argus verdict |", "Not a fact (opinion, goal, forecast)", "split into parts, one checkable statement each"} {
 		if !strings.Contains(md, keep) {
 			t.Errorf("the report lost %q", keep)
 		}
+	}
+}
+
+var (
+	wordingAudit   = regexp.MustCompile(`(?i)\baudit\w*`)
+	wordingAllowed = regexp.MustCompile(`(?i)onedroid audit|audit-report\.(md|html)`)
+	wordingCert    = regexp.MustCompile(`(?i)(certif|notaris|notariz)\w*`)
+	wordingFacts   = regexp.MustCompile(`(?i)facts`)
+	wordingFact    = regexp.MustCompile(`(?i)\bfact\b`)
+)
+
+// wordingRule checks the rendered report against the wording rule: a statement a claim was split into is a "part" (no
+// "fact" column, no "facts"), "audit" only in the command name and file names, "certif..." only in "not a certificate".
+func wordingRule(t *testing.T, what, text string) {
+	t.Helper()
+	ctx := func(i int) string { return strings.ReplaceAll(text[max(0, i-50):min(len(text), i+70)], "\n", " ") }
+	if strings.Contains(text, "| fact |") || strings.Contains(text, "<th>fact</th>") {
+		t.Errorf("%s has a table header cell \"fact\"", what)
+	}
+	for _, m := range wordingFacts.FindAllStringIndex(text, -1) {
+		t.Errorf("%s says \"facts\": ...%s...", what, ctx(m[0]))
+	}
+	for _, m := range wordingAudit.FindAllStringIndex(text, -1) {
+		// the match must sit inside "onedroid audit" or a file name such as audit-report.md
+		ok := false
+		for _, a := range wordingAllowed.FindAllStringIndex(text, -1) {
+			if a[0] <= m[0] && m[1] <= a[1] {
+				ok = true
+			}
+		}
+		if !ok {
+			t.Errorf("%s says %q outside \"onedroid audit\" and file names: ...%s...", what, text[m[0]:m[1]], ctx(m[0]))
+		}
+	}
+	for _, m := range wordingCert.FindAllStringIndex(text, -1) {
+		if !strings.HasSuffix(strings.ToLower(text[:m[1]]), "not a certificate") {
+			t.Errorf("%s says %q outside \"not a certificate\": ...%s...", what, text[m[0]:m[1]], ctx(m[0]))
+		}
+	}
+	if i := wordingFact.FindStringIndex(strings.ReplaceAll(text, "Not a fact (opinion, goal, forecast)", "")); i != nil {
+		t.Errorf("%s says \"fact\" outside the heading \"Not a fact (opinion, goal, forecast)\"", what)
+	}
+	if !strings.Contains(text, "Not a fact (opinion, goal, forecast)") {
+		t.Errorf("%s lost the heading \"Not a fact (opinion, goal, forecast)\"", what)
+	}
+}
+
+func TestRenderedReportFollowsTheWordingRule(t *testing.T) {
+	for name, e := range map[string]*awEnv{
+		"fixture run": awStart(t, &awFake{keepCredits: 1, shareCred: 2}, true, true),
+		"split claim": splitStart(t, &awFake{}),
+	} {
+		md, html := wordingReport(t, e)
+		wordingRule(t, name+" md", md)
+		wordingRule(t, name+" html", html)
 	}
 }
