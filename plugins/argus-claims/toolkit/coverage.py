@@ -349,9 +349,14 @@ def cut_at_or(parent, children, verbatim=True):
     """The first child that states one side of an "or" of `parent` alone, else None (#61).
     verbatim=True (spans of the parent): a child that starts with "or", or whose span in the parent is followed by "or"
     at any of its places (found by the child's words as a run of the parent's words, never by a word search).
-    verbatim=False (the reviser's own sentences): for each "or" of the parent, the nearest word before and after it that
-    is not a STOP word; a fact that holds either one (by stem) must hold an "or" too."""
+    Both paths: a child that ends on "or"; and for each "or" of the parent, the nearest word before and after it that is
+    not a STOP word: a child that holds either one (by stem) must hold an "or" too (on the verbatim path this catches a
+    child that starts right after the "or": "Windows servers" of "Linux or Windows servers")."""
     have = words(norm(parent))
+    for child in children:
+        want = words(child)
+        if want and _is_or(want[-1]):
+            return child
     if verbatim:
         for child in children:
             want = words(child)
@@ -361,7 +366,6 @@ def cut_at_or(parent, children, verbatim=True):
                 nxt = i + len(want)
                 if want and have[i:nxt] == want and nxt < len(have) and _is_or(have[nxt]):
                     return child
-        return None
     near = set()
     for i, word in enumerate(have):
         if not _is_or(word):
