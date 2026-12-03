@@ -24,6 +24,7 @@ go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@latest
 ```
 
 `go install` puts `onedroid` in `$(go env GOPATH)/bin`, usually `~/go/bin`: add it to your `PATH` if needed.
+
 With Homebrew (macOS, Linux):
 
 <!-- install-check: brew-cask -->
