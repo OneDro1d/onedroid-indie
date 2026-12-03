@@ -11,6 +11,8 @@ least one child. The check is on words, not on meaning: it refuses a split that 
     dropped(parent, children, verbatim=False) -> the first word of the parent that no child holds, or None
     is_span(parent, child)                    -> a child that starts and ends on word boundaries of the parent
     dangling(children)                        -> the limiting word a child ends on, or None
+    unheld_content(parent, children)          -> the first content word of the parent no child holds (by stem), or None
+                                                 (the reviser's facts only; stem, content_words)
 
 The first dropped word is the one that comes first in the parent (a longer item first when two start at the same place:
 "more than" before "more"). Stdlib only.
@@ -175,6 +177,73 @@ def required(text):
 def words(text):
     """The words of the text (see _TOKEN), in order."""
     return _TOKEN.findall(norm(text))
+
+
+def stem(word):
+    """A light English stem, four steps in order, no library: two forms of one word have equal stems.
+    (1) plural: ies -> y, sses -> ss, es after s x z ch sh dropped, else a final s dropped (not ss, us, is);
+    (2) ied -> y, else ed or ing dropped when 3 letters or more are left;
+    (3) a final doubled consonant other than l, s, z undoubled;
+    (4) one final e dropped.
+    A word with a digit or a mark in it (S3, v2, 99.9) is only lower-cased. No prefix rule: support and supply, general and
+    generate stay apart. Irregular forms (ran, built, wrote) and derived ones (secure, security) do not match."""
+    w = word.lower()
+    if not w.isalpha():
+        return w
+    if w.endswith("ies"):
+        w = w[:-3] + "y"
+    elif w.endswith("sses"):
+        w = w[:-2]
+    elif w.endswith("es") and w[:-2].endswith(("s", "x", "z", "ch", "sh")):
+        w = w[:-2]
+    elif w.endswith("s") and not w.endswith(("ss", "us", "is")):
+        w = w[:-1]
+    if w.endswith("ied"):
+        w = w[:-3] + "y"
+    elif w.endswith("ed") and len(w) - 2 >= 3:
+        w = w[:-2]
+    elif w.endswith("ing") and len(w) - 3 >= 3:
+        w = w[:-3]
+    if len(w) >= 2 and w[-1] == w[-2] and w[-1] not in "aeiou" and w[-1] not in "lsz":
+        w = w[:-1]
+    if w.endswith("e"):
+        w = w[:-1]
+    return w
+
+
+# words of the claim a reviser's fact need not keep: they carry no content of their own. The class words (not, only, than,
+# may ...) are NOT here: a hedge or an "only" that is dropped is still a drop.
+STOP = ("a", "an", "the",
+        "it", "its", "they", "them", "their", "we", "our", "us", "you", "your", "he", "she", "his", "her", "this", "these",
+        "those", "there", "here", "who", "whom", "whose", "what",
+        "is", "are", "was", "were", "be", "been", "being", "am", "has", "have", "had", "do", "does", "did") + JOINERS + (
+        "in", "on", "at", "of", "for", "to", "from", "with", "into", "onto", "as", "via")
+
+
+def content_words(text):
+    """The words of the text that a reviser's facts must keep, in order and as written: every word (see words) except a
+    STOP word and a lower-case token of 1 or 2 letters. A two-letter token in capitals (EU, US, UK, AI) is a content word.
+    A token with a digit (S3, v2, X2, 30) is one too: the numbers class does not see the digit of a mixed token."""
+    out = []
+    for tok in words(text):
+        if len(tok) == 2 and tok.isalpha() and tok.isupper():
+            out.append(tok)
+        elif tok.lower() not in STOP and not (len(tok) <= 2 and tok.isalpha() and tok.islower()):
+            out.append(tok)
+    return out
+
+
+def unheld_content(parent, children):
+    """The first content word of `parent` (as written) that the children hold fewer times than the parent has it, else
+    None. Held means the same stem (see stem): tense and plural may change, a synonym is another word."""
+    held = Counter(stem(w) for child in children for w in words(child))
+    seen = Counter()
+    for word in content_words(parent):
+        key = stem(word)
+        seen[key] += 1
+        if seen[key] > held[key]:
+            return word
+    return None
 
 
 def is_span(parent, child):
