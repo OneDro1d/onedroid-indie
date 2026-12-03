@@ -124,14 +124,11 @@ jobs:
             sleep 60
           done
 
-  # The Homebrew leg is known to fail on macOS: the published cask is unreadable by current Homebrew
-  # (`undefined local variable or method 'staged_path'`, from the cask's postflight_steps, see .goreleaser.yaml).
-  # Like Windows in ci.yml, it runs so the failure stays visible, but it does not fail the run until a release
-  # fixes the cask. Remove continue-on-error then. The other macOS legs and every Linux and WSL leg do fail the run.
+  # Every leg fails the run, the Homebrew one included. A run on a push or a pull request installs the published
+  # release, so its Homebrew leg tests the cask of that release (v0.6.1's cask did not load on macOS; fixed from v0.6.2).
   macos:
     needs: expected
     runs-on: macos-latest
-    continue-on-error: ${{ matrix.method == 'homebrew' }}
     strategy:
       fail-fast: false
       matrix:

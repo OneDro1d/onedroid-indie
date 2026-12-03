@@ -175,10 +175,8 @@ eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
 brew install --cask OneDro1d/tap/onedroid
 ```
 
-**Known problem, found by the workflow below (3 Dec 2026):** on macOS the cask of v0.6.1 does not install with the
-current Homebrew: it stops with `Cask 'onedroid' is unreadable: undefined local variable or method 'staged_path' for
-an instance of Homebrew::InstallSteps::DSL`. The cask installs on Linux. On macOS use the release archive or
-`go install` until a release fixes the cask.
+The cask of v0.6.1 did not install on macOS with the current Homebrew (`Cask 'onedroid' is unreadable: undefined local
+variable or method 'staged_path'`); the workflow below found it, and the cask is fixed from v0.6.2.
 
 **Check it.** The same command ends every method:
 
@@ -189,12 +187,12 @@ onedroid version
 
 Output: one line, `onedroid 0.6.1 (commit 62ff78a, built 2026-12-03T04:32:50Z, go1.27.4 linux/amd64), prices of 2026-11-23`.
 The first word is `onedroid`, then the version of the release you installed. The commit, build time and Go version
-differ with the method.
+differ with the method: a build by `go install` prints `commit unknown, built unknown` in their place, and the Go
+version of the toolchain that built it.
 
 Source: `.github/workflows/install-check.yml` runs every command above, word for word, on every release and on
 every change to this section: Linux in clean `ubuntu:24.04` containers (one per method), macOS, and Windows with WSL
-Ubuntu. Each job ends with `onedroid version` and fails when it does not name the release (the macOS Homebrew job
-is the one exception for now, see the known problem above: it runs, shows its failure, and does not fail the run). The workflow takes the
+Ubuntu. Each job ends with `onedroid version` and fails when it does not name the release. The workflow takes the
 commands out of this file (`.github/scripts/doc-blocks.sh`), so they cannot differ from what is printed here; its
 `docs-sync` job fails when a block here is not run, or when the README's install commands differ from these.
 Tests: the `install-check` workflow, not a Go test.
