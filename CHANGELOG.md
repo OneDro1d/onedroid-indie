@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.3 (4 Dec 2026)
+
+`onedroid claims remote key` stores a private Evidence instance's key and never sends it to OneDroid's public witness,
+and the turn-end claim check no longer skips a turn now and then. Linux and macOS, as before; on Windows, through WSL.
 
 - **A private Evidence instance's key can be stored with `onedroid claims remote key`.** Such an instance makes its
   own API keys: 43 letters, digits, `-` and `_`, never `odk_`. The command took only `odk_` keys, so the key could be
