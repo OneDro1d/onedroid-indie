@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.4 (5 Dec 2026)
+
+The turn-end claim check no longer marks two kinds of sentence 🔴: one about a run outside this session, and one the
+agent quotes. Linux and macOS, as before; on Windows, through WSL.
 
 - **The turn-end claim check no longer disproves a run that happened somewhere else (issue #94).** A sentence such as
   "CI ran `go install ./cmd/onedroid` on three systems" was marked 🔴 when this session never ran `go install` itself.
