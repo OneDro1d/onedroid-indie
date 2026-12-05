@@ -622,6 +622,20 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 			return unprovenClaim(c, fmt.Sprintf("no recorded command is exactly %q, but %s ran %q, which may be the same program run another way (a launcher, a flag or another spelling); the record does not show that it is the run you cite", want, cmd.ToolUseID, closest))
 		}
 	}
+	if w := ranElsewhere(s); w != "" {
+		// "The WSL `go install` leg printed …", "CI ran `go install` on three systems": about a run outside this session
+		return unprovenClaim(c, fmt.Sprintf("no Bash command that runs %q ran in this session, but the sentence places the run elsewhere (%q); the record of this session does not show runs there", want, w))
+	}
 	c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("no Bash command that runs %q ran in this session (a line that only mentions it, in an echo, a comment or a quoted string, does not count)", want)}
 	return c
+}
+
+// reElsewhere: words that place a run outside this session: CI and its parts (a workflow, a job, a leg, a runner), a run
+// id, a link, another machine. Case matters for "CI" only.
+var reElsewhere = regexp.MustCompile(`\bCI\b|(?i:\bGitHub Actions\b|\b(?:workflow|pipeline|runner|job|leg)s?\b|\binstall[- ]checks?\b|\bruns?\s+#?\d{5,}\b|https?://\S+|\bon\s+(?:the|another|a|my|your|their)\s+(?:other\s+)?(?:laptop|server|machine|host|pod|cluster|workspace)s?\b)`)
+
+// ranElsewhere returns the words of a sentence (its backtick spans left out) that place the run it cites outside this
+// session, "" for none.
+func ranElsewhere(s string) string {
+	return reElsewhere.FindString(reBacktick.ReplaceAllString(s, " "))
 }

@@ -571,6 +571,16 @@ and tests are under each point.
   (`internal/verdict/claimcmds.go:366`, `:371`). Tests: `TestPrintedOkAfterAFailedRunIsContradicted`,
   `TestPrintedOkAfterAGoodRunIsSupported`, `TestPrintedNothingIsAboutTheOutputNotTheOutcome`
   (`internal/verdict/round13_printed_test.go`).
+- **A run the sentence places elsewhere is unproven, not disproven (issue #94).** Take "CI ran `go install
+  ./cmd/onedroid` on three systems" or "the WSL `go install` leg printed …". If no command of this session is the cited
+  one, the claim is 🟠 unproven, not 🔴 disproven, because the record of this session holds nothing about runs outside it.
+  The words that place a run elsewhere are: CI (in capitals), GitHub Actions, a workflow, pipeline, runner, job or leg,
+  the install check, a run id of five digits or more, a link, or "on the laptop" (or server, machine, host, pod, cluster,
+  workspace). The sentence's backtick spans are left out (`internal/verdict/claimcmds.go:625`, `:635`). The claim still
+  goes back to the agent, so it can cite the command that shows the outside run. A run of the same command in this
+  session still decides, as before. Tests: `TestACommandRunPlacedElsewhereIsNeverContradicted`,
+  `TestACommandRunPlacedElsewhereIsStillAClaimLeftUnproven`, `TestACommandRunHereThatDidNotHappenIsStillContradicted`,
+  `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
