@@ -630,12 +630,32 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 	return c
 }
 
-// reElsewhere: words that place a run outside this session: CI and its parts (a workflow, a job, a leg, a runner), a run
-// id, a link, another machine. Case matters for "CI" only.
-var reElsewhere = regexp.MustCompile(`\bCI\b|(?i:\bGitHub Actions\b|\b(?:workflow|pipeline|runner|job|leg)s?\b|\binstall[- ]checks?\b|\bruns?\s+#?\d{5,}\b|https?://\S+|\bon\s+(?:the|another|a|my|your|their)\s+(?:other\s+)?(?:laptop|server|machine|host|pod|cluster|workspace)s?\b)`)
+// reElsewhere: words that place a run outside this session: CI and its parts (a workflow, a job, a leg, a matrix entry),
+// a run id, a link, another machine. Case matters for "CI" and "Actions" only: "ci" and "actions" are ordinary words,
+// so in lower case CI counts only before run, job, check, build or leg. "On my machine" and "on a machine" are this
+// session's machine as often as not, and "the test runner" is a local tool, so neither counts.
+var reElsewhere = regexp.MustCompile(`\bCI\b|\bActions\b|(?i:\bci\s+(?:runs?|jobs?|checks?|builds?|legs?)\b|\bGitHub Actions\b|\b(?:workflow|pipeline|job|leg)s?\b|\bmatrix\b|\binstall[- ]checks?\b|\bruns?\s+(?:#\d+|\d{5,})\b|https?://\S+|\bon\s+(?:the|another|your|their)\s+(?:other\s+)?(?:laptop|server|machine|host|pod|cluster|workspace)s?\b)`)
+
+// reSession: "<word> session", "<word> session's". Another session's run is outside this session's record ("the
+// claims session ran …"), unless the word makes it this one (this, my, our, the current or same session).
+var reSession = regexp.MustCompile(`(?i)\b([\w-]+)\s+session(?:'s)?\b`)
+
+var thisSession = map[string]bool{"this": true, "my": true, "our": true, "the": true, "current": true, "same": true,
+	"a": true, "that": true, "one": true, "whole": true, "entire": true,
+	// the kind of session this one is ("this Claude Code session", "my shell session")
+	"code": true, "claude": true, "shell": true, "bash": true, "terminal": true, "interactive": true, "working": true}
 
 // ranElsewhere returns the words of a sentence (its backtick spans left out) that place the run it cites outside this
 // session, "" for none.
 func ranElsewhere(s string) string {
-	return reElsewhere.FindString(reBacktick.ReplaceAllString(s, " "))
+	plain := reBacktick.ReplaceAllString(s, " ")
+	if w := reElsewhere.FindString(plain); w != "" {
+		return w
+	}
+	for _, m := range reSession.FindAllStringSubmatch(plain, -1) {
+		if !thisSession[strings.ToLower(m[1])] {
+			return m[0]
+		}
+	}
+	return ""
 }
