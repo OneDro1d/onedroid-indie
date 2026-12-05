@@ -1272,6 +1272,10 @@ var (
 	// A quoted phrase is someone's words being mentioned, not the agent's own claim.
 	reQuoted    = regexp.MustCompile("\"[^\"]*\"|“[^”]*”|`[^`]*`")
 	reTestsFail = regexp.MustCompile(`(?i)\btests? (still |now )?(fail(s|ed|ing)?|(do|does|did) not pass|(do|does|did)n't pass|(are|is) (still )?(failing|red))\b|\b(go test|pytest|npm test|cargo test)\b[^.]*\bfails?\b|\bfailing tests?\b`)
+	// reFailLead: the words before a failing-tests phrase, in its part of the clause, make it a condition ("if the tests
+	// fail", "unless", "in case", "should the tests fail") or give it to someone else ("as if it said a test failed",
+	// "marked that line as saying the tests fail"): a plan or a mention, not a claim that the tests fail now (#104).
+	reFailLead = regexp.MustCompile(`(?i)\b(?:if|unless|in case|in the event that|should|whether|as if|as though)\b|\b(?:marked|marking|flagged|flagging|read|reads|reading|treated|treating|counted|counting|labell?ed|took|taken)\b[^,;:]{0,80}?\bas\b|\b(?:it|the (?:check|checker|hook|verdict))\s+(?:said|says|claimed|claims)\b`)
 	// reOldFail: a past failure the agent says it dealt with, or a test described by what it did before.
 	reOldFail   = regexp.MustCompile(`(?i)\b(?:(?:previously|formerly|earlier|originally|initially)[ -]+(?:failing|failed|broken)|(?:fixed|resolved|repaired|corrected|unbroke)\s+(?:(?:the|a|an|that|those|these|all|some|two|three)\s+)*(?:(?:previously|formerly)\s+)?(?:failing|failed|broken))\b`)
 	reCommitted = regexp.MustCompile(`(?i)\b(committed|made a commit|created a commit)\b`)
@@ -1465,6 +1469,21 @@ func onlyACommandInside(q string) bool {
 	})
 }
 
+// failClaimed: s holds a failing-tests phrase that the agent says as its own fact, one not led, in its part of the
+// clause (after the last ',', ';', ':' or '('), by a condition or by words that give it to someone else (reFailLead).
+func failClaimed(s string) bool {
+	for _, m := range reTestsFail.FindAllStringIndex(s, -1) {
+		lead := s[:m[0]]
+		if i := strings.LastIndexAny(lead, ",;:("); i >= 0 {
+			lead = lead[i+1:]
+		}
+		if !reFailLead.MatchString(lead) {
+			return true
+		}
+	}
+	return false
+}
+
 // plainOf: a clause with its quoted spans and its counts of skipped tests taken out.
 func plainOf(s string) string {
 	return reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
@@ -1476,12 +1495,13 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	var out []Claim
 	// "3 skipped" counts tests the run left out: it is not a negation of what the sentence claims ("I skipped the tests" is)
 	plain := reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
-	failS := s
+	// a double-quoted "the tests fail" is someone's words being mentioned, as for the ran-claim (#101, #104)
+	failS := withoutWordQuotes(s)
 	if !reNegation.MatchString(plain) {
 		// "fixed the failing test", "the previously failing tests": the tests failed BEFORE, which is not a claim
 		// that they fail now
 		plain = reOldFail.ReplaceAllString(plain, " ")
-		failS = reOldFail.ReplaceAllString(s, " ")
+		failS = reOldFail.ReplaceAllString(failS, " ")
 	}
 	// failing tests named to say there are none, or to say they failed before, are not a claim that they fail now
 	tPlain, nf1 := stripNoFailure(plain)
@@ -1514,11 +1534,12 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		}
 		out = append(out, c)
 		return out
-	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !reTestsFail.MatchString(tFail):
+	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !failClaimed(tFail):
 		// "no tests fail": the same as saying the tests pass, and checked as that
 		out = append(out, testsPassClaim(shown, v, ""))
 		return out
-	case reTestsFail.MatchString(tFail):
+	case failClaimed(tFail):
+		// "if the tests fail, I'll stop", "as if it said a test failed": a plan or a mention is not read (#104)
 		if rep.suites {
 			if c, named := labelledFailClaim(shown, tPlain, v); named {
 				return append(out, c)

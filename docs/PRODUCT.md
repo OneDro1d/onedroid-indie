@@ -601,12 +601,24 @@ and tests are under each point.
   build` and it worked” is now contradicted" mentions a sentence; the agent does not say it ran `make build`. The ran
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
   command that holds its own double quotes (`make -C "sub dir" build`) is still read. Quotes around nothing but the
-  command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1448`,
-  `:1458`, `:1582`). A ran-claim outside the quotes is checked as before. Known limits: single-quoted spans ('…') are
+  command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1452`,
+  `:1462`, `:1603`). A ran-claim outside the quotes is checked as before. Known limits: single-quoted spans ('…') are
   not left out, because apostrophes make them unreliable; a whole sentence in double quotes, such as the agent quoting
   its own earlier claim, is no claim at all, so an agent could hide a ran-claim that way. Tests:
   `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
   `TestADoubleQuoteInsideTheCitedCommandBelongsToTheCommand` (`internal/verdict/quotedran_test.go`).
+- **A conditional, or a failure the sentence gives to someone else, is not a claim that the tests fail (issue #104).**
+  "If the test fails again, I'll stop" is a plan, and "Indie marked that sentence as if it said a test failed" reports
+  what the check did; neither was right to be 🔴 after a passing run. A failing-tests phrase is read as a claim only
+  when the words before it, in its part of the clause (after the last `,`, `;`, `:` or `(`), hold none of: "if",
+  "unless", "in case", "in the event that", "should", "whether", "as if", "as though"; "marked", "flagged", "read",
+  "treated", "counted", "labelled" or "took" … "as"; "it", "the check", "the checker", "the hook" or "the verdict"
+  followed by "said" or "claimed" (`internal/verdict/verdict.go:1278`, `:1474`, `:1541`). Text in double quotes is
+  left out first, as for the ran check (`:1499`). "The tests fail, so I'll fix them" and "As I said, the tests fail"
+  are still checked. Known limit: "I checked if the tests fail" is read as a condition, so its claim is dropped;
+  the check errs toward no flag there, never toward a false 🔴. Tests:
+  `TestAConditionalOrAMentionOfFailingIsNotATestsFailClaim`, `TestAPlainTestsFailClaimIsStillChecked`
+  (`internal/verdict/condfail_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
