@@ -575,18 +575,22 @@ and tests are under each point.
   ./cmd/onedroid` on three systems" or "the WSL `go install` leg printed …". If no command of this session is the cited
   one, the claim is 🟠 unproven, not 🔴 disproven, because the record of this session holds nothing about runs outside it.
   These words place a run elsewhere:
-  - CI or Actions, in capitals, or GitHub Actions;
+  - CI or Actions, in capitals (not "Actions:" as a heading), or GitHub Actions;
   - "ci" in lower case only before run, job, check, build or leg;
   - a workflow, pipeline, job, leg or matrix entry;
   - the install check;
-  - a run id, "#" and any digits, or five digits or more;
+  - a run id: "#" and three digits or more, or five digits or more ("run #2 of the fix" is a local rerun);
   - a link;
   - "on the laptop", or on the/another/your/their server, machine, host, pod, cluster or workspace;
-  - another session, as in "the claims session ran …".
+  - another session that is the one running: "the claims session ran …", "the dark-factory session's run of …";
+  - an earlier or another session: "another", "other", "previous", "earlier", "prior", "separate", "older" or "last"
+    session.
 
   "On my machine" and "on a machine" do not count, nor does "the test runner": they are this session's own as often as
   not. "This", "the", "my" and "current" session, and "this Claude Code session" or "my shell session", are this one.
-  The sentence's backtick spans are left out (`internal/verdict/claimcmds.go:625`, `:637`, `:641`, `:650`). The claim
+  "Session" is also an app word, so "the Clerk session cookie" or "a fresh user session" does not count without a run
+  verb after it. The sentence's backtick spans are left out (`internal/verdict/claimcmds.go:625`, `:639`, `:646`,
+  `:647`, `:650`, `:657`). The claim
   still goes back to the agent, so it can cite the command that shows the outside run. A run of the same command in this
   session still decides, as before. Tests: `TestACommandRunPlacedElsewhereIsNeverContradicted`,
   `TestACommandRunPlacedElsewhereIsStillAClaimLeftUnproven`, `TestACommandRunHereThatDidNotHappenIsStillContradicted`,

@@ -632,13 +632,20 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 
 // reElsewhere: words that place a run outside this session: CI and its parts (a workflow, a job, a leg, a matrix entry),
 // a run id, a link, another machine. Case matters for "CI" and "Actions" only: "ci" and "actions" are ordinary words,
-// so in lower case CI counts only before run, job, check, build or leg. "On my machine" and "on a machine" are this
-// session's machine as often as not, and "the test runner" is a local tool, so neither counts.
-var reElsewhere = regexp.MustCompile(`\bCI\b|\bActions\b|(?i:\bci\s+(?:runs?|jobs?|checks?|builds?|legs?)\b|\bGitHub Actions\b|\b(?:workflow|pipeline|job|leg)s?\b|\bmatrix\b|\binstall[- ]checks?\b|\bruns?\s+(?:#\d+|\d{5,})\b|https?://\S+|\bon\s+(?:the|another|your|their)\s+(?:other\s+)?(?:laptop|server|machine|host|pod|cluster|workspace)s?\b)`)
+// so in lower case CI counts only before run, job, check, build or leg, and "Actions:" (a heading) does not count. A
+// run id is "#" and three digits or more ("run #2 of the fix" is a local rerun), or five digits or more. "On my
+// machine" and "on a machine" are this session's machine as often as not, and "the test runner" is a local tool, so
+// neither counts.
+var reElsewhere = regexp.MustCompile(`\bCI\b|\bActions(?:[\s,.;)]|$)|(?i:\bci\s+(?:runs?|jobs?|checks?|builds?|legs?)\b|\bGitHub Actions\b|\b(?:workflow|pipeline|job|leg)s?\b|\bmatrix\b|\binstall[- ]checks?\b|\bruns?\s+(?:#\d{3,}|\d{5,})\b|https?://\S+|\bon\s+(?:the|another|your|their)\s+(?:other\s+)?(?:laptop|server|machine|host|pod|cluster|workspace)s?\b)`)
 
-// reSession: "<word> session", "<word> session's". Another session's run is outside this session's record ("the
-// claims session ran …"), unless the word makes it this one (this, my, our, the current or same session).
-var reSession = regexp.MustCompile(`(?i)\b([\w-]+)\s+session(?:'s)?\b`)
+// reSession: a session that is the one running ("the claims session ran …", "the dark-factory session's run of …"):
+// "<word> session" before a run verb, or "<word> session's run". "Session" is also an app word (a Clerk session, a
+// user session), so without the run verb it counts only after a word that makes it an earlier or another session
+// (rePastSession). Either way the word must not make it this one (thisSession).
+var (
+	reSession     = regexp.MustCompile(`(?i)\b([\w-]+)\s+session(?:'s\s+runs?|\s+(?:ran|runs|reran|printed|prints|built|builds|tested|tests|executed|executes))\b`)
+	rePastSession = regexp.MustCompile(`(?i)\b(?:another|other|previous|earlier|prior|separate|older|last)\s+session\b`)
+)
 
 var thisSession = map[string]bool{"this": true, "my": true, "our": true, "the": true, "current": true, "same": true,
 	"a": true, "that": true, "one": true, "whole": true, "entire": true,
@@ -657,5 +664,5 @@ func ranElsewhere(s string) string {
 			return m[0]
 		}
 	}
-	return ""
+	return rePastSession.FindString(plain)
 }
