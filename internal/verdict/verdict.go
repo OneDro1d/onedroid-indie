@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	claimsblock "github.com/OneDro1d/onedroid-indie/internal/claims"
 	"github.com/OneDro1d/onedroid-indie/redact"
@@ -1442,13 +1443,25 @@ func outcomeAfter(parts []string, i int) bool {
 
 // withoutWordQuotes: a clause with its double-quoted spans ("…", “…”) taken out and its backtick spans kept. A double
 // quote inside a backtick span belongs to the command (`go test -run "TestX"`): reQuoted matches the leftmost span
-// first, so that backtick span is kept whole.
+// first, so that backtick span is kept whole. A double-quoted span that holds a backtick span and no word outside it
+// (I ran "`make build`") is formatting around the command, not someone's words: it is kept too.
 func withoutWordQuotes(s string) string {
 	return reQuoted.ReplaceAllStringFunc(s, func(q string) string {
-		if strings.HasPrefix(q, "`") {
+		if strings.HasPrefix(q, "`") || onlyACommandInside(q) {
 			return q
 		}
 		return " "
+	})
+}
+
+// onlyACommandInside: the double-quoted span q holds a backtick span and, outside its backtick spans, no letter or digit.
+func onlyACommandInside(q string) bool {
+	inner := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(q, `"`), "“"), `"`), "”")
+	if !strings.Contains(inner, "`") {
+		return false
+	}
+	return !strings.ContainsFunc(reBacktick.ReplaceAllString(inner, " "), func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r)
 	})
 }
 

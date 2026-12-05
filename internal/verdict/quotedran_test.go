@@ -27,6 +27,9 @@ func TestARanClaimOutsideTheQuotesIsStillChecked(t *testing.T) {
 		"I ran `make build` and it worked.",
 		"I ran `make build`, which printed \"ok\".",
 		"As the \"build\" step, I ran `make build`.",
+		// quotes around nothing but the command are formatting (a reviewer's probe of #101's fix)
+		"I ran \"`make build`\" and it passed.",
+		"I ran “`make build`” and it worked.",
 	} {
 		cs := kindsOf(claimsSeq(t, nil, say), "ran")
 		if len(cs) != 1 || cs[0].Status != Contradicted {

@@ -600,8 +600,11 @@ and tests are under each point.
 - **A sentence in double quotes is not the agent's claim that it ran (issue #101).** "The test sentence “I ran `make
   build` and it worked” is now contradicted" mentions a sentence; the agent does not say it ran `make build`. The ran
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
-  command that holds its own double quotes (`make -C "sub dir" build`) is still read (`internal/verdict/verdict.go:1446`,
-  `:1569`). A ran-claim outside the quotes is checked as before. Tests:
+  command that holds its own double quotes (`make -C "sub dir" build`) is still read. Quotes around nothing but the
+  command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1448`,
+  `:1458`, `:1582`). A ran-claim outside the quotes is checked as before. Known limits: single-quoted spans ('…') are
+  not left out, because apostrophes make them unreliable; a whole sentence in double quotes, such as the agent quoting
+  its own earlier claim, is no claim at all, so an agent could hide a ran-claim that way. Tests:
   `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
   `TestADoubleQuoteInsideTheCitedCommandBelongsToTheCommand` (`internal/verdict/quotedran_test.go`).
 
