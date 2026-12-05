@@ -6,8 +6,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **The turn-end claim check no longer disproves a run that happened somewhere else (issue #94).** A sentence such as
   "CI ran `go install ./cmd/onedroid` on three systems" was marked 🔴 when this session never ran `go install` itself.
-  Now a sentence that places the run elsewhere (CI, a workflow, a job or leg, the install check, a run id, a link, or
-  another machine) is 🟠 unproven, and it still goes back to the agent. A run of the same command in this session still
+  Now a sentence that places the run elsewhere (CI or Actions, a workflow, a job, leg or matrix entry, the install
+  check, a run id, a link, another machine, or another session) is 🟠 unproven, and it still goes back to the agent.
+  "On my machine" and "the test runner" are still this session's own. A run of the same command in this session still
   decides.
 
 ## v0.6.3 (4 Dec 2026)

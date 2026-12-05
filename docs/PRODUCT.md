@@ -574,13 +574,29 @@ and tests are under each point.
 - **A run the sentence places elsewhere is unproven, not disproven (issue #94).** Take "CI ran `go install
   ./cmd/onedroid` on three systems" or "the WSL `go install` leg printed …". If no command of this session is the cited
   one, the claim is 🟠 unproven, not 🔴 disproven, because the record of this session holds nothing about runs outside it.
-  The words that place a run elsewhere are: CI (in capitals), GitHub Actions, a workflow, pipeline, runner, job or leg,
-  the install check, a run id of five digits or more, a link, or "on the laptop" (or server, machine, host, pod, cluster,
-  workspace). The sentence's backtick spans are left out (`internal/verdict/claimcmds.go:625`, `:635`). The claim still
-  goes back to the agent, so it can cite the command that shows the outside run. A run of the same command in this
+  These words place a run elsewhere:
+  - CI or Actions, in capitals (not "Actions:" as a heading), or GitHub Actions;
+  - "ci" in lower case only before run, job, check, build or leg;
+  - a workflow, pipeline, job, leg or matrix entry;
+  - the install check;
+  - a run id: "#" and three digits or more, or five digits or more ("run #2 of the fix" is a local rerun);
+  - a link;
+  - "on the laptop", or on the/another/your/their server, machine, host, pod, cluster or workspace;
+  - another session that is the one running: "the claims session ran …", "the dark-factory session's run of …";
+  - an earlier or another session: "another", "other", "previous", "earlier", "prior", "separate", "older" or "last"
+    session.
+
+  "On my machine" and "on a machine" do not count, nor does "the test runner": they are this session's own as often as
+  not. "This", "the", "my" and "current" session, and "this Claude Code session" or "my shell session", are this one.
+  "Session" is also an app word, so "the Clerk session cookie" or "a fresh user session" does not count without a run
+  verb after it. The sentence's backtick spans are left out (`internal/verdict/claimcmds.go:625`, `:639`, `:646`,
+  `:647`, `:650`, `:657`). The claim
+  still goes back to the agent, so it can cite the command that shows the outside run. A run of the same command in this
   session still decides, as before. Tests: `TestACommandRunPlacedElsewhereIsNeverContradicted`,
   `TestACommandRunPlacedElsewhereIsStillAClaimLeftUnproven`, `TestACommandRunHereThatDidNotHappenIsStillContradicted`,
-  `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`).
+  `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`),
+  `TestMoreRunsPlacedElsewhereAreUnprovenNotContradicted`, `TestLocalWordingIsNotTakenForARunElsewhere`
+  (`internal/verdict/ranelsewhere2_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
