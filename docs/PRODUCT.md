@@ -597,6 +597,13 @@ and tests are under each point.
   `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`),
   `TestMoreRunsPlacedElsewhereAreUnprovenNotContradicted`, `TestLocalWordingIsNotTakenForARunElsewhere`
   (`internal/verdict/ranelsewhere2_test.go`).
+- **A sentence in double quotes is not the agent's claim that it ran (issue #101).** "The test sentence “I ran `make
+  build` and it worked” is now contradicted" mentions a sentence; the agent does not say it ran `make build`. The ran
+  check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
+  command that holds its own double quotes (`make -C "sub dir" build`) is still read (`internal/verdict/verdict.go:1446`,
+  `:1569`). A ran-claim outside the quotes is checked as before. Tests:
+  `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
+  `TestADoubleQuoteInsideTheCitedCommandBelongsToTheCommand` (`internal/verdict/quotedran_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 

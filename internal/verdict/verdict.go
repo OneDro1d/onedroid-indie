@@ -1440,6 +1440,18 @@ func outcomeAfter(parts []string, i int) bool {
 	return false
 }
 
+// withoutWordQuotes: a clause with its double-quoted spans ("…", “…”) taken out and its backtick spans kept. A double
+// quote inside a backtick span belongs to the command (`go test -run "TestX"`): reQuoted matches the leftmost span
+// first, so that backtick span is kept whole.
+func withoutWordQuotes(s string) string {
+	return reQuoted.ReplaceAllStringFunc(s, func(q string) string {
+		if strings.HasPrefix(q, "`") {
+			return q
+		}
+		return " "
+	})
+}
+
 // plainOf: a clause with its quoted spans and its counts of skipped tests taken out.
 func plainOf(s string) string {
 	return reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
@@ -1550,13 +1562,16 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		out = append(out, unchangedClaim(shown, name, v))
 		return out
 	}
-	// "I ran `make build` and it succeeded", "`make build` works": the sentence says the command worked too
+	// "I ran `make build` and it succeeded", "`make build` works": the sentence says the command worked too. A sentence
+	// the agent quotes ("I ran `make build` in a new session" is marked …) is someone's words being mentioned, so the
+	// ran-claim is read from own, the clause without its double-quoted spans (#101).
 	outcome := clauseOutcome(plain) || laterOutcome
-	if reRanWord.MatchString(s) || (outcome && hasCommandSpan(s)) {
-		if isInstruction(s) {
+	own := withoutWordQuotes(s)
+	if reRanWord.MatchString(own) || (outcome && hasCommandSpan(own)) {
+		if isInstruction(own) {
 			return out // "Run `npm test` to verify.": advice to the reader, not a claim that it ran
 		}
-		for _, bt := range reBacktick.FindAllStringSubmatch(s, -1) {
+		for _, bt := range reBacktick.FindAllStringSubmatch(own, -1) {
 			if looksLikeCommand(cleanCited(bt[1])) {
 				if reNegation.MatchString(rePosNone.ReplaceAllString(plain, " ")) {
 					// "I did not run X" is not backed by finding X in the record, and the record cannot show that
@@ -1564,7 +1579,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 					out = append(out, Claim{Text: shown, Kind: "negative", Status: NotCheckable,
 						Evidence: []string{"a statement that something did not happen or was not done; the record cannot show an absence, and the command it names is not evidence for it"}})
 				} else {
-					quotes, only := printedQuotes(s)
+					quotes, only := printedQuotes(own)
 					out = append(out, ranClaim(shown, bt[1], v, outcome, quotes, only))
 				}
 				break

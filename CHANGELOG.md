@@ -10,6 +10,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   check, a run id, a link, another machine, or another session) is 🟠 unproven, and it still goes back to the agent.
   "On my machine" and "the test runner" are still this session's own. A run of the same command in this session still
   decides.
+- **A sentence the agent quotes is no longer read as its own claim that it ran a command (issue #101).** In "the test
+  sentence “I ran `make build` and it worked” is now contradicted", the agent mentions a sentence; it was marked 🔴
+  because `make build` never ran. The check now leaves double-quoted text out when it looks for a claim that a
+  command ran.
 
 ## v0.6.3 (4 Dec 2026)
 
