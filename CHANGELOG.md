@@ -2,6 +2,24 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.7 (8 Dec 2026)
+
+A checkpoint that runs out of time says so instead of saying the folder is not a git worktree, and the turn-end claim
+check no longer reads a sentence that says something was not said as the claim that the tests fail. Linux and macOS,
+as before; on Windows, through WSL.
+
+- **A slow first git call of a checkpoint is the budget running out, not "not inside a git worktree" (issue #110).**
+  The checkpoint's first git call finds the worktree. When it ran out of time, on a slow disk or a busy machine, the
+  checkpoint reported "not inside a git worktree", which points at the wrong cause. It now reports "checkpoint took
+  longer than <budget>", as the later calls already did; a folder outside a worktree still gets "not inside a git
+  worktree".
+- **A failing-tests phrase that the sentence says was not said is a mention, not a claim (issue #108).** "It didn't
+  say the tests fail" and "I never claimed that a test failed" were marked 🔴 after a passing run. A failing-tests
+  phrase led by "didn't", "did not", "doesn't", "never", "not", "nobody" or "no one", at most one more word, and then
+  "say", "claim", "state" or "write", with only "that" and up to two words such as "the" or "all the" between, is no
+  longer read as the claim. "The tests fail; I
+  didn't say otherwise.", "I say the tests fail" and "The log doesn't say why the tests fail" are still checked.
+
 ## v0.6.6 (8 Dec 2026)
 
 `onedroid audit` now checks a claim it split into parts against the page: its own words are looked for there, as any
