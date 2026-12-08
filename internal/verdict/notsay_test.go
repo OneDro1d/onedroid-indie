@@ -29,6 +29,11 @@ func TestANegatedReportOfFailingIsNotATestsFailClaim(t *testing.T) {
 
 func TestAFailingClaimBesideANegatedReportIsStillChecked(t *testing.T) {
 	for _, say := range []string{
+		// a question word after the report verb takes the failure as given: the sentence still says the tests fail
+		"The log doesn't say why the tests fail.",
+		"The output never says which tests fail.",
+		"The report did not state where the tests fail.",
+		"Nobody said how the tests fail.",
 		"The tests fail; I didn't say otherwise.",
 		"I didn't say it before. The tests fail.",
 		"I say the tests fail.",

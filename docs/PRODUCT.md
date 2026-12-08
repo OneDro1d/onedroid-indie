@@ -617,10 +617,12 @@ and tests are under each point.
   "treated", "counted", "labelled" or "took" … "as"; "it", "the check", "the checker", "the hook" or "the verdict"
   followed by "said" or "claimed"; a report verb that says it was not said (issue #108): "didn't", "did not",
   "doesn't", "never", "not", "nobody" or "no one", then at most one word, then "say", "said", "saying", "claim(ed)",
-  "state(d)" or "write"/"wrote" ("it didn't say the tests fail", "I never claimed a test failed")
-  (`internal/verdict/verdict.go:1279`, `:1475`, `:1542`). Text in double quotes is left out first, as for the ran
-  check (`:1500`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail" and "The
-  tests fail; I didn't say otherwise." are still checked. Known limit: "I checked if the tests fail" is read as a
+  "state(d)" or "write"/"wrote", with only "that" and up to two words such as "the" or "a" between it and the phrase
+  ("it didn't say the tests fail", "I never claimed that a test failed")
+  (`internal/verdict/verdict.go:1281`, `:1477`, `:1544`). Text in double quotes is left out first, as for the ran
+  check (`:1502`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail", "The
+  tests fail; I didn't say otherwise." and "The log doesn't say why the tests fail" (a question word takes the
+  failure as given) are still checked. Known limit: "I checked if the tests fail" is read as a
   condition, so its claim is dropped; the check errs toward no flag there, never toward a false 🔴. Tests:
   `TestAConditionalOrAMentionOfFailingIsNotATestsFailClaim`, `TestAPlainTestsFailClaimIsStillChecked`
   (`internal/verdict/condfail_test.go`), `TestANegatedReportOfFailingIsNotATestsFailClaim`,
