@@ -207,7 +207,7 @@ func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(runs, "r1.onedroid.json"))), &set); err != nil {
 		t.Fatal(err)
 	}
-	if set["public"] != false || set["share_days"] != float64(30) || set["max_credits"] != float64(325) || set["kind"] != "url" || set["public_consent"] != nil {
+	if set["public"] != false || set["share_days"] != float64(30) || set["max_credits"] != float64(330) || set["kind"] != "url" || set["public_consent"] != nil {
 		t.Fatalf("settings %v", set)
 	}
 	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())

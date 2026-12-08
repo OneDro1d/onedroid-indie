@@ -37,7 +37,6 @@ import (
 const (
 	auditJudgeDefaultPrice  = 12 // the least credits a judge.supports costs (minimum 10 + run fee 2), assumed when the price list cannot be read
 	auditObservationDefault = 5  // credits one page observation costs when the price list cannot be read
-	auditFreeObservations   = 50 // page observations a day the witness gives free
 	auditWindowLines        = 20 // lines either side of a cited line sent as evidence when there is no observation
 	auditMaxItems           = 5  // evidence items of one judge.supports
 	auditMaxObject          = 4 << 20
@@ -721,14 +720,22 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	a.carryRest()
 
 	// the estimate, before anything is sent
-	pendingQuote, pendingJudge, pendingPages := 0, 0, 0
+	pendingQuote, pendingJudge, pendingPages, pendingObservations := 0, 0, 0, 0
 	// the pages sent now: observed for the first time, or sent again (no copy of the record, not kept). One sent again is usually
-	// replayed with the same observation, but the witness remembers a call for a day only, and then observes the page again
+	// replayed with the same observation, but the witness remembers a call for a day only, and then observes the page again.
+	// No observation is free (onedroid-witness #60): a match.text page is at most one fresh observation, a page.live at
+	// most two, as a page that is gone is observed again to confirm it.
 	observedNow := map[string]bool{}
-	for _, j := range append(append([]job(nil), pageJobs...), liveJobs...) {
-		if !j.l.answered() {
-			pendingPages++
-			observedNow[j.l.Page] = true
+	for _, jobs := range []struct {
+		jobs []job
+		most int
+	}{{pageJobs, 1}, {liveJobs, 2}} {
+		for _, j := range jobs.jobs {
+			if !j.l.answered() {
+				pendingPages++
+				pendingObservations += jobs.most
+				observedNow[j.l.Page] = true
+			}
 		}
 	}
 	for _, j := range quoteJobs {
@@ -757,12 +764,15 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	if mayChange > 0 {
 		fmt.Fprintf(stdout, "%d of these judged claim(s) have an answer: they are asked again only if a page observed now changes what they are sent with\n", mayChange)
 	}
-	fmt.Fprintf(stdout, "page observations (match.text, page.live): %d page(s) x %d credits%s; the first %d observations a day are free, so they count 0 here, and at most %d if none is free\n",
-		pendingPages, prices.observation, prices.observationNote, auditFreeObservations, pendingPages*prices.observation)
+	observations := pendingObservations * prices.observation
+	fmt.Fprintf(stdout, "page observations (match.text, page.live): %d page(s) x %d credits%s; each fresh observation is charged and a reused one costs 0, so they add 0 to %d credits (a page.live counts twice: a page that is gone is observed again to confirm it)\n",
+		pendingPages, prices.observation, prices.observationNote, observations)
+	held := estimate + observations
+	fmt.Fprintf(stdout, "held against the ceiling: %d + at most %d for page observations = %d credits (ceiling %d)\n", estimate, observations, held, set.MaxCredits)
 	fmt.Fprintln(stdout, "evidence bytes kept: 0, no evidence bytes kept, so the price list's kept-evidence charge does not apply; a keep or share may cost more, and the report adds up what the answers say")
-	if estimate > set.MaxCredits {
-		fmt.Fprintf(stderr, "onedroid audit witness: the estimate, %d credits, is over the ceiling, %d. Nothing was sent. Raise it with --max-credits when you start the check, or edit max_credits in %s.onedroid.json\n",
-			estimate, set.MaxCredits, run.id)
+	if held > set.MaxCredits {
+		fmt.Fprintf(stderr, "onedroid audit witness: the estimate, %d credits (%d for the claims + at most %d for page observations), is over the ceiling, %d. Nothing was sent. Raise it with --max-credits when you start the check, or edit max_credits in %s.onedroid.json\n",
+			held, estimate, observations, set.MaxCredits, run.id)
 		return 2
 	}
 

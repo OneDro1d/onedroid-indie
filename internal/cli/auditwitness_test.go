@@ -1233,8 +1233,20 @@ func TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.run, "witness.jsonl")); err == nil {
 		t.Fatal("witness.jsonl was written for a refused run")
 	}
+	// the claims fit a ceiling of 47, but the page observations can add 20 (2 match.text + a page.live counted twice):
+	// no page observation is free, so the run is refused before anything is sent
+	e.setSettings(t, auditSettings{MaxCredits: 47, Kind: "url"})
+	if code := e.witness(t); code != 2 {
+		t.Fatalf("claims within the ceiling, observations over it: exit %d, want 2\n%s", code, e.stderr.String())
+	}
+	if len(f.tools()) != 0 {
+		t.Fatalf("calls were made: %v", f.tools())
+	}
+	if !strings.Contains(e.stderr.String(), "the estimate, 48 credits (28 for the claims + at most 20 for page observations), is over the ceiling, 47. Nothing was sent.") {
+		t.Fatalf("the refusal does not name the observations:\n%s", e.stderr.String())
+	}
 	// at the ceiling it goes
-	e.setSettings(t, auditSettings{MaxCredits: 28, Kind: "url"})
+	e.setSettings(t, auditSettings{MaxCredits: 48, Kind: "url"})
 	if code := e.witness(t); code != 0 {
 		t.Fatalf("at the ceiling: exit %d\n%s", code, e.stderr.String())
 	}

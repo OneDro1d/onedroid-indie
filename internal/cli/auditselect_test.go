@@ -68,18 +68,22 @@ func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 		t.Fatalf("%d %s", code, errs)
 	}
 	for _, want := range []string{"25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits",
-		"plus 1 page observation x 5 credits each (price list) for match.text = 5 credits", "first 50 observations a day do not cost (then 0)",
-		"Total: at least 325 credits, 330 if the page observation is charged", "Evidence bytes kept: 0, no evidence bytes are kept"} {
+		"plus 1 page observation x 5 credits each (price list) for match.text = 5 credits when the witness observes the page fresh (a reused observation costs 0)",
+		"Total: at least 325 credits, 330 if the page is observed fresh", "Evidence bytes kept: 0, no evidence bytes are kept"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the cost text lacks %q:\n%s", want, out)
 		}
+	}
+	// there is no free daily allowance on page observations (onedroid-witness #60): the text never promises one
+	if strings.Contains(out, "free") || strings.Contains(out, "a day") {
+		t.Errorf("the cost text still names a free allowance:\n%s", out)
 	}
 	if !e.claudeRan() {
 		t.Fatal("claude did not start")
 	}
 	// another maximum, a file (no page observation), and an unreadable price list
 	_, out, _ = audit(t, "", "https://example.com/", "--run", "c2", "--max", "10")
-	if !strings.Contains(out, "Total: at least 130 credits, 135 if the page observation is charged") {
+	if !strings.Contains(out, "Total: at least 130 credits, 135 if the page is observed fresh") {
 		t.Errorf("--max 10:\n%s", out)
 	}
 	file := filepath.Join(e.project, "notes.md")
@@ -134,11 +138,17 @@ func TestAuditWitnessSendsOnlyTheSelectedClaims(t *testing.T) {
 	if !strings.Contains(e.stdout.String(), "(3 of the 5 listed claims were selected; ceiling 300)") {
 		t.Errorf("the estimate does not say what was selected:\n%s", e.stdout.String())
 	}
-	for _, want := range []string{"page observations (match.text, page.live): 3 page(s) x 5 credits each (price list); the first 50 observations a day are free",
+	// 2 match.text pages and 1 page.live: a page.live whose page is gone is two fresh observations, so the most is
+	// 5 + 5 + 2 x 5 = 20, and the ceiling is held against the claims' 28 plus that 20
+	for _, want := range []string{"page observations (match.text, page.live): 3 page(s) x 5 credits each (price list); each fresh observation is charged and a reused one costs 0, so they add 0 to 20 credits (a page.live counts twice: a page that is gone is observed again to confirm it)",
+		"held against the ceiling: 28 + at most 20 for page observations = 48 credits (ceiling 300)",
 		"evidence bytes kept: 0, no evidence bytes kept"} {
 		if !strings.Contains(e.stdout.String(), want) {
 			t.Errorf("the estimate lacks %q:\n%s", want, e.stdout.String())
 		}
+	}
+	if strings.Contains(e.stdout.String(), "are free") || strings.Contains(e.stdout.String(), "a day") {
+		t.Errorf("the estimate still names a free allowance:\n%s", e.stdout.String())
 	}
 }
 
@@ -215,18 +225,27 @@ func TestAuditReportOfARunThatWasNeverRankedStillWorks(t *testing.T) {
 	}
 }
 
-// With the default 25 claims, a judged claim at its least price 12 makes the least the run costs 25 x (1 + 12) = 325. The
-// default --max-credits is that figure, so the default run fits its own default ceiling at the least price (300, the old
-// default, fitted only the old, too low price 11), and a run whose claims cost one credit more each is over it.
+// With the default 25 claims, a judged claim at its least price 12 makes the least the claims cost 25 x (1 + 12) = 325,
+// and a page checked by URL adds one page observation (5): no observation is free since onedroid-witness #60, and the
+// ceiling is held against both. The default --max-credits is 330, so the default URL run fits its own default ceiling
+// at the least price (300, an older default, fitted only the old, too low price 11), and a run whose claims cost one
+// credit more each is over it.
 func TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice(t *testing.T) {
-	if auditDefaultCredits != 325 {
-		t.Fatalf("default --max-credits %d, want 325", auditDefaultCredits)
+	if auditDefaultCredits != 330 {
+		t.Fatalf("default --max-credits %d, want 330", auditDefaultCredits)
 	}
 	e := acStart(t, "3 12", "claude", 0)
 	cfg := recorder.LoadConfig(e.store)
 	got := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "file", false)
-	if got.total != 325 || got.total > auditDefaultCredits {
-		t.Fatalf("total %d, want 325, within the default ceiling %d", got.total, auditDefaultCredits)
+	if got.total != 325 || got.most != 325 || got.most > auditDefaultCredits {
+		t.Fatalf("file: total %d most %d, want 325 and 325, within the default ceiling %d", got.total, got.most, auditDefaultCredits)
+	}
+	url := auditMaxCost(e.store, cfg, 25, auditDefaultCredits, "url", false)
+	if url.total != 325 || url.most != 330 || url.most > auditDefaultCredits {
+		t.Fatalf("url: total %d most %d, want 325 and 330, within the default ceiling %d", url.total, url.most, auditDefaultCredits)
+	}
+	if old := auditMaxCost(e.store, cfg, 25, 325, "url", false); old.most <= 325 {
+		t.Fatalf("url most %d is within 325: the page observation would not count", old.most)
 	}
 	if got := auditMaxCost(e.store, cfg, 25, 300, "file", false); got.total <= 300 {
 		t.Fatalf("total %d is within the old default 300: the old default would have let it through", got.total)

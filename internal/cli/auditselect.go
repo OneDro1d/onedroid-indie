@@ -132,6 +132,7 @@ func (s *auditSelection) totals(selected int) string {
 // auditCost is the most a run can cost, as a number and as the text the person is shown before anything starts.
 type auditCost struct {
 	total int
+	most  int
 	text  string
 }
 
@@ -145,7 +146,8 @@ var auditReadPrices = func(s recorder.Store, cfg recorder.Config) (claimcheck.Pr
 // auditMaxCost is the least the claims of the run cost, before it starts: every one of the max claims checked (1 credit for
 // the quote check, and the price list's least price for a judged claim: the per-claim minimum plus the run fee, more when
 // the models' reported cost passes the minimum). total is that figure. One page observation for match.text (a page, not a
-// file) is added to it in the text, as the figure when it is charged; the witness's 50 free a day often make it 0. Evidence
+// file) is added to it in the text, as the figure when the witness observes the page fresh: every fresh observation is
+// charged, with no free allowance (onedroid-witness #60), and only a reused observation costs 0. Evidence
 // bytes are never kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
 func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string, questions bool) auditCost {
 	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}.fromList(auditReadPrices(s, cfg))
@@ -158,13 +160,13 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 	var b strings.Builder
 	fmt.Fprintf(&b, "The least this check can cost, before it starts: %d claim(s) x (1 quote check + %d judged claim%s) = %d credits", max, p.judge, p.judgeNote, max*perClaim)
 	if pages > 0 {
-		fmt.Fprintf(&b, ", plus %d page observation x %d credits%s for match.text = %d credits, which the first %d observations a day do not cost (then 0)", pages, p.observation, p.observationNote, pages*p.observation, auditFreeObservations)
+		fmt.Fprintf(&b, ", plus %d page observation x %d credits%s for match.text = %d credits when the witness observes the page fresh (a reused observation costs 0)", pages, p.observation, p.observationNote, pages*p.observation)
 	} else {
 		b.WriteString(", and no page observation (a local file has no live page)")
 	}
 	fmt.Fprintf(&b, ". Total: at least %d credits", total)
 	if pages > 0 {
-		fmt.Fprintf(&b, ", %d if the page observation is charged", total+pages*p.observation)
+		fmt.Fprintf(&b, ", %d if the page is observed fresh", total+pages*p.observation)
 	}
 	b.WriteString("; a judged claim costs more when its models' reported cost passes the minimum. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. ")
 	if questions {
@@ -173,7 +175,8 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 		fmt.Fprintf(&b, "Only the %d most important claims are checked (importance and the maximum are your --importance and --max); ", max)
 	}
 	fmt.Fprintf(&b, "the witness step stops when its exact estimate is over --max-credits (%d).\n", maxCredits)
-	return auditCost{total: total, text: b.String()}
+	// most: what the ceiling is held against, the claims and the page observation, which is never free
+	return auditCost{total: total, most: total + pages*p.observation, text: b.String()}
 }
 
 // rankingSentence is the report's one sentence on how the claims were ranked.

@@ -44,7 +44,7 @@ const (
 
 	auditRunsFolder     = "argus-claims-runs"
 	auditDefaultShare   = 30
-	auditDefaultCredits = 325 // the default --max claims (25) at their least cost: 25 x (1 quote check + 12 judged claim)
+	auditDefaultCredits = 330 // the default --max claims (25) at their least cost, 25 x (1 quote check + 12 judged claim), plus one page observation (5)
 	auditMaxShareDays   = 365
 
 	// auditPublicConfirm is the sentence the witness asks a person to confirm before a record is public.
