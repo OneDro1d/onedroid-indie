@@ -1052,6 +1052,13 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    go on: by default those of high importance, at most 25 (`--max N`, `--importance high|medium|low`; the smaller limit
    wins). Then each selected claim is split into one checkable statement per claim (3a, below), and prove and disprove graders give
    each claim, or each part of a split claim, a verdict: EVIDENCED, CONTRADICTED or NO EVIDENCE PUBLISHED.
+   The graders' tools are read-only (`plugins/argus-claims/toolkit/grade_tools.py`). `http_get {url}` fetches an https page
+   on the run's hosts, once per URL per run, and shows its text as the corpus reads it, but only the first 8 KB.
+   `http_grep {url, pattern}` searches the whole of that same text for a regular expression (the same rules as
+   `repo_grep`: no backreference, lookaround, atomic group or possessive repeat, and the same time limit). It takes the
+   same URLs, shares `http_get`'s one fetch, and answers the status line, then at most 50 lines `L<n>: <text>` (up to 300
+   characters around the match; "(+N more)" counts the rest), so a grader can find a passage anywhere in a long page
+   and cite the URL as it cites an `http_get` page.
 3a. **One checkable statement per claim** (step 4c of the plugin's own list of steps, `plugins/argus-claims/skills/run/SKILL.md:43`; it
    is not the same list as 4a and 4b here, which come after the witness). After the claims are selected and before any
    is checked, `split next` hands them to the splitter agent (`plugins/argus-claims/agents/splitter.md`, claude-opus-5-5)

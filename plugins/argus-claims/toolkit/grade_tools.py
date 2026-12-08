@@ -50,8 +50,9 @@ GREP_SECONDS, GREP_SOFT = 10, 6  # the parent kills the child at GREP_SECONDS; t
 # early enough that one more 4 MB file (G3's reading: about 0.6-0.85 s per MB) still ends before the kill
 LOG = logging.getLogger("argus_claims.grade_tools")
 READ_MAX, RENDER_PREFIX, CACHED = 4 * 1024 * 1024, 256 * 1024, 32
-NO_TOOL = "no such tool (the tools are repo_grep, repo_read, http_get)"
-NO_SESSION_TOOL = "no such tool (the tools are repo_grep, repo_read, http_get, source_grep, source_read)"
+NO_TOOL = "no such tool (the tools are repo_grep, repo_read, http_get, http_grep)"
+NO_SESSION_TOOL = ("no such tool (the tools are repo_grep, repo_read, http_get, http_grep, source_grep, "
+                   "source_read)")
 NOT_PLAIN = "repo_read: not a plain path under repo/"
 NOT_LISTED = "source_read: not a file sources.sha256 lists"
 NOT_ALLOWED = "http_get: only https URLs on this run's hosts"
@@ -61,6 +62,7 @@ SHAPES = {  # name: ({field: type}, required fields, the rule a wrong input is t
     "repo_grep": ({"pattern": str, "path_glob": str}, {"pattern"},
                   "the input must be {pattern: text, path_glob?: text}"),
     "http_get": ({"url": str}, {"url"}, "the input must be {url: text}"),
+    "http_grep": ({"url": str, "pattern": str}, {"url", "pattern"}, "the input must be {url: text, pattern: text}"),
 }
 SOURCE_SHAPES = {  # the session door's two source tools : a session grader searches the corpus
     "source_read": ({"path": str, "from": int, "to": int}, {"path", "from", "to"},
@@ -103,6 +105,7 @@ CHILD = ("import json, sys\n"
          "print(json.dumps(grade_tools._grep(args['run'], args['rules'], args['pattern'], args['glob'],\n"
          "                                   args['read_max'], args['soft'])))\n")
 SOURCE_CHILD = CHILD.replace("grade_tools._grep(", "grade_tools._grep_sources(")
+PAGE_CHILD = CHILD.replace("grade_tools._grep(", "grade_tools._grep_page(")  # its `glob` is the page's URL
 _LOCKS, _GUARD = {}, threading.Lock()
 _READINGS, _READINGS_GUARD = collections.OrderedDict(), threading.Lock()
 
@@ -318,6 +321,31 @@ def _grep_sources(run, rules, pattern, glob, read_max, soft):
     return {"hits": hits, "total": total, "searched": searched, "files": len(files), "oversize": oversize}
 
 
+def _page_texts(snap, url, digest, data):
+    """{line: text} of a fetched page as http_get shows it: G3's HTML reading of the body's first RENDER_PREFIX bytes."""
+    return C._line_texts(snap.response(url, digest, _prefix(data))[1])
+
+
+def _grep_page(run, rules, pattern, url, read_max, soft):
+    """_grep over one fetched page (the whole of the text http_get cuts at 8 KB), in the child process:
+    {hits: [(line, text)] (the first MAX_HITS), total, searched, lines}; `read_max` is unused."""
+    started, rx, snap = time.monotonic(), re.compile(pattern), G.Snapshot(run, rules)
+    digest = snap.fetches()[url]["sha256"]
+    texts = _page_texts(snap, url, digest, (pathlib.Path(run) / "http-bodies" / digest).read_bytes())
+    hits, total, searched = [], 0, 0
+    for n, text in sorted(texts.items()):
+        if time.monotonic() - started >= soft:
+            break
+        searched += 1
+        m = rx.search(text) if text else None
+        if m:
+            total += 1
+            if len(hits) < MAX_HITS:
+                start = max(0, m.start() - HIT_BEFORE)
+                hits.append((n, text[start:start + HIT_CHARS]))
+    return {"hits": hits, "total": total, "searched": searched, "lines": len(texts)}
+
+
 def _shown_lines(tool, where, count, texts, first, last):
     """repo_read's form, for any file read line by line: the heading, L<n>| lines within 8 KB and 400 lines, and where
     to continue."""
@@ -438,9 +466,9 @@ class Tools:
             return "repo_grep: no repository for this run"
         return self._grep_in("repo_grep", "repo", CHILD, inp)
 
-    def _grep_in(self, tool, root, child, inp):
-        """The pattern checked here, the search in a child process killed at GREP_SECONDS, the answer in one form."""
-        pattern, glob = inp["pattern"], inp.get("path_glob")
+    @staticmethod
+    def _refused(tool, pattern):
+        """The tool's one-line refusal of a pattern that doesn't compile or uses a FORBIDDEN construct, else None."""
         try:
             re.compile(pattern)
             forbidden = _forbidden(pattern)
@@ -448,16 +476,29 @@ class Tools:
             return f"{tool}: the pattern doesn't compile"
         if forbidden:
             return f"{tool}: the pattern uses a backreference, lookaround, atomic group or possessive repeat"
+        return None
+
+    def _child(self, tool, child, pattern, glob, slow):
+        """The search in a child process killed at GREP_SECONDS: (its answer, None), or (None, the tool's line)."""
         args = json.dumps({"toolkit": HERE, "run": str(self.root), "rules": self.rules, "pattern": pattern,
                            "glob": glob, "read_max": READ_MAX, "soft": GREP_SOFT})
         try:
             done = subprocess.run([sys.executable, "-I", "-B", "-c", child], input=args, capture_output=True,
                                   text=True, timeout=GREP_SECONDS)
         except subprocess.TimeoutExpired:
-            return f"{tool}: the search took too long: narrow the pattern or path_glob"
+            return None, f"{tool}: the search took too long: {slow}"
         if done.returncode:
-            return f"{tool}: the tool failed"
-        return _found_shown(tool, root, JL.loads(done.stdout))
+            return None, f"{tool}: the tool failed"
+        return JL.loads(done.stdout), None
+
+    def _grep_in(self, tool, root, child, inp):
+        """The pattern checked here, the search in a child process killed at GREP_SECONDS, the answer in one form."""
+        pattern, glob = inp["pattern"], inp.get("path_glob")
+        refused = self._refused(tool, pattern)
+        if refused:
+            return refused
+        found, line = self._child(tool, child, pattern, glob, "narrow the pattern or path_glob")
+        return line if found is None else _found_shown(tool, root, found)
 
     # source_read, source_grep (the session door's) --------------------------------------------------------
 
@@ -501,6 +542,45 @@ class Tools:
                 entry = self._fetch(url)
         return self._show(url, entry)
 
+    def _http_grep(self, inp):
+        """http_get's page, searched whole: the same URL rule, the same one fetch per URL, the same reading."""
+        url, pattern = inp["url"], inp["pattern"]
+        if not self._allowed(url):
+            return "http_grep: only https URLs on this run's hosts"
+        refused = self._refused("http_grep", pattern)
+        if refused:  # before any fetch
+            return refused
+        with _held(self.root, "url-" + hashlib.sha256(url.encode("utf-8")).hexdigest()):
+            entry = G.Snapshot(self.root, self.rules).fetches().get(url)
+            if entry is None:
+                entry = self._fetch(url)
+        status, digest = str(entry.get("status"))[:100], entry.get("sha256")
+        body = self.root / "http-bodies" / str(digest)
+        if not digest or not body.is_file():
+            return f"status {status}"
+        head = f"status {status}, sha256 {digest}, {body.stat().st_size} bytes"
+        page = G.Snapshot(self.root, self.rules).pages().get(digest)
+        if page:  # as http_get: the grader has its lines in the corpus already
+            return f"{head}\nthis page is saved in the corpus as sources/{page}"
+        found, line = self._child("http_grep", PAGE_CHILD, pattern, url, "narrow the pattern")
+        if found is None:
+            return line
+        tail = []
+        if found["searched"] < found["lines"]:
+            tail.append(f"(searched {found['searched']} of {found['lines']} lines in time: narrow the pattern)")
+        if not found["hits"]:
+            return "\n".join([head, "http_grep: no match"] + tail)
+        out, size = [], _size(head) + 1 + sum(_size(t) + 1 for t in tail) + _size(f"(+{found['total']} more)") + 1
+        for n, text in found["hits"]:
+            hit = f"L{n}: {text}"
+            if size + _size(hit) + 1 > LIMIT:
+                break
+            out.append(hit)
+            size += _size(hit) + 1
+        if found["total"] > len(out):
+            out.append(f"(+{found['total'] - len(out)} more)")
+        return "\n".join([head] + out + tail)
+
     def _fetch(self, url):
         got = self.fetcher.get(url)
         entry = {"url": url, "status": got["status"], "fetched_at": _now()}
@@ -530,7 +610,7 @@ class Tools:
         page = snap.pages().get(digest)
         if page:  # the grader has its lines in the corpus already (review 10 #2)
             return f"{head}\nthis page is saved in the corpus as sources/{page}"
-        lines = C._line_texts(snap.response(url, digest, _prefix(data))[1])  # G3's HTML reading, line by line
+        lines = _page_texts(snap, url, digest, data)  # G3's HTML reading, line by line
         text = "\n".join(t for _, t in sorted(lines.items()) if t)
         mark = "(cut at 8 KB)"
         if _size(head) + 1 + _size(text) <= LIMIT:

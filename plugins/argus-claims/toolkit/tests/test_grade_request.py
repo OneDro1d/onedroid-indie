@@ -101,7 +101,7 @@ class Prompts(unittest.TestCase):
     def test_the_tools_paragraph_names_the_three_tools(self):
         for kind in ("prove", "disprove"):
             text = self.rules(kind)
-            for tool in ("repo_grep", "repo_read", "http_get"):
+            for tool in ("repo_grep", "repo_read", "http_get", "http_grep"):
                 with self.subTest(kind=kind, tool=tool):
                     self.assertIn(tool, text)
             self.assertIn("GET and no credentials", text)
@@ -152,7 +152,8 @@ class Prompts(unittest.TestCase):
         want = ("INPUT (read-only): the corpus and the claims of this batch, with their check results, are in the user "
                 "turn. Your tools are read-only: repo_grep and repo_read search and read the publisher's repository "
                 "saved for this run, when the run has one, and http_get fetches a public page on this run's hosts with "
-                "a GET and no credentials.")
+                "a GET and no credentials. Use http_grep to find a passage in a page longer than http_get shows, then "
+                "cite the URL as you cite an http_get page.")
         for kind in ("prove", "disprove"):
             with self.subTest(kind=kind):
                 self.assertEqual(paragraphs(self.rules(kind))[2], want)
@@ -279,10 +280,11 @@ class Batches(unittest.TestCase):
 class Tools(unittest.TestCase):
     def test_the_three_tools_in_order(self):
         tools = R.tools()
-        self.assertEqual([t["name"] for t in tools], ["repo_grep", "repo_read", "http_get"])
+        self.assertEqual([t["name"] for t in tools], ["repo_grep", "repo_read", "http_get", "http_grep"])
         want = {"repo_grep": ({"pattern": "string", "path_glob": "string"}, ["pattern"]),
                 "repo_read": ({"path": "string", "from": "integer", "to": "integer"}, ["path", "from", "to"]),
-                "http_get": ({"url": "string"}, ["url"])}
+                "http_get": ({"url": "string"}, ["url"]),
+                "http_grep": ({"url": "string", "pattern": "string"}, ["url", "pattern"])}
         for tool in tools:
             with self.subTest(tool=tool["name"]):
                 self.assertEqual(set(tool), {"name", "description", "strict", "input_schema"})
@@ -320,6 +322,12 @@ class Tools(unittest.TestCase):
                          "Fetch a public https page on one of this run's hosts with a GET and no credentials. Returns the "
                          "HTTP status, the sha256 of the body and the body's first 8 KB. Each URL is fetched at most once "
                          "per run: asking again returns the same answer. Cite it as <URL>#<status>.")
+        self.assertEqual(tools["http_grep"]["description"],
+                         "Search the whole visible text of a public https page on one of this run's hosts for a regular "
+                         "expression (no backreferences or lookaround): the page http_get shows only the first 8 KB of. "
+                         "Fetches the page like http_get, once per run. Returns the HTTP status and the sha256 of the "
+                         "body, then at most 50 matching lines, each as L<n>: <text> (up to 300 characters around the "
+                         "match). Cite the page as <URL>#<status>.")
         params = {(name, prop): spec["description"] for name, tool in tools.items()
                   for prop, spec in tool["input_schema"]["properties"].items()}
         self.assertEqual(params, {
@@ -328,7 +336,9 @@ class Tools(unittest.TestCase):
             ("repo_read", "path"): "The file's path under repo/.",
             ("repo_read", "from"): "The first line to read, counting from 1.",
             ("repo_read", "to"): "The last line to read; at most 400 lines from the first.",
-            ("http_get", "url"): "An https URL on one of this run's hosts."})
+            ("http_get", "url"): "An https URL on one of this run's hosts.",
+            ("http_grep", "url"): "An https URL on one of this run's hosts.",
+            ("http_grep", "pattern"): "The regular expression."})
 
     def test_deterministic_and_a_fresh_copy_each_time(self):
         first = R.tools()
