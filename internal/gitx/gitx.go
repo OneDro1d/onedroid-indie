@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,6 +16,10 @@ import (
 
 // Timeout is the default time a git call may take.
 const Timeout = 10 * time.Second
+
+// ErrTimeout is in the error of a git call that ran out of its time (errors.Is), so a caller can tell a slow git from
+// any other failure.
+var ErrTimeout = errors.New("timed out")
 
 // Run runs git in dir and returns its trimmed standard output.
 func Run(dir string, args ...string) (string, error) {
@@ -35,6 +40,9 @@ func RunTimeout(d time.Duration, dir string, args ...string) (string, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("git %s: %w after %s", strings.Join(args, " "), ErrTimeout, d)
+		}
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
 			msg = err.Error()
@@ -70,10 +78,11 @@ func RunRaw(o Opts, args ...string) ([]byte, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(errb.String())
 		if ctx.Err() != nil {
-			msg = "timed out after " + d.String()
-		} else if msg == "" {
+			return nil, fmt.Errorf("git %s: %w after %s", args[0], ErrTimeout, d)
+		}
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
 			msg = err.Error()
 		}
 		return nil, errors.New("git " + args[0] + ": " + msg)

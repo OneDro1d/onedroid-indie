@@ -386,6 +386,40 @@ func TestBudgetExceeded(t *testing.T) {
 	}
 }
 
+// A first git call that runs out of time is the budget running out, not a folder outside a worktree (issue #110: on a
+// slow Windows runner, TestBudgetExceeded got "not inside a git worktree"). The first call is made to time out on every
+// platform, however fast git is.
+func TestASlowFirstGitCallIsOverBudgetNotOutsideAWorktree(t *testing.T) {
+	d := repo(t)
+	old := showToplevel
+	showToplevel = func(_ time.Duration, dir string, args ...string) (string, error) {
+		return old(-1, dir, args...)
+	}
+	t.Cleanup(func() { showToplevel = old })
+	_, err := Take(d, sess, time.Now(), Default)
+	if err == nil || errors.Is(err, ErrNotRepo) || !strings.Contains(err.Error(), "longer than") {
+		t.Fatalf("err = %v, want the budget error", err)
+	}
+	if refs := git(t, d, "for-each-ref", "refs/valor/"); refs != "" {
+		t.Fatalf("refs left behind: %s", refs)
+	}
+}
+
+// Outside a worktree it is still ErrNotRepo.
+func TestOutsideAWorktreeIsStillNotARepo(t *testing.T) {
+	d := t.TempDir()
+	if _, err := gitxTop(d); err == nil {
+		t.Skip("the temp folder is inside a git worktree here")
+	}
+	if _, err := Take(d, sess, time.Now(), Default); !errors.Is(err, ErrNotRepo) {
+		t.Fatalf("err = %v, want ErrNotRepo", err)
+	}
+}
+
+func gitxTop(dir string) (string, error) {
+	return showToplevel(time.Minute, dir, "rev-parse", "--show-toplevel")
+}
+
 // A session id that is not a plain name never becomes a ref outside the kit's namespace.
 func TestRefNameIsSafe(t *testing.T) {
 	d := repo(t)
