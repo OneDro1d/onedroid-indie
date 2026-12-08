@@ -345,12 +345,22 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 	return 0
 }
 
-// isTerminal says whether r is a terminal: a typed answer is taken as consent only from one.
+// isTerminal says whether r is a terminal: a typed answer is taken as consent only from one. The null device
+// (`< /dev/null` in a script) is a character device too, but no person types there: it is not a terminal.
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)
 	if !ok {
 		return false
 	}
 	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	if f.Name() == os.DevNull {
+		return false
+	}
+	if null, err := os.Stat(os.DevNull); err == nil && os.SameFile(fi, null) {
+		return false
+	}
+	return true
 }

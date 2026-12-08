@@ -1281,9 +1281,11 @@ information, or information I am legally allowed to publish." every time. A loca
    `~/.valor`: `Home`, `internal/recorder/store.go:39`), so another user or another `VALOR_HOME` needs its own. With none
    on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
    read, to print the cost). `--public` needs a terminal every time, so a run without one makes private records only.
-   The check is that standard input is a character device (`isTerminal`, `internal/cli/claimsremote.go:349`). It
-   cannot tell a person from a script that answers through a pseudo-terminal. `/dev/null` is one such device: it
-   gives no answer, so the run is refused, with "not agreed; nothing was sent".
+   The check is that standard input is a character device other than the null device (`isTerminal`,
+   `internal/cli/claimsremote.go:350`). It cannot tell a person from a script that answers through a pseudo-terminal.
+   Input from `/dev/null` is not a terminal: no question is asked, and the run is refused with the "not a terminal"
+   message (`onedroid claims remote show|fix` names `--yes`). Test: `TestTheNullDeviceIsNotATerminal`,
+   `TestClaimsRemoteFromTheNullDeviceNamesYes` (`internal/cli/notatty_test.go`).
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
    the file (`remoteKey`, `internal/cli/claimsremote.go:76`), on an account with enough credits. `onedroid audit witness`
    refuses without one (`internal/cli/auditwitness.go:576`). Nothing looks for the key before Claude Code starts, so a
@@ -1784,7 +1786,7 @@ From checkpoint 0 of session aaaaaaaa-1111-4111-8111-000000000001, taken 2026-11
 The snapshot is a git commit under `refs/valor/checkpoints/<session>/<n>` in the repository's own `.git`; your index,
 HEAD, branches and stash are untouched. Files over 5 MiB, ignored files and nested repositories are listed as not
 captured. `VALOR_CHECKPOINT=off` turns it off.
-Source: `internal/checkpoint/checkpoint.go:504` (`Find`).
+Source: `internal/checkpoint/checkpoint.go:510` (`Find`).
 Tests: `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`.
 
