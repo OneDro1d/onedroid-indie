@@ -61,6 +61,7 @@ func missingHeading(md, htmlText string, extra ...string) string {
 type reportData struct {
 	id        string
 	settings  auditSettings
+	sources   []string // the run's sources as listed in the report (an address, or a file's name), in order; none when the sources file is gone
 	claims    []auditClaim
 	verdicts  map[string]auditVerdictRow
 	lines     []witnessLine
@@ -83,6 +84,7 @@ func loadReport(runDir string) (*reportData, error) {
 		return nil, err
 	}
 	d := &reportData{id: filepath.Base(runDir), settings: set, verdicts: map[string]auditVerdictRow{}}
+	d.sources = loadReportSources(runDir)
 	if d.claims, err = readJSONL[auditClaim](filepath.Join(runDir, "claims.jsonl")); err != nil {
 		return nil, err
 	}
@@ -257,6 +259,54 @@ type reportNode struct {
 	rows [][]string // ul: one cell per item; table: the first row is the header
 }
 
+// loadReportSources reads RUN/../<id>.sources.json: a page is listed by its address, a local file by its name alone (not the
+// folder it is in).
+func loadReportSources(runDir string) []string {
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(runDir), filepath.Base(runDir)+".sources.json"))
+	if err != nil {
+		return nil
+	}
+	var entries []map[string]string
+	if json.Unmarshal(b, &entries) != nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]int{} // a file is named by its base name only; a repeat is numbered, never shown its folder
+	for _, e := range entries {
+		switch {
+		case e["url"] != "":
+			out = append(out, e["url"])
+		case e["file"] != "":
+			base := filepath.Base(e["file"])
+			seen[base]++
+			if seen[base] > 1 {
+				base = fmt.Sprintf("%s #%d", base, seen[base])
+			}
+			out = append(out, base)
+		}
+	}
+	return out
+}
+
+// sourceLine is the report's "Source: ..." words: what the run read. One source is "a page" or "a local file"; several are
+// each named, with its kind.
+func (d *reportData) sourceLine() string {
+	what := map[string]string{"url": "a page", "file": "a local file"}
+	kinds := d.settings.sourceKinds()
+	if len(kinds) == 1 {
+		return "Source: " + what[kinds[0]]
+	}
+	var parts []string
+	for i, k := range kinds {
+		if len(d.sources) == len(kinds) {
+			parts = append(parts, d.sources[i]+" ("+what[k]+")")
+		} else {
+			parts = append(parts, what[k])
+		}
+	}
+	return "Sources: " + strings.Join(parts, ", ")
+}
+
 func (d *reportData) nodes() []reportNode {
 	vis := "private (each record has a share link)"
 	if d.settings.isPublic() {
@@ -264,7 +314,7 @@ func (d *reportData) nodes() []reportNode {
 	}
 	n := []reportNode{
 		{kind: "h1", text: "Claims check " + d.id},
-		{kind: "p", text: fmt.Sprintf("Source: %s. Records: %s. The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. %s", map[string]string{"url": "a page", "file": "a local file"}[d.settings.Kind], vis, reportLinkWarning)},
+		{kind: "p", text: fmt.Sprintf("%s. Records: %s. The verdicts are the argus-claims run's; the statements and outcomes are the OneDroid claim witness's. %s", d.sourceLine(), vis, reportLinkWarning)},
 	}
 	switch {
 	case d.sel != nil && len(d.questions) > 0:
@@ -392,10 +442,7 @@ func (d *reportData) nodes() []reportNode {
 		}
 		n = append(n, reportNode{kind: "h3", text: c.ID})
 		n = append(n, reportNode{kind: "p", text: "Claim: " + c.Claim})
-		where := "no saved page named"
-		if f := claimFile(c); f != "" {
-			where = fmt.Sprintf("sources/%s, line %d", f, claimLine(c))
-		}
+		where := claimWhere(c)
 		var facts []string
 		if len(d.questions) > 0 {
 			facts = append(facts, d.questionLabel(c.ID))
@@ -541,11 +588,16 @@ func (d *reportData) factsChecked() int {
 	return n
 }
 
+// claimWhere is every saved page the claim was found in, with its line, in the order of the claim's sources.
 func claimWhere(c auditClaim) string {
-	if f := claimFile(c); f != "" {
-		return fmt.Sprintf("sources/%s, line %d", f, claimLine(c))
+	var parts []string
+	for _, p := range claimPlaces(c) {
+		parts = append(parts, fmt.Sprintf("sources/%s, line %d", p.file, p.line))
 	}
-	return "no saved page named"
+	if len(parts) == 0 {
+		return "no saved page named"
+	}
+	return strings.Join(parts, "; ")
 }
 
 // notAFactNodes: the opinions, goals and forecasts the lister kept. They are never ranked, graded or sent to the witness.

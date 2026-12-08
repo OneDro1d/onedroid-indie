@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ import (
 
 // `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
 //
-//	onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]
+//	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]
 //	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
 //	onedroid audit resume RUN-ID [--print] [--regrade-ended]   start Claude Code again on a run that stopped
@@ -37,7 +38,7 @@ import (
 // The skill ends by calling the other two forms.
 
 const (
-	auditUsageLine = "usage: onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
+	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
 		"       onedroid audit witness RUN\n" +
 		"       onedroid audit report RUN\n" +
 		"       onedroid audit resume RUN-ID [--print] [--regrade-ended]\n"
@@ -46,6 +47,7 @@ const (
 	auditDefaultShare   = 30
 	auditDefaultCredits = 330 // the default --max claims (25) at their least cost, 25 x (1 quote check + 12 judged claim), plus one page observation (5)
 	auditMaxShareDays   = 365
+	auditMaxSources     = 10 // the most sources one run takes
 
 	// auditPublicConfirm is the sentence the witness asks a person to confirm before a record is public.
 	auditPublicConfirm = "I confirm the claim and evidence use only public information, or information I am legally allowed to publish."
@@ -74,7 +76,10 @@ type auditSettings struct {
 	Public     bool   `json:"public"`
 	ShareDays  int    `json:"share_days"`
 	MaxCredits int    `json:"max_credits"`
-	Kind       string `json:"kind"` // url | file
+	Kind       string `json:"kind"` // url | file: "file" when any source is a file (what an older onedroid reads), else "url"
+	// Kinds is the kind of each source (url | file), in the order of the run's sources file. A settings file without it
+	// (written before a run took several sources) holds one source, of Kind.
+	Kinds []string `json:"kinds,omitempty"`
 	// Max and Importance say which claims are checked: at most Max, labelled Importance or higher; the smaller limit wins.
 	// The run's select step reads them from this file.
 	Max        int    `json:"max"`
@@ -97,6 +102,16 @@ func (a auditSettings) withDefaults() auditSettings {
 	if a.Kind != "file" {
 		a.Kind = "url"
 	}
+	if len(a.Kinds) > 0 {
+		kinds := make([]string, len(a.Kinds))
+		for i, k := range a.Kinds {
+			kinds[i] = "url"
+			if k == "file" {
+				kinds[i] = "file"
+			}
+		}
+		a.Kinds = kinds
+	}
 	if a.Max < 1 {
 		a.Max = auditDefaultMax
 	}
@@ -104,6 +119,25 @@ func (a auditSettings) withDefaults() auditSettings {
 		a.Importance = auditDefaultImportance
 	}
 	return a
+}
+
+// sourceKinds is the kind of each source of the run, in order: one, of Kind, for a settings file that holds a single kind.
+func (a auditSettings) sourceKinds() []string {
+	a = a.withDefaults()
+	if len(a.Kinds) > 0 {
+		return a.Kinds
+	}
+	return []string{a.Kind}
+}
+
+// hasKind says whether at least one source of the run is of this kind.
+func (a auditSettings) hasKind(kind string) bool {
+	for _, k := range a.sourceKinds() {
+		if k == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // isPublic: the records are public only when the run says so AND the confirmation was given.
@@ -190,15 +224,39 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	}
 	questionsGiven := false
 	fs.Visit(func(f *flag.Flag) { questionsGiven = questionsGiven || f.Name == "questions" })
-	if len(rest) != 1 || *shareDays < 1 || *shareDays > auditMaxShareDays || *maxCredits < 1 || *maxClaims < 1 || !validImportance(*importance) {
+	if len(rest) < 1 || *shareDays < 1 || *shareDays > auditMaxShareDays || *maxCredits < 1 || *maxClaims < 1 || !validImportance(*importance) {
 		fmt.Fprint(stderr, auditUsageLine)
 		return 2
 	}
-	target, err := parseAuditTarget(rest[0])
-	if err != nil {
-		fmt.Fprintln(stderr, "onedroid audit:", err)
+	if len(rest) > auditMaxSources {
+		fmt.Fprintf(stderr, "onedroid audit: at most %d sources can be checked in one run, not %d\n", auditMaxSources, len(rest))
 		return 2
 	}
+	var targets []auditTarget
+	seen := map[string]bool{}
+	for _, arg := range rest {
+		t, err := parseAuditTarget(arg)
+		if err != nil {
+			fmt.Fprintln(stderr, "onedroid audit:", err)
+			return 2
+		}
+		if seen[t.source] {
+			fmt.Fprintf(stderr, "onedroid audit: a source is given more than once: %q\n", arg)
+			return 2
+		}
+		seen[t.source] = true
+		targets = append(targets, t)
+	}
+	target := targets[0]
+	kinds := make([]string, len(targets))
+	domain := fileDomain
+	for i, t := range targets {
+		kinds[i] = t.kind
+		if t.kind == "url" && domain == fileDomain {
+			domain = t.domain
+		}
+	}
+	var err error
 	pub := *publisher
 	if pub == "" {
 		pub = target.publisher
@@ -230,11 +288,15 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	}
 
 	cfg := recorder.LoadConfig(s)
-	cost := auditMaxCost(s, cfg, *maxClaims, *maxCredits, target.kind, len(questions) > 0)
+	cost := auditMaxCostOf(s, cfg, *maxClaims, *maxCredits, kinds, len(questions) > 0)
 	if code := auditConsent(s, cfg, *public, cost, stdin, stdout, stderr); code != 0 {
 		return code
 	}
-	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: target.kind,
+	kind := target.kind
+	if slices.Contains(kinds, "file") {
+		kind = "file" // an older onedroid reads kind alone: it then applies the file rule to the whole run, never to none of it
+	}
+	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: kind, Kinds: kinds,
 		Max: *maxClaims, Importance: *importance, Questions: questions}
 	if *public {
 		settings.PublicConsent = time.Now().UTC().Format(time.RFC3339)
@@ -267,11 +329,11 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		fmt.Fprintln(stderr, "onedroid audit:", err)
 		return 1
 	}
-	key := "url"
-	if target.kind == "file" {
-		key = "file"
+	var entries []map[string]string
+	for _, t := range targets {
+		entries = append(entries, map[string]string{t.kind: t.source})
 	}
-	sources, _ := json.Marshal([]map[string]string{{key: target.source}})
+	sources, _ := json.Marshal(entries)
 	settingsJSON, _ := json.MarshalIndent(settings, "", "  ")
 	if err := safefile.WriteAtomic(sourcesPath, append(sources, '\n'), 0o644); err != nil {
 		fmt.Fprintln(stderr, "onedroid audit:", err)
@@ -282,9 +344,13 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		return 1
 	}
 
-	clArgs := claudeArgs(pluginDir, runs, id, target.domain, pub, sourcesPath, *printMode)
+	clArgs := claudeArgs(pluginDir, runs, id, domain, pub, sourcesPath, *printMode)
+	what := target.kind
+	if len(targets) > 1 {
+		what = fmt.Sprintf("%d sources", len(targets))
+	}
 	fmt.Fprintf(stdout, "onedroid audit: run %s (%s), records %s. Starting Claude Code with the argus-claims plugin.\n",
-		id, target.kind, map[bool]string{true: "public", false: "private"}[settings.isPublic()])
+		id, what, map[bool]string{true: "public", false: "private"}[settings.isPublic()])
 	cmd := exec.Command(claude, clArgs...)
 	cmd.Env = auditEnv(runs, id)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
