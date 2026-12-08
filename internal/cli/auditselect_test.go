@@ -68,18 +68,22 @@ func TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude(t *testing.T) {
 		t.Fatalf("%d %s", code, errs)
 	}
 	for _, want := range []string{"25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits",
-		"plus 1 page observation x 5 credits each (price list) for match.text = 5 credits", "first 50 observations a day do not cost (then 0)",
-		"Total: at least 325 credits, 330 if the page observation is charged", "Evidence bytes kept: 0, no evidence bytes are kept"} {
+		"plus 1 page observation x 5 credits each (price list) for match.text = 5 credits when the witness observes the page fresh (a reused observation costs 0)",
+		"Total: at least 325 credits, 330 if the page is observed fresh", "Evidence bytes kept: 0, no evidence bytes are kept"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the cost text lacks %q:\n%s", want, out)
 		}
+	}
+	// there is no free daily allowance on page observations (onedroid-witness #60): the text never promises one
+	if strings.Contains(out, "free") || strings.Contains(out, "a day") {
+		t.Errorf("the cost text still names a free allowance:\n%s", out)
 	}
 	if !e.claudeRan() {
 		t.Fatal("claude did not start")
 	}
 	// another maximum, a file (no page observation), and an unreadable price list
 	_, out, _ = audit(t, "", "https://example.com/", "--run", "c2", "--max", "10")
-	if !strings.Contains(out, "Total: at least 130 credits, 135 if the page observation is charged") {
+	if !strings.Contains(out, "Total: at least 130 credits, 135 if the page is observed fresh") {
 		t.Errorf("--max 10:\n%s", out)
 	}
 	file := filepath.Join(e.project, "notes.md")
@@ -134,11 +138,14 @@ func TestAuditWitnessSendsOnlyTheSelectedClaims(t *testing.T) {
 	if !strings.Contains(e.stdout.String(), "(3 of the 5 listed claims were selected; ceiling 300)") {
 		t.Errorf("the estimate does not say what was selected:\n%s", e.stdout.String())
 	}
-	for _, want := range []string{"page observations (match.text, page.live): 3 page(s) x 5 credits each (price list); the first 50 observations a day are free",
+	for _, want := range []string{"page observations (match.text, page.live): 3 page(s) x 5 credits each (price list); each fresh observation is charged and a reused one costs 0, so they add 0 to 15 credits (a page.live whose page is gone is observed twice)",
 		"evidence bytes kept: 0, no evidence bytes kept"} {
 		if !strings.Contains(e.stdout.String(), want) {
 			t.Errorf("the estimate lacks %q:\n%s", want, e.stdout.String())
 		}
+	}
+	if strings.Contains(e.stdout.String(), "are free") || strings.Contains(e.stdout.String(), "a day") {
+		t.Errorf("the estimate still names a free allowance:\n%s", e.stdout.String())
 	}
 }
 

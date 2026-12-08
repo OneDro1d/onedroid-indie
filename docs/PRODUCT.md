@@ -1,5 +1,7 @@
 # OneDroid Indie: what it does, and how to check
 
+What can I do with it? See [What you can do](https://docs.onedroid.ai/indie-use-cases).
+
 OneDroid Indie is one binary, `onedroid`, free under Apache-2.0.
 
 - It records every Claude Code session on your machine as a signed, append-only record.
@@ -792,7 +794,7 @@ as written.
 
 **Experimental.** The default address, `https://evidence.onedroid.ai/mcp`, is OneDroid's production witness (since 28
 Nov 2026). A key is made at `https://evidence.onedroid.ai/account/api-keys` (it asks you to sign in); a new account
-starts with no credits. Development keys work only on the development witness, `https://evidence-dev.onedroid.ai/mcp`
+gets 1,000 credits once, at sign-up. Development keys work only on the development witness, `https://evidence-dev.onedroid.ai/mcp`
 (`--url`). The tests and recorded replies below are from the development witness. It is **off by default**: nothing is
 sent until you store a key and agree to what is sent. `onedroid witness` (B4) is your own sign-off and is unchanged;
 this is a different check, run by a service, and a different command.
@@ -1097,8 +1099,16 @@ at its per-claim minimum 10 plus the run fee 2, so at least 12 (fix for issue 86
 those figures (a test with the list's shape, not a new real run); the figure is a minimum:
 
 ```
-The least this check can cost, before it starts: 25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits, which the first 50 observations a day do not cost (then 0). Total: at least 325 credits, 330 if the page observation is charged; a judged claim costs more when its models' reported cost passes the minimum. ...
+The least this check can cost, before it starts: 25 claim(s) x (1 quote check + 12 judged claim at the least (price list)) = 325 credits, plus 1 page observation x 5 credits each (price list) for match.text = 5 credits when the witness observes the page fresh (a reused observation costs 0). Total: at least 325 credits, 330 if the page is observed fresh; a judged claim costs more when its models' reported cost passes the minimum. ...
 ```
+
+There is no free daily allowance of page observations (since 8 Dec 2026): every fresh observation costs the price
+list's `observation` (5 credits), on your own model key too, which pays model calls only; a reused one costs 0. The
+witness step prints the same before it sends anything: `page observations (match.text, page.live): N page(s) x 5
+credits each (price list); each fresh observation is charged and a reused one costs 0, so they add 0 to 5N credits (a
+page.live whose page is gone is observed twice)` (`internal/cli/auditselect.go:162`, `internal/cli/auditwitness.go:759`).
+Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`, `TestAuditWitnessSendsOnlyTheSelectedClaims`
+(`internal/cli/auditselect_test.go`).
 
 The default `--max-credits` is 325: the default 25 claims, each with a quote check and a judged claim, at their least cost
 (25 x 13). It was 300, which fitted 25 claims only at the old, too low price; kept at 300, the default run would have been
