@@ -30,7 +30,9 @@ HTML_HEADING = re.compile(r"<h[1-6][^>]*>(.*?)</h[1-6]>")
 # read one way only (every "=" starts a value, an unquoted value runs to its end), so a long tag never backtracks.
 TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:-]*)"""
                  r"""(?:[^>=]|=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*(?![^\s>])|(?=>)))*>""")
-RAW_TEXT = {"script", "style"}  # code and CSS: never a reader's text
+# Code, CSS, and the no-JavaScript fallback: the witness drops all three, so a claim found only there would come back
+# with its quote absent. A browser with scripting on reads <noscript> as raw text to its own end tag, like <script>.
+RAW_TEXT = {"script", "style", "noscript"}
 PAGE_PREFIX = "# PAGE: "
 FRAGMENT_JOIN = " [...] "
 RULE_KINDS = ("markers", "heading")

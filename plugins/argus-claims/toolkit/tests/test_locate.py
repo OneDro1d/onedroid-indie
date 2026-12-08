@@ -98,6 +98,12 @@ class ScriptAndStyle(unittest.TestCase):
         s = L.Source("p.html", "<script data-x = 'a>b'>code();</script><p>Text.</p>")
         self.assertEqual(s.text.strip(), "Text.")
 
+    def test_noscript_text_is_not_text(self):
+        # The witness drops <noscript>: two optima.financial claims found only there came back quote-absent.
+        s = L.Source("p.html", '<noscript><p>Rules-based investing, $10 minimum.</p></noscript><p>Shown.</p>'
+                               '<NOSCRIPT><img src="t.gif"></NOSCRIPT><p>After.</p>')
+        self.assertEqual(s.text.strip(), "Shown.After.")
+
     def test_a_long_tag_with_no_end_is_read_quickly(self):
         import time
         t = time.monotonic()
