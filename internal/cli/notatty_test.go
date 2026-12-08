@@ -26,13 +26,13 @@ func TestTheNullDeviceIsNotATerminal(t *testing.T) {
 	}
 }
 
-// A shell's `< /dev/null` hands the process the null device as its standard input, named /dev/stdin, not /dev/null: the
-// device itself must be recognised, not its name (review: with only the name check, a script's redirect still asked).
+// A shell's `< /dev/null` hands the process the null device as file descriptor 0, which Go names /dev/stdin (os.Stdin),
+// not /dev/null: the device itself must be recognised, not its name (with only the name check, a redirect still asked).
 func TestTheNullDeviceUnderAnotherNameIsNotATerminal(t *testing.T) {
 	if _, err := os.Stat(os.DevNull); err != nil {
 		t.Skipf("no null device to compare with: %v", err)
 	}
-	link := filepath.Join(t.TempDir(), "stdin") // the same device under another name, as a redirect gives it
+	link := filepath.Join(t.TempDir(), "stdin") // the same device under another name, as os.Stdin names it
 	if err := os.Symlink(os.DevNull, link); err != nil {
 		t.Skipf("cannot link to the null device here: %v", err)
 	}
