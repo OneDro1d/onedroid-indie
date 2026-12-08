@@ -2,6 +2,28 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.5 (8 Dec 2026)
+
+`onedroid audit` now counts every fresh page observation in what it says a check costs and in its ceiling, since the
+claim witness no longer gives any free. The default `--max-credits` is 330. The turn-end claim check no longer reads a
+plan or a mention as "the tests fail". Linux and macOS, as before; on Windows, through WSL.
+
+- **Page observations are never free, and `onedroid audit` says so (onedroid-witness #60).** The claim witness no
+  longer gives 50 free page observations a day: every fresh observation costs the price list's observation price (5
+  credits), on your own model key too, and a reused one costs 0. The cost line printed before a run and the witness
+  step's estimate said the first 50 a day were free; they now say a fresh observation is charged. A `page.live` counts
+  as two observations at most, because a page that is gone is observed again to confirm it.
+- **The ceiling counts page observations, and the default `--max-credits` is 330, was 325.** The witness step held
+  `--max-credits` against the claims alone, so a URL check could cost up to the page observations more than its
+  ceiling. Now the claims' estimate plus the most the page observations can cost must fit, or nothing is sent, and the
+  refusal names both parts. 330 is the default 25 claims at their least cost (325) plus the one page observation of a
+  URL check (5), so a default run fits its own default.
+- **A conditional, or a failure the sentence gives to someone else, is no longer read as "the tests fail" (issue
+  #104).** "If the test fails again, I'll stop" is a plan, and "Indie marked that sentence as if it said a test failed"
+  reports what the check did; both were marked 🔴 after a passing run. A failing-tests phrase led by a condition ("if",
+  "unless", "in case", "should", ...) or by words that give it to someone else ("as if", "marked ... as", "the check
+  said") is not read as a claim, and a double-quoted "the tests fail" is left out, as for the ran check in v0.6.4.
+
 ## v0.6.4 (5 Dec 2026)
 
 The turn-end claim check no longer marks two kinds of sentence 🔴: one about a run outside this session, and one the
