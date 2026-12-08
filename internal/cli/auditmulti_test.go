@@ -293,6 +293,44 @@ func TestAuditWitnessNeverFetchesAnAddressALocalFileNames(t *testing.T) {
 	}
 }
 
+// A local .html file can name an address only in a link: its corpus text has no tags, so the raw saved file is read too
+// (the prover sees raw lines in its check results, prover.md). The judgement that cited it says why it was not observed.
+func TestAuditWitnessNeverFetchesAnAddressOnlyInALocalFilesLink(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	raw := filepath.Join(e.run, "sources", "example.com-pricing.html")
+	if err := os.WriteFile(raw, []byte(readFile(t, raw)+`<a href="https://example.com/changelog">Plan</a>`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(readFile(t, filepath.Join(e.run, "corpus", "example.com-pricing.html.txt")), "example.com/changelog") {
+		t.Fatal("the corpus text already names it: the test would not test the raw file")
+	}
+	// C-001's judgement cites the address alone, so withholding it is what keeps the judgement from being sent
+	prove := filepath.Join(e.run, "prove.jsonl")
+	rows := strings.Replace(readFile(t, prove), `{"ref":"sources/example.com-index.html#L2","quote":"We ship every Friday."},{"ref":"repo/CHANGELOG.md#L2-3","quote":"Friday 2026-11-27: release 1.4."},`, "", 1)
+	if strings.Contains(rows, "repo/CHANGELOG.md") {
+		t.Fatal("the fixture's C-001 refs were not found to cut")
+	}
+	if err := os.WriteFile(prove, []byte(rows), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.runs, "a-fixture.onedroid.json"), []byte(`{"kind":"file","kinds":["url","file"],"share_days":30,"max_credits":300,"max":25,"importance":"high"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	index := `[{"file":"example.com-index.html","url":"https://example.com/","sha256":"00"},{"file":"example.com-pricing.html","url":"file:///work/pricing.html","sha256":"00"}]`
+	if err := os.WriteFile(filepath.Join(e.run, "corpus", "index.json"), []byte(index), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t)
+	if n := len(f.checksOf("page.live")); n != 0 {
+		t.Fatalf("an address in a local file's link is never fetched: %d page.live calls", n)
+	}
+	if out := e.stdout.String() + e.stderr.String(); !strings.Contains(out, "withheld: a local file of this run names this address") ||
+		strings.Contains(out, "its page check did not find it live") {
+		t.Fatalf("the judgement says the address was withheld, not that it was not live:\n%s", out)
+	}
+}
+
 // The same holds for a disprove side: C-003 (found on the page) is CONTRADICTED, and its side cites an address the file names.
 func TestAuditWitnessNeverFetchesADisproveSideALocalFileNames(t *testing.T) {
 	for _, tc := range []struct {

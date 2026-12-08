@@ -136,8 +136,8 @@ type auditRunData struct {
 	listed      int      // claims the lister listed; claims holds the selected ones
 	pageOrder   []string // corpus files cited by a claim, in claim order
 	redact      func(string) string
-	localText   map[string]string // each local file's text before redaction, read once by namedInLocalFile
-	localUnread bool              // a local file could not be read: every address counts as named in it
+	localText   map[string][2]string // each local file as saved and as corpus text, before redaction, and ASCII-lowered: read once by namedInLocalFile
+	localUnread bool                 // a local file could not be read: every address counts as named in it
 }
 
 // readJSONL is the rows of a run's JSONL file, p being <runDir>/<name> or <runDir>/<folder>/<name>: opened by openRunFile
@@ -325,9 +325,21 @@ func (r *auditRunData) mayFetch(c auditClaim) bool {
 	return true
 }
 
-// namedInLocalFile says whether the address's host and path appear in the text of any local file of the run, read before
-// it is redacted: such an address is the person's own, whichever claim cites it, and is never sent to be fetched. The
-// scheme, query and #fragment are not compared, nor a trailing "/" (a memo writes example.com/board/plan, the prover cites
+// asciiLower lowers A-Z only, so every byte keeps its offset (strings.ToLower can change a text's length).
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// namedInLocalFile says whether the address's host and path appear in any local file of the run, read before it is
+// redacted, both as saved (sources/<file>: a link's href, which the prover sees in its check results) and as its corpus
+// text: such an address is the person's own, whichever claim cites it, and is never sent to be fetched. The scheme,
+// query and #fragment are not compared, nor a trailing "/" (a memo writes example.com/board/plan, the prover cites
 // https://example.com/board/plan); the host is matched in any case. A file that cannot be read counts as naming it.
 func (r *auditRunData) namedInLocalFile(u string) bool {
 	if !r.settings.hasKind("file") {
@@ -346,25 +358,34 @@ func (r *auditRunData) namedInLocalFile(u string) bool {
 		return true
 	}
 	if r.localText == nil {
-		r.localText = map[string]string{}
+		r.localText = map[string][2]string{}
 		for file := range r.index {
 			if !r.isLocalFile(file) {
 				continue
 			}
-			b, err := readRunFile(r.dir, "corpus", file+".txt")
-			if err != nil {
-				r.localUnread = true
-				continue
+			for _, where := range [][2]string{{"sources", file}, {"corpus", file + ".txt"}} {
+				b, err := readRunFile(r.dir, where[0], where[1])
+				if err != nil {
+					r.localUnread = true
+					continue
+				}
+				r.localText[where[0]+"/"+where[1]] = [2]string{string(b), asciiLower(string(b))}
 			}
-			r.localText[file] = string(b)
 		}
 	}
 	if r.localUnread {
 		return true
 	}
-	for _, text := range r.localText {
-		for at := 0; at+len(host) <= len(text); at++ {
-			if strings.EqualFold(text[at:at+len(host)], host) && strings.HasPrefix(text[at+len(host):], p) {
+	lowHost := asciiLower(host)
+	for _, t := range r.localText {
+		text, low := t[0], t[1]
+		for at := 0; ; at++ {
+			i := strings.Index(low[at:], lowHost)
+			if i < 0 {
+				break
+			}
+			at += i
+			if strings.HasPrefix(text[at+len(host):], p) {
 				return true
 			}
 		}
@@ -1247,7 +1268,11 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			// judge.supports takes no url item (422 wrong-evidence-slots): the page goes as the witness's own observation of it
 			obs := a.urlObservation(m[1])
 			if obs == "" {
-				why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+" (its page check did not find it live)")
+				if r.namedInLocalFile(m[1]) {
+					why = append(why, "withheld: a local file of this run names this address ("+cutRunes(m[1], 80)+"), so it is never sent to be fetched")
+				} else {
+					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+" (its page check did not find it live)")
+				}
 				continue
 			}
 			if !seenObs[obs] {
