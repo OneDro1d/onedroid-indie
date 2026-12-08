@@ -150,23 +150,34 @@ var auditReadPrices = func(s recorder.Store, cfg recorder.Config) (claimcheck.Pr
 // charged, with no free allowance (onedroid-witness #60), and only a reused observation costs 0. Evidence
 // bytes are never kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
 func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string, questions bool) auditCost {
+	return auditMaxCostOf(s, cfg, max, maxCredits, []string{kind}, questions)
+}
+
+// auditMaxCostOf is auditMaxCost for a run of several sources: one page observation for each source that is a page.
+func auditMaxCostOf(s recorder.Store, cfg recorder.Config, max, maxCredits int, kinds []string, questions bool) auditCost {
 	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}.fromList(auditReadPrices(s, cfg))
 	pages := 0
-	if kind == "url" {
-		pages = 1
+	for _, kind := range kinds {
+		if kind == "url" {
+			pages++
+		}
 	}
 	perClaim := 1 + p.judge
 	total := max * perClaim
+	pageWord := "the page"
+	if pages > 1 {
+		pageWord = "the pages"
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "The least this check can cost, before it starts: %d claim(s) x (1 quote check + %d judged claim%s) = %d credits", max, p.judge, p.judgeNote, max*perClaim)
 	if pages > 0 {
-		fmt.Fprintf(&b, ", plus %d page observation x %d credits%s for match.text = %d credits when the witness observes the page fresh (a reused observation costs 0)", pages, p.observation, p.observationNote, pages*p.observation)
+		fmt.Fprintf(&b, ", plus %d page observation x %d credits%s for match.text = %d credits when the witness observes %s fresh (a reused observation costs 0)", pages, p.observation, p.observationNote, pages*p.observation, pageWord)
 	} else {
 		b.WriteString(", and no page observation (a local file has no live page)")
 	}
 	fmt.Fprintf(&b, ". Total: at least %d credits", total)
 	if pages > 0 {
-		fmt.Fprintf(&b, ", %d if the page is observed fresh", total+pages*p.observation)
+		fmt.Fprintf(&b, ", %d if %s observed fresh", total+pages*p.observation, map[bool]string{true: "the page is", false: "the pages are"}[pages == 1])
 	}
 	b.WriteString("; a judged claim costs more when its models' reported cost passes the minimum. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. ")
 	if questions {
