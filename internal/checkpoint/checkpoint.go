@@ -39,6 +39,9 @@ import (
 // ErrNotRepo: the folder is not inside a git worktree, so there is nothing to checkpoint.
 var ErrNotRepo = errors.New("not inside a git worktree")
 
+// showToplevel is Take's first git call, which finds the worktree; a test replaces it to make that call run out of time.
+var showToplevel = gitx.RunTimeout
+
 // Limits caps what one checkpoint takes and how long it may run.
 type Limits struct {
 	MaxFile  int64         // a changed or untracked file larger than this is skipped
@@ -84,7 +87,10 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 		}
 		return 100 * time.Millisecond
 	}
-	top, err := gitx.RunTimeout(left(), dir, "rev-parse", "--show-toplevel")
+	top, err := showToplevel(left(), dir, "rev-parse", "--show-toplevel")
+	if errors.Is(err, gitx.ErrTimeout) { // a slow git is the budget running out, not a folder outside a worktree (#110)
+		return nil, fmt.Errorf("checkpoint took longer than %s", lim.Budget)
+	}
 	if err != nil || top == "" {
 		return nil, ErrNotRepo
 	}
