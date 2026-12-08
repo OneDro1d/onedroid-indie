@@ -15,8 +15,9 @@ as before; on Windows, through WSL.
   worktree".
 - **A failing-tests phrase that the sentence says was not said is a mention, not a claim (issue #108).** "It didn't
   say the tests fail" and "I never claimed that a test failed" were marked 🔴 after a passing run. A failing-tests
-  phrase led by "didn't", "did not", "doesn't", "never", "not", "nobody" or "no one" and then "say", "claim", "state"
-  or "write", with only "that" and a word such as "the" between, is no longer read as the claim. "The tests fail; I
+  phrase led by "didn't", "did not", "doesn't", "never", "not", "nobody" or "no one", at most one more word, and then
+  "say", "claim", "state" or "write", with only "that" and up to two words such as "the" or "all the" between, is no
+  longer read as the claim. "The tests fail; I
   didn't say otherwise.", "I say the tests fail" and "The log doesn't say why the tests fail" are still checked.
 
 ## v0.6.6 (8 Dec 2026)
