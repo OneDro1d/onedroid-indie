@@ -1058,7 +1058,8 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    `repo_grep`: no backreference, lookaround, atomic group or possessive repeat, and the same time limit). It takes the
    same URLs, shares `http_get`'s one fetch, and answers the status line, then at most 50 lines `L<n>: <text>` (up to 300
    characters around the match; "(+N more)" counts the rest), so a grader can find a passage anywhere in a long page
-   and cite the URL as it cites an `http_get` page.
+   and cite the URL as it cites an `http_get` page. "The whole" is the first 256 KB, as the corpus reads a page: on a
+   larger page every answer, a "no match" included, says so, since a passage past it is not seen.
 3a. **One checkable statement per claim** (step 4c of the plugin's own list of steps, `plugins/argus-claims/skills/run/SKILL.md:43`; it
    is not the same list as 4a and 4b here, which come after the witness). After the claims are selected and before any
    is checked, `split next` hands them to the splitter agent (`plugins/argus-claims/agents/splitter.md`, claude-opus-5-5)

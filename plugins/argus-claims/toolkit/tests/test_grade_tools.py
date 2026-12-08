@@ -410,6 +410,35 @@ class HttpGrep(Fixture):
         self.assertIsNone(self.g3(f"{self.URL}#200", "The deep NEEDLE sits here, far past 8 KB."))
         self.assertEqual(self.snap_line(n), "The deep NEEDLE sits here, far past 8 KB.")
 
+    CUT = "(searched only the first 256 KB of "
+
+    def huge(self, needle_early):
+        rows = [f"<p>Row {n} of a page larger than the searched prefix, padded to be long enough.</p>" for n in range(6000)]
+        rows[10 if needle_early else 5990] = "<p>The NEEDLE row.</p>"
+        body = ("<html><body>\n" + "\n".join(rows) + "\n</body></html>\n").encode()
+        self.assertGreater(len(body), T.RENDER_PREFIX)
+        return body
+
+    def test_no_match_on_a_page_past_the_prefix_says_the_search_was_cut(self):
+        body = self.huge(needle_early=False)
+        tools = self.tools(FakeFetcher({self.URL: (200, body)}))
+        out = self.grep(tools, "NEEDLE")
+        self.assertIn("http_grep: no match", out)
+        self.assertIn(f"{self.CUT}{len(body)} bytes", out)
+
+    def test_hits_on_a_page_past_the_prefix_say_the_search_was_cut(self):
+        body = self.huge(needle_early=True)
+        tools = self.tools(FakeFetcher({self.URL: (200, body)}))
+        out = self.grep(tools, "NEEDLE")
+        self.assertEqual(len(self.hit_lines(out)), 1, out[:300])
+        self.assertIn(f"{self.CUT}{len(body)} bytes", out)
+        self.assertLessEqual(len(out.encode("utf-8")), LIMIT)
+
+    def test_a_page_inside_the_prefix_says_nothing_of_a_cut(self):
+        tools = self.tools(FakeFetcher({self.URL: (200, self.big())}))
+        self.assertNotIn(self.CUT, self.grep(tools, "NEEDLE"))
+        self.assertNotIn(self.CUT, self.grep(tools, "NO-SUCH-WORD"))
+
     def snap_line(self, n):
         snap = G.Snapshot(self.run)
         digest = snap.fetches()[self.URL]["sha256"]

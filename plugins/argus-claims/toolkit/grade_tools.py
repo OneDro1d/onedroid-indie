@@ -568,6 +568,10 @@ class Tools:
         tail = []
         if found["searched"] < found["lines"]:
             tail.append(f"(searched {found['searched']} of {found['lines']} lines in time: narrow the pattern)")
+        size_all = body.stat().st_size
+        if size_all > RENDER_PREFIX:  # a "no match" must never read as "the page does not say it" (trilix, #121)
+            tail.append(f"(searched only the first {RENDER_PREFIX // 1024} KB of {size_all} bytes, as http_get reads the "
+                        f"page: a passage past it is not seen, so no match is not evidence the page lacks it)")
         if not found["hits"]:
             return "\n".join([head, "http_grep: no match"] + tail)
         out, size = [], _size(head) + 1 + sum(_size(t) + 1 for t in tail) + _size(f"(+{found['total']} more)") + 1
