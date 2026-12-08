@@ -507,12 +507,14 @@ class HttpGrep(Fixture):
         self.assertEqual(text, "a" * 100 + "NEEDLE" + "b" * 194)
 
     def test_it_searches_the_text_http_get_shows_not_the_markup(self):
-        # G3's HTML reading (corpus._line_texts) drops tags and keeps script text; http_grep follows it exactly
+        # G3's HTML reading (corpus._line_texts) drops tags, and since #119 script and style text too (locate.Source
+        # reads a page as its visible text); http_grep follows it exactly, so neither tool shows the script
         body = b"<html><body>\n<script>\nvar x = 1 // INSCRIPT\n</script>\n<p class=\"MARKUPONLY\">Visible text.</p>\n</body></html>"
         tools = self.tools(FakeFetcher({self.URL: (200, body)}))
         shown = tools.run("http_get", {"url": self.URL})
-        self.assertIn("INSCRIPT", shown)
-        self.assertEqual(self.hit_lines(self.grep(tools, "INSCRIPT")), ["L3: var x = 1 // INSCRIPT"])
+        self.assertNotIn("INSCRIPT", shown)
+        self.assertIn("Visible text.", shown)
+        self.assertTrue(self.grep(tools, "INSCRIPT").endswith("http_grep: no match"))
         self.assertTrue(self.grep(tools, "MARKUPONLY").endswith("http_grep: no match"))
         self.assertTrue(self.grep(tools, "<p").endswith("http_grep: no match"))
         self.assertEqual(self.hit_lines(self.grep(tools, "Visible")), ["L5: Visible text."])
