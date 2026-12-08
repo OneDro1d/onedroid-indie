@@ -64,12 +64,18 @@ func claimQuestions(c auditClaim, v auditVerdictRow) (quotes []auditQuestion, ju
 		q := witnessLine{ClaimID: c.ID, Method: "quote.in-source", Fragment: i + 1, Assertion: true, Text: frag}
 		quotes = append(quotes, auditQuestion{q: q, answer: true, why: withdrawn})
 	}
-	return quotes, auditQuestion{
+	judge = auditQuestion{
 		q:      witnessLine{ClaimID: c.ID, Method: "judge.supports", Assertion: v.Verdict == "EVIDENCED", Text: c.Claim},
 		answer: v.Verdict == "EVIDENCED" || v.Verdict == "CONTRADICTED",
 		why:    v.whyNotSent(),
 	}
+	if len(c.Children) > 0 && withdrawn == "" { // its verdict is computed from its facts, and each fact is judged
+		judge.answer, judge.why = false, splitNotJudged
+	}
+	return quotes, judge
 }
+
+const splitNotJudged = "a claim split into parts is not judged itself: each of its parts is, below"
 
 // answers: l, an answered line, was asked what q asks. (A line with no words or no evidence recorded, written by an earlier
 // version, is taken by what it has.)
@@ -214,7 +220,7 @@ func (a *witnessSession) notJudged(q auditQuestion) {
 // (byKey), and a line of a claim the run does not hold is not kept.
 func (a *witnessSession) carryRest() {
 	questions, held := map[string]auditQuestion{}, map[string]bool{}
-	for _, c := range a.r.claims {
+	for _, c := range a.r.pageClaims() {
 		held[c.ID] = true
 		quotes, _ := claimQuestions(c, a.r.verdicts[c.ID])
 		for _, q := range quotes {

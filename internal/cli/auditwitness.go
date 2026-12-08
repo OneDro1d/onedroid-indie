@@ -127,6 +127,7 @@ type auditRunData struct {
 	dir, id   string
 	settings  auditSettings
 	claims    []auditClaim
+	split     []auditClaim // the claims split into facts: never graded or judged, but their words are the page's (quote.in-source)
 	verdicts  map[string]auditVerdictRow
 	prove     map[string]auditPass
 	disprove  map[string]auditPass
@@ -202,7 +203,12 @@ func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
 	if sel != nil {
 		r.listed = sel.Listed
 	}
-	r.claims = withoutSplitParents(r.claims) // a split claim is never graded or sent: its facts are
+	for _, c := range r.claims {
+		if len(c.Children) > 0 {
+			r.split = append(r.split, c)
+		}
+	}
+	r.claims = withoutSplitParents(r.claims) // a split claim is never graded or judged: its facts are. Its words are looked for (pageClaims)
 	vs, err := readJSONL[auditVerdictRow](filepath.Join(runDir, "verdicts.jsonl"))
 	if err != nil {
 		return nil, err
@@ -300,13 +306,19 @@ func (r *auditRunData) pageURL(file string) string {
 	return ""
 }
 
+// pageClaims are the claims whose words are the page's: the graded claims and the claims split into facts (a fact's words
+// are not the page's; the caller skips them by Parent).
+func (r *auditRunData) pageClaims() []auditClaim {
+	return slices.Concat(r.claims, r.split)
+}
+
 // auditClaimRows writes onedroid-claims.jsonl: one Indie claim row per claim, the page's words as its text, kind quote,
 // pointing at the saved page and line. It carries no `quote` field: in an Indie row that field is the exact text a
 // command printed and needs a command or test pointer (internal/claims), so a page sentence there would make every row
 // invalid. The page's words are checked word for word by the witness's quote.in-source instead.
 func (r *auditRunData) writeClaimRows() error {
 	var buf bytes.Buffer
-	for _, c := range r.claims {
+	for _, c := range r.pageClaims() {
 		file := claimFile(c)
 		if file == "" || c.Parent != "" { // a fact is not the page's words
 			continue
@@ -711,6 +723,20 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				_, asked, _ := run.judgeClaim(a, c, assertion, refs)
 				return a.settleJudge(l, judge.q, evidencePrint(asked))
 			}})
+	}
+	// a split claim's words are the page's: they are looked for, as any claim's are; the claim is not judged (its facts are)
+	for _, c := range run.split {
+		c := c
+		quotes, judge := claimQuestions(c, run.verdicts[c.ID])
+		for _, q := range quotes {
+			q := q
+			if q.why != "" {
+				continue
+			}
+			l := a.line(q.q)
+			quoteJobs = append(quoteJobs, job{l: l, claim: func() (*claimcheck.Claim, string) { return run.quoteClaim(c, q.q.Text) }})
+		}
+		a.notJudged(judge)
 	}
 	for _, u := range liveURLs {
 		u := u

@@ -1160,8 +1160,9 @@ under it.
   `askback.py:481`).
 - **The claim's verdict is computed, never graded.** EVIDENCED only when every part is, CONTRADICTED when any is, else
   NO EVIDENCE PUBLISHED, naming the first part not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:142`;
-  after the ask-back, `register.py:295`). The witness is sent the parts and never the claim
-  (`internal/cli/auditwitness.go:206`).
+  after the ask-back, `register.py:295`). The witness judges the parts and never the claim
+  (`internal/cli/auditwitness.go:211`). The claim's own words are the page's, so they are looked for on the page
+  (`quote.in-source`, 1 credit), as any claim's are; a part's words are not (`internal/cli/auditwitness.go:728`).
 - **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
   parts (`internal/cli/auditreport.go:263`, `:343`, `:411`, `internal/cli/auditselect.go:181`). A claim that was not
@@ -1216,8 +1217,11 @@ Limits of 3a:
     check made (`judge.supports` takes no url item).
   - **The page a claim is made on is never its own evidence:** from it only the cited lines go, exactly, and never the
     claim's own words. The item is named `<file>.txt#L<a>-L<b> sha256:<whole saved copy>`, the same bytes
-    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:871`).
+    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:1072`).
 - **A NO EVIDENCE PUBLISHED claim is not judged,** since its only evidence would be its own sentence; its line says so.
+- **A claim split into parts is not judged itself:** each of its parts is, and its line says so. Its own words are
+  still looked for in the page (`quote.in-source`); a part's are not, since they are not the page's words
+  (`claimQuestions`, `internal/cli/auditanswers.go:72`).
 - **A claim the run's `verdicts.jsonl` marks `"to_judge": false` is not judged either:** a low-confidence contradiction, or
   a partly proven claim, that no person has ruled on. Its words are still looked for in the page (`quote.in-source`), its
   line says why, and the report prints the verdict as `CONTRADICTED (low confidence)` or `EVIDENCED (partly proven)`.
