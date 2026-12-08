@@ -2,6 +2,30 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.9 (8 Dec 2026)
+
+`onedroid audit` checks several sources in one run, and a web page is read as a person sees it, without its script and
+styles. Linux and macOS, as before; on Windows, through WSL.
+
+- **One audit, up to ten sources.** `onedroid audit <source> [<source> ...]` takes one to ten sources, pages and local
+  files mixed, and lists, ranks, grades and witnesses their claims together.
+  - **Each rule applies per source.** A page is compared with its live copy. A local file's text is redacted before it
+    is sent, and nothing it cites is fetched.
+  - **Private addresses stay private.** An address that a local file names, in its text or in a link, is never sent to
+    be fetched, whichever claim cites it. A judgement left with no evidence because of that says so.
+  - **The reports name every source.** A local file is named by its name alone, numbered when two share one, never
+    by its folder.
+  - **Older versions apply the file rule.** The settings file's `kind` is `file` when any source is a file, so an older
+    `onedroid` that reads `kind` alone applies the file rule to the whole run.
+- **A page is read as its visible text.** The page's `<head>`, its `<script>`, `<style>` and `<noscript>` content and
+  its comments are not listed as the page's claims. The witness drops them too, so such a claim always came back with
+  its quote absent.
+  - **Script and styles add no text.** A site builder's page can carry most of its size as inline script and styles;
+    none of it reaches the list of the page's claims (tests: `ScriptAndStyle` in
+    `plugins/argus-claims/toolkit/tests/test_locate.py`).
+  - **The time grows with the page's size.** The new reader reads each part of a page once, so its time grows with
+    the page's size, hostile pages included (`test_a_hostile_page_costs_time_in_proportion_to_its_length`, same file).
+
 ## v0.6.8 (8 Dec 2026)
 
 Input from `/dev/null` is no longer taken for a person at a terminal, and the audit plugin no longer fails on a symlink
