@@ -57,9 +57,10 @@ func TestASplitClaimIsNeverSentToTheWitnessItsFactsAre(t *testing.T) {
 		if l.ClaimID != "" {
 			ids[l.ClaimID] = true
 		}
-	}
-	if ids["C-001"] {
-		t.Errorf("the split claim itself was sent to the witness: %v", ids)
+		// its words are looked for on the page (auditsplit_quote_test.go); the claim itself is never judged
+		if l.ClaimID == "C-001" && l.Method == "judge.supports" && (l.RecordID != "" || l.Note != "not sent: "+splitNotJudged) {
+			t.Errorf("the split claim itself was judged, or not said why not: %+v", l)
+		}
 	}
 	if !ids["C-001.1"] {
 		t.Errorf("its evidenced fact was not sent: %v", ids)

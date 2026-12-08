@@ -427,7 +427,7 @@ func (d *reportData) nodes() []reportNode {
 			for _, k := range kids {
 				frows = append(frows, []string{k.ID, k.Claim, verdictOf(d, k.ID)})
 			}
-			n = append(n, reportNode{kind: "p", text: "The claim was split into parts, one checkable statement each, before it was checked; each part was graded and sent to the witness, the claim itself was not. Its verdict is computed: EVIDENCED only when every part is, CONTRADICTED when any is, else NO EVIDENCE PUBLISHED."},
+			n = append(n, reportNode{kind: "p", text: "The claim was split into parts, one checkable statement each, before it was checked; each part was graded and sent to the witness, the claim itself was not judged (its words were looked for on the page). Its verdict is computed: EVIDENCED only when every part is, CONTRADICTED when any is, else NO EVIDENCE PUBLISHED."},
 				reportNode{kind: "table", rows: frows})
 		}
 		var rows [][]string
