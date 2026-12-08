@@ -135,7 +135,8 @@ The black box for Claude Code (records every session on this machine; nothing le
                                            Private records unless --public (it asks you to confirm); the first run
                                            asks for your consent; nothing is sent over --max-credits (default 330).
                                            Exit 4 when Claude Code ends but the run stopped before its report
-                                           (onedroid audit resume RUN goes on from where it stopped)
+                                           (onedroid audit resume RUN goes on from where it stopped; add --regrade-ended
+                                           to grade, once, the units that ended)
                                            Give 1 to 10 sources, each an https address or a file, none twice
                                            (onedroid audit <url|file> <url|file> ...): one run checks them all
   onedroid audit witness RUN | report RUN     the two last steps of a run, by hand (the run skill calls them)

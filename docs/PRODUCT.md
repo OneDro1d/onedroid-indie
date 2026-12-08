@@ -1119,6 +1119,25 @@ line, not only the first; the witness reads the first one's file for its checks.
 `onedroid audit resume RUN-ID` starts Claude Code again on a run that stopped. Implemented in
 `internal/cli/auditcmd.go` (`auditCmd`, `auditResume`), `auditwitness.go` (`auditWitness`) and `auditreport.go`.
 
+`onedroid audit resume RUN-ID --regrade-ended` grades again, once, the grading units that ended. A unit whose answer
+fails VR-04 twice in one attempt ends `incomplete` (`PASS_INCOMPLETE`); a unit refused twice, or over its turn limit,
+ends too. Rule S-35 (`_ending`, `plugins/argus-claims/toolkit/grade_run.py`) then fails the run on every resume before
+anything is sent, so one slip by the grading model lost the run. The exit-4 message now names the flag.
+- Without the flag a resume is as it was: the same exit 4, nothing sent, the ledgers unchanged.
+- With it, the command lists the units that ended and says what grading them again costs (it covers only those units:
+  no OneDroid credits, since the graders are Claude Code agents on your own plan; the witness step that follows is
+  as the run was started and stops as before when over `--max-credits` or on a 401, 402 or 403). It asks in a terminal
+  before anything is sent; with no terminal, or an answer other than yes, nothing is sent. With no unit ended it
+  sends nothing and says so (exit 2).
+- Only the units that ended are graded again. Every other unit's rows stay byte for byte, in the ledger and in the
+  report. Each attempt of a regraded unit stays in its ledger (`RUN/grade/<pass>/<unit>.json`) with
+  `"superseded": "<token>"`; it is never deleted, `_ending` ignores it, and attempt numbers keep counting up.
+- One regrade for each use of the flag. The command writes a fresh token to `<id>.onedroid.json` as `regrade_token`;
+  the toolkit's `grade next` uses it once (it records the token in `RUN/regrade.json`), and the command removes it when
+  Claude Code ends, and removes a left-over one at the start of any resume. If a regraded unit ends again the run
+  fails again; nothing is sent again without a new `--regrade-ended`.
+Tests: `internal/cli/auditregrade_test.go`, `plugins/argus-claims/toolkit/tests/test_regrade.py` (named by gate).
+
 The consent question, asked once in a terminal (with no terminal and no consent on record, nothing is sent):
 
 ```

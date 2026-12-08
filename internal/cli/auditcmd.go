@@ -29,7 +29,7 @@ import (
 //	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]
 //	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
-//	onedroid audit resume RUN-ID [--print]   start Claude Code again on a run that stopped
+//	onedroid audit resume RUN-ID [--print] [--regrade-ended]   start Claude Code again on a run that stopped
 //
 // This is not the turn audit (audit.go), which marks the claims of an agent's own turn.
 //
@@ -41,7 +41,7 @@ const (
 	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
 		"       onedroid audit witness RUN\n" +
 		"       onedroid audit report RUN\n" +
-		"       onedroid audit resume RUN-ID [--print]\n"
+		"       onedroid audit resume RUN-ID [--print] [--regrade-ended]\n"
 
 	auditRunsFolder     = "argus-claims-runs"
 	auditDefaultShare   = 30
@@ -394,17 +394,18 @@ func auditFinished(runDir, id string, before reportStamp, stderr io.Writer) int 
 		return 0
 	}
 	fmt.Fprintf(stderr, "onedroid audit: run %s stopped before its report: this session wrote no audit-report.md (exit %d).\n", id, auditExitIncomplete)
-	fmt.Fprintf(stderr, "onedroid audit: onedroid audit resume %s starts it again from the step its status names. A grading unit that ended (VR-04 after its retry, or over its turn limit) is not graded again by a resume.\n", id)
+	fmt.Fprintf(stderr, "onedroid audit: onedroid audit resume %s starts it again from the step its status names. A grading unit that ended (VR-04 after its retry, or over its turn limit) is not graded again by a resume. To grade the ended units again, once, run: onedroid audit resume %s --regrade-ended\n", id, id)
 	return auditExitIncomplete
 }
 
-// auditResume is `onedroid audit resume RUN-ID [--print]`: it starts Claude Code again on a run that stopped (its leases
+// auditResume is `onedroid audit resume RUN-ID [--print] [--regrade-ended]`: it starts Claude Code again on a run that stopped (its leases
 // ran out, a permission was missing, the session ended), from the step the run's own status names. It needs the run's
 // folder and settings under ./argus-claims-runs, and the consent given when the run was started; it asks nothing new.
 func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("audit resume", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
+	regrade := fs.Bool("regrade-ended", false, "grade again, once, the grading units that ended (VR-04 after the retry, refused twice, over the turn limit)")
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -417,7 +418,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 		}
 	}
 	if len(rest) != 1 || !reAuditRunID.MatchString(rest[0]) {
-		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print]")
+		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print] [--regrade-ended]")
 		return 2
 	}
 	id := rest[0]
@@ -448,6 +449,31 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	if _, err := plugins.Install(pluginDir, kitVersion()); err != nil {
 		fmt.Fprintln(stderr, "onedroid audit resume: could not write the plugin:", err)
 		return 1
+	}
+	settingsPath := filepath.Join(runs, id+".onedroid.json")
+	// A token a crash left in the settings is never a flag: only this command's own flag mints one, for this resume.
+	if _, err := auditSetRegradeToken(settingsPath, ""); err != nil {
+		fmt.Fprintln(stderr, "onedroid audit resume:", err)
+		return 1
+	}
+	if *regrade {
+		ended := auditEndedUnits(filepath.Join(runs, id))
+		if len(ended) == 0 {
+			fmt.Fprintf(stderr, "onedroid audit resume: no grading unit of run %s has ended, so there is nothing to grade again with --regrade-ended; nothing was sent\n", id)
+			return 2
+		}
+		if code := auditRegradeAsk(ended, stdin, stdout, stderr); code != 0 {
+			return code
+		}
+		token, err := newRegradeToken()
+		if err == nil {
+			_, err = auditSetRegradeToken(settingsPath, token)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, "onedroid audit resume:", err)
+			return 1
+		}
+		defer auditSetRegradeToken(settingsPath, "") // the token is for this resume only
 	}
 	prompt := strings.Join([]string{"/argus-claims:run", "resume", id, "none"}, " ")
 	fmt.Fprintf(stdout, "onedroid audit: resuming run %s. Starting Claude Code with the argus-claims plugin.\n", id)

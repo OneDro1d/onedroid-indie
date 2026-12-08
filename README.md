@@ -310,6 +310,7 @@ credits before it starts (a minimum: a judged claim costs more when its models' 
 ```sh
 onedroid audit https://example.com/pricing      # the first time: consent, asked in your terminal
 onedroid audit resume <run id>                  # start Claude Code again on a run that stopped
+onedroid audit resume <run id> --regrade-ended  # once: grade again the grading units that ended (VR-04 twice, refused twice)
 ```
 
 #### Run it from another agent or a script
