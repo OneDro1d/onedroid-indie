@@ -136,6 +136,15 @@ class Source:
                 at = p + 1  # a "<" that starts no tag is text
                 continue
             name = m.group(2).lower()
+            if name == "head" and not m.group(1):
+                # The witness drops <head> (title, meta): it runs to its end tag, or to <body> when it has none. With
+                # neither, nothing is hidden, since hiding text a reader sees is the silent failure.
+                close = re.compile(r"</head\b[^>]*>|<body\b", re.IGNORECASE).search(raw, m.end())
+                if close:
+                    end = close.end() if close.group(0)[1] == "/" else close.start()
+                    out.append((p, end))
+                    at = end
+                    continue
             if m.group(1) or name not in RAW_TEXT:
                 at = m.end()
                 continue

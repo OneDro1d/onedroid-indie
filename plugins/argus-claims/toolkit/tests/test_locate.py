@@ -104,6 +104,20 @@ class ScriptAndStyle(unittest.TestCase):
                                '<NOSCRIPT><img src="t.gif"></NOSCRIPT><p>After.</p>')
         self.assertEqual(s.text.strip(), "Shown.After.")
 
+    def test_head_text_is_not_text(self):
+        # The witness drops <head>: a claim in the title came back quote-absent.
+        s = L.Source("p.html", '<html><HEAD><title>Best clinic in town</title><meta name="d" content="x"></HEAD>\n'
+                               '<body><header><p>Shown.</p></header></body></html>')
+        self.assertEqual(s.text.strip(), "Shown.")
+
+    def test_a_head_with_no_end_tag_ends_at_body(self):
+        s = L.Source("p.html", "<head><title>Best clinic</title><body><p>Shown.</p>")
+        self.assertEqual(s.text.strip(), "Shown.")
+
+    def test_a_head_with_no_end_and_no_body_hides_nothing(self):
+        s = L.Source("p.html", "<head><title>T</title><p>Shown.</p>")
+        self.assertIn("Shown.", s.text)
+
     def test_a_long_tag_with_no_end_is_read_quickly(self):
         import time
         t = time.monotonic()
