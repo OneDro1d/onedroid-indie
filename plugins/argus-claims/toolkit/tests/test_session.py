@@ -1332,6 +1332,19 @@ class ListNext(ListBase):
         self.assertEqual(got[1][1].text.strip(), "About We build houses. Since 1990.")  # HTML, read as the corpus
         (run / "sources" / "home.md").write_bytes(HOME + b"changed")
         self.assertRefused(run_cli(["list", "next", run]), "SOURCE_CHANGED")
+        # a symlink loop: Python 3.12's Path.resolve() raised RuntimeError on it, which nothing caught
+        (run / "sources" / "home.md").unlink()
+        (run / "sources" / "home.md").symlink_to(run / "sources" / "home.md")
+        self.assertRefused(run_cli(["list", "next", run]), "SOURCE_MISSING")
+
+    def test_2_7_a_symlink_loop_for_the_sources_folder(self):
+        import session
+        run = self.listed_run()
+        shutil.rmtree((run / "sources"))
+        (run / "sources").symlink_to((run / "sources"))  # a symlink loop where the folder was
+        with self.assertRaises(session.Refusal) as e:
+            session.pages(run)
+        self.assertEqual(e.exception.code, "SOURCE_MISSING")
 
     def test_2_8_a_long_page_is_split_before_its_headings(self):
         import session

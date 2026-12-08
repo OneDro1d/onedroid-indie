@@ -88,10 +88,10 @@ def build(run_dir, rules=None):
         L.check_rules(rules)
     except (ValueError, AttributeError, TypeError):
         raise Refused("BAD_EXCLUSIONS", f"an exclusion rule locate.py refuses: {rules!r}"[:300]) from None
-    folder = (run / "sources").resolve()
+    folder = L.real(run / "sources")
     parts = []
     for digest, name in _listed(run):
-        path = (folder / name).resolve()
+        path = L.real(folder / name)
         if str(path) != f"{folder}/{name}" or not path.is_file():  # plain names only, as G3 accepts them
             raise Refused("SOURCE_MISSING", f"sources/{name}")
         data = path.read_bytes()
