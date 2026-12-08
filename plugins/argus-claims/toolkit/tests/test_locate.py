@@ -69,6 +69,48 @@ class ScriptAndStyle(unittest.TestCase):
         s = L.Source("p.md", "Use <script>alert(1)</script> to test.\n")
         self.assertIn("<script>alert(1)</script>", s.text)
 
+    def test_a_script_inside_a_comment_hides_nothing_after_the_comment(self):
+        s = L.Source("p.html", "<!-- <script> never closed -->\n<p>Seen.</p>\n")
+        self.assertEqual(s.text.strip(), "Seen.")
+
+    def test_a_commented_script_then_a_real_one(self):
+        s = L.Source("p.html", "<!-- <script> --><p>Kept.</p><script>hidden();</script><p>After.</p>")
+        self.assertEqual(s.text.strip(), "Kept.After.")
+
+    def test_a_script_named_in_an_attribute_is_not_a_script(self):
+        s = L.Source("p.html", '<img alt="a > <script> b" src="x.png"><p>Shown.</p><p>Also shown.</p>')
+        self.assertIn("Shown.", s.text)
+        self.assertIn("Also shown.", s.text)
+
+    def test_a_close_bracket_inside_a_script_attribute(self):
+        s = L.Source("p.html", '<script data-x="a>b">code();</script><p>Text.</p>')
+        self.assertEqual(s.text.strip(), "Text.")
+
+
+class Comments(unittest.TestCase):
+    """An HTML comment is no reader's text either, as for the witness."""
+
+    def test_comment_text_is_not_text(self):
+        s = L.Source("p.html", "<p>A.</p><!-- an internal note: we are SOC 2 certified --><p>B.</p>")
+        self.assertEqual(s.text.strip(), "A.B.")
+
+    def test_a_close_bracket_inside_a_comment_ends_nothing(self):
+        s = L.Source("p.html", "<!-- a > b -->bar <p>baz</p>")
+        self.assertEqual(s.text.strip(), "bar baz")
+
+    def test_empty_comments(self):
+        s = L.Source("p.html", "<!-->one <!--->two <!---->three")
+        self.assertEqual(s.text.strip(), "one two three")
+
+    def test_an_unclosed_comment_hides_the_rest(self):
+        s = L.Source("p.html", "<p>Before.</p><!-- never closed\n<p>After.</p>\n")
+        self.assertEqual(s.text.strip(), "Before.")
+
+    def test_lines_after_a_comment_keep_their_numbers(self):
+        s = L.Source("p.html", "<!--\nnote\n-->\n<p>Line four.</p>\n")
+        (start, end), = s.locate(L.split_fragments("Line four."))
+        self.assertEqual((s.lmap[start], s.lmap[end - 1]), (4, 4))
+
     def test_line_numbers_still_point_at_the_page(self):
         s = L.Source("p.html", "<script>\nvar a = 1;\nvar b = 2;\n</script>\n<p>On line five.</p>\n")
         (start, end), = s.locate(L.split_fragments("On line five."))

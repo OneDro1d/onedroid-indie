@@ -25,7 +25,8 @@ TOKEN_HTML = re.compile(r"<[^>]*>|&#?\w+;|\s+|[^<&\s]+|[<&]")
 TOKEN_TEXT = re.compile(r"\s+|\S+")
 MD_HEADING = re.compile(r"^#{1,6}\s+(.*\S)\s*$")
 HTML_HEADING = re.compile(r"<h[1-6][^>]*>(.*?)</h[1-6]>")
-RAW_TEXT_OPEN = re.compile(r"<(script|style)(?=[\s/>])[^>]*>", re.IGNORECASE)  # code and CSS: never a reader's text
+TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:-]*)(?:"[^"]*"|'[^']*'|[^'">])*>""")  # a quoted value read whole
+RAW_TEXT = {"script", "style"}  # code and CSS: never a reader's text
 PAGE_PREFIX = "# PAGE: "
 FRAGMENT_JOIN = " [...] "
 RULE_KINDS = ("markers", "heading")
@@ -106,29 +107,56 @@ class Source:
         return any(a <= ln <= b for a, b in self.excluded)
 
     def _hidden(self):
-        """[(start, end)] of the raw page that no reader sees: each <script> and <style> element's content, up to its own
-        end tag (the HTML rule: any other tag inside is its text), or to the end of the page when it has none."""
-        out, at = [], 0
+        """[(start, end)] of the raw page that no reader sees, as the witness reads a page: each comment, and each <script>
+        and <style> element from its start tag to its own end tag (any other tag inside is its text), or to the end of the
+        page when it has none. Only a real tag starts one: the page is read tag by tag, a quoted attribute value whole, so
+        "<script" in a comment or an attribute starts nothing."""
+        raw, out, at = self.raw, [], 0
         while self.is_html:
-            m = RAW_TEXT_OPEN.search(self.raw, at)
-            if not m:
+            p = raw.find("<", at)
+            if p < 0:
                 break
-            end = re.compile(rf"</{m.group(1)}\s*>", re.IGNORECASE).search(self.raw, m.end())
-            out.append((m.end(), end.start() if end else len(self.raw)))
-            at = end.end() if end else len(self.raw)
+            if raw.startswith("<!--", p):
+                if raw.startswith(("<!-->", "<!--->"), p):
+                    end = raw.index(">", p + 4) + 1
+                else:
+                    ends = [e for e in (raw.find("-->", p + 4), raw.find("--!>", p + 4)) if e >= 0]
+                    end = (min(ends) + (4 if raw.startswith("--!>", min(ends)) else 3)) if ends else len(raw)
+                out.append((p, end))
+                at = end
+                continue
+            m = TAG.match(raw, p)
+            if not m:
+                at = p + 1  # a "<" that starts no tag is text
+                continue
+            name = m.group(2).lower()
+            if m.group(1) or name not in RAW_TEXT:
+                at = m.end()
+                continue
+            close = re.compile(rf"</{name}\b[^>]*>", re.IGNORECASE).search(raw, m.end())
+            end = close.end() if close else len(raw)
+            out.append((p, end))
+            at = end
         return out
 
-    def _build(self):
+    def _shown_raw(self):
+        """The raw page with each hidden range written over by one tag of the same length (its line breaks kept), so the
+        tokens drop it whole, no word before or after it is cut, and every offset and line number stays the page's."""
         raw = self.raw
+        parts, at = [], 0
+        for start, end in self._hidden():  # each range is 5 characters or more: "<!-->" is the shortest
+            parts.append(raw[at:start])
+            parts.append("<" + re.sub(r"[^\n]", "x", raw[start + 1:end - 1]) + ">")
+            at = end
+        parts.append(raw[at:])
+        return "".join(parts)
+
+    def _build(self):
+        raw = self._shown_raw() if self.is_html else self.raw
         starts = [0] + [m.end() for m in re.finditer("\n", raw)]
         out, lmap = [], []
-        hidden, h = self._hidden(), 0
         for m in (TOKEN_HTML if self.is_html else TOKEN_TEXT).finditer(raw):
             tok, off = m.group(0), m.start()
-            while h < len(hidden) and off >= hidden[h][1]:
-                h += 1
-            if h < len(hidden) and hidden[h][0] <= off:  # no token runs past an end tag's ">", so none leaves a range
-                continue
             ln = bisect.bisect_right(starts, off)
             if self._is_excluded(ln):
                 if out and out[-1] != " ":

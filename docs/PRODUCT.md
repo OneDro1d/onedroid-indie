@@ -1047,6 +1047,11 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
 2. It asks for consent and prints the most the run can cost (below).
 3. It starts Claude Code with the argus-claims plugin, which ships inside the binary (`plugins/argus-claims`, embedded
    by `plugins/plugins.go`). The plugin fetches the page (or reads the file), lists every claim in it, and ranks them.
+   A web page is read as its text: the content of each `<script>` and `<style>` element and each HTML comment is not
+   (`Source._hidden`, `plugins/argus-claims/toolkit/locate.py`), as the witness reads it. So structured data such as
+   JSON-LD is not audited. `<noscript>`, `<template>`, `<svg>`, `<iframe>` and `<head>` text, and elements marked
+   hidden, are still read here, though the witness drops them: a claim found only there comes back from the witness
+   with its quote absent.
    The ranker orders them by how much a reader would act on each, never by how easy they are to prove, unless you gave
    questions (`--questions FILE`, 3b below): then a claim that answers one of them comes first. Only the top ones
    go on: by default those of high importance, at most 25 (`--max N`, `--importance high|medium|low`; the smaller limit
