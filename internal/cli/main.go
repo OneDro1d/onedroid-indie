@@ -136,6 +136,8 @@ The black box for Claude Code (records every session on this machine; nothing le
                                            asks for your consent; nothing is sent over --max-credits (default 330).
                                            Exit 4 when Claude Code ends but the run stopped before its report
                                            (onedroid audit resume RUN goes on from where it stopped)
+                                           Give 1 to 10 sources, each an https address or a file, none twice
+                                           (onedroid audit <url|file> <url|file> ...): one run checks them all
   onedroid audit witness RUN | report RUN     the two last steps of a run, by hand (the run skill calls them)
   onedroid doctor [session] [--json]          is it recording? hooks removed or broken, tool calls the hooks missed,
                                            transcripts changed since; exit 1 when something is wrong

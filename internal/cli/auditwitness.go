@@ -133,7 +133,6 @@ type auditRunData struct {
 	disprove  map[string]auditPass
 	index     map[string]auditIndexRow
 	corpus    map[string][]byte
-	kind      string
 	listed    int      // claims the lister listed; claims holds the selected ones
 	pageOrder []string // corpus files cited by a claim, in claim order
 	redact    func(string) string
@@ -184,7 +183,7 @@ func loadAuditSettings(runDir string) (auditSettings, error) {
 }
 
 func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
-	r := &auditRunData{dir: runDir, id: filepath.Base(runDir), settings: set, kind: set.Kind,
+	r := &auditRunData{dir: runDir, id: filepath.Base(runDir), settings: set,
 		verdicts: map[string]auditVerdictRow{}, prove: map[string]auditPass{}, disprove: map[string]auditPass{},
 		index: map[string]auditIndexRow{}, corpus: map[string][]byte{}, redact: func(s string) string { return s }}
 	var err error
@@ -266,6 +265,64 @@ func claimFile(c auditClaim) string {
 	return ""
 }
 
+// claimPlace is where a claim was found: a saved file and the first line of the locator.
+type claimPlace struct {
+	file string
+	line int
+}
+
+// claimPlaces is every saved file the claim's sources point to, once each, in the sources' order, with the first line of each
+// locator. claimFile and claimLine are the first of them.
+func claimPlaces(c auditClaim) []claimPlace {
+	var out []claimPlace
+	for _, s := range c.Sources {
+		m := reAuditLocator.FindStringSubmatch(strings.TrimSpace(s.Locator))
+		if m == nil {
+			continue
+		}
+		p := claimPlace{file: m[1], line: 1}
+		if n := reAuditFirstLn.FindStringSubmatch(m[2]); n != nil {
+			v, _ := strconv.Atoi(n[1])
+			p.line = max(1, v)
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// isLocalFile says whether the saved file is the copy of a local file, so the file rule applies to it: its text is redacted
+// before it is sent. In a run of files only, every saved file is one; in a run of pages only, none is; in a run of both, the
+// files without an https address are.
+func (r *auditRunData) isLocalFile(file string) bool {
+	switch {
+	case !r.settings.hasKind("file"):
+		return false
+	case !r.settings.hasKind("url"):
+		return true
+	}
+	return r.pageURL(file) == ""
+}
+
+// mayFetch says whether the witness may fetch what the claim's judgement cites at an address: a file audit fetches nothing,
+// the addresses in a person's private file are not sent to be fetched. A claim found in a local file (in any source it was
+// found in) is under the file rule; in a run of pages only no claim is, in a run of files only every claim is.
+func (r *auditRunData) mayFetch(c auditClaim) bool {
+	if !r.settings.hasKind("url") {
+		return false
+	}
+	if !r.settings.hasKind("file") {
+		return true
+	}
+	for _, p := range claimPlaces(c) {
+		if r.isLocalFile(p.file) {
+			return false
+		}
+	}
+	return true
+}
+
 // claimLine is the first line of the claim's first locator, 1 when there is none.
 func claimLine(c auditClaim) int {
 	for _, s := range c.Sources {
@@ -294,7 +351,9 @@ func (r *auditRunData) corpusText(file string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("no corpus text for %s", file)
 	}
-	b = []byte(r.redact(string(b)))
+	if r.isLocalFile(file) {
+		b = []byte(r.redact(string(b)))
+	}
 	r.corpus[file] = b
 	return b, nil
 }
@@ -634,7 +693,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
 		return 3
 	}
-	if set.Kind == "file" {
+	if set.hasKind("file") {
 		if red, err := recorder.Redactor(s); err == nil {
 			run.redact = red
 		} else {
@@ -676,7 +735,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	var pageJobs, liveJobs, quoteJobs, judgeJobs []job
 	var liveURLs []string // the cited web pages the run did not save: each gets a page.live, whose observation a judge cites
 	seenLive := map[string]bool{}
-	if set.Kind == "url" {
+	if set.hasKind("url") {
 		for _, file := range run.pageOrder {
 			u := run.pageURL(file)
 			if u == "" {
@@ -707,7 +766,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		assertion := judge.q.Assertion
 		for _, ref := range run.judgeRefs(c.ID, assertion) {
 			// a file audit fetches nothing: the addresses in a person's private file are not sent to be fetched
-			if m := reAuditURLRef.FindStringSubmatch(ref.Ref); set.Kind == "url" && m != nil && !seenLive[m[1]] && run.pageFileOf(m[1]) == "" {
+			if m := reAuditURLRef.FindStringSubmatch(ref.Ref); run.mayFetch(c) && m != nil && !seenLive[m[1]] && run.pageFileOf(m[1]) == "" {
 				seenLive[m[1]] = true
 				liveURLs = append(liveURLs, m[1])
 			}

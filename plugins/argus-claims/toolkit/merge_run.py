@@ -255,9 +255,15 @@ def report(run_dir, low_rule="confidence-field"):
 
 
 def _where(claim):
+    """Where a claim was found: every source it names, once each, in order (a run can take several sources)."""
     sources = claim.get("sources")
-    first = sources[0] if isinstance(sources, list) and sources and isinstance(sources[0], dict) else {}
-    return " ".join(str(first.get(k, "")) for k in ("url", "locator")).strip()
+    places = []
+    for source in sources if isinstance(sources, list) else []:
+        if isinstance(source, dict):
+            place = " ".join(str(source.get(k, "")) for k in ("url", "locator")).strip()
+            if place and place not in places:
+                places.append(place)
+    return "; ".join(places)
 
 
 def _jsonl(rows):
