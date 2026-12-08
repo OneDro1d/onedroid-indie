@@ -136,6 +136,8 @@ type auditRunData struct {
 	listed    int      // claims the lister listed; claims holds the selected ones
 	pageOrder []string // corpus files cited by a claim, in claim order
 	redact    func(string) string
+	localText   map[string]string // each local file's text before redaction, read once by namedInLocalFile
+	localUnread bool              // a local file could not be read: every address counts as named in it
 }
 
 // readJSONL is the rows of a run's JSONL file, p being <runDir>/<name> or <runDir>/<folder>/<name>: opened by openRunFile
@@ -321,6 +323,53 @@ func (r *auditRunData) mayFetch(c auditClaim) bool {
 		}
 	}
 	return true
+}
+
+// namedInLocalFile says whether the address's host and path appear in the text of any local file of the run, read before
+// it is redacted: such an address is the person's own, whichever claim cites it, and is never sent to be fetched. The
+// scheme, query and #fragment are not compared, nor a trailing "/" (a memo writes example.com/board/plan, the prover cites
+// https://example.com/board/plan); the host is matched in any case. A file that cannot be read counts as naming it.
+func (r *auditRunData) namedInLocalFile(u string) bool {
+	if !r.settings.hasKind("file") {
+		return false
+	}
+	rest := u
+	if i := strings.Index(rest, "://"); i >= 0 {
+		rest = rest[i+3:]
+	}
+	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	host, p, _ := strings.Cut(rest, "/")
+	p = strings.TrimRight("/"+p, "/") // "" for the site's root
+	if host == "" {
+		return true
+	}
+	if r.localText == nil {
+		r.localText = map[string]string{}
+		for file := range r.index {
+			if !r.isLocalFile(file) {
+				continue
+			}
+			b, err := readRunFile(r.dir, "corpus", file+".txt")
+			if err != nil {
+				r.localUnread = true
+				continue
+			}
+			r.localText[file] = string(b)
+		}
+	}
+	if r.localUnread {
+		return true
+	}
+	for _, text := range r.localText {
+		for at := 0; at+len(host) <= len(text); at++ {
+			if strings.EqualFold(text[at:at+len(host)], host) && strings.HasPrefix(text[at+len(host):], p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // claimLine is the first line of the claim's first locator, 1 when there is none.
@@ -765,8 +814,10 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		}
 		assertion := judge.q.Assertion
 		for _, ref := range run.judgeRefs(c.ID, assertion) {
-			// a file audit fetches nothing: the addresses in a person's private file are not sent to be fetched
-			if m := reAuditURLRef.FindStringSubmatch(ref.Ref); run.mayFetch(c) && m != nil && !seenLive[m[1]] && run.pageFileOf(m[1]) == "" {
+			// a file audit fetches nothing: the addresses in a person's private file are not sent to be fetched, neither for a
+			// claim found there nor for any other claim that cites one (prove refs and disprove sides alike)
+			if m := reAuditURLRef.FindStringSubmatch(ref.Ref); run.mayFetch(c) && m != nil && !seenLive[m[1]] && run.pageFileOf(m[1]) == "" &&
+				!run.namedInLocalFile(m[1]) {
 				seenLive[m[1]] = true
 				liveURLs = append(liveURLs, m[1])
 			}

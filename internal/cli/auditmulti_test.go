@@ -250,6 +250,91 @@ func TestAuditWitnessAMixedRunFetchesWhatAPageCitesButRedactsTheFile(t *testing.
 	}
 }
 
+// An address whose host and path appear in a local file's text is never sent to be fetched, whichever claim cites it: the
+// scheme, query, #fragment and a trailing "/" make no difference, and the host is matched in any case.
+func TestAuditWitnessNeverFetchesAnAddressALocalFileNames(t *testing.T) {
+	for _, tc := range []struct {
+		mention string
+		live    int
+	}{
+		{"", 1}, // the control: the file does not name it, so what the page cites is fetched
+		{"see https://example.com/changelog for the plan\n", 0},
+		{"see example.com/changelog for the plan\n", 0},
+		{"see EXAMPLE.com/changelog/ for the plan\n", 0},
+		{"see http://example.com/changelog?x=1#top for the plan\n", 0},
+		{"see example.com/other for the plan\n", 1},
+	} {
+		t.Run(strings.TrimSpace(tc.mention), func(t *testing.T) {
+			f := &awFake{}
+			e := awStart(t, f, true, true)
+			pricing := filepath.Join(e.run, "corpus", "example.com-pricing.html.txt")
+			if err := os.WriteFile(pricing, []byte(readFile(t, pricing)+tc.mention), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(e.runs, "a-fixture.onedroid.json"), []byte(`{"kind":"file","kinds":["url","file"],"share_days":30,"max_credits":300,"max":25,"importance":"high"}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			index := `[{"file":"example.com-index.html","url":"https://example.com/","sha256":"00"},{"file":"example.com-pricing.html","url":"file:///work/pricing.md","sha256":"00"}]`
+			if err := os.WriteFile(filepath.Join(e.run, "corpus", "index.json"), []byte(index), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if code := e.witness(t); code != 0 {
+				t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+			}
+			if n := len(f.checksOf("page.live")); n != tc.live {
+				t.Fatalf("page.live calls: got %d, want %d", n, tc.live)
+			}
+		})
+	}
+}
+
+// The same holds for a disprove side: C-003 (found on the page) is CONTRADICTED, and its side cites an address the file names.
+func TestAuditWitnessNeverFetchesADisproveSideALocalFileNames(t *testing.T) {
+	for _, tc := range []struct {
+		mention   string
+		termsLive bool
+	}{
+		{"", true},
+		{"our terms draft: example.com/terms\n", false},
+	} {
+		t.Run(strings.TrimSpace(tc.mention), func(t *testing.T) {
+			f := &awFake{}
+			e := awStart(t, f, true, true)
+			// the page is the pricing (C-003 is found there), the local file is the index text
+			draft := filepath.Join(e.run, "corpus", "example.com-index.html.txt")
+			if err := os.WriteFile(draft, []byte(readFile(t, draft)+tc.mention), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			dis := filepath.Join(e.run, "disprove.jsonl")
+			rows := strings.Replace(readFile(t, dis), `"quote":"There is a free trial for 14 days."}]`,
+				`"quote":"There is a free trial for 14 days."},{"ref":"https://example.com/terms#200","quote":"no free plan"}]`, 1)
+			if !strings.Contains(rows, "example.com/terms") {
+				t.Fatal("the fixture's C-003 side was not found to extend")
+			}
+			if err := os.WriteFile(dis, []byte(rows), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(e.runs, "a-fixture.onedroid.json"), []byte(`{"kind":"file","kinds":["url","file"],"share_days":30,"max_credits":300,"max":25,"importance":"high"}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			index := `[{"file":"example.com-index.html","url":"file:///work/draft.md","sha256":"00"},{"file":"example.com-pricing.html","url":"https://example.com/pricing","sha256":"00"}]`
+			if err := os.WriteFile(filepath.Join(e.run, "corpus", "index.json"), []byte(index), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if code := e.witness(t); code != 0 {
+				t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+			}
+			terms := false
+			for _, c := range f.checksOf("page.live") {
+				terms = terms || strings.Contains(fmt.Sprint(c.Args), "example.com/terms")
+			}
+			if terms != tc.termsLive {
+				t.Fatalf("example.com/terms fetched: %v, want %v (page.live calls %d)", terms, tc.termsLive, len(f.checksOf("page.live")))
+			}
+		})
+	}
+}
+
 // ---------- the reports show every source ----------
 
 func TestAuditClaimWhereShowsEverySourceTheClaimWasFoundIn(t *testing.T) {
