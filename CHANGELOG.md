@@ -2,6 +2,19 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.6 (8 Dec 2026)
+
+`onedroid audit` now checks a claim it split into parts against the page: its own words are looked for there, as any
+claim's are. Linux and macOS, as before; on Windows, through WSL.
+
+- **A split claim's own words are looked for on the page (1 credit); the claim itself is still not judged.** When the
+  audit splits a claim into parts, one checkable statement each, the witness step sent nothing for the claim: only its
+  parts were judged, so nothing tied the claim's words to the page, and the report told you to run
+  `onedroid audit witness`, which never sent it. Now the claim's words get the quote check every other claim gets
+  (`quote.in-source`, 1 credit) and a row in `onedroid-claims.jsonl`. The claim is still never judged, since its verdict
+  is computed from its parts, and its line in `witness.jsonl` and the report says so: "a claim split into parts is not
+  judged itself: each of its parts is, below". A part's words are still never looked for, as they are not the page's.
+
 ## v0.6.5 (8 Dec 2026)
 
 `onedroid audit` now counts every fresh page observation in what it says a check costs and in its ceiling, since the
