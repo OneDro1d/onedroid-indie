@@ -86,6 +86,25 @@ class ScriptAndStyle(unittest.TestCase):
         s = L.Source("p.html", '<script data-x="a>b">code();</script><p>Text.</p>')
         self.assertEqual(s.text.strip(), "Text.")
 
+    def test_a_quote_in_an_unquoted_script_attribute_hides_nothing_after_the_script(self):
+        s = L.Source("p.html", "<script data-x=it's>c()</script><p>Visible claim.</p><p>Bob's end.</p>")
+        self.assertEqual(s.text.strip(), "Visible claim.Bob's end.")
+
+    def test_a_quote_in_an_unquoted_attribute_does_not_swallow_the_next_script(self):
+        s = L.Source("p.html", "<img alt=don't src=a.png><script>code()</script><p>It's shown.</p>")
+        self.assertEqual(s.text.strip(), "It's shown.")
+
+    def test_a_quote_after_equals_and_spaces_is_still_a_quoted_value(self):
+        s = L.Source("p.html", "<script data-x = 'a>b'>code();</script><p>Text.</p>")
+        self.assertEqual(s.text.strip(), "Text.")
+
+    def test_a_long_tag_with_no_end_is_read_quickly(self):
+        import time
+        t = time.monotonic()
+        L.Source("p.html", "<a " + "x=y=z " * 4000 + "<p>Text.</p>")
+        L.Source("p.html", "<a " + "b= " * 4000 + "<p>Text.</p>")
+        self.assertLess(time.monotonic() - t, 5)
+
 
 class Comments(unittest.TestCase):
     """An HTML comment is no reader's text either, as for the witness."""

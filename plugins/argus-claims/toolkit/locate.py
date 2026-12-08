@@ -25,7 +25,11 @@ TOKEN_HTML = re.compile(r"<[^>]*>|&#?\w+;|\s+|[^<&\s]+|[<&]")
 TOKEN_TEXT = re.compile(r"\s+|\S+")
 MD_HEADING = re.compile(r"^#{1,6}\s+(.*\S)\s*$")
 HTML_HEADING = re.compile(r"<h[1-6][^>]*>(.*?)</h[1-6]>")
-TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:-]*)(?:"[^"]*"|'[^']*'|[^'">])*>""")  # a quoted value read whole
+# A tag as HTML reads it: a quote opens a value only right after "=" (spaces allowed), and that value is read whole; in
+# an unquoted value or a name a quote is a plain character (<img alt=don't> ends at its first ">"). Each piece can be
+# read one way only (every "=" starts a value, an unquoted value runs to its end), so a long tag never backtracks.
+TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:-]*)"""
+                 r"""(?:[^>=]|=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*(?![^\s>])|(?=>)))*>""")
 RAW_TEXT = {"script", "style"}  # code and CSS: never a reader's text
 PAGE_PREFIX = "# PAGE: "
 FRAGMENT_JOIN = " [...] "
