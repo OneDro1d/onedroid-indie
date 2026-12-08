@@ -181,6 +181,23 @@ class Regrade(TS.Base):
         self.assertEqual(self.ledger("disprove", "b001")["attempts"], attempts_before)
         self.assertEqual(TS.TC.tree(self.run / "grade"), before)
 
+    def test_gate3_an_unreadable_regrade_record_fails_closed_and_nothing_is_re_sent(self):
+        # trilix's holdout on edaf33b: the token regrades b001 once (attempt 2), attempt 2 ends again, then regrade.json
+        # is spoiled; a record that cannot be read must count every token as used, never as none
+        for spoiled in ("{not json", '["used"]', '{"other": []}', '{"used": "rg-0123456789abcdef0123456789abcdef"}'):
+            with self.subTest(spoiled=spoiled):
+                self.tearDown()  # a fresh run folder for each spoiled record
+                self.setUp()
+                self.replay()
+                self.token()
+                self.assertEqual(self.fail_twice()["attempt"], 2)
+                (self.run / "regrade.json").write_text(spoiled, encoding="utf-8")
+                before = TS.TC.tree(self.run / "grade")
+                line = self.next("disprove")
+                self.assertEqual((line["unit"], line["ended"]), (None, 1))
+                self.assertEqual(TS.TC.tree(self.run / "grade"), before)
+                self.assertEqual(raw(self.run / "regrade.json"), spoiled.encode())  # left as it was found
+
     def test_gate3_a_token_left_in_the_settings_never_regrades_a_later_resume(self):
         self.replay()
         self.token()

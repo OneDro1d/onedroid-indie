@@ -382,13 +382,17 @@ def regrade_token(run):
 
 
 def _regrade_record(run):
-    """RUN/regrade.json: {"used": [{"token", "at", "units"}]}, every token that has been used. A token is single-use:
-    a later resume that finds it still in the settings file regrades nothing."""
+    """RUN/regrade.json: {"used": [{"token", "at", "units"}]}, every token that has been used, [] when there is no file
+    yet, or None when the file is there but cannot be read as that (not JSON, another shape, "used" not a list): then
+    every token counts as used, so a spoiled record never lets a token regrade again (fails closed; trilix, #122)."""
     try:
-        used = JL.loads((pathlib.Path(run) / "regrade.json").read_text(encoding="utf-8"))["used"]
-    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        data = JL.loads((pathlib.Path(run) / "regrade.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return []
-    return used if isinstance(used, list) else []
+    except (OSError, ValueError, RecursionError):
+        return None
+    used = data.get("used") if isinstance(data, dict) else None
+    return used if isinstance(used, list) else None
 
 
 def apply_regrade(run, ledgers, now):
@@ -396,10 +400,11 @@ def apply_regrade(run, ledgers, now):
     the ended units' attempts aside (grade_run.regrade_ended) and is recorded as used, whether or not a unit qualified, so
     the same token never regrades twice. The ledgers are changed in place."""
     token = regrade_token(run)
-    if token is None or any(isinstance(u, dict) and u.get("token") == token for u in _regrade_record(run)):
-        return
+    record = _regrade_record(run)
+    if token is None or record is None or any(isinstance(u, dict) and u.get("token") == token for u in record):
+        return  # no token, a record that cannot be read (every token counts as used), or this token already used
     units = RUN.regrade_ended(run, ledgers, token)
-    used = _regrade_record(run) + [{"token": token, "at": now, "units": [f"{k} {u}" for k, u in units]}]
+    used = record + [{"token": token, "at": now, "units": [f"{k} {u}" for k, u in units]}]
     _write(pathlib.Path(run), pathlib.Path(run) / "regrade.json", RUN._dump({"used": used}) + b"\n")
 
 

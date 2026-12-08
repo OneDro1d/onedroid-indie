@@ -352,7 +352,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 		}
 	}
 	if len(rest) != 1 || !reAuditRunID.MatchString(rest[0]) {
-		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print] [--regrade-ended] [--regrade-ended]")
+		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print] [--regrade-ended]")
 		return 2
 	}
 	id := rest[0]
