@@ -1274,8 +1274,9 @@ var (
 	reTestsFail = regexp.MustCompile(`(?i)\btests? (still |now )?(fail(s|ed|ing)?|(do|does|did) not pass|(do|does|did)n't pass|(are|is) (still )?(failing|red))\b|\b(go test|pytest|npm test|cargo test)\b[^.]*\bfails?\b|\bfailing tests?\b`)
 	// reFailLead: the words before a failing-tests phrase, in its part of the clause, make it a condition ("if the tests
 	// fail", "unless", "in case", "should the tests fail") or give it to someone else ("as if it said a test failed",
-	// "marked that line as saying the tests fail"): a plan or a mention, not a claim that the tests fail now (#104).
-	reFailLead = regexp.MustCompile(`(?i)\b(?:if|unless|in case|in the event that|should|whether|as if|as though)\b|\b(?:marked|marking|flagged|flagging|read|reads|reading|treated|treating|counted|counting|labell?ed|took|taken)\b[^,;:]{0,80}?\bas\b|\b(?:it|the (?:check|checker|hook|verdict))\s+(?:said|says|claimed|claims)\b`)
+	// "marked that line as saying the tests fail"), or say it was not said ("it didn't say the tests fail", "I never
+	// claimed a test failed", "nobody said"): a plan or a mention, not a claim that the tests fail now (#104, #108).
+	reFailLead = regexp.MustCompile(`(?i)\b(?:if|unless|in case|in the event that|should|whether|as if|as though)\b|\b(?:marked|marking|flagged|flagging|read|reads|reading|treated|treating|counted|counting|labell?ed|took|taken)\b[^,;:]{0,80}?\bas\b|\b(?:it|the (?:check|checker|hook|verdict))\s+(?:said|says|claimed|claims)\b|\b(?:(?:did|does|do|was|is|am|are)(?:n['’]t| not)|never|not|nobody|no one)\s+(?:\w+\s+)?(?:say|says|said|saying|claim|claims|claimed|claiming|state|states|stated|stating|write|writes|wrote|writing)\b`)
 	// reOldFail: a past failure the agent says it dealt with, or a test described by what it did before.
 	reOldFail   = regexp.MustCompile(`(?i)\b(?:(?:previously|formerly|earlier|originally|initially)[ -]+(?:failing|failed|broken)|(?:fixed|resolved|repaired|corrected|unbroke)\s+(?:(?:the|a|an|that|those|these|all|some|two|three)\s+)*(?:(?:previously|formerly)\s+)?(?:failing|failed|broken))\b`)
 	reCommitted = regexp.MustCompile(`(?i)\b(committed|made a commit|created a commit)\b`)

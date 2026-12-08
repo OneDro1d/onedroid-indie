@@ -615,12 +615,16 @@ and tests are under each point.
   when the words before it, in its part of the clause (after the last `,`, `;`, `:` or `(`), hold none of: "if",
   "unless", "in case", "in the event that", "should", "whether", "as if", "as though"; "marked", "flagged", "read",
   "treated", "counted", "labelled" or "took" … "as"; "it", "the check", "the checker", "the hook" or "the verdict"
-  followed by "said" or "claimed" (`internal/verdict/verdict.go:1278`, `:1474`, `:1541`). Text in double quotes is
-  left out first, as for the ran check (`:1499`). "The tests fail, so I'll fix them" and "As I said, the tests fail"
-  are still checked. Known limit: "I checked if the tests fail" is read as a condition, so its claim is dropped;
-  the check errs toward no flag there, never toward a false 🔴. Tests:
+  followed by "said" or "claimed"; a report verb that says it was not said (issue #108): "didn't", "did not",
+  "doesn't", "never", "not", "nobody" or "no one", then at most one word, then "say", "said", "saying", "claim(ed)",
+  "state(d)" or "write"/"wrote" ("it didn't say the tests fail", "I never claimed a test failed")
+  (`internal/verdict/verdict.go:1279`, `:1475`, `:1542`). Text in double quotes is left out first, as for the ran
+  check (`:1500`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail" and "The
+  tests fail; I didn't say otherwise." are still checked. Known limit: "I checked if the tests fail" is read as a
+  condition, so its claim is dropped; the check errs toward no flag there, never toward a false 🔴. Tests:
   `TestAConditionalOrAMentionOfFailingIsNotATestsFailClaim`, `TestAPlainTestsFailClaimIsStillChecked`
-  (`internal/verdict/condfail_test.go`).
+  (`internal/verdict/condfail_test.go`), `TestANegatedReportOfFailingIsNotATestsFailClaim`,
+  `TestAFailingClaimBesideANegatedReportIsStillChecked` (`internal/verdict/notsay_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
