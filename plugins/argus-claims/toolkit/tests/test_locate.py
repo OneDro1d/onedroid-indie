@@ -125,6 +125,34 @@ class ScriptAndStyle(unittest.TestCase):
         L.Source("p.html", "<a " + "b= " * 4000 + "<p>Text.</p>")
         self.assertLess(time.monotonic() - t, 5)
 
+    def test_a_hostile_page_costs_time_in_proportion_to_its_length(self):
+        # each was quadratic or worse before the one-pass reading: over 20 s at these sizes (probes, 8 Dec)
+        import time
+        n = 50_000
+        for page in ("<a" + "b" * n, "<a" * n, "<a b=x" * n, '<a b="' * n, "<!--x-->" * n, "<head>" * n,
+                     "<head><title>" * n, "<script></script" * n):
+            t = time.monotonic()
+            L.Source("p.html", page)
+            self.assertLess(time.monotonic() - t, 3, page[:20])
+
+    def test_a_tag_that_cannot_stand_in_a_head_ends_it(self):
+        s = L.Source("p.html", "<html><head><title>Old</title>\n<p>Stray claim.</p>\n<body><p>Main.</p>")
+        self.assertIn("Stray claim.", s.text)
+        self.assertIn("Main.", s.text)
+        self.assertNotIn("Old", s.text)
+
+    def test_a_body_tag_in_a_head_script_ends_nothing(self):
+        s = L.Source("p.html", '<head><title>T</title><script>var s="<body>";</script></head><body><p>Claim.</p>')
+        self.assertEqual(s.text.strip(), "Claim.")
+
+    def test_a_word_ends_the_head(self):
+        s = L.Source("p.html", "<head><meta charset=utf-8>\n  Loose words<p>x</p>")
+        self.assertIn("Loose words", s.text)
+
+    def test_a_tag_written_in_a_title_ends_nothing(self):
+        s = L.Source("p.html", "<head><title>A <p> b</title></head><p>Shown.</p>")
+        self.assertEqual(s.text.strip(), "Shown.")
+
 
 class Comments(unittest.TestCase):
     """An HTML comment is no reader's text either, as for the witness."""

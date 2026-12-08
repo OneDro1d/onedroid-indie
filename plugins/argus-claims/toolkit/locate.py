@@ -17,6 +17,7 @@ Stdlib only. Nothing here judges a claim.
 import bisect
 import fnmatch
 import html as htmllib
+import itertools
 import os
 import pathlib
 import re
@@ -25,14 +26,49 @@ TOKEN_HTML = re.compile(r"<[^>]*>|&#?\w+;|\s+|[^<&\s]+|[<&]")
 TOKEN_TEXT = re.compile(r"\s+|\S+")
 MD_HEADING = re.compile(r"^#{1,6}\s+(.*\S)\s*$")
 HTML_HEADING = re.compile(r"<h[1-6][^>]*>(.*?)</h[1-6]>")
-# A tag as HTML reads it: a quote opens a value only right after "=" (spaces allowed), and that value is read whole; in
-# an unquoted value or a name a quote is a plain character (<img alt=don't> ends at its first ">"). Each piece can be
-# read one way only (every "=" starts a value, an unquoted value runs to its end), so a long tag never backtracks.
-TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9:-]*)"""
-                 r"""(?:[^>=]|=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*(?![^\s>])|(?=>)))*>""")
+# After the page's last ">" no tag can end, so the tokens there are read without the tag form: "<[^>]*>" tried at each
+# "<" of a long tail with no ">" would read to the page's end every time (quadratic).
+TOKEN_HTML_TAIL = re.compile(r"&#?\w+;|\s+|[^<&\s]+|[<&]")
+# A tag is read as HTML reads it, once, left to right: its name, then up to its ">", where a quote opens a value only
+# right after "=" (spaces allowed) and that value is read whole; in a name or an unquoted value a quote is a plain
+# character (<img alt=don't> ends at its first ">"). A tag with no ">" runs to the page's end, as in a browser. Nothing
+# is read twice, so a hostile page costs time in proportion to its length.
+TAG_START = re.compile(r"<(/?)([A-Za-z][^\s/>]*)")
+TAG_STOP = re.compile(r"[>=]")
+SPACES = re.compile(r"\s*")
+HTML_SPACE = " \t\n\r\f"
 # Code, CSS, and the no-JavaScript fallback: the witness drops all three, so a claim found only there would come back
 # with its quote absent. A browser with scripting on reads <noscript> as raw text to its own end tag, like <script>.
 RAW_TEXT = {"script", "style", "noscript"}
+# What may stand in a <head>; any other tag, or any text that is not space, ends it (as a browser's parser does). A
+# <title> and a <template> are read to their own end tags, so a tag written inside one ends nothing.
+HEAD_ITEMS = {"title", "meta", "link", "base", "basefont", "bgsound", "style", "script", "noscript", "template"}
+SKIPPED_IN_HEAD = RAW_TEXT | {"title", "template"}
+
+
+def _tag_end(raw, i):
+    """The index after the ">" that ends the tag whose name ends at i; the page's length when it has none."""
+    while True:
+        m = TAG_STOP.search(raw, i)
+        if not m:
+            return len(raw)
+        if m.group() == ">":
+            return m.end()
+        i = SPACES.match(raw, m.end()).end()
+        if i < len(raw) and raw[i] in "\"'":
+            j = raw.find(raw[i], i + 1)
+            if j < 0:
+                return len(raw)
+            i = j + 1
+
+
+_END_TAGS = {}
+
+
+def _end_tag(name):
+    if name not in _END_TAGS:
+        _END_TAGS[name] = re.compile(rf"</{re.escape(name)}(?=[\s/>])", re.IGNORECASE)
+    return _END_TAGS[name]
 PAGE_PREFIX = "# PAGE: "
 FRAGMENT_JOIN = " [...] "
 RULE_KINDS = ("markers", "heading")
@@ -113,45 +149,80 @@ class Source:
         return any(a <= ln <= b for a, b in self.excluded)
 
     def _hidden(self):
-        """[(start, end)] of the raw page that no reader sees, as the witness reads a page: each comment, and each <script>
-        and <style> element from its start tag to its own end tag (any other tag inside is its text), or to the end of the
-        page when it has none. Only a real tag starts one: the page is read tag by tag, a quoted attribute value whole, so
-        "<script" in a comment or an attribute starts nothing."""
-        raw, out, at = self.raw, [], 0
-        while self.is_html:
+        """[(start, end)] of the raw page that no reader sees, as the witness reads a page: each comment; each <script>,
+        <style> and <noscript> element from its start tag to its own end tag (any other tag inside is its text), or to
+        the end of the page when it has none; and the <head>, to its end tag or to the first tag or text that cannot
+        stand in a head (a <body>, a <p>, a word). Only a real tag starts one: the page is read tag by tag, a quoted
+        attribute value whole, so "<script" in a comment or an attribute starts nothing. One pass, nothing read twice."""
+        raw, n, out = self.raw, len(self.raw), []
+        if not self.is_html:
+            return out
+        seen = {}  # "-->" and "--!>": where the next one is (-1: none left), so many comments cost one read of the page
+
+        def find(s, frm):
+            if s not in seen or (seen[s] != -1 and seen[s] < frm):
+                seen[s] = raw.find(s, frm)
+            return seen[s]
+
+        def to_end_tag(name, frm):
+            close = _end_tag(name).search(raw, frm)
+            return _tag_end(raw, close.end()) if close else n
+
+        at, head, kept, head_used = 0, None, 0, False  # head: where an open <head> starts; kept: len(out) then
+
+        def end_head(end):
+            del out[kept:]  # what was hidden inside the head is in its one range
+            out.append((head, end))
+
+        while True:
             p = raw.find("<", at)
+            stop = n if p < 0 else p
+            if head is not None:
+                text = raw[at:stop]
+                if text.strip(HTML_SPACE):  # a word ends the head: the word is the body's
+                    end_head(at + len(text) - len(text.lstrip(HTML_SPACE)))
+                    head, at = None, at + len(text) - len(text.lstrip(HTML_SPACE))
+                    continue
             if p < 0:
                 break
             if raw.startswith("<!--", p):
                 if raw.startswith(("<!-->", "<!--->"), p):
                     end = raw.index(">", p + 4) + 1
                 else:
-                    ends = [e for e in (raw.find("-->", p + 4), raw.find("--!>", p + 4)) if e >= 0]
-                    end = (min(ends) + (4 if raw.startswith("--!>", min(ends)) else 3)) if ends else len(raw)
-                out.append((p, end))
+                    ends = [e for e in (find("-->", p + 4), find("--!>", p + 4)) if e >= 0]
+                    end = (min(ends) + (4 if raw.startswith("--!>", min(ends)) else 3)) if ends else n
+                if head is None:
+                    out.append((p, end))
                 at = end
                 continue
-            m = TAG.match(raw, p)
+            m = TAG_START.match(raw, p)
             if not m:
                 at = p + 1  # a "<" that starts no tag is text
                 continue
-            name = m.group(2).lower()
-            if name == "head" and not m.group(1):
-                # The witness drops <head> (title, meta): it runs to its end tag, or to <body> when it has none. With
-                # neither, nothing is hidden, since hiding text a reader sees is the silent failure.
-                close = re.compile(r"</head\b[^>]*>|<body\b", re.IGNORECASE).search(raw, m.end())
-                if close:
-                    end = close.end() if close.group(0)[1] == "/" else close.start()
-                    out.append((p, end))
-                    at = end
-                    continue
-            if m.group(1) or name not in RAW_TEXT:
-                at = m.end()
+            closing, name = m.group(1), m.group(2).lower()
+            end = _tag_end(raw, m.end())
+            if head is not None:
+                if closing and name == "head":
+                    end_head(end)
+                    head, at = None, end
+                elif (closing and name in ("body", "html", "br")) or (not closing and name not in HEAD_ITEMS
+                                                                       and name != "head"):
+                    end_head(p)  # the tag is the body's: it is read again below, outside the head
+                    head, at = None, p
+                else:
+                    at = to_end_tag(name, end) if not closing and name in SKIPPED_IN_HEAD else end
                 continue
-            close = re.compile(rf"</{name}\b[^>]*>", re.IGNORECASE).search(raw, m.end())
-            end = close.end() if close else len(raw)
-            out.append((p, end))
-            at = end
+            if not closing and name == "head" and not head_used:
+                head, kept, head_used, at = p, len(out), True, end
+                continue
+            if closing or name not in RAW_TEXT:
+                at = end
+                continue
+            close = to_end_tag(name, end)
+            out.append((p, close))
+            at = close
+        if head is not None:
+            end_head(n)
         return out
 
     def _shown_raw(self):
@@ -170,7 +241,12 @@ class Source:
         raw = self._shown_raw() if self.is_html else self.raw
         starts = [0] + [m.end() for m in re.finditer("\n", raw)]
         out, lmap = [], []
-        for m in (TOKEN_HTML if self.is_html else TOKEN_TEXT).finditer(raw):
+        if self.is_html:
+            last = raw.rfind(">") + 1
+            tokens = itertools.chain(TOKEN_HTML.finditer(raw, 0, last), TOKEN_HTML_TAIL.finditer(raw, last))
+        else:
+            tokens = TOKEN_TEXT.finditer(raw)
+        for m in tokens:
             tok, off = m.group(0), m.start()
             ln = bisect.bisect_right(starts, off)
             if self._is_excluded(ln):
