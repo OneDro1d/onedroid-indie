@@ -15,11 +15,13 @@ import collections
 import json
 import os
 import pathlib
+import urllib.parse
 
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import containment as CT  # noqa: E402
+import fetch as F  # noqa: E402
 import grade_request as GR  # noqa: E402
 import lister as LI  # noqa: E402
 import register as R  # noqa: E402
@@ -214,6 +216,7 @@ def report(run_dir, low_rule="confidence-field"):
             out.append("")
         out += [f"- {cid}: {c['split']}" for cid, c in claims.items() if c.get("split")]
     everything = _all_claims(d)
+    names = _source_names(d)
     verdict_of = {r["id"]: r["verdict"] for r in rows}
     facts_not = [c for c in everything.values() if LI.not_a_fact(c)]
     out += ["", f"## {NOT_A_FACT}", "",
@@ -221,7 +224,7 @@ def report(run_dir, low_rule="confidence-field"):
             "A commitment of conduct (\"we never sell your data\") is not here: it is a claim above and can be contradicted.", ""]
     if facts_not:
         out += ["| id | claim | reason | where |", "|---|---|---|---|"]
-        out += [f"| {c['id']} | {_esc(c['claim'])} | {c.get('kind')} | {_esc(_where(c))} |" for c in facts_not]
+        out += [f"| {c['id']} | {_esc(c['claim'])} | {c.get('kind')} | {_esc(_where(c, names))} |" for c in facts_not]
     else:
         out.append("none: the lister found no opinion, goal or forecast on these pages.")
     not_for = [c for c in everything.values() if c.get("kind") == LI.NOT_FOR]
@@ -229,7 +232,7 @@ def report(run_dir, low_rule="confidence-field"):
     if not_for:
         out += ["The publisher states who the product is not for (each is also a claim, with its verdict where it was checked):", "",
                 "| id | statement | verdict | where |", "|---|---|---|---|"]
-        out += [f"| {c['id']} | {_esc(c['claim'])} | {verdict_of.get(c['id'], 'not checked')} | {_esc(_where(c))} |" for c in not_for]
+        out += [f"| {c['id']} | {_esc(c['claim'])} | {verdict_of.get(c['id'], 'not checked')} | {_esc(_where(c, names))} |" for c in not_for]
     else:
         out.append(f"- {NOT_STATED} (not shown: no statement of who this is not for was found on these pages)")
     out += ["", "## Method notes and limits", "",
@@ -254,13 +257,41 @@ def report(run_dir, low_rule="confidence-field"):
     return text
 
 
-def _where(claim):
-    """Where a claim was found: every source it names, once each, in order (a run can take several sources)."""
+def _source_names(run_dir):
+    """{a local file's file:// key: the name the report shows}: its base name, never its folder, and a repeated name
+    numbered ("notes.md #2") in request-sources.json's order, as the Go report names it (loadReportSources,
+    internal/cli/auditreport.go). {} when the run has no readable sources file."""
+    try:
+        sources = json.loads((pathlib.Path(run_dir) / "request-sources.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    names, seen = {}, collections.Counter()
+    for source in sources if isinstance(sources, list) else []:
+        key = F.source_key(source)
+        if not key or not key.startswith("file://"):
+            continue
+        base = os.path.basename(source["file"])
+        seen[base] += 1
+        names[key] = base if seen[base] == 1 else f"{base} #{seen[base]}"
+    return names
+
+
+def _file_name(url, names):
+    """What the report shows for a source: an address as it is, a local file by its name (_source_names)."""
+    if not url.startswith("file://"):
+        return url
+    return names.get(url) or urllib.parse.unquote(url.rstrip("/").rsplit("/", 1)[-1])
+
+
+def _where(claim, names=None):
+    """Where a claim was found: every source it names, once each, in order (a run can take several sources). A local
+    file is named, never its folder: names is _source_names of the run."""
     sources = claim.get("sources")
     places = []
     for source in sources if isinstance(sources, list) else []:
         if isinstance(source, dict):
-            place = " ".join(str(source.get(k, "")) for k in ("url", "locator")).strip()
+            url = _file_name(str(source.get("url", "")), names or {})
+            place = " ".join((url, str(source.get("locator", "")))).strip()
             if place and place not in places:
                 places.append(place)
     return "; ".join(places)
