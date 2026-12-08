@@ -32,6 +32,49 @@ class Normalisation(unittest.TestCase):
         self.assertFalse(s.locate(L.split_fragments("The runner is licensed under MIT.")))
 
 
+class ScriptAndStyle(unittest.TestCase):
+    """A page's <script> and <style> content is no reader's text: a site builder's inline JSON, CSS and code (over a
+    megabyte on some pages) is never read as the page's words."""
+
+    def test_script_and_style_content_is_not_text(self):
+        s = L.Source("p.html", '<p>Visible words.</p>\n<script>var claim = "We are SOC 2 certified";</script>\n'
+                               '<style>.a{color:red}</style>\n<p>After.</p>\n')
+        self.assertIn("Visible words.", s.text)
+        self.assertIn("After.", s.text)
+        for hidden in ("SOC 2", "var claim", "color:red"):
+            self.assertNotIn(hidden, s.text)
+        self.assertFalse(s.locate(L.split_fragments("We are SOC 2 certified")))
+        self.assertTrue(s.locate(L.split_fragments("Visible words. After.")))
+
+    def test_any_case_and_attributes(self):
+        s = L.Source("p.html", '<SCRIPT type="application/ld+json">{"rating": "5 stars"}</SCRIPT>'
+                               '<Style media="all">p{x:y}</STYLE><p>Shown.</p>')
+        self.assertEqual(s.text.strip(), "Shown.")
+
+    def test_only_its_own_end_tag_ends_it(self):
+        s = L.Source("p.html", '<script>document.write("</div><p>Not text</p>");</script><p>Text.</p>')
+        self.assertNotIn("Not text", s.text)
+        self.assertIn("Text.", s.text)
+
+    def test_an_unclosed_script_hides_the_rest(self):
+        s = L.Source("p.html", "<p>Before.</p><script>var a = 1;\n<p>never closed</p>\n")
+        self.assertEqual(s.text.strip(), "Before.")
+
+    def test_a_tag_that_only_starts_alike_is_not_a_script(self):
+        s = L.Source("p.html", "<scripts>Kept one.</scripts><styles>Kept two.</styles>")
+        self.assertIn("Kept one.", s.text)
+        self.assertIn("Kept two.", s.text)
+
+    def test_a_text_file_keeps_its_angle_brackets(self):
+        s = L.Source("p.md", "Use <script>alert(1)</script> to test.\n")
+        self.assertIn("<script>alert(1)</script>", s.text)
+
+    def test_line_numbers_still_point_at_the_page(self):
+        s = L.Source("p.html", "<script>\nvar a = 1;\nvar b = 2;\n</script>\n<p>On line five.</p>\n")
+        (start, end), = s.locate(L.split_fragments("On line five."))
+        self.assertEqual((s.lmap[start], s.lmap[end - 1]), (5, 5))
+
+
 class Exclusions(unittest.TestCase):
     TEXT = ("# PAGE: https://example.com/\n"
             "Intro sentence stays.\n"

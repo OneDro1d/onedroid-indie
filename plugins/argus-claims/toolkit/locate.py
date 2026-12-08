@@ -25,6 +25,7 @@ TOKEN_HTML = re.compile(r"<[^>]*>|&#?\w+;|\s+|[^<&\s]+|[<&]")
 TOKEN_TEXT = re.compile(r"\s+|\S+")
 MD_HEADING = re.compile(r"^#{1,6}\s+(.*\S)\s*$")
 HTML_HEADING = re.compile(r"<h[1-6][^>]*>(.*?)</h[1-6]>")
+RAW_TEXT_OPEN = re.compile(r"<(script|style)(?=[\s/>])[^>]*>", re.IGNORECASE)  # code and CSS: never a reader's text
 PAGE_PREFIX = "# PAGE: "
 FRAGMENT_JOIN = " [...] "
 RULE_KINDS = ("markers", "heading")
@@ -104,12 +105,30 @@ class Source:
     def _is_excluded(self, ln):
         return any(a <= ln <= b for a, b in self.excluded)
 
+    def _hidden(self):
+        """[(start, end)] of the raw page that no reader sees: each <script> and <style> element's content, up to its own
+        end tag (the HTML rule: any other tag inside is its text), or to the end of the page when it has none."""
+        out, at = [], 0
+        while self.is_html:
+            m = RAW_TEXT_OPEN.search(self.raw, at)
+            if not m:
+                break
+            end = re.compile(rf"</{m.group(1)}\s*>", re.IGNORECASE).search(self.raw, m.end())
+            out.append((m.end(), end.start() if end else len(self.raw)))
+            at = end.end() if end else len(self.raw)
+        return out
+
     def _build(self):
         raw = self.raw
         starts = [0] + [m.end() for m in re.finditer("\n", raw)]
         out, lmap = [], []
+        hidden, h = self._hidden(), 0
         for m in (TOKEN_HTML if self.is_html else TOKEN_TEXT).finditer(raw):
             tok, off = m.group(0), m.start()
+            while h < len(hidden) and off >= hidden[h][1]:
+                h += 1
+            if h < len(hidden) and hidden[h][0] <= off:  # no token runs past an end tag's ">", so none leaves a range
+                continue
             ln = bisect.bisect_right(starts, off)
             if self._is_excluded(ln):
                 if out and out[-1] != " ":

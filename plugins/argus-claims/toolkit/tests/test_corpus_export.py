@@ -66,7 +66,8 @@ class Export(unittest.TestCase):
         code, out, err = run_cli(["corpus", "export", self.run_dir])
         self.assertEqual((code, err), (0, ""))
         lines = (self.run_dir / "corpus" / f"{HTML_NAME}.txt").read_text(encoding="utf-8").split("\n")
-        self.assertEqual(lines[:7], ["", "Acme", "", "We build & ship houses.", "var x = 1;", "Since 1990.", ""])
+        # line 5 is a <script>: no reader's text, so it is empty, and line 6 is still line 6
+        self.assertEqual(lines[:7], ["", "Acme", "", "We build & ship houses.", "", "Since 1990.", ""])
         # the file has 7 lines (the last break ends line 7): one text line each, and no extra trailing line
         self.assertEqual(lines[7:], [""])
 
