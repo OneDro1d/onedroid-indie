@@ -1089,7 +1089,7 @@ witness at https://evidence.onedroid.ai/mcp.
 The claims, with the evidence that backs them, go on through the witness to AI models: commercial, publicly available
 or open-weight models, run by their makers or by hosting providers.
 Each check costs credits; the price list is at https://evidence.onedroid.ai/api/witness/price. You set a ceiling with
---max-credits (default 325), and nothing is sent when the estimate is over it.
+--max-credits (default 330), and nothing is sent when the estimate is over it.
 The witness keeps a record of each check, and you get a share link for it. The records are private unless you pass --public.
 ```
 
@@ -1103,16 +1103,27 @@ The least this check can cost, before it starts: 25 claim(s) x (1 quote check + 
 ```
 
 There is no free daily allowance of page observations (since 8 Dec 2026): every fresh observation costs the price
-list's `observation` (5 credits), on your own model key too, which pays model calls only; a reused one costs 0. The
-witness step prints the same before it sends anything: `page observations (match.text, page.live): N page(s) x 5
-credits each (price list); each fresh observation is charged and a reused one costs 0, so they add 0 to 5N credits (a
-page.live whose page is gone is observed twice)` (`internal/cli/auditselect.go:162`, `internal/cli/auditwitness.go:759`).
-Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`, `TestAuditWitnessSendsOnlyTheSelectedClaims`
-(`internal/cli/auditselect_test.go`).
+list's `observation` (5 credits), on your own model key too, which pays model calls only; a reused one costs 0. A
+`match.text` page is at most one fresh observation. A `page.live` is at most two, because a page that is gone is
+observed again to confirm it. The witness step prints this before it sends anything. In a test with two `match.text`
+pages and one `page.live`, it printed: `page observations (match.text, page.live): 3 page(s) x 5 credits each (price
+list); each fresh observation is charged and a reused one costs 0, so they add 0 to 20 credits (a page.live counts
+twice: a page that is gone is observed again to confirm it)` (`internal/cli/auditselect.go:163`,
+`internal/cli/auditwitness.go:736`, `:768`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
+`TestAuditWitnessSendsOnlyTheSelectedClaims` (`internal/cli/auditselect_test.go`).
 
-The default `--max-credits` is 325: the default 25 claims, each with a quote check and a judged claim, at their least cost
-(25 x 13). It was 300, which fitted 25 claims only at the old, too low price; kept at 300, the default run would have been
-refused by its own defaults. A claim whose models cost more than the minimum raises the witness step's exact estimate, and
+The ceiling is held against the claims and the page observations together: the claims' estimate plus the most the
+observations can cost. The same test printed `held against the ceiling: 28 + at most 20 for page observations = 48
+credits (ceiling 300)`, and with a ceiling of 47 it sent nothing and said `the estimate, 48 credits (28 for the claims +
+at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:770`,
+`:773`; `TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything`, `internal/cli/auditwitness_test.go:1219`).
+
+The default `--max-credits` is 330 (`internal/cli/auditcmd.go:47`): the default 25 claims, each with a quote check and a
+judged claim, at their least cost (25 x 13 = 325), plus the one page observation of a page checked by URL (5). So a
+default run fits its own default ceiling whether it checks a page or a local file (`internal/cli/auditselect.go:179`;
+`TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice`, `internal/cli/auditselect_test.go:233`). It
+was 325 while page observations were free for the first 50 a day, and 300 before that, which fitted 25 claims only at
+an old, too low price. A claim whose models cost more than the minimum raises the witness step's exact estimate, and
 nothing is sent when that is over the ceiling (raise it with `--max-credits N`).
 
 **One checkable statement per claim (3a), what the code checks.** The splitter proposes and the code decides. For each selected claim

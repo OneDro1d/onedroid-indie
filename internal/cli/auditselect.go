@@ -132,6 +132,7 @@ func (s *auditSelection) totals(selected int) string {
 // auditCost is the most a run can cost, as a number and as the text the person is shown before anything starts.
 type auditCost struct {
 	total int
+	most  int
 	text  string
 }
 
@@ -174,7 +175,8 @@ func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, ki
 		fmt.Fprintf(&b, "Only the %d most important claims are checked (importance and the maximum are your --importance and --max); ", max)
 	}
 	fmt.Fprintf(&b, "the witness step stops when its exact estimate is over --max-credits (%d).\n", maxCredits)
-	return auditCost{total: total, text: b.String()}
+	// most: what the ceiling is held against, the claims and the page observation, which is never free
+	return auditCost{total: total, most: total + pages*p.observation, text: b.String()}
 }
 
 // rankingSentence is the report's one sentence on how the claims were ranked.
