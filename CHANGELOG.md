@@ -11,13 +11,14 @@ loop under Python 3.12. Linux and macOS, as before; on Windows, through WSL.
   character device for one, `/dev/null` included. With `< /dev/null` (a script, CI), `onedroid claims remote show|fix`
   asked "Turn it on? [y/N]", read nothing and said only "not turned on", never naming `--yes`; `onedroid audit` asked
   and answered "not agreed" instead of its "not a terminal" message. Both now give their not-a-terminal refusal, which
-  for `claims remote` names `--yes`. The device is recognised under any name, as a shell redirect names it
-  `/dev/stdin`.
+  for `claims remote` names `--yes`. The device is recognised by what it is, not by its name: as standard input it is
+  named `/dev/stdin`, not `/dev/null`.
 - **A symlink loop fails under Python 3.12 as it does under 3.13 and later.** Python 3.12 raises an error on a
   symlink loop that the audit plugin did not expect, so one looping link in an audited repository made every
   repository search answer "the tool failed", and a looping file or folder stopped the reference check, the corpus
-  build and `list next` with a traceback. A looping file is now skipped by the search, read as "not a plain path",
-  a reference to it fails as "no-such-file", and it is refused as a missing source, as under Python 3.13 and later.
+  build and `list next` with an error naming RuntimeError. A looping file is now skipped by the search, read as "not
+  a plain path", a reference to it fails as "no-such-file", and it is refused as a missing source, as under Python
+  3.13 and later.
 
 ## v0.6.7 (8 Dec 2026)
 
