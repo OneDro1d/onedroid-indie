@@ -1091,9 +1091,12 @@ order given, and one run lists, ranks, grades and witnesses the claims of all of
 host of the first source that is an address, `local.invalid` when every source is a file. The default publisher is the
 first source's (its host, or the file's name), and `--publisher` overrides it. The settings file keeps the kind of each
 source (`kinds`, in the order of the sources; a file that holds only `kind` is one source of that kind), and each rule
-that depends on the kind is applied to each source. A page is compared with its live copy (`match.text`) and what it cites
-is fetched (`page.live`). A local file's text is redacted before it is sent and nothing it cites is fetched, also for a
-claim found in a file and in a page. The estimate counts one page observation for each source that is a page. Both reports
+that depends on the kind is applied to each source. Its `kind` is `file` when any source is a file, so an older onedroid,
+which reads `kind` alone, applies the file rule to the whole run. A page is compared with its live copy (`match.text`)
+and what it cites is fetched (`page.live`). A local file's text is redacted before it is sent and nothing it cites is
+fetched, also for a claim found in a file and in a page. An address whose host and path appear in a local file's text is
+never fetched, whichever claim cites it (a prove ref or a disprove side); the scheme, query, `#` part and a trailing `/`
+are not compared, and the host matches in any case. The estimate counts one page observation for each source that is a page. Both reports
 name every source (an address, or a file by its name alone) and, for each claim, every saved page it was found in, with its
 line, not only the first; the witness reads the first one's file for its checks. One source behaves as before. Tests:
 `internal/cli/auditmulti_test.go`, `plugins/argus-claims/toolkit/tests/test_several_sources.py`.

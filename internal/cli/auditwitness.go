@@ -124,18 +124,18 @@ func (l witnessLine) spent() int     { return l.Credits + l.KeepCredits + l.Shar
 
 // auditRunData is a run folder as the witness step reads it.
 type auditRunData struct {
-	dir, id   string
-	settings  auditSettings
-	claims    []auditClaim
-	split     []auditClaim // the claims split into facts: never graded or judged, but their words are the page's (quote.in-source)
-	verdicts  map[string]auditVerdictRow
-	prove     map[string]auditPass
-	disprove  map[string]auditPass
-	index     map[string]auditIndexRow
-	corpus    map[string][]byte
-	listed    int      // claims the lister listed; claims holds the selected ones
-	pageOrder []string // corpus files cited by a claim, in claim order
-	redact    func(string) string
+	dir, id     string
+	settings    auditSettings
+	claims      []auditClaim
+	split       []auditClaim // the claims split into facts: never graded or judged, but their words are the page's (quote.in-source)
+	verdicts    map[string]auditVerdictRow
+	prove       map[string]auditPass
+	disprove    map[string]auditPass
+	index       map[string]auditIndexRow
+	corpus      map[string][]byte
+	listed      int      // claims the lister listed; claims holds the selected ones
+	pageOrder   []string // corpus files cited by a claim, in claim order
+	redact      func(string) string
 	localText   map[string]string // each local file's text before redaction, read once by namedInLocalFile
 	localUnread bool              // a local file could not be read: every address counts as named in it
 }

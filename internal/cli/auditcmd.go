@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -75,7 +76,7 @@ type auditSettings struct {
 	Public     bool   `json:"public"`
 	ShareDays  int    `json:"share_days"`
 	MaxCredits int    `json:"max_credits"`
-	Kind       string `json:"kind"` // url | file: the first source's, and the run's when it has one source
+	Kind       string `json:"kind"` // url | file: "file" when any source is a file (what an older onedroid reads), else "url"
 	// Kinds is the kind of each source (url | file), in the order of the run's sources file. A settings file without it
 	// (written before a run took several sources) holds one source, of Kind.
 	Kinds []string `json:"kinds,omitempty"`
@@ -291,7 +292,11 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	if code := auditConsent(s, cfg, *public, cost, stdin, stdout, stderr); code != 0 {
 		return code
 	}
-	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: target.kind, Kinds: kinds,
+	kind := target.kind
+	if slices.Contains(kinds, "file") {
+		kind = "file" // an older onedroid reads kind alone: it then applies the file rule to the whole run, never to none of it
+	}
+	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: kind, Kinds: kinds,
 		Max: *maxClaims, Importance: *importance, Questions: questions}
 	if *public {
 		settings.PublicConsent = time.Now().UTC().Format(time.RFC3339)

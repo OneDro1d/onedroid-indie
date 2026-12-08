@@ -63,6 +63,11 @@ func TestAuditSeveralSourcesGoIntoTheSourcesFileInTheOrderGiven(t *testing.T) {
 	if fmt.Sprint(kinds) != "[url file url]" {
 		t.Fatalf("the settings keep one kind for each source, in order: %v", set)
 	}
+	// an older onedroid reads kind alone: with any file among the sources it must read "file", so it applies the file rule
+	// (redacts, fetches nothing) to the whole run rather than to none of it
+	if set["kind"] != "file" {
+		t.Fatalf(`a run with a file among its sources has kind "file", even when the first source is a page: %v`, set)
+	}
 	a := e.claudeArgs(t)
 	if want := "/argus-claims:run new m1 example.com example.com " + filepath.Join(runs, "m1.sources.json") + " none none none"; a[len(a)-1] != want {
 		t.Fatalf("prompt %q, want %q", a[len(a)-1], want)
