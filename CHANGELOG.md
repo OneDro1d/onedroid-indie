@@ -2,6 +2,29 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.9 (8 Dec 2026)
+
+`onedroid audit` checks several sources in one run, and a web page is read as a person sees it, so a large site-builder
+page no longer stops the audit. Linux and macOS, as before; on Windows, through WSL.
+
+- **One audit, up to ten sources.** `onedroid audit <source> [<source> ...]` takes one to ten sources, pages and local
+  files mixed, and lists, ranks, grades and witnesses their claims together.
+  - **Each rule applies per source.** A page is compared with its live copy. A local file's text is redacted before it
+    is sent, and nothing it cites is fetched.
+  - **Private addresses stay private.** An address that a local file names, in its text or in a link, is never sent to
+    be fetched, whichever claim cites it. A judgement left with no evidence because of that says so.
+  - **The reports name every source.** A local file is named by its name alone, numbered when two share one, never
+    by its folder.
+  - **Older versions apply the file rule.** The settings file's `kind` is `file` when any source is a file, so an older
+    `onedroid` that reads `kind` alone applies the file rule to the whole run.
+- **A page is read as its visible text.** The page's `<head>`, its `<script>`, `<style>` and `<noscript>` content and
+  its comments are not listed as the page's claims. The witness drops them too, so such a claim always came back with
+  its quote absent.
+  - **Large pages now audit.** A 1.2 MB site-builder page carried over a megabyte of script, and its listing failed with
+    exit 4. It now lists.
+  - **Hostile pages cost time in proportion to their size.** A tag with no closing `>`, many open quotes or many
+    comments no longer take minutes. Each part of the page is read once.
+
 ## v0.6.8 (8 Dec 2026)
 
 Input from `/dev/null` is no longer taken for a person at a terminal, and the audit plugin no longer fails on a symlink
