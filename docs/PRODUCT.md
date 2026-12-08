@@ -1284,8 +1284,10 @@ information, or information I am legally allowed to publish." every time. A loca
    The check is that standard input is a character device other than the null device (`isTerminal`,
    `internal/cli/claimsremote.go:350`). It cannot tell a person from a script that answers through a pseudo-terminal.
    Input from `/dev/null` is not a terminal: no question is asked, and the run is refused with the "not a terminal"
-   message (`onedroid claims remote show|fix` names `--yes`). Test: `TestTheNullDeviceIsNotATerminal`,
-   `TestClaimsRemoteFromTheNullDeviceNamesYes` (`internal/cli/notatty_test.go`).
+   message (`onedroid claims remote show|fix` names `--yes`). The device is recognised whatever its name, as a shell
+   redirect names it `/dev/stdin`. Tests: `TestTheNullDeviceIsNotATerminal`,
+   `TestTheNullDeviceUnderAnotherNameIsNotATerminal`, `TestClaimsRemoteFromTheNullDeviceNamesYes`
+   (`internal/cli/notatty_test.go`).
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
    the file (`remoteKey`, `internal/cli/claimsremote.go:76`), on an account with enough credits. `onedroid audit witness`
    refuses without one (`internal/cli/auditwitness.go:576`). Nothing looks for the key before Claude Code starts, so a

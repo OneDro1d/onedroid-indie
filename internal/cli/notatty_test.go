@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,29 @@ func TestTheNullDeviceIsNotATerminal(t *testing.T) {
 	defer f.Close()
 	if isTerminal(f) {
 		t.Errorf("%s was taken for a terminal", os.DevNull)
+	}
+}
+
+// A shell's `< /dev/null` hands the process the null device as its standard input, named /dev/stdin, not /dev/null: the
+// device itself must be recognised, not its name (review: with only the name check, a script's redirect still asked).
+func TestTheNullDeviceUnderAnotherNameIsNotATerminal(t *testing.T) {
+	if _, err := os.Stat(os.DevNull); err != nil {
+		t.Skipf("no null device to compare with: %v", err)
+	}
+	link := filepath.Join(t.TempDir(), "stdin") // the same device under another name, as a redirect gives it
+	if err := os.Symlink(os.DevNull, link); err != nil {
+		t.Skipf("cannot link to the null device here: %v", err)
+	}
+	stdin, err := os.Open(link)
+	if err != nil {
+		t.Skipf("cannot open the null device through a link: %v", err)
+	}
+	defer stdin.Close()
+	if stdin.Name() == os.DevNull {
+		t.Fatalf("the file is named %q: this test needs another name", stdin.Name())
+	}
+	if isTerminal(stdin) {
+		t.Errorf("the null device named %q was taken for a terminal", stdin.Name())
 	}
 }
 
