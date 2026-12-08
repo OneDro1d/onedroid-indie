@@ -796,6 +796,12 @@ class SourceToolsTwentyFive(Base):
                           "oversize": 0})
         self.assertEqual(tools.run("source_grep", {"pattern": "houses"}), "sources/page.html#L1: We build houses.")
 
+    def test_a_symlink_loop_for_the_sources_folder_lists_nothing(self):
+        tools = self.tools()
+        shutil.rmtree((self.run / "sources"))
+        (self.run / "sources").symlink_to((self.run / "sources"))  # a symlink loop where the folder was
+        self.assertEqual(self.read(tools, "page.html", 1, 1), self.NOT_LISTED)
+
     def test_m25r_the_search_skips_a_page_it_cannot_read(self):  # 61 62 63
         self.list_source("locked.md", b"We build houses here too.\n")
         self.list_source("odd.md", b"We build houses there.\n")

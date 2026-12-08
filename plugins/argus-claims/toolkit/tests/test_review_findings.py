@@ -526,6 +526,20 @@ class R2_4_SourceTablePaths(unittest.TestCase):
             with self.assertRaises(ValueError):
                 L.load_run_sources(run)
 
+    def test_a_symlink_loop_fails_as_a_read_does(self):
+    # a symlink loop: Python 3.12's Path.resolve() raised RuntimeError on it, which nothing caught
+        with tempfile.TemporaryDirectory() as t:
+            run = pathlib.Path(t) / "run"
+            (run / "sources").mkdir(parents=True)
+            (run / "sources" / "loop.md").symlink_to(run / "sources" / "loop.md")
+            (run / "claims.md").write_text("| https://ex.com/a | sources/loop.md |\n", encoding="utf-8")
+            with self.assertRaises(OSError):
+                L.load_run_sources(run)
+            shutil.rmtree((run / "sources"))
+            (run / "sources").symlink_to((run / "sources"))  # a symlink loop where the folder was
+            with self.assertRaises(OSError):
+                L.load_run_sources(run)
+
 
 class R2_5_RemainingRefs(unittest.TestCase):
     def test_a_side_also_in_refs_is_listed_once(self):

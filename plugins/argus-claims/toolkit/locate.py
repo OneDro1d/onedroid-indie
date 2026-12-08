@@ -17,6 +17,7 @@ Stdlib only. Nothing here judges a claim.
 import bisect
 import fnmatch
 import html as htmllib
+import os
 import pathlib
 import re
 
@@ -265,11 +266,18 @@ def source_table(claims_md):
     return rows
 
 
+def real(path):
+    """path with every link followed, as Path.resolve() gives it from Python 3.13: a symlink loop is left as it is
+    named, for the stat or read after it to fail with OSError. Python 3.12's resolve() raises RuntimeError there,
+    which no caller expects."""
+    return pathlib.Path(os.path.realpath(path))
+
+
 def load_run_sources(run_dir, domain=None, rules=()):
     d = pathlib.Path(run_dir)
-    folder, out = (d / "sources").resolve(), []
+    folder, out = real(d / "sources"), []
     for url, fname in source_table(d / "claims.md"):
-        path = (folder / fname).resolve()
+        path = real(folder / fname)
         if folder not in path.parents:
             raise ValueError(f"claims.md: {fname!r} is outside sources/")
         out.append((url, Source(fname, path.read_text(encoding="utf-8", errors="replace"), domain, rules)))

@@ -263,14 +263,14 @@ def _listed_sources(run):
     """[(name, file)] of the files sources.sha256 lists, in its order, each a plain name inside sources/, as
     corpus.build reads them . Nothing else under the run is ever a source tool's."""
     run = pathlib.Path(run)
-    folder = (run / "sources").resolve()
+    folder = C.L.real(run / "sources")
     out = []
     for _digest, name in C._listed(run):
         try:
-            path = (folder / name).resolve()
+            path = C.L.real(folder / name)
             if str(path) == f"{folder}/{name}" and path.is_file():
                 out.append((name, path))
-        except (OSError, RuntimeError, ValueError):  # RuntimeError: a symlink loop on 3.12 (OSError from 3.13)
+        except (OSError, ValueError):
             continue
     return out
 

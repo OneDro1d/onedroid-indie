@@ -907,7 +907,7 @@ def pages(run):
     for digest, name in listed:
         # spec: read as: two listed files with one sha256 (two URLs, the same bytes) give the first listed name
         names.setdefault(digest, name)
-    folder = (run / "sources").resolve()
+    folder = L.real(run / "sources")
     out, seen = [], set()
     for source in sources if isinstance(sources, list) else []:
         url = F.source_key(source)  # a file source's key is file:// and its path
@@ -919,7 +919,7 @@ def pages(run):
             continue
         seen.add(url)
         name = names[digest]
-        path = (folder / name).resolve()
+        path = L.real(folder / name)
         if str(path) != f"{folder}/{name}" or not path.is_file():
             raise Refusal("SOURCE_MISSING", f"sources/{name}")
         data = path.read_bytes()
