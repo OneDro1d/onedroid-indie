@@ -271,12 +271,18 @@ func loadReportSources(runDir string) []string {
 		return nil
 	}
 	var out []string
+	seen := map[string]int{} // a file is named by its base name only; a repeat is numbered, never shown its folder
 	for _, e := range entries {
 		switch {
 		case e["url"] != "":
 			out = append(out, e["url"])
 		case e["file"] != "":
-			out = append(out, filepath.Base(e["file"]))
+			base := filepath.Base(e["file"])
+			seen[base]++
+			if seen[base] > 1 {
+				base = fmt.Sprintf("%s #%d", base, seen[base])
+			}
+			out = append(out, base)
 		}
 	}
 	return out

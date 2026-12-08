@@ -1129,14 +1129,14 @@ observed again to confirm it. The witness step prints this before it sends anyth
 pages and one `page.live`, it printed: `page observations (match.text, page.live): 3 page(s) x 5 credits each (price
 list); each fresh observation is charged and a reused one costs 0, so they add 0 to 20 credits (a page.live counts
 twice: a page that is gone is observed again to confirm it)` (`internal/cli/auditselect.go:174`,
-`internal/cli/auditwitness.go:795`, `:827`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
+`internal/cli/auditwitness.go:853`, `:856`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
 `TestAuditWitnessSendsOnlyTheSelectedClaims` (`internal/cli/auditselect_test.go`).
 
 The ceiling is held against the claims and the page observations together: the claims' estimate plus the most the
 observations can cost. The same test printed `held against the ceiling: 28 + at most 20 for page observations = 48
 credits (ceiling 300)`, and with a ceiling of 47 it sent nothing and said `the estimate, 48 credits (28 for the claims +
-at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:829`,
-`:832`; `TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything`, `internal/cli/auditwitness_test.go:1219`).
+at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:856`,
+`:859`; `TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything`, `internal/cli/auditwitness_test.go:1219`).
 
 The default `--max-credits` is 330 (`internal/cli/auditcmd.go:47`): the default 25 claims, each with a quote check and a
 judged claim, at their least cost (25 x 13 = 325), plus the one page observation of a page checked by URL (5). So a
@@ -1185,8 +1185,8 @@ under it.
   (`quote.in-source`, 1 credit), as any claim's are; a part's words are not (`internal/cli/auditwitness.go:787`).
 - **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
-  parts (`internal/cli/auditreport.go:307`, `:387`, `:452`, `internal/cli/auditselect.go:192`). A claim that was not
-  split shows its "split:" reason (`auditreport.go:433`).
+  parts (`internal/cli/auditreport.go:409`, `topClaims` at `:531`, `rankingSawParent` at
+  `internal/cli/auditselect.go:195`). A claim that was not split shows its "split:" reason (`auditreport.go:455`).
 - **`register.jsonl`.** A split claim's row has `children` (its part ids) and, when NO EVIDENCE PUBLISHED, `not_shown`;
   a part's row has `parent`. The three fields are optional and were added within `register@1`, which only adds to it
   (`register.py:35`, `:51`, `:336`; CHANGELOG.md, v0.6.0).
@@ -1195,8 +1195,8 @@ Limits of 3a:
 - **It reads words, not meaning.** A split is refused when a word is lost; a split that keeps every word and still
   changes the sense is not caught. A refusal costs nothing but the split: the claim is checked whole.
 - **The cost line printed before the run counts claims up to the `--max` limit, not their parts**
-  (`internal/cli/auditselect.go:152` to `:164`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
-  is over `--max-credits` (`auditwitness.go:805`, `:818`). One splitter launch is made for each shard of up to 100
+  (`internal/cli/auditselect.go:157` to `:191`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
+  is over `--max-credits` (`auditwitness.go:847`, `:859`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:38`).
 
 3b. **Your questions** (`onedroid audit <url|file> --questions FILE`). The file is UTF-8 text, one question to a line;
@@ -1291,7 +1291,7 @@ information, or information I am legally allowed to publish." every time. A loca
 
 **From another agent or a script.** Any program that can run a command can start a check. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
-   `internal/cli/auditcmd.go:472`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
+   `internal/cli/auditcmd.go:554`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
    `~/.valor`: `Home`, `internal/recorder/store.go:39`), so another user or another `VALOR_HOME` needs its own. With none
    on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
    read, to print the cost). `--public` needs a terminal every time, so a run without one makes private records only.
@@ -1304,7 +1304,7 @@ information, or information I am legally allowed to publish." every time. A loca
    (`internal/cli/notatty_test.go`).
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
    the file (`remoteKey`, `internal/cli/claimsremote.go:76`), on an account with enough credits. `onedroid audit witness`
-   refuses without one (`internal/cli/auditwitness.go:635`). Nothing looks for the key before Claude Code starts, so a
+   refuses without one (`internal/cli/auditwitness.go:683`). Nothing looks for the key before Claude Code starts, so a
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.
@@ -1314,7 +1314,7 @@ information, or information I am legally allowed to publish." every time. A loca
    runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
    Claude login or API key, whichever agent called it: the caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`; `claudeCommand`,
-   `internal/cli/auditcmd.go:420`). A run without it and without a terminal has not been
+   `internal/cli/auditcmd.go:490`). A run without it and without a terminal has not been
    tested with a real check.
 
 The first real run, on https://onedroid.ai/privacy (30 Nov 2026, witness step and report):
@@ -2157,7 +2157,7 @@ or a private instance's key from its operator, given with the instance's address
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
 `privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:262`
 (which keys are stored), `:279-317` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
-`internal/cli/auditwitness.go:694`,
+`internal/cli/auditwitness.go:681` and `:704` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:167` and `:181-197` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
 `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
