@@ -99,8 +99,8 @@ class Snapshot:
 
     def _path(self, root, rel):
         """The file under <run>/<root>, or None unless the reference names it plainly and stays inside."""
-        base = (self.run / root).resolve()
-        path = (base / rel).resolve()
+        base = L.real(self.run / root)
+        path = L.real(base / rel)
         return path if base in path.parents and str(path) == f"{base}/{rel}" else None
 
     def source(self, rel):

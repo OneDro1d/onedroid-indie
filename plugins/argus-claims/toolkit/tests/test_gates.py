@@ -153,6 +153,22 @@ class References(Base):
         (run / "repo" / "link.md").symlink_to(secret)
         self.assertEqual(G.Snapshot(run).check_ref({"ref": "repo/link.md#L1", "quote": "secret words"}), "bad-form")
 
+    def test_a_symlink_loop_is_no_such_file(self):
+    # a symlink loop: Python 3.12's Path.resolve() raised RuntimeError on it, which nothing caught
+        run = self.run_with()
+        for root in ("repo", "sources"):
+            with self.subTest(root=root):
+                (run / root / "loop.md").symlink_to(run / root / "loop.md")
+                self.assertEqual(G.Snapshot(run).check_ref({"ref": f"{root}/loop.md#L1", "quote": "x"}), "no-such-file")
+
+    def test_a_symlink_loop_for_a_folder_is_no_such_file(self):
+        run = self.run_with()
+        for root in ("repo", "sources"):
+            with self.subTest(root=root):
+                shutil.rmtree((run / root))
+                (run / root).symlink_to((run / root))  # a symlink loop where the folder was
+                self.assertEqual(G.Snapshot(run).check_ref({"ref": f"{root}/a.md#L1", "quote": "x"}), "no-such-file")
+
     def test_a_quote_may_cross_lines_and_ignores_html_and_whitespace(self):
         self.assertIsNone(self.reason({"ref": "sources/page.html#L1", "quote": "Acme & co ship weekly."}))
         self.assertIsNone(self.reason({"ref": "sources/site.md#L2-3", "quote": "second.\n   Acme"}))

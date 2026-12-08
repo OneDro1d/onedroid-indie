@@ -146,6 +146,11 @@ class RepoRead(Fixture):
         self.assertEqual(self.read("README.md", 5, 9), "repo_read: the file has 4 lines")
         self.assertNotIn("SECRET", self.read("SECRET-INJECTION.md"))
 
+    def test_a_symlink_loop_is_not_a_plain_path(self):
+    # a symlink loop: Python 3.12's Path.resolve() raised RuntimeError on it, which nothing caught
+        os.symlink("loop.md", self.run / "repo" / "loop.md")
+        self.assertEqual(self.read("loop.md"), "repo_read: not a plain path under repo/")
+
     def test_no_repository(self):
         os.rename(self.run / "repo", self.run / "elsewhere")
         self.assertEqual(self.read("README.md"), "repo_read: no repository for this run")
@@ -199,6 +204,11 @@ class RepoGrep(Fixture):
         self.assertEqual({rel for rel, _, _ in self.hits(self.grep("e", "docs/*"))},
                          {"docs/guide.md", "docs/deep/notes.md"})  # * crosses folders
         self.assertEqual(self.grep("e", "nothing/*"), "repo_grep: no match")
+
+    def test_a_symlink_loop_is_skipped(self):
+    # a symlink loop: Python 3.12's Path.resolve() raised RuntimeError on it, which failed the whole search
+        os.symlink("loop.md", self.run / "repo" / "loop.md")
+        self.assertEqual(self.hits(self.grep("hello")), [("src/main.go", 4, 'println("hello world")')])
 
     def test_a_binary_file_is_skipped(self):
         self.assertNotIn("bin.dat", self.grep("MIT"))

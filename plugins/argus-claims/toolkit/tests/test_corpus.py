@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import shutil
 import tempfile
 import unittest
 
@@ -224,6 +225,21 @@ class Refusals(Fixture):
         (self.run / "elsewhere.html").write_bytes(HTML)
         (self.run / "sources" / "a.html").symlink_to(self.run / "elsewhere.html")
         self.assert_refused("SOURCE_MISSING", "a.html")
+
+
+    def test_a_symlink_loop(self):
+        # a symlink loop: Python 3.12's Path.resolve() raised RuntimeError on it, which nothing caught
+        (self.run / "sources" / "a.html").unlink()
+        (self.run / "sources" / "a.html").symlink_to(self.run / "sources" / "a.html")
+        self.assert_refused("SOURCE_MISSING", "a.html")
+
+
+    def test_a_symlink_loop_for_the_folder(self):
+        shutil.rmtree((self.run / "sources"))
+        (self.run / "sources").symlink_to((self.run / "sources"))  # a symlink loop where the folder was
+        with self.assertRaises(C.Refused) as e:
+            C.build(self.run)
+        self.assertEqual(e.exception.code, "SOURCE_MISSING")
 
 
 if __name__ == "__main__":
