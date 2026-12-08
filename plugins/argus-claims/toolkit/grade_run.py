@@ -54,6 +54,7 @@ RANKS = ("key", "permanent", "incomplete", "budget", "retry")  # when several ca
 PERMANENT_CODES = ("INVALID_REQUEST", "NOT_FOUND", "REQUEST_TOO_LARGE", "BILLING")  # 3c-14: a retry can't fix them
 CORPUS_LIMIT = 600000  # tokens (D-23, 3c-10)
 WHY = {"PASS_INCOMPLETE": "VR-04 after the retry", "TURN_LIMIT": "over its turn limit"}
+TOKEN = re.compile(r"[A-Za-z0-9._-]{8,128}")  # a regrade token, as `onedroid audit resume --regrade-ended` mints it
 CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")  # a transport code as text; anything else is TRANSPORT_ERROR
 
 
@@ -178,7 +179,11 @@ def _blocks(run, ids):
 
 def _attempt_ok(a):
     # "followed_up": true only on an `ok` ending after the session door's follow-up (amended 26 Nov)
-    return (isinstance(a, dict) and set(a) <= {"attempt", "outcome", "code", "followed_up"}
+    # "superseded": the regrade token (`onedroid audit resume --regrade-ended`) that set the attempt aside; never a
+    # started attempt. The attempt stays in the ledger as history; _ending ignores it.
+    return (isinstance(a, dict) and set(a) <= {"attempt", "outcome", "code", "followed_up", "superseded"}
+            and ("superseded" not in a or (isinstance(a["superseded"], str) and TOKEN.fullmatch(a["superseded"])
+                                           and a["outcome"] != "started"))
             and {"attempt", "outcome"} <= set(a)
             and _number(a["attempt"]) and isinstance(a["attempt"], int) and a["attempt"] >= 1
             and a["outcome"] in OUTCOMES and isinstance(a.get("code", ""), str)
@@ -329,7 +334,7 @@ def append_calls(run, run_id, rows, once=False):
 
 def _ending(ledger, ids):
     """The cause a unit's own ledger already holds that fails the run (S-35: the retries are spent), else None."""
-    attempts = ledger["attempts"]
+    attempts = [a for a in ledger["attempts"] if "superseded" not in a]  # a regraded attempt is history only
     for a in attempts:
         if a["outcome"] == "incomplete":
             return WHY.get(a.get("code"), a.get("code") or "incomplete")
@@ -341,6 +346,23 @@ def _ending(ledger, ids):
     if len(ids) == 1 and any(a["outcome"] == "split" for a in attempts):
         return "cut off at max_tokens with one claim"
     return None
+
+
+def regrade_ended(run, ledgers, token):
+    """Set aside, for the regrade token, every attempt of each unit that has no rows, isn't split and whose ledger holds an
+    ending (_ending): the attempt gets "superseded": token and stays in the ledger, so _ending no longer sees it and the
+    unit is graded again; attempt numbers go on. A unit with rows, a split unit, a unit without an ending and an attempt
+    still `started` are not touched, and nothing is saved for them. Returns [(pass, unit)] of the units regraded. The
+    caller records the token as used."""
+    out = []
+    for (kind, unit), ledger in ledgers.items():
+        if "rows" in ledger or "into" in ledger or _ending(ledger, ledger["ids"]) is None:
+            continue
+        ledger["attempts"] = [a if "superseded" in a or a["outcome"] == "started" else dict(a, superseded=token)
+                              for a in ledger["attempts"]]
+        _save_ledger(run, kind, unit, ledger)
+        out.append((kind, unit))
+    return out
 
 
 class _Run:

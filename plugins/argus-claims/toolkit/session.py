@@ -369,6 +369,40 @@ def task_text(run, kind, unit, attempt, token):
                               batch=R.batch_text(_pairs(claims, ids), RUN._blocks(run, ids)))
 
 
+def regrade_token(run):
+    """The "regrade_token" of <runs folder>/<run id>.onedroid.json, which `onedroid audit resume --regrade-ended` writes
+    for one resume (and removes when it ends), or None: no file, not JSON, no token or one that isn't a token."""
+    path = pathlib.Path(run).resolve()
+    path = path.parent / f"{path.name}.onedroid.json"
+    try:
+        value = JL.loads(path.read_text(encoding="utf-8")).get("regrade_token")
+    except (OSError, ValueError, RecursionError, AttributeError):
+        return None
+    return value if isinstance(value, str) and RUN.TOKEN.fullmatch(value) else None
+
+
+def _regrade_record(run):
+    """RUN/regrade.json: {"used": [{"token", "at", "units"}]}, every token that has been used. A token is single-use:
+    a later resume that finds it still in the settings file regrades nothing."""
+    try:
+        used = JL.loads((pathlib.Path(run) / "regrade.json").read_text(encoding="utf-8"))["used"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return []
+    return used if isinstance(used, list) else []
+
+
+def apply_regrade(run, ledgers, now):
+    """Under the session lock, before grade next picks a unit: a token in the settings that no resume has used yet sets
+    the ended units' attempts aside (grade_run.regrade_ended) and is recorded as used, whether or not a unit qualified, so
+    the same token never regrades twice. The ledgers are changed in place."""
+    token = regrade_token(run)
+    if token is None or any(isinstance(u, dict) and u.get("token") == token for u in _regrade_record(run)):
+        return
+    units = RUN.regrade_ended(run, ledgers, token)
+    used = _regrade_record(run) + [{"token": token, "at": now, "units": [f"{k} {u}" for k, u in units]}]
+    _write(pathlib.Path(run), pathlib.Path(run) / "regrade.json", RUN._dump({"used": used}) + b"\n")
+
+
 def grade_next(run_arg, kind):
     """: the first unit of `kind`, in unit order, with no rows, no ending and no live lease, taken on a new lease.
     Returns the line to print."""
@@ -387,6 +421,7 @@ def grade_next(run_arg, kind):
     settle = go_ahead(run, ids, claims, _tools, meta["run_id"])
     with T._held(run, "session"):
         ledgers, now = settle()
+        apply_regrade(run, ledgers, now)  # `onedroid audit resume --regrade-ended`: once for each token
         mine = [(unit, ledger) for k, unit, ledger in _leaves(ledgers) if k == kind]
         pick = next(((unit, ledger) for unit, ledger in mine if "rows" not in ledger
                      and RUN._ending(ledger, ledger["ids"]) is None and _started(ledger) is None), None)
