@@ -426,7 +426,7 @@ func TestAuditWitnessChecksASavedWebPageOnlyAJudgementCites(t *testing.T) {
 			t.Fatalf("the estimate charges the page check:\n%s", e.stdout.String())
 		}
 		if n := len(f.checksOf("page.live")); n != 0 {
-			t.Fatalf("a claim found in a local file fetches no address: %d page.live calls", n)
+			t.Fatalf("a claim found in a local file fetches no unsaved address: %d page.live calls", n)
 		}
 		indexObs := obsOf("https://example.com/")
 		for _, statement := range []string{"We ship every Friday.", "There is no free trial."} {
@@ -504,7 +504,9 @@ func TestAuditWitnessChecksASavedWebPageOnlyAJudgementCites(t *testing.T) {
 		e.disproveC3(t, `{"ref":"https://example.com/changelog#200","quote":"x"}`)
 		e.witness(t)
 		l := lineFor(e.lines(t), "C-003", "judge.supports", 0)
-		if l == nil || l.Outcome != "" || !strings.Contains(l.Note, "a claim found in a local file fetches no address") ||
+		// trilix e13e99ed/4ba34df7: never "fetches no address", since a saved source page it cites is checked live
+		if l == nil || l.Outcome != "" || !strings.Contains(l.Note, "the run saved no copy of it, and a claim found in a local file never fetches an unsaved address") ||
+			strings.Contains(l.Note, "fetches no address") ||
 			!strings.Contains(l.Note, "https://example.com/changelog") || strings.Contains(l.Note, "did not find it live") {
 			t.Fatalf("C-003's line: %+v", l)
 		}
