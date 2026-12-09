@@ -367,8 +367,15 @@ def cmd_split_accept(a):
 
 
 def cmd_holdout_draw(a):
-    """: the drawn ids on a holdout lease, and the holdout agent's task (or,, its header)."""
+    """: the drawn ids in parts, each on a lease with its holdout agent's task (or,, its header)."""
     line = _stage("holdout draw", lambda _argv: session.holdout_draw(a.run), None)
+    print(json.dumps(_shown(line, a.header_only)))
+    return 0
+
+
+def cmd_holdout_replace(a):
+    """A part with no valid answer, replaced once by one part per claim, each on a lease with its task (or header)."""
+    line = _stage("holdout replace", lambda _argv: session.holdout_replace(a.run, a.part), None)
     print(json.dumps(_shown(line, a.header_only)))
     return 0
 
@@ -406,8 +413,8 @@ def cmd_revise_accept(a):
 
 
 def cmd_holdout_accept(a):
-    """: the holdout's report, checked, into holdout.jsonl."""
-    print(json.dumps(_stage("holdout accept", lambda _argv: session.holdout_accept(a.run, a.report), None)))
+    """: a holdout part's report, checked and kept; the last part kept writes holdout.jsonl."""
+    print(json.dumps(_stage("holdout accept", lambda _argv: session.holdout_accept(a.run, a.part, a.report), None)))
     return 0
 
 
@@ -631,14 +638,21 @@ def parser():
     p.set_defaults(func=cmd_select)
     p = sub.add_parser("holdout", help="the session door's holdout, drawn after both passes")
     holdout = p.add_subparsers(dest="holdout_command", required=True)
-    p = holdout.add_parser("draw", help="draw the holdout's ids on a lease and print its task")
+    p = holdout.add_parser("draw", help="draw the holdout's ids in parts, each on a lease, and print each part's task")
     p.add_argument("run")
     p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
     p.set_defaults(func=cmd_holdout_draw)
-    p = holdout.add_parser("accept", help="check the holdout's report and write holdout.jsonl")
+    p = holdout.add_parser("accept", help="check a holdout part's report and keep it; the last part kept writes "
+                                          "holdout.jsonl")
     p.add_argument("run")
+    p.add_argument("part", help="the part, as part= in its task line (h1, h2, ...)")
     p.add_argument("report", help='a JSON file: {"rows": [{"id", "prove": [...], "disprove": [...]}]}')
     p.set_defaults(func=cmd_holdout_accept)
+    p = holdout.add_parser("replace", help="replace a part with no valid answer, once, by one part per claim")
+    p.add_argument("run")
+    p.add_argument("part", help="the part, as part= in its task line")
+    p.add_argument("--header-only", action="store_true", help=HEADER_HELP)
+    p.set_defaults(func=cmd_holdout_replace)
     p = sub.add_parser("askback", help="the breaker: the second question each witness answer gets")
     asks = p.add_subparsers(dest="askback_command", required=True)
     p = asks.add_parser("ask", help="draw, ask a model of another maker through OpenRouter (OPENROUTER_API_KEY), "

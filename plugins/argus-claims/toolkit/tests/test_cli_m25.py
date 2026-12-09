@@ -85,11 +85,13 @@ class MutationTwentyFive(unittest.TestCase):
         self.has(lists, "accept assemble the shards' proposals into claims.jsonl, claims.md and the rejects")
         self.has(help_of("list", "accept"), 'proposals a JSON file: {"<shard>": {"new": [...], "reworded": [...]}}')
         holdout = help_of("holdout")
-        self.has(holdout, "{draw,accept}")
-        self.has(holdout, "draw draw the holdout's ids on a lease and print its task")
-        self.has(holdout, "accept check the holdout's report and write holdout.jsonl")
+        self.has(holdout, "{draw,accept,replace}")
+        self.has(holdout, "draw draw the holdout's ids in parts, each on a lease, and print each part's task")
+        self.has(holdout, "accept check a holdout part's report and keep it; the last part kept writes holdout.jsonl")
+        self.has(holdout, "replace replace a part with no valid answer, once, by one part per claim")
         self.has(help_of("holdout", "accept"),
                  'report a JSON file: {"rows": [{"id", "prove": [...], "disprove": [...]}]}')
+        self.has(help_of("holdout", "accept"), "part the part, as part= in its task line (h1, h2, ...)")
         grade = help_of("grade")
         self.has(grade, "{run,next,accept,launched,finish}")  # + launched
         self.has(grade, "next the session door: take the next unit of a pass on a lease and print its task")
@@ -152,7 +154,9 @@ class MutationTwentyFive(unittest.TestCase):
                  ("list next", ["list", "next", run], {"session.list_next": boom}),
                  ("list accept", ["list", "accept", run, self.root / "p.json"], {"session.list_accept": boom}),
                  ("holdout draw", ["holdout", "draw", run], {"session.holdout_draw": boom}),
-                 ("holdout accept", ["holdout", "accept", run, self.root / "r.json"], {"session.holdout_accept": boom})]
+                 ("holdout accept", ["holdout", "accept", run, "h1", self.root / "r.json"],
+                  {"session.holdout_accept": boom}),
+                 ("holdout replace", ["holdout", "replace", run, "h1"], {"session.holdout_replace": boom})]
         for name, argv, patches in cases:
             with self.subTest(argv=argv[:2], patches=sorted(patches)):
                 with contextlib.ExitStack() as stack:

@@ -223,6 +223,7 @@ class Checks(Base):
         self.refused({**self.ids(self.task), "unit": "b002"}, gone)
         self.refused({**self.ids(self.task), "unit": "../prove/b001"}, gone)
         self.refused({**self.ids(self.task), "unit": "holdout"}, gone)
+        self.refused({**self.ids(self.task), "unit": "h1"}, gone)  # a holdout part's name with a grader's lease
         expires = self.lease()["expires_at"]
         with mock.patch.object(session, "_now", return_value=expires):
             self.refused(self.ids(self.task), gone)
@@ -268,11 +269,12 @@ class Checks(Base):
         import session
         token = "ab" * 16
         now = time.time()
-        session.write_lease(self.run, self.run / "leases" / "holdout.json",
-                            {"unit": "holdout", "attempt": 1, "token_sha256": session.token_sha256(token),
-                             "started_at": now, "renewed_at": now, "expires_at": now + 900, "tool_calls": 0,
-                             "followed_up": False, "recorded": []})
-        ids = {"run": str(self.run), "unit": "holdout", "lease": token}
+        for part in ("h1", "h3.2"):  # a part, and a single a replaced part was split into
+            session.write_lease(self.run, session.holdout_lease_path(self.run, part),
+                                {"unit": part, "attempt": 1, "token_sha256": session.token_sha256(token),
+                                 "started_at": now, "renewed_at": now, "expires_at": now + 900, "tool_calls": 0,
+                                 "followed_up": False, "recorded": []})
+        ids = {"run": str(self.run), "unit": "h3.2", "lease": token}
         for name, arguments in (("source_read", {"path": "page.html", "from": 1, "to": 1}),
                                 ("source_grep", {"pattern": "houses"}), ("repo_read", {"path": "README.md", "from": 1,
                                                                                        "to": 1}),
@@ -464,8 +466,8 @@ class MutationTwentyFive(Base):
     def test_m25_tools_list_exactly(self):  # 7 15 16 17 22 23 24 25 26 27
         api = {t["name"]: t for t in R.TOOLS + grade_tools.SOURCE_TOOLS}
         ids = {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
-               "unit": {"type": "string", "description": "Your unit, as unit= in your task line (holdout for the "
-                                                         "holdout)."},
+               "unit": {"type": "string", "description": "Your unit, as unit= in your task line (for the holdout, "
+                                                         "your part, as part= gives it)."},
                "lease": {"type": "string", "description": "Your lease token, as lease= in your task line."}}
         listed = self.rpc("tools/list")["result"]["tools"]
         self.assertEqual({t["name"] for t in listed}, set(api) | {"task"})  # review 16 S2: task has its own entry
@@ -613,7 +615,7 @@ class SourceToolsTwentyFive(Base):
     SENTENCE = " Every call also gives run, unit and lease exactly as your task line gives them."
     IDS = {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
            "unit": {"type": "string",
-                    "description": "Your unit, as unit= in your task line (holdout for the holdout)."},
+                    "description": "Your unit, as unit= in your task line (for the holdout, your part, as part= gives it)."},
            "lease": {"type": "string", "description": "Your lease token, as lease= in your task line."}}
     READ_RULE = "source_read: the input must be {path: text, from: whole number, to: whole number}"
     NOT_LISTED = "source_read: not a file sources.sha256 lists"
@@ -837,14 +839,14 @@ def deep_json(n):
 TASK_ENTRY = {  # exactly
     "name": "task",
     "description": "Return your whole task: the task line, then everything else the task holds. Call it first, with run, "
-                   "unit and lease exactly as your task line gives them: the holdout gives unit holdout, and a lister "
-                   "gives its shard as unit and none as lease.",
+                   "unit and lease exactly as your task line gives them: the holdout gives its part as unit, and a "
+                   "lister gives its shard as unit and none as lease.",
     "inputSchema": {"type": "object",
                     "properties": {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
                                    "unit": {"type": "string",
-                                            "description": "Your unit, as unit= in your task line: holdout for the "
-                                                           "holdout, and your shard, as shard= in your task line, for "
-                                                           "a lister."},
+                                            "description": "Your unit, as unit= in your task line: your part, as "
+                                                           "part= in your task line, for the holdout, and your shard, "
+                                                           "as shard= in your task line, for a lister."},
                                    "lease": {"type": "string", "description": "Your lease token, as lease= in your "
                                                                               "task line: none for a lister."}},
                     "required": ["run", "unit", "lease"],
@@ -909,8 +911,8 @@ class TaskTool(Base):
         self.assertEqual([t["name"] for t in tools][-1], "task")
         self.assertEqual(json.dumps(tools[-1], sort_keys=True), json.dumps(TASK_ENTRY, sort_keys=True))
         ids = {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
-               "unit": {"type": "string", "description": "Your unit, as unit= in your task line (holdout for the "
-                                                         "holdout)."},
+               "unit": {"type": "string", "description": "Your unit, as unit= in your task line (for the holdout, "
+                                                         "your part, as part= gives it)."},
                "lease": {"type": "string", "description": "Your lease token, as lease= in your task line."}}
         for tool, api in zip(tools[:5], R.TOOLS + grade_tools.SOURCE_TOOLS):  # step 2's entries, built here again
             with self.subTest(tool=api["name"]):
@@ -949,7 +951,23 @@ class TaskTool(Base):
         self.graded()
         default, flagged, _a, _b = self.twice(["holdout", "draw", self.run])
         default, flagged = json.loads(default), json.loads(flagged)
-        self.assertEqual(self.task_call("holdout", flagged["lease"]), (default["task"], False))
+        tasks = {p["part"]: p["task"] for p in default["parts"]}
+        for part in flagged["parts"]:  # each part's task is its own, under its own lease
+            with self.subTest(part=part["part"]):
+                self.assertEqual(self.task_call(part["part"], part["lease"]), (tasks[part["part"]], False))
+        h1 = flagged["parts"][0]  # (under fixed() every part's token is the same)
+        self.assertEqual(self.task_call("holdout", h1["lease"]), (LEASE_GONE, True))  # the unit before parts
+        code, out, err = TS.run_cli(["holdout", "replace", self.run, "h1", "--header-only"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.task_call("h1", h1["lease"]), (LEASE_GONE, True))  # a replaced part's lease is void
+        singles = json.loads(out)["parts"]
+        for single in singles:
+            text, is_error = self.task_call(single["part"], single["lease"])
+            self.assertFalse(is_error, text)
+            self.assertEqual(text.split("\n", 1)[0], single["header"])
+        self.assertNotEqual(singles[0]["lease"], singles[1]["lease"])
+        for unit in ("h2", singles[1]["part"]):  # another part's lease is no lease
+            self.assertEqual(self.task_call(unit, singles[0]["lease"]), (LEASE_GONE, True))
 
     def test_s2_h_renews_without_counting_and_answers_past_the_limit(self):  # step 3
         import session
@@ -982,13 +1000,14 @@ class TaskTool(Base):
         self.assertEqual(call(self.server, "task", {**ids, "run": str(elsewhere)}), ("run outside the runs root", True))
         holdout_token = "ab" * 16
         now = time.time()
-        session.write_lease(self.run, self.run / "leases" / "holdout.json",
-                            {"unit": "holdout", "attempt": 1, "token_sha256": session.token_sha256(holdout_token),
+        session.write_lease(self.run, session.holdout_lease_path(self.run, "h1"),
+                            {"unit": "h1", "attempt": 1, "token_sha256": session.token_sha256(holdout_token),
                              "started_at": now, "renewed_at": now, "expires_at": now + 900, "tool_calls": 0,
                              "followed_up": False, "recorded": []})
         for label, unit, lease in (("a wrong token", "b001", "0" * 32), ("a b unit with the holdout's", "b001",
                                                                           holdout_token),
-                                   ("holdout with a grader's", "holdout", task["lease"]), ("x", "x", task["lease"]),
+                                   ("holdout with a grader's", "h1", task["lease"]), ("x", "x", task["lease"]),
+                                   ("the unit before parts", "holdout", holdout_token),
                                    ("s01", "s01", "none")):
             with self.subTest(label=label):
                 self.assertEqual(self.task_call(unit, lease), (LEASE_GONE, True))

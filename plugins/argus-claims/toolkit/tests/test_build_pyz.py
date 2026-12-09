@@ -24,7 +24,7 @@ SPEC_MODULES = {"claims_harness", "corpus", "fetch", "gate", "gates", "grade_req
                 "jsonlimit"}  # + the one JSON reader that refuses too-deep text by its own depth limit
 COMMANDS = (("init",), ("fetch",), ("check",), ("gates",), ("merge",), ("version",),  # step 1
             ("list", "next"), ("list", "accept"), ("grade", "next"), ("grade", "accept"),
-            ("grade", "finish"), ("holdout", "draw"), ("holdout", "accept"), ("tools", "serve"),
+            ("grade", "finish"), ("holdout", "draw"), ("holdout", "accept"), ("holdout", "replace"), ("tools", "serve"),
             ("plugin", "check"), ("plugin", "status"), ("grade", "launched"), ("rank", "next"), ("rank", "accept"), ("split", "next"), ("split", "accept"), ("select",),  # for step 3's
             ("askback", "ask"), ("askback", "draw"), ("askback", "accept"), ("revise", "draw"),
             ("revise", "accept"))  # D104 A
