@@ -18,6 +18,7 @@ import pathlib
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -47,6 +48,10 @@ CLAUDE_CODE_MIN = (2, 1, 271)  # SubagentHandback ; one constant for the hook an
 CLAUDE_CODE_TIMEOUT = 30  # seconds `<claude> --version` may take in plugin check
 DOORS = ("session", "service")
 AGENTS = {"argus-claims:prover": "prove", "argus-claims:disprover": "disprove"}
+KIND_AGENTS = {kind: agent for agent, kind in AGENTS.items()}
+# A sub-agent's id as Claude Code 2.1.336 gives it in the Agent tool's response, and names its transcript with
+# (agent-<id>.jsonl): "a" and 16 hex digits, as in claims-verification run a-20261209T121036
+AGENT_ID = re.compile(r"a[0-9a-f]{16}")
 AGENT_FILES = {"prove": "agents/prover.md", "disprove": "agents/disprover.md"}  # in the prompt hash
 # spec: read as: "## Run with the publisher, domain and pass" is one "name: value" line each, in that order
 TASK_FORMAT = ("ARGUS-CLAIMS-TASK run={run} pass={kind} unit={unit} attempt={attempt} lease={lease}\n\n"
@@ -423,6 +428,7 @@ def grade_next(run_arg, kind):
                                                 f"{k}")
     ids = [cid for cid, _ in claims]
     _units(run, ids)  # a broken ledger is refused before anything is written
+    end_stopped(run, ids)  # a grader stopped at its maxTurns, which no hook reports
     settle = go_ahead(run, ids, claims, _tools, meta["run_id"])
     with T._held(run, "session"):
         ledgers, now = settle()
@@ -832,6 +838,146 @@ def accept_from_hook(stdin_text):
     return Outcome(line)
 
 
+# a grader Claude Code stopped at its maxTurns ------------------------------------------------------------------------
+# Claude Code runs no SubagentStop hook for a sub-agent it stops at its maxTurns (claims-verification run
+# a-20261209T121036: prove b001 and b002.2 had 30 assistant messages, the last a tool call followed by its result, and
+# no hook entry, so their leases waited out LEASE_SECONDS). The launch record and the grader's own transcript show such
+# a stop; grade next and grade finish accept it as the hook would have (trilix, cb249d8a).
+
+def _launch_rows(run):
+    """The rows of private/launches.jsonl whose lines are whole JSON objects, in order; any other line counts for
+    nothing."""
+    path = pathlib.Path(run) / "private" / "launches.jsonl"
+    if not path.is_file():
+        return []
+    rows = []
+    for raw in path.read_bytes().split(b"\n")[:-1]:  # the last piece is "" or a torn line
+        try:
+            row = JL.loads(raw.decode("utf-8"))
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def grader_path(row):
+    """A launch row's grader transcript, derived when it is read, never taken as given: <the launching session's
+    transcript without .jsonl>/subagents/agent-<agent_id>.jsonl. None when agent_id isn't an agent id, the session's
+    transcript isn't an absolute .jsonl path, or the file is a symlink, isn't a regular file, or resolves outside that
+    folder."""
+    agent_id, parent = row.get("agent_id"), row.get("transcript_path")
+    if not isinstance(agent_id, str) or not AGENT_ID.fullmatch(agent_id):
+        return None
+    if not isinstance(parent, str) or not parent.endswith(".jsonl") or not os.path.isabs(parent):
+        return None
+    folder = pathlib.Path(parent[:-len(".jsonl")]) / "subagents"
+    path = folder / f"agent-{agent_id}.jsonl"
+    try:
+        mode = os.lstat(path).st_mode
+        inside = os.path.realpath(path) == os.path.join(os.path.realpath(folder), path.name)
+    except (OSError, ValueError):
+        return None
+    if stat.S_ISLNK(mode) or not stat.S_ISREG(mode) or not inside:
+        return None
+    return path
+
+
+def stopped_at_turn_limit(entries):
+    """(stopped, turns, why): whether the transcript is one Claude Code left when it stopped the grader at its maxTurns
+    (SESSION_TURNS, test_plugin pins the agents' to it): SESSION_TURNS or more distinct assistant messages, the last
+    entry of the conversation a user entry, and a result there for every tool call of the last assistant message.
+    Claude Code allows no further turn, so nothing more comes. Anything short of that is a grader still working."""
+    found, _any = messages(entries)
+    turns = len(found)
+    talk = [i for i, e in enumerate(entries) if e.get("type") in ("user", "assistant")]
+    if turns < SESSION_TURNS:
+        return False, turns, "still working"
+    if not talk or entries[talk[-1]].get("type") != "user":
+        return False, turns, "last entry assistant"
+    last_assistant = max(i for i in talk if entries[i].get("type") == "assistant")
+    last_mid = found[-1][0]
+    calls = {b.get("id") for e in entries if e.get("type") == "assistant" and isinstance(e.get("message"), dict)
+             and e["message"].get("id") == last_mid
+             for b in (_content(e) if isinstance(_content(e), list) else []) if isinstance(b, dict)
+             and b.get("type") == "tool_use"}
+    results = {b.get("tool_use_id") for e in entries[last_assistant + 1:] if e.get("type") == "user"
+               for b in (_content(e) if isinstance(_content(e), list) else []) if isinstance(b, dict)
+               and b.get("type") == "tool_result"}
+    if not calls or None in calls or not calls <= results:
+        return False, turns, "a tool result not yet written"
+    return True, turns, "stopped at its turn limit: the next grade next or grade finish ends it"
+
+
+def grader_state(run, kind, unit, n, rows, lease):
+    """(transcript path or None, why) for unit's started attempt n: the path only when its latest launch record names a
+    transcript that is this lease's (its task line gives this run, pass, unit and attempt, and its token is the lease's)
+    and shows the grader stopped at its turn limit. A read only."""
+    row = next((r for r in reversed(rows) if r.get("pass") == kind and r.get("unit") == unit
+                and r.get("attempt") == n), None)
+    if row is None:
+        return None, "no launch record"
+    path = grader_path(row)
+    read = read_transcript(path) if path is not None else None
+    if read is None:
+        return None, "no grader transcript to read"
+    _data, entries = read
+    m = task_line(entries)
+    if (m is None or pathlib.Path(m["run"]) != pathlib.Path(run).resolve() or m["kind"] != kind or m["unit"] != unit
+            or int(m["attempt"]) != n or not isinstance(lease, dict)
+            or lease.get("token_sha256") != token_sha256(m["lease"])):
+        return None, "its transcript isn't this lease's"
+    stopped, turns, why = stopped_at_turn_limit(entries)
+    return (path if stopped else None), f"{turns} turns, {why}"
+
+
+def end_stopped(run, ids):
+    """Before grade next and grade finish settle the units, outside the session lock as the hook is: each started
+    attempt whose grader Claude Code stopped at its maxTurns is accepted as the SubagentStop hook would have accepted
+    it, so its unit splits (or, one claim, ends TURN_LIMIT) at once instead of waiting out its lease. accept_from_hook
+    checks the lease again under the lock, so a stop already accepted writes nothing more. A fault leaves the lease to
+    run out, as before."""
+    run = pathlib.Path(run)
+    rows = _launch_rows(run)
+    if not rows:
+        return
+    for kind, unit, ledger in _leaves(_units(run, ids)):
+        n = _started(ledger)
+        lease = read_lease(_lease_path(run, kind, unit)) if n is not None else None
+        if lease is None or lease.get("attempt") != n:
+            continue
+        path, _why = grader_state(run, kind, unit, n, rows, lease)
+        if path is None:
+            continue
+        try:
+            accept_from_hook(json.dumps({"agent_type": KIND_AGENTS[kind], "agent_transcript_path": str(path)}))
+        except (OSError, ValueError):
+            continue
+
+
+def open_leases(run):
+    """plugin status's "leases": one line for each lease whose unit's ledger has that attempt started, saying why it
+    is still open. A read only: it reads the lease and ledger files as they are (grade_run.units may save a ledger)."""
+    run = pathlib.Path(run)
+    rows = _launch_rows(run)
+    lines = []
+    for kind in RUN.KINDS:
+        folder = run / "leases" / kind
+        for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+            unit, lease = path.stem, read_lease(path)
+            try:
+                ledger = JL.loads((run / "grade" / kind / f"{unit}.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError, RecursionError):
+                continue
+            attempts = ledger.get("attempts") if isinstance(ledger, dict) else None
+            n = lease.get("attempt") if isinstance(lease, dict) else None
+            if not isinstance(attempts, list) or {"attempt": n, "outcome": "started"} not in attempts:
+                continue
+            _path, why = grader_state(run, kind, unit, n, rows, lease)
+            lines.append(f"{kind} {unit}: lease open, {why}")
+    return lines
+
+
 # grade finish -------------------------------------------------------------------------------------------------------
 
 def grade_finish(run_arg):
@@ -842,6 +988,7 @@ def grade_finish(run_arg):
     _corpus, claims, _tools, _meta, _models, _blocks = grading_inputs(run)
     ids = [cid for cid, _ in claims]
     _units(run, ids)
+    end_stopped(run, ids)  # a grader stopped at its maxTurns, which no hook reports
     settle = go_ahead(run, ids, claims, _tools, meta["run_id"])
     with T._held(run, "session"):
         ledgers, _now_ = settle()
@@ -1478,7 +1625,15 @@ def plugin_status(run_arg):
         step = "holdout"
     else:
         step = "gates"
-    return {"next": step, "previous_run": meta.get("previous_run")}
+    status = {"next": step, "previous_run": meta.get("previous_run")}
+    if step == "grade":
+        try:  # why each open lease is still open, read off its launch record and its grader's transcript
+            leases = open_leases(run)
+        except (OSError, ValueError):
+            leases = []
+        if leases:
+            status["leases"] = leases
+    return status
 
 
 def check_left(run, meta):
@@ -1618,7 +1773,10 @@ def launched_from_hook(stdin_text):
            "agent_type": agent_type, "agent_id": _text(response.get("agentId")), "status": _text(response.get("status")),
            "model_requested": R.MODEL, "model_resolved": resolved if isinstance(resolved, str) else "unknown",
            "model_param": _text(tool_input.get("model")), "effort_param": _text(tool_input.get("effort")),
-           "launched_at": RUN._now()}
+           "launched_at": RUN._now(),
+           # the launching session's transcript: with agent_id it names the grader's own (grader_path), the one record
+           # of a grader Claude Code stops at its maxTurns, since it runs no SubagentStop hook for that stop
+           "transcript_path": _text(hook_input.get("transcript_path"))}
     path = run / "private" / "launches.jsonl"
     with T._held(run, "launches"):
         # spec: step 4 read as: only a text tool_use_id can repeat one; a row whose id is null is never a

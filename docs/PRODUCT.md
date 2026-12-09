@@ -1131,7 +1131,11 @@ Claude Code, so update Claude Code first, and the command says so. A unit of mor
 of turns (Claude Code stops it at the agents' `maxTurns`, 30, the toolkit's `SESSION_TURNS`) does not end: it is split
 into halves, as a unit cut off at max_tokens is, and the halves are graded in its place, each claim once; its ledger
 records the attempt as `split`, code `TURN_LIMIT`, and names the halves in `into` (`session.py` `accept_from_hook`,
-`grade_run.py` `_result`). So only a unit of one claim ends over its turn limit. Rule S-35 (`_ending`, `plugins/argus-claims/toolkit/grade_run.py`) then fails the run on every resume before
+`grade_run.py` `_result`). Claude Code runs no `SubagentStop` hook for a grader it stops at its `maxTurns`, so the
+next `grade next` or `grade finish` finds that stop itself: the grader's launch record (`private/launches.jsonl`)
+names its transcript, which then holds at least 30 turns, ends with the results of its last tool calls, and belongs to the
+unit's current lease (`session.py` `end_stopped`); `plugin status` says why each lease is still open.
+So only a unit of one claim ends over its turn limit. Rule S-35 (`_ending`, `plugins/argus-claims/toolkit/grade_run.py`) then fails the run on every resume before
 anything is sent, so one slip by the grading model lost the run. The exit-4 message now names the flag.
 - Without the flag a resume is as it was: the same exit 4, nothing sent, the ledgers unchanged.
 - With it, the command lists the units that ended and says what grading them again costs (it covers only those units:
