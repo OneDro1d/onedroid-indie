@@ -230,8 +230,9 @@ def _answer_items(shard, answer, ids, asked=0):
     """The shard's ranking, checked: every id of the shard once, a label and a reason each, and, when `asked` questions
     were given, the numbers (1 to asked) of the questions each claim answers, as "answers". RANKING_INVALID otherwise.
     Returns (items, dropped). An item may carry a key the format has not ("kind_note": null, or "answers" when no
-    question was asked): a ranker of a long shard sometimes adds one to a single item, and refusing the shard for it
-    stopped a whole run twice (a-20261209T085355, 416 claims). Such a key is never read and never written to
+    question was asked): a ranker of a long shard sometimes adds one to a single item, and refusing the shard for it,
+    on the first answer and on the retry, stopped a whole run (a-20261209T085355, 416 claims). Such a key is never read
+    and never written to
     ranking.json; `dropped` counts them, so the run's line says it happened."""
     def bad(detail):
         return S.Refusal("RANKING_INVALID", f"{shard}: {detail}")
