@@ -664,6 +664,27 @@ class Hook(Base):
         self.assertEqual(self.ledger("prove", "b002")["attempts"],
                          [{"attempt": 1, "outcome": "incomplete", "code": "TURN_LIMIT"}])
 
+    def test_a_grader_stopped_at_its_max_turns_ends_over_its_turn_limit(self):
+        # The agents' maxTurns is SESSION_TURNS, so Claude Code stops a grader that is still working after exactly
+        # that many turns, its last message a tool call and no handback. That is the turn limit, not an answer to
+        # follow up: a stopped grader can't take a follow-up, so asking for one left the attempt open until its lease
+        # ran out (run a-20261209T085355, prove b002: LEASE_EXPIRED twice, the same 15 claims each time).
+        import session
+        task = self.next()
+        t = Transcript(task["task"])
+        for _ in range(session.SESSION_TURNS):
+            t.tool_turn()
+        self.assertOutcome(self.accept(t), "INCOMPLETE TURN_LIMIT")
+        self.assertEqual(self.ledger("prove", "b001")["attempts"],
+                         [{"attempt": 1, "outcome": "incomplete", "code": "TURN_LIMIT"}])
+
+    def test_the_agents_max_turns_is_the_session_turn_limit(self):
+        # The test above holds only while the two limits are the same number.
+        import session
+        for agent in ("prover", "disprover"):
+            text = (TOOLKIT.parent / "agents" / f"{agent}.md").read_text(encoding="utf-8")
+            self.assertIn(f"\nmaxTurns: {session.SESSION_TURNS}\n", text, agent)
+
     def test_2_17_step_6_the_turn_limit_keeps_a_kept_answer(self):  # step 6 (QA, 11 Nov, #5)
         import session
         task = self.next()

@@ -657,6 +657,13 @@ def decide(kind, entries, text, unit, batch, pairs, texts, tools, lease, turns):
     lines, rows, g3, clean = check_report(kind, text, unit, batch, pairs, texts, tools)  # steps 7, 8
     if not lines:
         return "ACCEPTED", None, rows, None, ("ok", None), None, True
+    if turns >= SESSION_TURNS and not lease.get("followed_up"):
+        # The agents' maxTurns is SESSION_TURNS, so Claude Code has stopped this grader: it can't take a follow-up, and
+        # asking for one left the attempt open until its lease ran out (LEASE_EXPIRED, retried whole with the same
+        # claims). A VR-04-clean answer is stored as a follow-up's would be; anything else is the turn limit.
+        if clean:
+            return "ACCEPTED", None, rows, g3, ("ok", None), None, True
+        return "INCOMPLETE TURN_LIMIT", None, None, None, ("incomplete", "TURN_LIMIT"), None, False
     if not lease.get("followed_up"):  # the one follow-up; a VR-04-clean answer becomes the lease's kept
         # spec: step 9 read as: an answer with a wrong unit or another key isn't VR-04-clean, so never kept
         return "FOLLOW_UP", LOOP.follow_up_text(lines), None, None, None, (rows if clean else kept), False
