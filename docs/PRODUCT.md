@@ -1112,7 +1112,9 @@ source (`kinds`, in the order of the sources; a file that holds only `kind` is o
 that depends on the kind is applied to each source. Its `kind` is `file` when any source is a file, so an older onedroid,
 which reads `kind` alone, applies the file rule to the whole run. A page is compared with its live copy (`match.text`)
 and what it cites is fetched (`page.live`). A local file's text is redacted before it is sent and nothing it cites is
-fetched, also for a claim found in a file and in a page. An address whose host and path appear in a local file, as
+fetched, also for a claim found in a file and in a page, except a saved page given as a source, which is compared with
+its live copy as every page source is, even when a local file names its address: the person gave it as a source. Any
+other address whose host and path appear in a local file, as
 saved (a link's `href` included) or as its text, is never fetched, whichever claim cites it (a prove ref or a disprove
 side); the scheme, query, `#` part and a trailing `/` are not compared, and the host matches in any case. A judgement
 whose only evidence was such an address says it was withheld. The estimate counts one page observation for each saved

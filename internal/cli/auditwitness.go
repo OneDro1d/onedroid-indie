@@ -1287,7 +1287,7 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 					why = append(why, "withheld: a local file of this run names this address ("+cutRunes(m[1], 80)+"), so it is never sent to be fetched")
 				} else if !r.mayFetch(c) {
 					// no page.live was planned for it (the file rule), so no page check can have failed
-					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+": a claim found in a local file fetches no address, and the run saved no copy of it")
+					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+": the run saved no copy of it, and a claim found in a local file never fetches an unsaved address")
 				} else {
 					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+" (its page check did not find it live)")
 				}
