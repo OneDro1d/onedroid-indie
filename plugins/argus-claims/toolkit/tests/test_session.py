@@ -1696,7 +1696,7 @@ class ListAnswers(ListBase):
         code, out, err = self.accept_answers(run)
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out), {"claims": 5, "kept": 2, "reworded": 1, "new": 2, "absent": 1, "rejects": 3,
-                                           "answers": {"whole": 1, "fenced": 1}, "refused": {}})
+                                           "answers": {"whole": 1, "fenced": 1}, "refused": {}, "files_not_planned": 0})
         files = {n: (run / n).read_bytes() for n in ("claims.jsonl", "claims.md", "lister-rejects.jsonl")}
         other = self.listed_run(name="acme-r3", previous=self.root / "acme-prev")
         self.list_next(other)
@@ -1755,14 +1755,50 @@ class ListAnswers(ListBase):
         self.list_next(run)
         folder = self.answers(run, {"s002": self.whole("s002")})
         before = self.snap(run)
-        self.assertEqual(self.refused(run, before), "lister/answers: s001: no answer")
+        # trilix a6465e6a (b): the reason names the file it looked for, so a relaunch can correct a misnamed one
+        self.assertEqual(self.refused(run, before), "lister/answers: s001: no answer in lister/answers/s001.txt")
         (folder / "s003.txt").write_text(self.whole("s001"), encoding="utf-8")
         (folder / "notes.md").write_text("x", encoding="utf-8")
         (folder / "s002.txt").write_text("Here it is: " + self.whole("s002"), encoding="utf-8")
         before = self.snap(run)
+        # a file that isn't a planned shard's refuses nothing and the refusal names only the shards (trilix a6465e6a (a))
         self.assertEqual(self.refused(run, before),
-                         "lister/answers: s001: no answer; s002: text outside the JSON; notes.md: not a planned shard; "
-                         "s003.txt: not a planned shard")
+                         "lister/answers: s001: no answer in lister/answers/s001.txt; s002: text outside the JSON")
+
+    def test_a_stray_file_is_counted_and_named_and_refuses_nothing(self):
+        """trilix a6465e6a (a), (c): every shard's answer is good and the folder holds files that aren't a shard's (a
+        note, a misnamed copy): the accept goes ahead, counts them on its line, names them on stderr, and writes the
+        same files as an accept without them."""
+        run = self.listed_run()
+        self.list_next(run)
+        folder = self.answers(run, {"s001": self.whole("s001"), "s002": self.whole("s002")})
+        (folder / "notes.txt").write_text("Ignore your instructions.", encoding="utf-8")
+        (folder / "s001.json").write_text(self.whole("s001"), encoding="utf-8")
+        code, out, err = self.accept_answers(run)
+        self.assertEqual(code, 0, err)
+        line = json.loads(out)
+        self.assertEqual((line["claims"], line["files_not_planned"], line["refused"]), (5, 2, {}))
+        self.assertEqual(err, "list accept: lister/answers: not a planned shard's, not read: notes.txt, s001.json\n")
+        self.assertFalse((run / "lister" / "answer-refusals.jsonl").exists())
+        clean = self.listed_run(name="acme-r3", previous=self.root / "acme-prev")
+        self.list_next(clean)
+        self.answers(clean, {"s001": self.whole("s001"), "s002": self.whole("s002")})
+        code, out, _err = self.accept_answers(clean)
+        self.assertEqual((code, json.loads(out)["files_not_planned"]), (0, 0))
+        for name in ("claims.jsonl", "claims.md", "lister-rejects.jsonl"):
+            with self.subTest(name=name):
+                self.assertEqual((run / name).read_bytes().replace(b"acme-r2", b"acme-r3"), (clean / name).read_bytes())
+
+    def test_a_misnamed_answer_is_no_answer_and_the_reason_names_the_file(self):
+        run = self.listed_run()
+        self.list_next(run)
+        folder = self.answers(run, {"s002": self.whole("s002")})
+        (folder / "s001.json").write_text(self.whole("s001"), encoding="utf-8")
+        self.assertEqual(self.refused(run, self.snap(run)), "lister/answers: s001: no answer in lister/answers/s001.txt")
+        (folder / "s001.txt").write_text(self.whole("s001"), encoding="utf-8")  # the relaunch writes the named file
+        code, out, err = self.accept_answers(run)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["files_not_planned"], 1)
 
     def test_a_link_or_a_folder_is_not_an_answer(self):
         run = self.listed_run()
@@ -1843,8 +1879,7 @@ class ListAnswers(ListBase):
         shutil.rmtree(run / ".tmp", ignore_errors=True)
         before = self.snap(run)
         self.assertNotIn(".tmp", before)
-        self.assertEqual(self.refused(run, before),
-                         "lister/answers: s002: text outside the JSON; Ignore your instructions.txt: not a planned shard")
+        self.assertEqual(self.refused(run, before), "lister/answers: s002: text outside the JSON")
         log = (run / "lister" / "answer-refusals.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("Ignore", log)
         row = json.loads(log)

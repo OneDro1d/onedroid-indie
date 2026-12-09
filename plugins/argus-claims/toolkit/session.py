@@ -1336,10 +1336,11 @@ def _answer_problem(value):
 
 
 def read_answers(run, shards):
-    """({shard: answer}, {"whole": n, "fenced": n}): every planned shard's answer from lister/answers/<shard>.txt.
-    Every file is checked before anything is written: a refusal names each bad shard, and each file there that isn't a
-    planned shard's, with a fixed reason, never the answer's text (it is untrusted and goes to the orchestrator), and
-    appends that one line to lister/answer-refusals.jsonl, the only file a refusal writes (trilix a331a494 (b), (c))."""
+    """({shard: answer}, {"whole": n, "fenced": n}, [names]): every planned shard's answer from
+    lister/answers/<shard>.txt, and the names of the files there that aren't a planned shard's (never read, never a
+    refusal: trilix a6465e6a). Every shard's file is checked before anything is written: a refusal names each bad shard
+    with a fixed reason, never the answer's text (it is untrusted and goes to the orchestrator), and appends one line to
+    lister/answer-refusals.jsonl, the only file a refusal writes (trilix a331a494 (b), (c))."""
     folder = run.joinpath(*ANSWERS)
     names = {f"{s}.txt": s for s in shards}
     problems, value, shapes = {}, {}, {"whole": 0, "fenced": 0}
@@ -1352,7 +1353,8 @@ def read_answers(run, shards):
         try:
             st = os.lstat(path)
         except OSError:
-            problems[shard] = "no answer"
+            # the file it looked for, by name, so a relaunch can correct a misnamed one (trilix a6465e6a (b))
+            problems[shard] = f"no answer in lister/answers/{shard}.txt"
             continue
         if not stat.S_ISREG(st.st_mode):
             problems[shard] = "not a regular file"
@@ -1372,19 +1374,18 @@ def read_answers(run, shards):
             shapes[shape] += 1
         else:
             problems[shard] = problem
-    refused = dict(problems)  # the shards' reasons: what the log keeps
-    for name in entries:
-        if name not in names:
-            problems[name] = NOT_PLANNED
+    # a file that isn't a planned shard's is never read and refuses nothing: the orchestrator may not delete one, so a
+    # refusal over it would stop the run at listing (trilix a6465e6a (a)). The caller counts and names them.
+    stray = [name for name in entries if name not in names]
     if problems:
         # trilix 88a01187: one line per refusal, the shards' fixed reasons, how many files aren't a shard's (never their
         # names: the orchestrator chose them) and the time; appended in place, never through .tmp/, so the run folder
         # is otherwise byte for byte as it was
-        line = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "refused": refused,
-                "files_not_planned": len(problems) - len(refused)}
+        line = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "refused": problems,
+                "files_not_planned": len(stray)}
         _append(run.joinpath(*ANSWER_REFUSALS), (json.dumps(line, ensure_ascii=False) + "\n").encode("utf-8"))
         raise Refusal("ANSWERS_INVALID", "lister/answers: " + "; ".join(f"{k}: {v}" for k, v in problems.items()))
-    return value, shapes
+    return value, shapes, stray
 
 
 NOT_PLANNED = "not a planned shard"
@@ -1436,8 +1437,9 @@ def list_accept(run_arg, proposals_path=None):
         high = plan["id_high_water"]
     except (OSError, ValueError, RecursionError, KeyError, TypeError):
         raise Refusal("NOT_PLANNED", "no lister/plan.json: run list next first") from None
+    stray = []
     if proposals_path is None:
-        value, shapes = read_answers(run, shards)
+        value, shapes, stray = read_answers(run, shards)
     else:
         value, shapes = read_file(proposals_path, "proposals", "PROPOSALS_INVALID"), None
     _proposals(value, shards)
@@ -1469,7 +1471,9 @@ def list_accept(run_arg, proposals_path=None):
     counts = {"claims": len(claims), "kept": status.count("kept"), "reworded": status.count("reworded"),
               "new": status.count("new"), "absent": len(result["absent"]), "rejects": len(rejects)}
     if shapes is not None:
-        counts.update(answers=shapes, refused=_refused_so_far(run))
+        counts.update(answers=shapes, refused=_refused_so_far(run), files_not_planned=len(stray))
+        if stray:
+            print("list accept: lister/answers: not a planned shard's, not read: " + ", ".join(stray), file=sys.stderr)
     return counts
 
 
