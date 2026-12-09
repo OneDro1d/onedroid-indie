@@ -26,7 +26,7 @@ import (
 
 // `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
 //
-//	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]
+//	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--questions FILE]
 //	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
 //	onedroid audit resume RUN-ID [--print] [--regrade-ended]   start Claude Code again on a run that stopped
@@ -38,7 +38,7 @@ import (
 // The skill ends by calling the other two forms.
 
 const (
-	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
+	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
 		"       onedroid audit witness RUN\n" +
 		"       onedroid audit report RUN\n" +
 		"       onedroid audit resume RUN-ID [--print] [--regrade-ended]\n"
@@ -87,6 +87,9 @@ type auditSettings struct {
 	// PublicConsent is when the person confirmed the public-information sentence for this run. A run that says public
 	// without it is private.
 	PublicConsent string `json:"public_consent,omitempty"`
+	// PublicConsentBy is how it was confirmed: "terminal" when a person answered the question, "flag" when the command
+	// line carried --confirm-public (an agent session or a script can), so a public record made either way can be told apart.
+	PublicConsentBy string `json:"public_consent_by,omitempty"`
 	// Questions is the asker's questions (--questions FILE), in the file's order. The run's rank step reads them from this
 	// file, saves them in RUN/questions.json and has the ranker put the claims that answer them first.
 	Questions []string `json:"questions,omitempty"`
@@ -205,6 +208,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	publisher := fs.String("publisher", "", "the publisher's name (default: the host, or the file's name)")
 	runID := fs.String("run", "", "the run id (default a-<UTC time>)")
 	public := fs.Bool("public", false, "make the witness's records public (default: private)")
+	confirmPublic := fs.Bool("confirm-public", false, "with --public: confirm the witness's public-information sentence on the command line, with no question (for a script or an agent session; the run records that the flag confirmed it)")
 	shareDays := fs.Int("share-days", auditDefaultShare, "days a private record's share link works (1 to 365)")
 	maxCredits := fs.Int("max-credits", auditDefaultCredits, "refuse to send when the estimated cost is over this")
 	maxClaims := fs.Int("max", auditDefaultMax, "check at most this many claims, the most important first")
@@ -226,6 +230,10 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	fs.Visit(func(f *flag.Flag) { questionsGiven = questionsGiven || f.Name == "questions" })
 	if len(rest) < 1 || *shareDays < 1 || *shareDays > auditMaxShareDays || *maxCredits < 1 || *maxClaims < 1 || !validImportance(*importance) {
 		fmt.Fprint(stderr, auditUsageLine)
+		return 2
+	}
+	if *confirmPublic && !*public {
+		fmt.Fprintln(stderr, "onedroid audit: --confirm-public goes with --public; without --public the records are private and there is nothing to confirm")
 		return 2
 	}
 	if len(rest) > auditMaxSources {
@@ -289,7 +297,8 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 
 	cfg := recorder.LoadConfig(s)
 	cost := auditMaxCostOf(s, cfg, *maxClaims, *maxCredits, kinds, len(questions) > 0)
-	if code := auditConsent(s, cfg, *public, cost, stdin, stdout, stderr); code != 0 {
+	confirmedBy, code := auditConsent(s, cfg, *public, *confirmPublic, cost, stdin, stdout, stderr)
+	if code != 0 {
 		return code
 	}
 	kind := target.kind
@@ -300,6 +309,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		Max: *maxClaims, Importance: *importance, Questions: questions}
 	if *public {
 		settings.PublicConsent = time.Now().UTC().Format(time.RFC3339)
+		settings.PublicConsentBy = confirmedBy
 	}
 
 	runs, err := filepath.Abs(auditRunsFolder)
@@ -596,8 +606,11 @@ func auditTools(stderr io.Writer) (claude string, code int) {
 
 // auditConsent asks, on a terminal, for what is not agreed yet, and records the first agreement in the config. Nothing is
 // assumed: with no terminal and no consent on record, it refuses. --public asks again every time, with the witness's
-// sentence, and is never recorded in the config: it is for this run.
-func auditConsent(s recorder.Store, cfg recorder.Config, public bool, cost auditCost, stdin io.Reader, stdout, stderr io.Writer) int {
+// sentence, and is never recorded in the config: it is for this run. --confirm-public (confirmByFlag) is that run's
+// confirmation given on the command line: the sentence is printed and nothing is asked. It gives only the public
+// confirmation, never the first consent. It returns how --public was confirmed ("terminal" or "flag", "" for a private
+// run) and the exit code, 0 to go on.
+func auditConsent(s recorder.Store, cfg recorder.Config, public, confirmByFlag bool, cost auditCost, stdin io.Reader, stdout, stderr io.Writer) (string, int) {
 	var in *bufio.Reader
 	ask := func(question string) bool {
 		if in == nil {
@@ -613,32 +626,38 @@ func auditConsent(s recorder.Store, cfg recorder.Config, public bool, cost audit
 		fmt.Fprint(stdout, cost.text)
 		if !auditTTY(stdin) {
 			fmt.Fprintln(stderr, "onedroid audit: no consent is on record and this is not a terminal, so nothing was sent. Run it in a terminal and answer the question.")
-			return 2
+			return "", 2
 		}
 		if !ask(fmt.Sprintf("Go ahead? This check costs at least %d credits. [y/N] ", cost.total)) {
 			fmt.Fprintln(stderr, "onedroid audit: not agreed; nothing was sent")
-			return 2
+			return "", 2
 		}
 		cfg.AuditConsent = time.Now().UTC().Format(time.RFC3339)
 		if err := recorder.SaveConfig(s, cfg); err != nil {
 			fmt.Fprintln(stderr, "onedroid audit:", err)
-			return 1
+			return "", 1
 		}
 	} else {
 		// consent is on record, so no question: the person still sees what the run can cost before anything is paid for
 		fmt.Fprint(stdout, cost.text)
 	}
-	if public {
-		if !auditTTY(stdin) {
-			fmt.Fprintln(stderr, "onedroid audit: --public needs you to confirm in a terminal, and this is not one, so nothing was sent")
-			return 2
-		}
-		fmt.Fprintln(stdout, "With --public each record is public: anyone with its link can read the claim, its evidence and the witness's answer.")
-		fmt.Fprintln(stdout, "The claim witness's text for a public record:")
-		if !ask(auditPublicConfirm + " [y/N] ") {
-			fmt.Fprintln(stderr, "onedroid audit: not confirmed; nothing was sent")
-			return 2
-		}
+	if !public {
+		return "", 0
 	}
-	return 0
+	if !confirmByFlag && !auditTTY(stdin) {
+		fmt.Fprintln(stderr, "onedroid audit: --public needs you to confirm in a terminal, and this is not one, so nothing was sent. To confirm it on the command line instead, add --confirm-public.")
+		return "", 2
+	}
+	fmt.Fprintln(stdout, "With --public each record is public: anyone with its link can read the claim, its evidence and the witness's answer.")
+	fmt.Fprintln(stdout, "The claim witness's text for a public record:")
+	if confirmByFlag {
+		fmt.Fprintln(stdout, auditPublicConfirm)
+		fmt.Fprintln(stdout, "Confirmed by --confirm-public on the command line; the run records that the flag confirmed it.")
+		return "flag", 0
+	}
+	if !ask(auditPublicConfirm + " [y/N] ") {
+		fmt.Fprintln(stderr, "onedroid audit: not confirmed; nothing was sent")
+		return "", 2
+	}
+	return "terminal", 0
 }
