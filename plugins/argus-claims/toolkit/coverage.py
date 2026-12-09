@@ -10,6 +10,8 @@ least one child. The check is on words, not on meaning: it refuses a split that 
 
     dropped(parent, children, verbatim=False) -> the first word of the parent that no child holds, or None
     is_span(parent, child)                    -> a child that starts and ends on word boundaries of the parent
+    at_start(parent, text), at_end(...)       -> a head that starts where the claim starts, a tail that ends where it ends
+    opens_with_modifier(text)                 -> the MODIFIERS word a part opens with, or None
     dangling(children)                        -> the limiting word a child ends on, or None
     unheld_content(parent, children)          -> the first content word of the parent no child holds (by stem), or None
                                                  (the reviser's facts only; stem, content_words)
@@ -40,6 +42,14 @@ FRACTIONS = ("half", "quarter", "third", "twice", "double", "triple", "percent",
 HEDGES = ("may", "might", "could", "can", "will", "would", "should", "expected", "planned")
 # words a verbatim split (splitter) may drop: they join two facts and say nothing of their own
 JOINERS = ("and", "but", "also", "while", "which", "that", "then")
+# the joiners `split accept` takes off where it joins the head or the tail to a part ("and Polygon" after "... run on")
+EDGE_JOINERS = ("and", "but")
+# words that open a phrase limiting what comes before it, and that state nothing alone: "without an account", "since
+# 2019", "before March", "per call", "than Redis". A part that opens with one is a modifier of the claim, not a statement:
+# composed after the head it can make a claim nobody made ("Public records can be" + "without an account"). The splitter
+# gives a modifier the parts share as the tail; `split accept` keeps a claim whole when a part that takes the head opens
+# with one (split.check_split, "modifier part <word>").
+MODIFIERS = ("without", "since", "per", "than") + ("before", "after", "until", "by", "within", "between")
 # words no split may drop, verbatim or the reviser's, counted with multiplicity: "A or B" says less than "A" and "B" do
 NEVER_DROPPED = ("or",)
 # words after which a phrase is closed (_closed_in): the joiners only. A phrase followed by "or" is not closed: a child
@@ -260,6 +270,24 @@ def is_span(parent, child):
     if not want or norm(child) not in norm(parent):
         return False
     return any(have[i:i + len(want)] == want for i in range(len(have) - len(want) + 1))
+
+
+def at_start(parent, text):
+    """True when the words of `text` are the first words of `parent` (it starts where the claim starts)."""
+    have, want = words(parent), words(text)
+    return bool(want) and have[:len(want)] == want
+
+
+def at_end(parent, text):
+    """True when the words of `text` are the last words of `parent` (it ends where the claim ends)."""
+    have, want = words(parent), words(text)
+    return bool(want) and len(want) <= len(have) and have[len(have) - len(want):] == want
+
+
+def opens_with_modifier(text):
+    """The MODIFIERS word `text` opens with, else None."""
+    first = words(text)[:1]
+    return first[0].lower() if first and first[0].lower() in MODIFIERS else None
 
 
 def _closed_in(parent, child):
