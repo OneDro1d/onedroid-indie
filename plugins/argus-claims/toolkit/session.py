@@ -1345,12 +1345,29 @@ def _answer_problem(value):
     return None
 
 
-def read_answers(run, shards):
+def _no_candidates(run, plan):
+    """The planned shards whose task listed no candidates for reworded, as lister_plan gives them (a page's candidates
+    go to every shard of that page). Empty when the candidates can't be worked out: every shard is then read strictly,
+    and list accept refuses later, where it always did."""
+    try:
+        previous, _high = previous_claims(plan.get("previous_run"))
+        missing = L.carry(previous, pages(run))["missing"]
+        return {s["shard"] for s in plan["shards"] if not any(_pointed(c, s["page"]) for c in missing)}
+    except (Refusal, OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def read_answers(run, shards, no_candidates=frozenset()):
     """({shard: answer}, {"whole": n, "fenced": n}, [names]): every planned shard's answer from
     lister/answers/<shard>.txt, and the names of the files there that aren't a planned shard's (never read, never a
     refusal: trilix a6465e6a). Every shard's file is checked before anything is written: a refusal names each bad shard
     with a fixed reason, never the answer's text (it is untrusted and goes to the orchestrator), and appends one line to
-    lister/answer-refusals.jsonl, the only file a refusal writes (trilix a331a494 (b), (c))."""
+    lister/answer-refusals.jsonl, the only file a refusal writes (trilix a331a494 (b), (c)).
+
+    A shard in no_candidates had no candidates for reworded, so it has nothing to put under "reworded": an answer that
+    leaves the key out is read as "reworded": []. Listers given raw JSON pages left it out, twice in a row, and the run
+    stopped at listing (claims-verification, 9 Dec: a-20261209T224329, a-20261209T230152). A shard that had candidates
+    still needs the key: leaving it out could be a reworded claim dropped, which would then count as absent."""
     folder = run.joinpath(*ANSWERS)
     names = {f"{s}.txt": s for s in shards}
     problems, value, shapes = {}, {}, {"whole": 0, "fenced": 0}
@@ -1374,6 +1391,8 @@ def read_answers(run, shards):
             continue
         try:
             answer, shape = parse_lister_answer(path.read_bytes())
+            if shard in no_candidates and isinstance(answer, dict) and "reworded" not in answer:
+                answer["reworded"] = []
             problem = _answer_problem(answer)
         except _BadAnswer as bad:
             problem = str(bad)
@@ -1449,7 +1468,7 @@ def list_accept(run_arg, proposals_path=None):
         raise Refusal("NOT_PLANNED", "no lister/plan.json: run list next first") from None
     stray = []
     if proposals_path is None:
-        value, shapes, stray = read_answers(run, shards)
+        value, shapes, stray = read_answers(run, shards, _no_candidates(run, plan))
     else:
         value, shapes = read_file(proposals_path, "proposals", "PROPOSALS_INVALID"), None
     _proposals(value, shards)

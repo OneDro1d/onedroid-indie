@@ -1750,6 +1750,47 @@ class ListAnswers(ListBase):
                 self.assertEqual(self.refused(run, before), f"lister/answers: s001: {reason}")
                 self.assertEqual(self.snap(run)["lister/answers/s001.txt"], before["lister/answers/s001.txt"])
 
+    def test_reworded_may_be_left_out_only_by_a_shard_with_no_candidates(self):
+        # claims-verification, 9 Dec: listers given raw JSON pages left "reworded" out twice and the run stopped at listing
+        new = {s: v["new"] for s, v in self.proposals().items()}
+        files = {}
+        for name, answer in (("left-out", lambda s: {"new": new[s]}), ("given", lambda s: {"new": new[s], "reworded": []})):
+            with self.subTest(name=name):
+                run = self.listed_run(name=f"fresh-{name}", previous="none")  # no previous run: no shard has candidates
+                lines = self.list_next(run)
+                self.assertNotIn("C-0", lines[0]["task"] + lines[1]["task"])
+                self.answers(run, {s: json.dumps(answer(s)) for s in ("s001", "s002")})
+                code, out, err = self.accept_answers(run)
+                self.assertEqual(code, 0, err)
+                files[name] = {n: (run / n).read_bytes().replace(f"fresh-{name}".encode(), b"RUN")
+                               for n in ("claims.jsonl", "claims.md", "lister-rejects.jsonl")}
+                files[name]["counts"] = out
+        self.assertEqual(files["left-out"], files["given"])  # left out reads exactly as "reworded": []
+        self.assertGreater(json.loads(files["given"]["counts"])["new"], 0)
+        # both shards of the default run have candidates (test_2_8 above): there the key is still needed, shard by shard
+        run = self.listed_run()
+        self.list_next(run)
+        self.answers(run, {"s001": json.dumps({"new": []}), "s002": self.whole("s002")})
+        self.assertEqual(self.refused(run, self.snap(run)), 'lister/answers: s001: no "reworded" key')
+
+    def test_a_shard_with_no_candidates_is_told_from_one_with_them_in_the_same_run(self):
+        # about has candidates (C-007); home has none once the previous run's home claims are all still on it
+        prev = make_previous(self.root, name="prev-home-kept", judge={"C-009": {"verdict": "WITHDRAWN"}})
+        rows = [json.loads(x) for x in (prev / "claims.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        rows = [r for r in rows if r["id"] != "C-002"]  # C-002 is home's only candidate
+        (prev / "claims.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        run = self.listed_run(name="mixed", previous=prev)
+        lines = self.list_next(run)
+        home, about = (line["task"].split("## Candidates for reworded")[1] for line in lines)
+        self.assertNotIn("C-0", home.split("## Lines")[0])
+        self.assertIn("C-007", about)
+        p = self.proposals()
+        self.answers(run, {"s001": json.dumps({"new": p["s001"]["new"]}), "s002": json.dumps({"new": p["s002"]["new"]})})
+        self.assertEqual(self.refused(run, self.snap(run)), 'lister/answers: s002: no "reworded" key')
+        self.answers(run, {"s002": self.whole("s002")})
+        code, out, err = self.accept_answers(run)
+        self.assertEqual(code, 0, err)
+
     def test_a_missing_answer_an_unknown_file_and_several_bad_shards_in_one_line(self):
         run = self.listed_run()
         self.list_next(run)

@@ -2,6 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A lister with no claim to reword may leave "reworded" out.** Listers given a raw JSON page (an ABI, a search
+  index's answer) left the "reworded" key out of their answer, twice in a row, and the run stopped at listing. A shard
+  whose task lists no candidates for reworded has nothing to put there, so `list accept` now reads its answer without
+  the key as `"reworded": []`. A shard that had candidates still needs the key: leaving it out could drop a reworded
+  claim, which would then count as absent.
+
 ## v0.6.18 (9 Dec 2026)
 
 A split claim's parts keep their subject, so each part is checked as a sentence the claim states, and the reviser keeps
