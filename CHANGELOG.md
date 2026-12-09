@@ -2,6 +2,32 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.15 (9 Dec 2026)
+
+A grader Claude Code stops at its turn limit is ended by the next `grade next` or `grade finish`, so its unit no
+longer waits out its lease and is graded again whole. Linux and macOS, as before; on Windows, through WSL.
+
+- **What v0.6.14 got wrong.** Its entry said such a grader "ends at once". It did not: Claude Code runs no hook for a
+  grader it stops at its turn limit, so nothing ended it, its unit waited out its 15-minute lease and was then graded
+  again whole, the same claims over the same limit. The v0.6.14 entry below is corrected. What v0.6.14 does hold
+  still holds: a grader that ends its own last turn is ended at once, and a unit of more than one claim over its turn
+  limit is split.
+- **A grader stopped at its turn limit is ended by the next `grade next` or `grade finish`.** When it launches a
+  grader, the plugin now records where Claude Code keeps that grader's transcript. A grader whose lease is still open,
+  whose transcript holds its 30 turns, and whose last step has all its results back was stopped there; the next
+  `grade next` or `grade finish` ends its unit over its turn limit: a unit of more than one claim is split into halves,
+  as in v0.6.14, and a unit of one claim ends there. A transcript is taken only when it is this lease's: same run, unit
+  and attempt, and the lease's own token. A grader still working is left alone.
+- **`plugin status` says why a lease is still open.** While a run is grading, it gives for each open lease the turns
+  its grader has taken and whether the grader is still working or stopped at its turn limit, or why it can't tell (no
+  launch record, no transcript to read, or a transcript that isn't this lease's).
+- **The claims skill says what to do when a grader stops.** On any grader notification, call `grade next`; never
+  message a grader to continue past its turn limit.
+- **The README says what is off by default.** The claims an agent hands over are always checked at the turn end; only
+  asking the agent for them at every turn that changed something is off by default (`onedroid claims ask on`).
+- **The demo's tamper check changes one character.** `demo/1-caught-overclaim.sh` now changes `turn ended` to
+  `turn Ended`, as its README says.
+
 ## v0.6.14 (9 Dec 2026)
 
 A grader that answers on its last turn, or after it, no longer loses its claims. Linux and macOS, as before; on
@@ -10,8 +36,8 @@ Windows, through WSL.
 > **Corrected after release.** This entry first said that a grader Claude Code stops at its turn limit "ends at
 > once", and that it had been asked for a follow-up it could not take. Both were wrong. Claude Code runs no hook for a
 > grader it stops at its turn limit, so with v0.6.14 such a grader's unit still waits out its lease (15 minutes) and is
-> then graded again whole. What v0.6.14 does hold is below. A grader stopped at its turn limit is ended at once from
-> v0.6.15 on.
+> then graded again whole. What v0.6.14 does hold is below. From v0.6.15 on, a grader stopped at its turn limit is
+> ended by the next `grade next` or `grade finish`.
 
 - **A grader that ends its own last turn is ended at once.** A prover or disprover may take 30 turns. One that hands
   back on its 30th turn or later, rather than being stopped there, is no longer asked for a follow-up: a clean answer
