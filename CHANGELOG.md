@@ -14,7 +14,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **A split that loses a subject, or states something the claim does not, keeps the claim whole.** A part that starts
   after the claim's first word with no head is "not split: no head", and so is a head that is not the claim's opening
   words; a part that takes the head and opens with a modifier (without, since, before, ...) is "not split: modifier
-  part" and the word, such as "not split: modifier part without"; two parts that come out the same, or a part that is the whole claim, are "not split: duplicate part". A
+  part" and the word, such as "not split: modifier part without"; a word that ends the head and starts a part, or ends
+  a part and starts the tail, would be said twice ("Indie runs on on macOS") and is "not split: head overlaps part
+  on"; two parts that come out the same, or a part that is the whole claim, are "not split: duplicate part". A
   claim of two subjects ("Tokens can lose value, and on-chain transactions cannot be reversed") is now checked whole.
   The check reads the words and their places, not grammar: a head that stops inside the verb is accepted (docs/PRODUCT.md,
   limits of 3a).

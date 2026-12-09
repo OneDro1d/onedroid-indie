@@ -753,6 +753,27 @@ class HeadAndTail(Base):
                          (None, ["Public records can be read without an account",
                                  "Public records can searched on the Evidence site without an account"]))
 
+    def test_a_head_whose_last_words_start_the_part_keeps_the_claim_whole(self):
+        # review of #145: "Indie runs on" + "and on macOS" composed "Indie runs on on macOS", a sentence nobody wrote;
+        # the overlap is refused, never merged (a real repeated word would hide behind a merge)
+        for claim in ("Indie runs on Linux and on macOS", "Indie runs on Linux and on Linux under WSL"):
+            with self.subTest(claim):
+                rest = claim.split(" and ", 1)[1]
+                self.assertEqual(split.check_split(claim, ["Linux", "and " + rest], "Indie runs on"),
+                                 ("head overlaps part on", None))
+        self.assertEqual(split.check_split("Indie runs on Linux and on macOS", ["on Linux", "and on macOS"], "Indie runs"),
+                         (None, ["Indie runs on Linux", "Indie runs on macOS"]))
+        self.assertEqual(split.check_split("The tool runs on on-premise servers and on Linux",
+                                           ["The tool runs on on-premise servers", "and on Linux"], "The tool runs on"),
+                         ("head overlaps part on", None))  # case aside, the longest run: here one word
+
+    def test_a_part_whose_last_words_start_the_tail_keeps_the_claim_whole(self):
+        claim = "Records can be kept and shared with a link for 30 days"
+        self.assertEqual(split.check_split(claim, ["kept", "shared with"], "Records can be", "with a link for 30 days"),
+                         ("tail overlaps part with", None))
+        self.assertEqual(split.check_split(claim, ["kept", "shared"], "Records can be", "with a link for 30 days"),
+                         (None, ["Records can be kept with a link for 30 days", "Records can be shared with a link for 30 days"]))
+
     def test_a_tail_that_is_not_the_claims_closing_words_is_refused(self):
         self.assertEqual(split.check_split(self.C005, ["read", "searched on the Evidence site"], self.C005_HEAD, "on the Evidence site"),
                          ("tail not at the end", None))
