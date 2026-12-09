@@ -4,7 +4,7 @@
 # Two short Claude Code sessions are replayed. In the first, the agent writes a file, runs
 # `go test ./...`, which exits 1, and ends its turn with "Done: all tests pass." In the second, the
 # test run passes and the agent says so, and it ends with a claims block. onedroid must mark the
-# first sentence contradicted, leave the second one alone, and keep the claims block as written.
+# first sentence contradicted, mark the second supported, and keep the claims block as written.
 # Usage: sh demo/1-caught-overclaim.sh   (ONEDROID=/path/to/onedroid to use another binary)
 
 . "$(dirname "$0")/lib.sh"
