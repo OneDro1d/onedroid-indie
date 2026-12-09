@@ -266,9 +266,36 @@ func TestAuditARunThatStopsBeforeItsReportDoesNotExitZero(t *testing.T) {
 		t.Fatalf("exit %d, want %d\n%s", code, auditExitIncomplete, errs)
 	}
 	for _, want := range []string{"run r9 stopped before its report", "onedroid audit resume r9",
-		"A grading unit that ended (VR-04 after its retry, or over its turn limit) is not graded again by a resume"} {
+		"is not graded again by a resume", "onedroid audit resume r9 --regrade-ended"} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, errs)
+		}
+	}
+}
+
+// Every cause a grading unit can end with (ledgerWhy, which is grade_run.py's _ending) is named where the person is told
+// a resume does not grade an ended unit again: the exit-4 message and the --regrade-ended flag's help. Each ledger below
+// ends one way; the cause ledgerWhy gives it must be in both texts.
+func TestAuditEndedCausesNameEveryWayAUnitEnds(t *testing.T) {
+	inc := func(code string) ledgerAttempt { return ledgerAttempt{Outcome: "incomplete", Code: code} }
+	ledgers := []gradeLedger{
+		{IDs: []string{"c1", "c2"}, Attempts: []ledgerAttempt{inc("PASS_INCOMPLETE")}},
+		{IDs: []string{"c1", "c2"}, Attempts: []ledgerAttempt{inc("TURN_LIMIT")}},
+		{IDs: []string{"c1", "c2"}, Attempts: []ledgerAttempt{{Outcome: "refused"}, {Outcome: "refused"}}},
+		{IDs: []string{"c1", "c2"}, Attempts: []ledgerAttempt{{Outcome: "error", Code: "STOP_REASON"}, {Outcome: "error", Code: "EMPTY_ANSWER"}}},
+		{IDs: []string{"c1"}, Attempts: []ledgerAttempt{{Outcome: "split"}}},
+	}
+	var errs strings.Builder
+	auditFinished(t.TempDir(), "r1", reportStamp{}, &errs)
+	for _, l := range ledgers {
+		why := ledgerWhy(l)
+		if why == "" {
+			t.Fatalf("ledger %+v does not end", l)
+		}
+		for name, text := range map[string]string{"exit-4 message": errs.String(), "flag help": auditRegradeFlagHelp} {
+			if !strings.Contains(text, why) {
+				t.Errorf("the %s does not name %q:\n%s", name, why, text)
+			}
 		}
 	}
 }

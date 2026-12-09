@@ -20,8 +20,8 @@ import (
 
 // `onedroid audit resume RUN --regrade-ended`: grade again, once, the units that ended.
 //
-// A grading unit whose answer fails VR-04 twice in one attempt ends "incomplete" (a unit refused twice, or over its turn
-// limit, ends too), and the toolkit then fails the run on every resume before anything is sent (S-35). The flag is the
+// A grading unit whose answer fails VR-04 twice in one attempt ends "incomplete" (the other ways a unit ends are in
+// ledgerWhy and auditEndedCauses), and the toolkit then fails the run on every resume before anything is sent (S-35). The flag is the
 // way out, and it is single-use. The hand-off to the plugin is a fresh token in <id>.onedroid.json ("regrade_token"):
 // the toolkit's `grade next` sets the ended units' attempts aside for a token it has not used yet (they stay in the
 // ledger, marked superseded by the token) and records the token in RUN/regrade.json. This side removes the token when

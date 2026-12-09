@@ -366,6 +366,13 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	return auditFinished(filepath.Join(runs, id), id, before, stderr)
 }
 
+// auditEndedCauses names every cause a grading unit can end with, in ledgerWhy's words (auditregrade.go, which is the
+// toolkit's _ending): the exit-4 message and the --regrade-ended flag's help both list them.
+const auditEndedCauses = "VR-04 after the retry, refused twice, a model error on a second attempt, over its turn limit, or cut off at max_tokens with one claim"
+
+// auditRegradeFlagHelp is the --regrade-ended flag's help.
+const auditRegradeFlagHelp = "grade again, once, the grading units that ended (" + auditEndedCauses + ")"
+
 // auditExitIncomplete is the exit code of `onedroid audit` and `audit resume` when Claude Code ended normally (0) but this
 // session wrote no audit-report.md: the run stopped before its report (#39), and a script can tell it from a finished one.
 const auditExitIncomplete = 4
@@ -394,7 +401,7 @@ func auditFinished(runDir, id string, before reportStamp, stderr io.Writer) int 
 		return 0
 	}
 	fmt.Fprintf(stderr, "onedroid audit: run %s stopped before its report: this session wrote no audit-report.md (exit %d).\n", id, auditExitIncomplete)
-	fmt.Fprintf(stderr, "onedroid audit: onedroid audit resume %s starts it again from the step its status names. A grading unit that ended (VR-04 after its retry, or over its turn limit) is not graded again by a resume. To grade the ended units again, once, run: onedroid audit resume %s --regrade-ended\n", id, id)
+	fmt.Fprintf(stderr, "onedroid audit: onedroid audit resume %s starts it again from the step its status names. A grading unit that ended (%s) is not graded again by a resume. To grade the ended units again, once, run: onedroid audit resume %s --regrade-ended\n", id, auditEndedCauses, id)
 	return auditExitIncomplete
 }
 
@@ -405,7 +412,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	fs := flag.NewFlagSet("audit resume", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
-	regrade := fs.Bool("regrade-ended", false, "grade again, once, the grading units that ended (VR-04 after the retry, refused twice, over the turn limit)")
+	regrade := fs.Bool("regrade-ended", false, auditRegradeFlagHelp)
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
