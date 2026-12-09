@@ -253,6 +253,26 @@ class RankAccept(Base):
         self.assertEqual([r["importance"] for r in ranking], ["high"] * 4 + ["medium"] + ["low"] * 2)
         self.assertEqual([r["id"] for r in ranking][:4], ["C-001", "C-005", "C-003", "C-007"])
 
+    def test_the_dropped_keys_of_every_shard_are_counted(self):
+        # A run of over SHARD_CLAIMS claims has several rankers, and any of them may add a key. The count is the sum
+        # over all shards: 2 in r001 and 1 in r002 make 3 (counting one shard alone gives 2 or 1).
+        run = listed_run(self.root, 7)
+        old = rank.SHARD_CLAIMS
+        rank.SHARD_CLAIMS = 4
+        self.addCleanup(setattr, rank, "SHARD_CLAIMS", old)
+        run_cli(["rank", "next", run, "--header-only"])
+        first = answer(["C-001", "C-002", "C-003", "C-004"], ["high", "low"])["ranking"]
+        second = answer(["C-005", "C-006", "C-007"], ["high", "medium"])["ranking"]
+        first[0] = {**first[0], "kind_note": None}
+        first[3] = {**first[3], "kind": "conduct"}
+        second[1] = {**second[1], "rank": 2}
+        code, out, err = self.accept(run, {"r001": {"ranking": first}, "r002": {"ranking": second}})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["extra_keys_dropped"], 3)
+        self.assertEqual(json.loads(out)["shards"], 2)
+        for row in TS.read_json(run / "ranking.json")["ranking"]:
+            self.assertEqual(set(row), {"id", "importance", "why"})
+
 
 class Select(Base):
     def test_the_default_selects_at_most_25_all_high(self):
