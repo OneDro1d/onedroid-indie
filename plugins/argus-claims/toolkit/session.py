@@ -44,6 +44,9 @@ SESSION_TURNS = 30
 SESSION_TOOL_CALLS = 60
 SHARD_CHARS = 160000  # stands in for data-flow 's ~40k tokens: this door has no token counter
 MAX_DEPTH = 100  # nesting a JSON file read "as init reads the sources file" may have (step 5)
+ANSWERS = ("lister", "answers")  # one raw file per shard, <shard>.txt: each lister's answer as given (trilix a331a494)
+ANSWER_REFUSALS = ("lister", "answer-refusals.jsonl")  # one line per refused list accept: {name: reason}
+ANSWER_MAX_BYTES = 16 * 1024 * 1024  # a 196-claim answer is about 40 KB
 CLAUDE_CODE_MIN = (2, 1, 271)  # SubagentHandback ; one constant for the hook and plugin check
 CLAUDE_CODE_TIMEOUT = 30  # seconds `<claude> --version` may take in plugin check
 DOORS = ("session", "service")
@@ -1214,6 +1217,10 @@ def list_next(run_arg):
     data, out = lister_plan(run)
     # (review 16 S4): once it goes ahead, after all its refusals, before plan.json is written
     remove_relay(run / "lister" / "proposals.json")
+    answers = run.joinpath(*ANSWERS)  # the answers of another plan's shards: each file goes, a folder is left
+    if os.path.isdir(answers) and not os.path.islink(answers):
+        for name in sorted(os.listdir(answers)):
+            remove_relay(answers / name)
     _write(run, run / "lister" / "plan.json", (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     return out
 
@@ -1275,9 +1282,127 @@ def _held_texts(items):
     return out
 
 
-def list_accept(run_arg, proposals_path):
+class _BadAnswer(Exception):
+    """A lister answer list accept can't take; its message is one of the fixed reasons, never the answer's text."""
+
+
+FENCE_LINE = re.compile(r"```[A-Za-z0-9_+-]*")
+
+
+def parse_lister_answer(data):
+    """(value, shape) for one lister's answer as given: its whole text as JSON ("whole"), or the inside of exactly one
+    fenced code block that is the whole text ("fenced"); a leading BOM and CRLF line ends are read as nothing and LF.
+    Unlike parse_report, the block's inside may hold ``` (a claim can quote a fence): it runs from the fence's first
+    line to the ``` that ends the text, and two blocks are not JSON. Prose before or after the JSON is refused (trilix
+    a331a494 (c)). Raises _BadAnswer with the reason."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _BadAnswer("not UTF-8") from None
+    text = text.removeprefix("\ufeff").replace("\r\n", "\n").strip()
+    candidates = [(text, "whole")]
+    if text.endswith("```") and "\n" in text:
+        first, rest = text.split("\n", 1)
+        if FENCE_LINE.fullmatch(first) and rest.endswith("```"):
+            candidates.append((rest[:-3], "fenced"))
+    for candidate, shape in candidates:
+        try:
+            value = JL.loads(candidate)
+        except (ValueError, RecursionError):
+            continue
+        if depth(value) > MAX_DEPTH:
+            raise _BadAnswer("nested too deep")
+        return value, shape
+    raise _BadAnswer("text outside the JSON" if "{" in text and "}" in text else "not JSON")
+
+
+def _answer_problem(value):
+    """The reason a parsed answer isn't {"new": [...], "reworded": [...]}, as _proposals checks one shard, or None."""
+    if not isinstance(value, dict):
+        return "not a JSON object"
+    for key in ("new", "reworded"):
+        if key not in value:
+            return f'no "{key}" key'
+    if set(value) != {"new", "reworded"}:
+        return 'a key other than "new" and "reworded"'
+    if not all(isinstance(value[k], list) for k in ("new", "reworded")):
+        return '"new" or "reworded" not a list'
+    for item in value["new"] + value["reworded"]:
+        texts = [item] if isinstance(item, str) else [item.get(k) for k in ("text", "prev_id")] \
+            if isinstance(item, dict) else []
+        if any(isinstance(t, str) and not _encodable(t) for t in texts):
+            return "a text UTF-8 can't encode"
+    return None
+
+
+def read_answers(run, shards):
+    """({shard: answer}, {"whole": n, "fenced": n}): every planned shard's answer from lister/answers/<shard>.txt.
+    Every file is checked before anything is written: a refusal names each bad shard, and each file there that isn't a
+    planned shard's, with a fixed reason, never the answer's text (it is untrusted and goes to the orchestrator), and
+    appends that one line to lister/answer-refusals.jsonl, the only file a refusal writes (trilix a331a494 (b), (c))."""
+    folder = run.joinpath(*ANSWERS)
+    names = {f"{s}.txt": s for s in shards}
+    problems, value, shapes = {}, {}, {"whole": 0, "fenced": 0}
+    try:
+        entries = sorted(os.listdir(folder)) if stat.S_ISDIR(os.lstat(folder).st_mode) else []
+    except OSError:
+        entries = []
+    for shard in shards:
+        path = folder / f"{shard}.txt"
+        try:
+            st = os.lstat(path)
+        except OSError:
+            problems[shard] = "no answer"
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            problems[shard] = "not a regular file"
+            continue
+        if st.st_size > ANSWER_MAX_BYTES:
+            problems[shard] = f"larger than {ANSWER_MAX_BYTES // (1024 * 1024)} MiB"
+            continue
+        try:
+            answer, shape = parse_lister_answer(path.read_bytes())
+            problem = _answer_problem(answer)
+        except _BadAnswer as bad:
+            problem = str(bad)
+        except OSError:
+            problem = "can't be read"
+        if problem is None:
+            value[shard] = answer
+            shapes[shape] += 1
+        else:
+            problems[shard] = problem
+    for name in entries:
+        if name not in names:
+            problems[name] = "not a planned shard"
+    if problems:
+        log = run.joinpath(*ANSWER_REFUSALS)
+        old = log.read_bytes() if log.is_file() else b""
+        _write(run, log, old + (json.dumps(problems, ensure_ascii=False) + "\n").encode("utf-8"))
+        raise Refusal("ANSWERS_INVALID", "lister/answers: " + "; ".join(f"{k}: {v}" for k, v in problems.items()))
+    return value, shapes
+
+
+def _refused_so_far(run):
+    """{reason: count} over lister/answer-refusals.jsonl: how often each reason refused a list accept of this run."""
+    counts = {}
+    log = run.joinpath(*ANSWER_REFUSALS)
+    lines = log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        for reason in (row.values() if isinstance(row, dict) else []):
+            counts[reason] = counts.get(reason, 0) + 1
+    return counts
+
+
+def list_accept(run_arg, proposals_path=None):
     """: lister.assemble once, across every shard's proposals; then lister-rejects.jsonl, claims.jsonl,
-    claims.md and run.json's id_high_water, each written whole. Returns the counts."""
+    claims.md and run.json's id_high_water, each written whole. Returns the counts. With no proposals file, each
+    shard's proposals are its lister's answer as given, in lister/answers/ (read_answers), and the counts add how the
+    answers were shaped and what refused this run's earlier tries."""
     meta = preflight(run_arg)
     run = pathlib.Path(run_arg)
     # spec: read as: LISTED, then NOT_PLANNED, then PROPOSALS_INVALID (the shards are the plan's)
@@ -1289,7 +1414,10 @@ def list_accept(run_arg, proposals_path):
         high = plan["id_high_water"]
     except (OSError, ValueError, RecursionError, KeyError, TypeError):
         raise Refusal("NOT_PLANNED", "no lister/plan.json: run list next first") from None
-    value = read_file(proposals_path, "proposals", "PROPOSALS_INVALID")
+    if proposals_path is None:
+        value, shapes = read_answers(run, shards)
+    else:
+        value, shapes = read_file(proposals_path, "proposals", "PROPOSALS_INVALID"), None
     _proposals(value, shards)
     previous, _high = previous_claims(plan.get("previous_run"))
     found = pages(run)
@@ -1316,8 +1444,11 @@ def list_accept(run_arg, proposals_path):
                       "read:", ""] + table) + "\n"
     _write(run, run / "claims.md", text.encode("utf-8"))
     status = [c.get("status") for c in claims]
-    return {"claims": len(claims), "kept": status.count("kept"), "reworded": status.count("reworded"),
-            "new": status.count("new"), "absent": len(result["absent"]), "rejects": len(rejects)}
+    counts = {"claims": len(claims), "kept": status.count("kept"), "reworded": status.count("reworded"),
+              "new": status.count("new"), "absent": len(result["absent"]), "rejects": len(rejects)}
+    if shapes is not None:
+        counts.update(answers=shapes, refused=_refused_so_far(run))
+    return counts
 
 
 # check's pre-fetch ---------------------------------------------------------------------------

@@ -596,7 +596,9 @@ def parser():
     p.set_defaults(func=cmd_list_next)
     p = lists.add_parser("accept", help="assemble the shards' proposals into claims.jsonl, claims.md and the rejects")
     p.add_argument("run")
-    p.add_argument("proposals", help='a JSON file: {"<shard>": {"new": [...], "reworded": [...]}}')
+    p.add_argument("proposals", nargs="?", default=None,
+                   help='a JSON file: {"<shard>": {"new": [...], "reworded": [...]}}; without it, each shard\'s '
+                        "lister answer as given, from RUN/lister/answers/<shard>.txt")
     p.set_defaults(func=cmd_list_accept)
     p = sub.add_parser("rank", help="the ranker's shards, then its answers into ranking.json")
     ranks = p.add_subparsers(dest="rank_command", required=True)
