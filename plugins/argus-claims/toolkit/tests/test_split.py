@@ -767,6 +767,19 @@ class HeadAndTail(Base):
                                            ["The tool runs on on-premise servers", "and on Linux"], "The tool runs on"),
                          ("head overlaps part on", None))  # case aside, the longest run: here one word
 
+    def test_a_hyphenated_word_that_starts_with_the_heads_last_word_is_no_overlap(self):
+        # review of #145 (a nit): the overlap compared CV.words, which cut "on-premise" into "on" and "premise", so this
+        # good split stayed whole as "head overlaps part on"; tokens are what the claim writes between spaces
+        claim = "The tool runs on on-premise servers and cloud machines"
+        self.assertEqual(split.check_split(claim, ["on-premise servers", "cloud machines"], "The tool runs on"),
+                         (None, ["The tool runs on on-premise servers", "The tool runs on cloud machines"]))
+        self.assertEqual(split._overlap("The tool runs on", "on-premise servers"), "")
+        # a part that really says the head's last word again is still refused ("The tool runs on on cloud machines")
+        claim = "The tool runs on on-premise servers and on cloud machines"
+        self.assertEqual(split.check_split(claim, ["on-premise servers", "and on cloud machines"], "The tool runs on"),
+                         ("head overlaps part on", None))
+        self.assertEqual(split._overlap("The tool runs On", "on, premise"), "on,")  # case and end punctuation aside
+
     def test_a_part_whose_last_words_start_the_tail_keeps_the_claim_whole(self):
         claim = "Records can be kept and shared with a link for 30 days"
         self.assertEqual(split.check_split(claim, ["kept", "shared with"], "Records can be", "with a link for 30 days"),
