@@ -155,13 +155,18 @@ class Transcript:
                                              "stop_reason": stop if i == len(blocks) - 1 else None}})
         return mid
 
-    def tool_turn(self, name="mcp__argus-claims__source_read", model=MODEL):
-        mid = self.message([{"type": "text", "text": "Looking."},
-                            {"type": "tool_use", "id": f"tu_{self.n}", "name": name, "input": {}}],
+    def tool_turn(self, name="mcp__argus-claims__source_read", model=MODEL, calls=1, results=None):
+        """One turn of `calls` tool calls, then the user entry with the first `results` of their results (all of them
+        by default), each naming its call's id, as Claude Code writes them."""
+        ids = [f"tu_{self.n}_{i}" for i in range(calls)]
+        mid = self.message([{"type": "text", "text": "Looking."}]
+                           + [{"type": "tool_use", "id": i, "name": name, "input": {}} for i in ids],
                            model=model, stop="tool_use")
-        self.entries.append({"type": "user", "isSidechain": True, "version": self.version,
-                             "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x",
-                                                                      "content": "shown"}]}})
+        shown = ids if results is None else ids[:results]
+        if shown:
+            self.entries.append({"type": "user", "isSidechain": True, "version": self.version,
+                                 "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": i,
+                                                                          "content": "shown"} for i in shown]}})
         return mid
 
     def handback(self, text, model=MODEL):
@@ -2732,6 +2737,203 @@ class PluginStatus(Base):
         self.assertEqual(pyz("plugin", "status", "--help").returncode, 0)
 
 
+class StoppedGraders(Base):
+    """A grader Claude Code stops at its maxTurns gets no SubagentStop hook: Claude Code runs none for that stop
+    (claims-verification run a-20261209T121036: prove b001 and b002.2, 30 assistant messages, the last a tool call, then
+    its result, and no hook entry; their leases waited out 900 s). grade next and grade finish find such a grader from
+    its launch record and its own transcript, and accept it as the hook would have (trilix, cb249d8a)."""
+
+    def setUp(self):
+        super().setUp()
+        self.parent = self.root / "project" / "session-1.jsonl"
+        self.folder = self.root / "project" / "session-1" / "subagents"
+        self.folder.mkdir(parents=True)
+        self.parent.write_text("", encoding="utf-8")
+        self.agents = 0
+
+    def launch(self, task, agent_id=None, kind="prove", parent=None):
+        """The PostToolUse hook's launch record for this task, as Claude Code 2.1.336 gives it: an async launch whose
+        response names the agent id. Returns the agent id."""
+        if agent_id is None:
+            self.agents += 1
+            agent_id = f"a{self.agents:016x}"
+        agent_type = "argus-claims:prover" if kind == "prove" else "argus-claims:disprover"
+        post = json.dumps({"session_id": "s1", "transcript_path": str(parent or self.parent), "cwd": "/",
+                           "hook_event_name": "PostToolUse", "tool_name": "Agent",
+                           "tool_input": {"subagent_type": agent_type, "prompt": task["task"],
+                                          "description": f"argus-claims {kind} {task['unit']}"},
+                           "tool_response": {"status": "async_launched", "agentId": agent_id,
+                                             "resolvedModel": MODEL},
+                           "tool_use_id": f"toolu_{task['unit']}_{task['attempt']}_{agent_id}"})
+        self.assertEqual(run_cli(["grade", "launched", "--from-hook"], stdin=post), (0, "", "RECORDED\n"))
+        return agent_id
+
+    def stopped(self, task, turns=None):
+        """The transcript Claude Code leaves when it stops a grader at its maxTurns: that many tool turns, each with
+        its results, and nothing handed back."""
+        import session
+        t = Transcript(task["task"])
+        for _ in range(session.SESSION_TURNS if turns is None else turns):
+            t.tool_turn()
+        return t
+
+    def place(self, t, agent_id):
+        return t.write(self.folder / f"agent-{agent_id}.jsonl")
+
+    def assertLeftAlone(self, unit="b001", attempt=1):
+        self.assertEqual(self.ledger("prove", unit)["attempts"][-1], {"attempt": attempt, "outcome": "started"})
+        self.assertIsNotNone(self.lease("prove", unit))
+        self.assertEqual([r for r in self.calls() if r["unit"] == unit], [])
+
+    def test_a_grader_stopped_at_its_max_turns_is_split_by_the_next_grade_next(self):
+        task = self.next()
+        self.assertEqual(task["unit"], "b001")
+        self.place(self.stopped(task), self.launch(task))
+        self.assertEqual(self.next()["unit"], "b001.1")  # b001 ended and was halved first: its first half is next
+        ledger = self.ledger("prove", "b001")
+        self.assertEqual(ledger["attempts"], [{"attempt": 1, "outcome": "split", "code": "TURN_LIMIT"}])
+        self.assertEqual(ledger["into"], ["b001.1", "b001.2"])
+        self.assertIsNone(self.lease("prove", "b001"))
+        self.assertEqual(len([r for r in self.calls() if r["unit"] == "b001"]), 30)  # the records the hook never wrote
+        self.assertTrue((self.run / "private" / "prove" / "b001-a1.jsonl").is_file())
+
+    def test_grade_finish_ends_it_too(self):  # round B's orchestrator called grade finish with both units still leased
+        task = self.next()
+        self.place(self.stopped(task), self.launch(task))
+        code, out, _err = run_cli(["grade", "finish", self.run])
+        self.assertEqual(code, 1)
+        result = json.loads(out)
+        self.assertNotIn({"pass": "prove", "unit": "b001"}, result["leased"])
+        self.assertEqual(self.ledger("prove", "b001")["attempts"][-1]["outcome"], "split")
+
+    def test_a_one_claim_unit_ends_over_its_turn_limit(self):
+        for unit in ("b001", "b002"):
+            self.answered()
+        task = self.next()
+        self.assertEqual(task["unit"], "b003")
+        self.place(self.stopped(task), self.launch(task))
+        self.next()
+        ledger = self.ledger("prove", "b003")
+        self.assertEqual(ledger["attempts"], [{"attempt": 1, "outcome": "incomplete", "code": "TURN_LIMIT"}])
+        self.assertNotIn("into", ledger)
+
+    def test_a_grader_still_working_is_left_alone(self):
+        import session
+        task = self.next()
+        agent = self.launch(task)
+        cases = {"29 turns": self.stopped(task, session.SESSION_TURNS - 1)}
+        t = self.stopped(task, session.SESSION_TURNS - 1)  # 30 messages, the last tool call's result not yet written
+        t.tool_turn(results=0)
+        cases["30 turns, last entry the tool call"] = t
+        t = self.stopped(task, session.SESSION_TURNS - 1)  # two calls in parallel, one result written so far
+        t.tool_turn(calls=2, results=1)
+        cases["30 turns, one of two results"] = t
+        t = self.stopped(task)  # then a message of Claude Code's own (an API error): not a stop at its turn limit
+        t.message([{"type": "text", "text": "API Error"}], model="<synthetic>")
+        cases["30 turns, then Claude Code's own message"] = t
+        for label, t in cases.items():
+            with self.subTest(label):
+                self.place(t, agent)
+                self.next()  # leases another unit, and leaves b001's grader working
+                self.assertLeftAlone()
+
+    def test_a_grader_that_ended_by_itself_goes_through_the_hook_once(self):
+        import session
+        task = self.next()
+        agent = self.launch(task)
+        t = self.stopped(task, session.SESSION_TURNS - 1)
+        t.handback(report("b001", [{"id": "C-001"}]))  # turn 30, its own end, not clean: the hook runs, and splits
+        self.assertOutcome(self.accept(t, path=self.folder / f"agent-{agent}.jsonl"), "SPLIT TURN_LIMIT")
+        rows = self.calls()
+        self.next()  # the same transcript, seen again: the lease is gone, so nothing more is written
+        self.assertEqual(self.calls(), rows)
+        self.assertEqual(self.ledger("prove", "b001")["attempts"], [{"attempt": 1, "outcome": "split", "code": "TURN_LIMIT"}])
+
+    def test_an_earlier_attempts_grader_never_ends_the_current_lease(self):
+        import session
+        first = self.next()
+        old = self.launch(first)
+        self.place(self.stopped(first, session.SESSION_TURNS - 1), old)  # attempt 1, still working when its lease ran out
+        later = session._now() + session.LEASE_SECONDS + 1
+        with mock.patch.object(session, "_now", return_value=later):
+            second = self.next()
+        self.assertEqual((second["unit"], second["attempt"]), ("b001", 2))
+        self.place(self.stopped(first), old)  # attempt 1's grader stops now, at its 30th turn
+        self.launch(second, agent_id=old)  # a launch row of attempt 2 that names attempt 1's agent
+        with mock.patch.object(session, "_now", return_value=later):
+            self.next()
+        self.assertEqual(self.ledger("prove", "b001")["attempts"][-1], {"attempt": 2, "outcome": "started"})
+        self.assertIsNotNone(self.lease("prove", "b001"))
+
+    def test_a_transcript_of_another_attempt_is_never_this_leases(self):
+        # This lease's own token on a task line of another attempt: no grader is ever given that, so it never counts
+        task = self.next()
+        agent = self.launch(task)
+        other = dict(task, task=task["task"].replace(" attempt=1 ", " attempt=2 ", 1))
+        self.place(self.stopped(other), agent)
+        complete_fetch(self.run)
+        self.assertEqual(json.loads(run_cli(["plugin", "status", self.run])[1])["leases"],
+                         ["prove b001: lease open, its transcript isn't this lease's"])
+        self.next()
+        self.assertLeftAlone()
+
+    def test_another_leases_token_is_never_taken(self):
+        task = self.next()
+        agent = self.launch(task)
+        forged = dict(task, task=re.sub(r"lease=[0-9a-f]{32}", "lease=" + "0" * 32, task["task"]))
+        self.place(self.stopped(forged), agent)
+        complete_fetch(self.run)
+        self.assertEqual(json.loads(run_cli(["plugin", "status", self.run])[1])["leases"],
+                         ["prove b001: lease open, its transcript isn't this lease's"])
+        self.next()
+        self.assertLeftAlone()
+
+    def test_the_transcript_path_is_derived_and_never_followed_out(self):
+        task = self.next()
+        stopped = self.stopped(task)
+        outside = self.root / "project" / "session-1" / "agent-x.jsonl"
+        stopped.write(outside)
+        for label, agent in (("an agent id holding ../", "../agent-x"), ("not an agent id", "agent-x"),
+                             ("an id of another shape, its file there", "a1"), ("a symlink", "a00000000000000ff")):
+            with self.subTest(label):
+                if label == "a symlink":
+                    (self.folder / f"agent-{agent}.jsonl").symlink_to(outside)
+                elif label.startswith("an id of another shape"):
+                    stopped.write(self.folder / f"agent-{agent}.jsonl")
+                self.launch(task, agent_id=agent)
+                self.next()
+                self.assertLeftAlone()
+        self.launch(task, parent=self.root / "project" / "session-1.txt")  # not a session transcript's path
+        self.place(stopped, f"a{self.agents:016x}")
+        self.next()
+        self.assertLeftAlone()
+
+    def test_no_launch_record_or_no_transcript_leaves_it_to_expire(self):
+        task = self.next()
+        self.next()  # no launch row at all
+        self.assertLeftAlone()
+        self.launch(task)  # a launch row, but no transcript file yet
+        self.next()
+        self.assertLeftAlone()
+
+    def test_plugin_status_names_why_a_lease_is_open(self):
+        import session
+        complete_fetch(self.run)
+        task = self.next()
+        agent = self.launch(task)
+        self.place(self.stopped(task, 12), agent)
+        before = TC.tree(self.run)
+        code, out, err = run_cli(["plugin", "status", self.run])
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(json.loads(out), {"next": "grade", "previous_run": None,
+                                           "leases": ["prove b001: lease open, 12 turns, still working"]})
+        self.assertEqual(TC.tree(self.run), before)  # a read only, as ever
+        self.place(self.stopped(task), agent)
+        self.assertEqual(json.loads(run_cli(["plugin", "status", self.run])[1])["leases"],
+                         [f"prove b001: lease open, {session.SESSION_TURNS} turns, stopped at its turn limit: "
+                          "the next grade next or grade finish ends it"])
+
+
 LAUNCHED_AT = "2026-11-13T09:00:00Z"
 
 
@@ -2769,7 +2971,7 @@ class Launched(Base):
         base = {"tool_use_id": "toolu_01", "pass": "prove", "unit": "b001", "attempt": 1,
                 "agent_type": "argus-claims:prover", "agent_id": "a1b2c3", "status": "async_launched",
                 "model_requested": MODEL, "model_resolved": MODEL, "model_param": None, "effort_param": None,
-                "launched_at": LAUNCHED_AT}
+                "launched_at": LAUNCHED_AT, "transcript_path": "/nowhere/main.jsonl"}
         return {**base, **changes}
 
     def test_3_35_the_row_exactly(self):

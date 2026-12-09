@@ -284,7 +284,7 @@ Each step is one Bash command that starts with T, except steps 11 and 12, which 
 4b. T select RUN --from-settings. It keeps the claims the run's settings ask for, and the steps after it see only those.
 4c. T split next RUN --header-only. It prints one JSON line per shard. Launch one argus-claims:splitter for each line, with that line's "header", at most 16 at once. An answer that isn't one JSON object with exactly the key "splits", or a launch that fails, gets that shard's header launched once more; if that fails too, stop and name the shard. When every shard has its answer, write RUN/split/answers.json with the Write tool: one JSON object with each shard id as a key and its splitter's answer, exactly as given, as the value. Then T split accept RUN with that file's path. It splits each selected claim into parts, one checkable statement each, each part an exact span of the claim; a claim whose split drops a number, date, name, qualifier, negation, comparison, symbol, unit or time bound stays whole and is marked "not split". Its line's "checked" is how many are graded: the parts and the claims that stayed whole, the number the report gives as parts and claims checked. When you tell the user how many are checked, give that number, not "facts", which counts only the parts. A refusal from accept such as SPLIT_INVALID: launch the splitters once more from split next; if it fails again, stop.
 5. T check RUN.
-6. For each pass, prove and disprove: T grade next RUN --header-only --pass followed by the pass. A line with a "unit" gets one launch with that line's "header": argus-claims:prover for prove, argus-claims:disprover for disprove. Keep at most 8 agents of each pass running, and 16 in all; each time one finishes, run grade next for its pass again. A line whose "unit" is null launches nothing. When no grader is running and grade next gives null for both passes, go to step 7.
+6. For each pass, prove and disprove: T grade next RUN --header-only --pass followed by the pass. A line with a "unit" gets one launch with that line's "header": argus-claims:prover for prove, argus-claims:disprover for disprove. Keep at most 8 agents of each pass running, and 16 in all; each time a grader's notification comes, whether it finished or stopped at its turn limit, run grade next for its pass again: grade next also ends a grader stopped at its turn limit. A line whose "unit" is null launches nothing. When no grader is running and grade next gives null for both passes, go to step 7.
 7. T grade finish RUN. Exit 1: if its "free" list isn't empty, go back to step 6; else, if its "leased" list isn't empty, stop and tell the user to run /argus-claims:run resume with the run id and the baseline (or none) in 15 minutes; else stop, and show its line: the run is incomplete.
 8. T holdout draw RUN --header-only. Launch one argus-claims:holdout with its "header". Write its answer, exactly as given, to RUN/private/holdout-report.json with the Write tool. Then T holdout accept RUN with that file's path. A launch that fails, or a refusal from accept such as HOLDOUT_INVALID: do this step once more from holdout draw; if it fails again, stop.
 9. T gates RUN, adding --previous with the folder plugin status gave as "previous_run" when it gave one, and --baseline with the baseline folder unless it is none. Exit 1 means the gates didn't pass: go on.
@@ -302,7 +302,7 @@ Every launch is one Agent call with exactly three inputs: subagent_type, the age
 ## Never
 
 - Never give an Agent call any other input, such as model, effort, name, isolation or run_in_background. The three inputs are the whole call.
-- Never launch an argus-claims agent except with a header the tool printed, and never resume, message or stop one.
+- Never launch an argus-claims agent except with a header the tool printed, and never resume, message or stop one, even when its notification offers it ("SendMessage to task-id to continue"): a grader given more turns grades past its turn limit.
 - Never call the argus-claims MCP tools yourself.
 - Never read a file in the runs folder. Write only the six files steps 4, 4a, 4c, 8, 11a and 11b name, with the agents' answers exactly as given.
 - Never run T with a command or flag the steps don't give, and never run onedroid except as steps 11 and 12 give.
@@ -890,6 +890,20 @@ class Configured(unittest.TestCase):
 class RunCommand(unittest.TestCase):
     def test_3_25_skill_md_byte_for_byte(self):
         self.assertEqual(read_bytes("skills/run/SKILL.md"), SKILL_MD.encode("utf-8"))
+
+    def test_skill_md_answers_both_grader_notifications(self):
+        # The two summaries Claude Code 2.1.336 gives the run command when a grader ends (claims-verification run
+        # a-20261209T121036). No hook carries the second, and its wording is Claude Code's, not a contract, so the run
+        # command reads it: grade next on either, and never the continuing it offers (trilix, cb249d8a).
+        finished = 'Agent "argus-claims prove b002" finished'
+        stopped = ('Agent "argus-claims prove b001" stopped at its 30-turn limit '
+                   "(partial result; SendMessage to task-id to continue)")
+        step6 = next(line for line in SKILL_MD.splitlines() if line.startswith("6. "))
+        self.assertIn("finished", finished)
+        self.assertIn("finished or stopped at its turn limit, run grade next for its pass again", step6)
+        offer = stopped[stopped.index("SendMessage"):-1]
+        never = next(line for line in SKILL_MD.splitlines() if line.startswith("- Never launch an argus-claims agent"))
+        self.assertIn(f'never resume, message or stop one, even when its notification offers it ("{offer}")', never)
 
     def prefix(self, text):
         m = re.search(r"^allowed-tools: Bash\((python3 .*?) \*\)(.*)$", text, re.M)
