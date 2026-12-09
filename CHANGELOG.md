@@ -2,14 +2,16 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.18 (9 Dec 2026)
+
+A split claim's parts keep their subject, so each part is checked as a sentence the claim states, and the reviser keeps
+to 8 references a list. Linux and macOS, as before; on Windows, through WSL.
 
 - **The reviser is told it may give 8 references a list, and one refusal names every list over that.** A reviser that
   kept every still-needed reference gave 10 in one row and 14 in another; `revise accept` refused at the first, and the
   one retry, which fixed it, was refused at the second, so 11 claims were never revised. `agents/reviser.md` now says
   each list holds 1 to 8, and the refusal names every list over 8 ("row 1 (10 refs), row 4 (14 refs): ...") so one
   retry can fix them all. An answer is still taken whole or not at all.
-
 - **A split claim's parts keep their subject.** A part was a bare span of the claim, so "Public records can be read
   and searched on the Evidence site without an account" was checked, and sent to the witness, as "without an account"
   alone. Over 55 runs, 558 of 864 parts started after the claim's first words. The splitter now gives the claim's
@@ -26,6 +28,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   claim of two subjects ("Tokens can lose value, and on-chain transactions cannot be reversed") is now checked whole.
   The check reads the words and their places, not grammar: a head that stops inside the verb is accepted (docs/PRODUCT.md,
   limits of 3a).
+- **A hyphenated word after the head is no longer read as a repeated word.** The overlap check cut "on-premise" into
+  "on" and "premise", so head "The tool runs on" with part "on-premise servers" was refused as "head overlaps part on",
+  though "The tool runs on on-premise servers" is the claim's own text. The overlap now compares the words as the claim
+  writes them between spaces; a part that really repeats the head's last word is still refused.
 
 ## v0.6.17 (9 Dec 2026)
 
