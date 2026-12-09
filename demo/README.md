@@ -32,7 +32,7 @@ PASS  3-cost-per-commit
 
 Or one at a time, to see every command and its output: `sh demo/1-caught-overclaim.sh`. To use a
 binary that is not on your `PATH`, set `ONEDROID=/path/to/onedroid`. The CI workflow runs all three
-on Linux and macOS for every pull request (CI runs once the repository is public). Scenario 3's
+on Linux and macOS for every pull request. Scenario 3's
 dollar amounts are list prices of 2026-10-15 (`internal/prices/prices.json`); a price update changes
 them, and CI then fails until the scenario is updated.
 

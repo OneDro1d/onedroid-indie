@@ -4,9 +4,10 @@ OneDroid Indie is the free, open-source (Apache-2.0) edition of OneDroid, for te
 systems. It is one binary, `onedroid`, for developers and small teams who use Claude Code and want
 to know what their agents did, what that cost, and whether the work they claimed holds up. It
 records every Claude Code session on your machine in a signed, append-only record; it writes the
-AI token cost of each ticket into your commit messages (opt-in per repository); and, once you turn
-claims on (they are off by default, see the quick start), it turns an agent's claims and test runs
-into evidence a person can check. Everything runs locally: nothing leaves your machine unless you
+AI token cost of each ticket into your commit messages (opt-in per repository); and it turns an
+agent's claims and test runs into evidence a person can check. It checks the claims the agent hands
+over at the turn end; asking the agent for them at every turn that changed something is off by
+default (`onedroid claims ask on`, see the quick start). Everything runs locally: nothing leaves your machine unless you
 run a command that sends it, or turn on the optional claim witness check, which sends each claim
 with the files and command outputs it cites to the witness.
 
@@ -281,7 +282,8 @@ How a commit is counted, the ticket key, prices and the hook details:
 
 ### 3. Proof of work
 
-With claims turned on (`onedroid claims ask on`, see the quick start; they are off by default), an
+OneDroid checks the claims an agent hands over at the turn end. Asking the agent for them at every
+turn that changed something is off by default; with `onedroid claims ask on` (see the quick start), an
 agent ends a turn that changed something with a claims block, and a person (or a service) checks
 each claim against the evidence and signs a decision. Test runs become signed records too.
 

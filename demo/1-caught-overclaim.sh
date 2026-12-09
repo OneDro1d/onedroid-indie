@@ -94,7 +94,7 @@ expect_rc "session 2 verifies" 0
 
 say "Change one character of session 2's record, and the check fails"
 REC="$VALOR_HOME/sessions/$HON.jsonl"
-sed 's/turn ended/turn ENDED/' "$REC" >"$REC.new"
+sed 's/turn ended/turn Ended/' "$REC" >"$REC.new"
 mv "$REC.new" "$REC"
 run "$OD" sessions verify "$HON"
 expect_rc "sessions verify now exits 1" 1
