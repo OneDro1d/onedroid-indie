@@ -323,7 +323,8 @@ Any program that can run a command can start a check: another Claude Code sessio
    sends none of the page, does not start Claude Code, and exits 2. `--public` asks again in a terminal every time;
    with no terminal, add `--confirm-public` to confirm it on the command line, and the run records that the flag, not a
    person, confirmed it. Without either, a `--public` run is refused. **The check sees a terminal, not a person:** a script that
-   answers through a pseudo-terminal passes it. Do not do that; the consent has to be a person's.
+   answers through a pseudo-terminal passes it. Do not do that: the first consent has to be a person's, and a public
+   run that no person confirms should say so, with `--confirm-public`.
 2. **A claim witness key is in that store** (`onedroid claims remote key`), or in `ONEDROID_WITNESS_KEY`, on an account
    with enough credits. **The key is not checked before Claude Code starts:** without one, the run does all of Claude's
    work, at its full cost, and stops only at the witness step, with exit 2. Check first with `onedroid claims remote`.

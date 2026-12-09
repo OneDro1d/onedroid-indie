@@ -2,6 +2,22 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.12 (9 Dec 2026)
+
+A public audit can run from another agent or a script, and its record says who confirmed it. Linux and macOS, as
+before; on Windows, through WSL.
+
+- **`onedroid audit --public --confirm-public` confirms a public run on the command line.** `--public` asked for the
+  confirmation in a terminal every time and, with no terminal, refused (exit 2), so no agent or script could start a
+  public run. With the flag the sentence about what becomes public is still printed, followed by "Confirmed by
+  --confirm-public on the command line"; nothing is read from standard input.
+  - **The record says who confirmed it.** `<id>.onedroid.json` has `"public_consent_by"`: `"terminal"` when a person
+    typed yes, `"flag"` when the flag confirmed it. A record from an older version has no `public_consent_by`, and
+    is still read as public.
+  - **It never gives the first consent.** A store with no consent on record still asks in a terminal, and without one
+    exits 2. `--confirm-public` without `--public` is refused (exit 2).
+  - **Without the flag nothing changes,** except that the refusal with no terminal now names the flag.
+
 ## v0.6.11 (9 Dec 2026)
 
 A run that stops tells you every reason a grading unit can end, and a plugin run gives the same count of checked claims
