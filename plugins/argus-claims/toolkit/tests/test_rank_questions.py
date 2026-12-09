@@ -129,13 +129,12 @@ class RankAccept(WithQuestions):
                 self.assertFalse((run / "ranking.json").exists())
         self.assertEqual(self.accept(run, good)[0], 0)
 
-    def test_without_questions_an_answers_key_is_still_an_extra_key(self):
+    def test_without_questions_an_answers_key_is_an_extra_key_and_is_dropped(self):
         run = TR.listed_run(self.root, 2)
         run_cli(["rank", "next", run, "--header-only"])
-        code, _out, err = self.accept(run, [item("C-001", answers=[]), item("C-002")])
-        self.assertEqual(code, 3)
-        self.assertTrue(err.startswith("RANKING_INVALID: r001: "), err)
-        self.assertEqual(self.accept(run, [item("C-001"), item("C-002")])[0], 0)
+        code, out, err = self.accept(run, [item("C-001", answers=[1]), item("C-002")])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["extra_keys_dropped"], 1)
         self.assertEqual(self.ranking(run)[0], {"id": "C-001", "importance": "high", "why": "A reader would act on it."})
 
     def test_claims_that_answer_a_question_come_first_whatever_their_label(self):

@@ -167,7 +167,8 @@ class RankAccept(Base):
             "an id that isn't a claim": {"ranking": [{**good[0], "id": "C-099"}] + good[1:]},
             "no reason": {"ranking": [{**good[0], "why": "  "}] + good[1:]},
             "a reason that isn't text": {"ranking": [{**good[0], "why": 3}] + good[1:]},
-            "an extra key on an item": {"ranking": [{**good[0], "rank": 1}] + good[1:]},
+            "an item without its reason": {"ranking": [{"id": good[0]["id"], "importance": "high"}] + good[1:]},
+            "an item without its id": {"ranking": [{"importance": "high", "why": "w"}] + good[1:]},
             "an extra key on the answer": {"ranking": good, "note": "x"},
             "no ranking list": {"order": good},
             "not an object": [good],
@@ -182,6 +183,20 @@ class RankAccept(Base):
             with self.subTest(name):
                 self.assertEqual(self.accept(run, whole)[0], 3)
                 self.assertFalse((run / "ranking.json").exists())
+
+    def test_a_key_the_format_has_not_on_an_item_is_dropped_and_counted(self):
+        # A ranker of a long shard sometimes adds a key to one item ("kind_note": null, "kind": "conduct"; run
+        # a-20261209T085355, 416 claims). The ranking itself is whole, so the run goes on: the key is dropped, and the
+        # line says how many were.
+        run, ids = self.plan()
+        good = answer(ids, ["high", "medium"])["ranking"]
+        extra = [{**good[0], "kind_note": None}, good[1], {**good[2], "kind": "conduct", "rank": 3}, good[3]]
+        code, out, err = self.accept(run, {"r001": {"ranking": extra}})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {"ranked": 4, "shards": 1, "high": 2, "medium": 2, "low": 0,
+                                           "extra_keys_dropped": 3})
+        for row in TS.read_json(run / "ranking.json")["ranking"]:
+            self.assertEqual(set(row), {"id", "importance", "why"})
 
     def test_the_refusal_names_the_problem(self):
         run, ids = self.plan()
@@ -237,6 +252,26 @@ class RankAccept(Base):
         # r001: C-001 high, C-002 low, C-003 high, C-004 low; r002: C-005 high, C-006 medium, C-007 high
         self.assertEqual([r["importance"] for r in ranking], ["high"] * 4 + ["medium"] + ["low"] * 2)
         self.assertEqual([r["id"] for r in ranking][:4], ["C-001", "C-005", "C-003", "C-007"])
+
+    def test_the_dropped_keys_of_every_shard_are_counted(self):
+        # A run of over SHARD_CLAIMS claims has several rankers, and any of them may add a key. The count is the sum
+        # over all shards: 2 in r001 and 1 in r002 make 3 (counting one shard alone gives 2 or 1).
+        run = listed_run(self.root, 7)
+        old = rank.SHARD_CLAIMS
+        rank.SHARD_CLAIMS = 4
+        self.addCleanup(setattr, rank, "SHARD_CLAIMS", old)
+        run_cli(["rank", "next", run, "--header-only"])
+        first = answer(["C-001", "C-002", "C-003", "C-004"], ["high", "low"])["ranking"]
+        second = answer(["C-005", "C-006", "C-007"], ["high", "medium"])["ranking"]
+        first[0] = {**first[0], "kind_note": None}
+        first[3] = {**first[3], "kind": "conduct"}
+        second[1] = {**second[1], "rank": 2}
+        code, out, err = self.accept(run, {"r001": {"ranking": first}, "r002": {"ranking": second}})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["extra_keys_dropped"], 3)
+        self.assertEqual(json.loads(out)["shards"], 2)
+        for row in TS.read_json(run / "ranking.json")["ranking"]:
+            self.assertEqual(set(row), {"id", "importance", "why"})
 
 
 class Select(Base):

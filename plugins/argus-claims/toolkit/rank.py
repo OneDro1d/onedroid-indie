@@ -228,17 +228,25 @@ def rank_next(run_arg):
 
 def _answer_items(shard, answer, ids, asked=0):
     """The shard's ranking, checked: every id of the shard once, a label and a reason each, and, when `asked` questions
-    were given, the numbers (1 to asked) of the questions each claim answers, as "answers". RANKING_INVALID otherwise."""
+    were given, the numbers (1 to asked) of the questions each claim answers, as "answers". RANKING_INVALID otherwise.
+    Returns (items, dropped). An item may carry a key the format has not ("kind_note": null, or "answers" when no
+    question was asked): a ranker of a long shard sometimes adds one to a single item, and refusing the shard for it
+    stopped a whole run twice (a-20261209T085355, 416 claims). Such a key is never read and never written to
+    ranking.json; `dropped` counts them, so the run's line says it happened."""
     def bad(detail):
         return S.Refusal("RANKING_INVALID", f"{shard}: {detail}")
     if not isinstance(answer, dict) or set(answer) != {"ranking"} or not isinstance(answer["ranking"], list):
         raise bad('the answer must be {"ranking": [...]}, with no other key')
-    keys = {"id", "importance", "why"} | ({"answers"} if asked else set())
-    items, seen = [], set()
+    keys = ["id", "importance", "why"] + (["answers"] if asked else [])
+    items, seen, dropped = [], set(), 0
     for n, item in enumerate(answer["ranking"], 1):
-        if not isinstance(item, dict) or set(item) != keys:
-            raise bad(f"item {n} must be an object with exactly "
-                      + ("id, importance, why and answers" if asked else "id, importance and why"))
+        if not isinstance(item, dict):
+            raise bad(f"item {n} must be an object with " + ", ".join(keys[:-1]) + " and " + keys[-1])
+        lacking = [k for k in keys if k not in item]
+        if lacking:
+            raise bad(f"item {n} has no {', '.join(lacking)}: each item has " + ", ".join(keys[:-1]) + " and "
+                      + keys[-1])
+        dropped += len(set(item) - set(keys))
         cid, label, why = item["id"], item["importance"], item["why"]
         if not isinstance(cid, str):
             raise bad(f"item {n} has an id that isn't text")
@@ -267,7 +275,7 @@ def _answer_items(shard, answer, ids, asked=0):
     missing = [cid for cid in ids if cid not in seen]
     if missing:
         raise bad(f"{missing[0]} is missing" + (f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""))
-    return items
+    return items, dropped
 
 
 def merge(shard_items):
@@ -323,7 +331,9 @@ def rank_accept(run_arg, answers_path):
     if set(value) - {s for s, _ids in shards}:
         raise S.Refusal("RANKING_INVALID", "an answer for a shard rank/plan.json doesn't plan")
     asked = len(plan.get("questions") or [])
-    merged = merge([_answer_items(s, value[s], set(ids), asked) for s, ids in shards])
+    checked = [_answer_items(s, value[s], set(ids), asked) for s, ids in shards]
+    merged = merge([items for items, _dropped in checked])
+    dropped = sum(d for _items, d in checked)
     body = json.dumps({"ranking": merged}, indent=1, ensure_ascii=False) + "\n"
     try:
         data = body.encode("utf-8")
@@ -332,6 +342,8 @@ def rank_accept(run_arg, answers_path):
     S._write(run, run / "ranking.json", data)
     counts = {label: sum(1 for i in merged if i["importance"] == label) for label in LABELS}
     extra = {"answering": sum(1 for i in merged if i["answers"])} if asked else {}
+    if dropped:
+        extra["extra_keys_dropped"] = dropped
     return {"ranked": len(merged), "shards": len(shards), **counts, **extra}
 
 
