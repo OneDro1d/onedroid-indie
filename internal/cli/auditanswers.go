@@ -5,6 +5,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,6 +92,8 @@ const (
 	otherEvidenceAsked = "answered for other evidence"
 	newRecordMade      = "answered before: the witness made a new record when this was sent again"
 	claimNotHeld       = "its claim is not in this run"
+	// resentPageNotLoaded marks the earlier answer of a judgement sent again with --resend page-not-loaded
+	resentPageNotLoaded = "answered before: the witness could not load a page it cites, and this was sent again (--resend page-not-loaded)"
 )
 
 // askedWhen says what an earlier answer was asked, as far as its line tells.
@@ -197,6 +200,22 @@ func (a *witnessSession) plan(l *witnessLine, rest []witnessLine) *witnessLine {
 func (a *witnessSession) line(l witnessLine) *witnessLine {
 	old, rest := a.take(auditQuestion{q: l, answer: true, cmp: l.Method == "judge.supports"})
 	if old != nil {
+		again, why := a.resendable(*old)
+		if why != "" {
+			fmt.Fprintf(a.stdout, "%s %s: %s\n", lineWho(old), old.Method, why)
+		}
+		if again {
+			// sent again as a new attempt: a new idempotency key, so the witness answers it anew rather than replaying the
+			// earlier answer. Until the new answer comes, prev holds the earlier one (a refusal keeps it in the file).
+			l.Attempt = old.Attempt
+			for _, o := range rest {
+				l.Attempt = max(l.Attempt, o.Attempt)
+			}
+			l.Attempt++
+			a.prev[old.key()] = *old
+			a.resent[l.key()] = true
+			return a.plan(&l, rest)
+		}
 		if old.kept() && a.recordSaved(old.RecordID) {
 			return a.plan(old, rest)
 		}
@@ -257,6 +276,11 @@ func (a *witnessSession) keepEarlier(l *witnessLine, p witnessLine, why string) 
 // settleJudge decides a judgement's line once the pages are observed, with now the fingerprint of what would be sent: the
 // plan was made from the observations the file held. It says whether the line changed.
 func (a *witnessSession) settleJudge(l *witnessLine, q witnessLine, now string) bool {
+	if a.resent[l.key()] && !l.answered() {
+		// sent again on purpose: the earlier answer is not reused, and stays in prev until the new one comes
+		l.Evidence = now
+		return false
+	}
 	if p, ok := a.prev[l.key()]; ok { // listed, and taken back by reuse if it is the answer to this
 		a.keepEarlier(l, p, otherEvidenceAsked)
 		delete(a.prev, l.key())

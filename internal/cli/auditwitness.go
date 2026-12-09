@@ -114,6 +114,11 @@ type witnessLine struct {
 	Note           string   `json:"note"`
 	Evidence       string   `json:"evidence,omitempty"`   // judge.supports: the fingerprint of the evidence it was sent with (evidencePrint)
 	Superseded     string   `json:"superseded,omitempty"` // an earlier answer, to another question than the line asks now (auditanswers.go)
+	// Attempt is which sending of this call made the answer: 0 the first, n the n-th re-send (--resend). It is part of the
+	// idempotency key (claimcheck.Claim.Attempt), so a re-send is a new call and never a replay of the earlier answer.
+	Attempt int `json:"attempt,omitempty"`
+	// MethodVersion is the method version the witness answered with, read from the signed record; "" when it named none.
+	MethodVersion string `json:"method_version,omitempty"`
 }
 
 func (l witnessLine) key() string {
@@ -501,7 +506,29 @@ type witnessSession struct {
 	stopped  string
 	failed   int
 	sent     int
+
+	// --resend page-not-loaded: a judgement whose answer is CANNOT_WITNESS page-not-loaded is sent again, as a new attempt
+	resend       bool
+	judgeVersion string          // the judge.supports version the witness serves now, from its method list
+	versionKnown bool            // ... and whether the list could be read
+	resent       map[string]bool // the keys of the lines sent again this step; their earlier answer waits in prev
 }
+
+// resendable: o, the answer a line has, is one --resend page-not-loaded sends again. Not when the witness still serves the
+// judge.supports version that gave it: the same version over the same evidence gives the same answer (an answer with no
+// version recorded, or a version the method list does not tell, is sent again).
+func (a *witnessSession) resendable(o witnessLine) (bool, string) {
+	if !a.resend || o.Method != "judge.supports" || o.Outcome != claimcheck.CannotWitness || o.Finding != pageNotLoaded {
+		return false, ""
+	}
+	if a.versionKnown && o.MethodVersion != "" && o.MethodVersion == a.judgeVersion {
+		return false, fmt.Sprintf("not sent again: the witness still serves judge.supports %s, the version that answered %s", o.MethodVersion, pageNotLoaded)
+	}
+	return true, ""
+}
+
+// pageNotLoaded is the witness's finding when a page a judgement cites was not loaded (or not filled in) when observed.
+const pageNotLoaded = "page-not-loaded"
 
 func (a *witnessSession) clean(s string) string { return strings.ReplaceAll(s, a.key, "[key]") }
 
@@ -634,6 +661,13 @@ func (a *witnessSession) unsent(l *witnessLine, note string) {
 	a.failed++
 	if p, ok := a.prev[l.key()]; ok {
 		*l = p
+		if a.resent[l.key()] {
+			// the earlier answer stands; it says the re-send did not get through (a later --resend tries again)
+			if l.Note == "" {
+				l.Note = "kept; the re-send was " + note
+			}
+			return
+		}
 		if l.kept() && !strings.HasPrefix(l.Note, "kept, no share link") {
 			l.Note = "answered, no copy of the record kept here: " + note
 		}
@@ -652,6 +686,7 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 		return
 	}
 	cl.Public = a.public
+	cl.Attempt = l.Attempt // 0 for a first send: its idempotency key is the one it always was
 	ctx, cancel := context.WithTimeout(context.Background(), auditCallTimeout)
 	defer cancel()
 	res, err := a.client.Check(ctx, cl)
@@ -666,6 +701,7 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	a.sent++
 	l.Outcome, l.Finding, l.Statement, l.RecordID, l.Credits = res.Outcome, firstNonEmpty(res.Finding, res.Reason), res.Statement, res.RecordID, res.Credits
 	l.ObservationIDs, l.Public, l.Link, l.Note = res.Observations, a.public, "", ""
+	l.MethodVersion = res.MethodVersion
 	if l.ObservationIDs == nil {
 		l.ObservationIDs = []string{}
 	}
@@ -675,7 +711,11 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	}
 	p, again := a.prev[l.key()]
 	if again && p.RecordID != res.RecordID {
-		a.keepEarlier(l, p, newRecordMade)
+		why := newRecordMade
+		if a.resent[l.key()] {
+			why = resentPageNotLoaded
+		}
+		a.keepEarlier(l, p, why)
 		p, again = witnessLine{}, false
 	}
 	delete(a.prev, l.key())
@@ -707,7 +747,8 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	l.ShareCredits, l.Link = sh.Credits, sh.Link
 }
 
-func (a *witnessSession) progress(l *witnessLine) {
+// lineWho names a line's subject on screen: its claim, else its saved page's file, else its address.
+func lineWho(l *witnessLine) string {
 	who := l.ClaimID
 	if who == "" {
 		who = l.File
@@ -715,6 +756,11 @@ func (a *witnessSession) progress(l *witnessLine) {
 	if who == "" {
 		who = l.Page
 	}
+	return who
+}
+
+func (a *witnessSession) progress(l *witnessLine) {
+	who := lineWho(l)
 	switch {
 	case l.answered():
 		fmt.Fprintf(a.stdout, "%s %s: %s %s (%d credits)\n", who, l.Method, outcomeName(l.Outcome), l.Finding, l.spent())
@@ -738,14 +784,56 @@ func linkedRunFolder(runDir string) string {
 	return fmt.Sprintf("the run folder %s is a link (to %s); a run is never read through a link, since the session that writes it could point it at another run: give the real folder, with its <id>.onedroid.json beside it", runDir, target)
 }
 
-// auditWitness is `onedroid audit witness RUN`. Exit 0: every call that should be sent got an answer. 1: some were not
-// sent or failed (each line says why). 2 or 3: refused before anything was sent.
+const witnessUsage = "usage: onedroid audit witness RUN [--resend page-not-loaded] [--dry-run]"
+
+// witnessArgs reads `audit witness`'s arguments: one run folder, and the flags in any order. bad is why they are refused
+// (witnessUsage alone when there is nothing more to say). --resend takes one value, page-not-loaded; the ceiling is not a
+// flag here: max_credits in RUN.onedroid.json is its one record.
+func witnessArgs(args []string) (runArg string, resend, dryRun bool, bad string) {
+	var runs []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--dry-run":
+			dryRun = true
+		case a == "--resend" || strings.HasPrefix(a, "--resend="):
+			v, ok := strings.CutPrefix(a, "--resend=")
+			if !ok {
+				if i+1 >= len(args) {
+					return "", false, false, "--resend needs a value: page-not-loaded"
+				}
+				i++
+				v = args[i]
+			}
+			if v != pageNotLoaded {
+				return "", false, false, fmt.Sprintf("--resend %q: only page-not-loaded is sent again", shorten(v, 40))
+			}
+			resend = true
+		case strings.HasPrefix(a, "-"):
+			return "", false, false, fmt.Sprintf("unknown flag %s (the ceiling is max_credits in RUN.onedroid.json)", shorten(a, 40))
+		default:
+			runs = append(runs, a)
+		}
+	}
+	if len(runs) != 1 {
+		return "", false, false, witnessUsage
+	}
+	return runs[0], resend, dryRun, ""
+}
+
+// auditWitness is `onedroid audit witness RUN [--resend page-not-loaded] [--dry-run]`. Exit 0: every call that should be
+// sent got an answer (a dry run: the plan was printed). 1: some were not sent or failed (each line says why). 2 or 3:
+// refused before anything was sent.
 func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int {
-	if len(args) != 1 {
-		fmt.Fprintln(stderr, "usage: onedroid audit witness RUN")
+	runArg, resend, dryRun, bad := witnessArgs(args)
+	if bad != "" {
+		if bad != witnessUsage {
+			fmt.Fprintln(stderr, "onedroid audit witness:", bad)
+		}
+		fmt.Fprintln(stderr, witnessUsage)
 		return 2
 	}
-	runDir, err := filepath.Abs(args[0])
+	runDir, err := filepath.Abs(runArg)
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
 		return 3
@@ -755,7 +843,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		return 3
 	}
 	if fi, err := os.Stat(runDir); err != nil || !fi.IsDir() {
-		fmt.Fprintf(stderr, "onedroid audit witness: %s is not a run folder\n", args[0])
+		fmt.Fprintf(stderr, "onedroid audit witness: %s is not a run folder\n", runArg)
 		return 3
 	}
 	cfg := recorder.LoadConfig(s)
@@ -791,19 +879,36 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "onedroid audit witness: %s (onedroid claims remote show --url ...), so nothing was sent.\n", why)
 		return 2
 	}
-	agent, _ := remoteAgent(s, witnessURL, key, false, "audit witness")
+	var agent *claimcheck.Agent
+	if !dryRun { // a dry run signs nothing, so it does not look the agent key up at the witness
+		agent, _ = remoteAgent(s, witnessURL, key, false, "audit witness")
+	}
 	client, err := claimcheck.New(claimcheck.Options{URL: witnessURL, Key: key, Home: s.Dir, Cmd: "audit witness", Version: kitVersion(), Agent: agent})
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
 		return 2
 	}
-	if err := run.writeClaimRows(); err != nil {
-		fmt.Fprintln(stderr, "onedroid audit witness:", err)
-		return 3
+	if !dryRun { // a dry run writes nothing in the run folder
+		if err := run.writeClaimRows(); err != nil {
+			fmt.Fprintln(stderr, "onedroid audit witness:", err)
+			return 3
+		}
 	}
 
 	a := &witnessSession{r: run, client: client, public: set.isPublic(), days: set.ShareDays, key: key, stdout: stdout, byKey: map[string]*witnessLine{},
-		prev: map[string]witnessLine{}}
+		prev: map[string]witnessLine{}, resend: resend, resent: map[string]bool{}}
+	if resend || dryRun {
+		// the judge.supports version the witness serves now: a re-send is worth its credits only when it is not the
+		// version that answered page-not-loaded (the method list is public: no key is sent)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		a.judgeVersion, a.versionKnown = client.MethodVersion(ctx, "judge.supports")
+		cancel()
+		if a.versionKnown {
+			fmt.Fprintf(stdout, "the witness serves judge.supports %s now (its method list)\n", a.judgeVersion)
+		} else {
+			fmt.Fprintln(stdout, "the witness's judge.supports version is not known: its method list could not be read, so every page-not-loaded judgement is sent again")
+		}
+	}
 	a.loadEarlier(runDir)
 	if set.Public && !a.public {
 		fmt.Fprintln(stderr, "onedroid audit witness: the run says public but the confirmation was not given, so the records are private")
@@ -946,6 +1051,23 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "onedroid audit witness: the estimate, %d credits (%d for the claims + at most %d for page observations), is over the ceiling, %d. Nothing was sent. Raise it with --max-credits when you start the check, or edit max_credits in %s.onedroid.json\n",
 			held, estimate, observations, set.MaxCredits, run.id)
 		return 2
+	}
+	if dryRun {
+		// the plan, one line per call that would be sent, and nothing else: no call, no keep, no share, no file written
+		for _, jobs := range [][]job{pageJobs, liveJobs, quoteJobs, judgeJobs} {
+			for _, j := range jobs {
+				if j.l.answered() {
+					continue
+				}
+				again := ""
+				if a.resent[j.l.key()] {
+					again = fmt.Sprintf(" (re-send: %s, attempt %d)", pageNotLoaded, j.l.Attempt)
+				}
+				fmt.Fprintf(stdout, "would send: %s %s%s\n", lineWho(j.l), j.l.Method, again)
+			}
+		}
+		fmt.Fprintln(stdout, "dry run: Nothing was sent, and nothing in the run folder was written.")
+		return 0
 	}
 
 	for _, jobs := range [][]job{pageJobs, liveJobs, quoteJobs, judgeJobs} {

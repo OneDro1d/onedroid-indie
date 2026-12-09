@@ -66,9 +66,15 @@ func ReadPrices(ctx context.Context, o Options) (Prices, bool) {
 
 // priceList fetches and decodes the list; the request is in the egress log, without a key.
 func (c *Client) priceList(ctx context.Context) (any, bool) {
+	return c.publicJSON(ctx, priceListPath)
+}
+
+// publicJSON fetches and decodes one of the witness's public lists (GET path on the witness's host, no key sent); the
+// request is in the egress log, without a key.
+func (c *Client) publicJSON(ctx context.Context, path string) (any, bool) {
 	ctx, cancel := context.WithTimeout(ctx, priceTimeout)
 	defer cancel()
-	target := c.base.Scheme + "://" + c.base.Host + priceListPath
+	target := c.base.Scheme + "://" + c.base.Host + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, false
@@ -89,11 +95,11 @@ func (c *Client) priceList(ctx context.Context) (any, bool) {
 		body, err = io.ReadAll(io.LimitReader(res.Body, maxPriceBody))
 		res.Body.Close()
 	}
-	conn := egress.Conn{TS: start.UTC(), Cmd: c.o.Cmd, Via: "https", Dest: c.base.Host, Method: http.MethodGet, Path: priceListPath,
+	conn := egress.Conn{TS: start.UTC(), Cmd: c.o.Cmd, Via: "https", Dest: c.base.Host, Method: http.MethodGet, Path: path,
 		BytesIn: len(body), Millis: c.now().Sub(start).Milliseconds()}
 	switch {
 	case err != nil:
-		conn.Err = "price list not read"
+		conn.Err = listName(path) + " not read"
 	case status != http.StatusOK:
 		conn.Err = fmt.Sprintf("HTTP %d", status)
 	}

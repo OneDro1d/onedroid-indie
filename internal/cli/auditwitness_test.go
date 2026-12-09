@@ -64,11 +64,16 @@ type awFake struct {
 	shares      int
 	refuseKeep  func(n int) bool // n-th claim_keep (1-based): true refuses it
 	keeps       int
-	salt        string          // makes the witness's records other ones from here on
-	newObs      string          // makes the observations of the pages it fetches other ones from here on
-	replayFree  map[string]bool // not nil: an answer made before costs 0 credits, as the witness's replay does
-	byEvidence  bool            // the record id of a judgement depends on its evidence bytes, as the witness's does
-	silent      map[string]bool // statements its judge can't tell (CANNOT_WITNESS, judged-silent)
+	salt        string            // makes the witness's records other ones from here on
+	newObs      string            // makes the observations of the pages it fetches other ones from here on
+	replayFree  map[string]bool   // not nil: an answer made before costs 0 credits, as the witness's replay does
+	byEvidence  bool              // the record id of a judgement depends on its evidence bytes, as the witness's does
+	silent      map[string]bool   // statements its judge can't tell (CANNOT_WITNESS, judged-silent)
+	notLoaded   map[string]bool   // statements whose cited page its judge says is not loaded (CANNOT_WITNESS, page-not-loaded)
+	version     string            // not "": the judge.supports version its records name (predicate.method), and its method list says
+	methodsBody string            // not "": the method list it serves; else one built from version
+	methodGets  int               // GETs of the method list
+	firstKey    map[string]string // a record id -> the idempotency key that made it: another key for the same answer is a new record
 }
 
 func awID(parts ...string) string {
@@ -86,6 +91,17 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		io.WriteString(w, f.priceBody)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/witness/methods" {
+		f.mu.Lock()
+		f.methodGets++
+		body := f.methodsBody
+		f.mu.Unlock()
+		if body == "" {
+			body = `{"methods":[{"id":"quote.in-source","major":1,"version":"1.0.0"},{"id":"judge.supports","major":1,"version":"` + f.version + `"}]}`
+		}
+		io.WriteString(w, body)
 		return
 	}
 	if r.Header.Get("Authorization") != "Bearer "+awKey {
@@ -278,6 +294,9 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 		if f.silent[c.Statement] {
 			outcome, finding, statement = "CANNOT_WITNESS", "judged-silent", c.Statement
 		}
+		if f.notLoaded[c.Statement] {
+			outcome, finding, statement = "CANNOT_WITNESS", "page-not-loaded", c.Statement
+		}
 		for _, e := range c.Evidence {
 			if e.Kind == "observation" {
 				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "observation", "id": e.ID})
@@ -286,6 +305,9 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 	}
 	vis := c.Visibility
 	pred := map[string]any{"visibility": vis, "outcome": outcome, "finding": finding, "reason": "", "evidence": evidence}
+	if f.version != "" && c.Method == "judge.supports" {
+		pred["method"] = map[string]any{"id": c.Method, "version": f.version}
+	}
 	stmt := map[string]any{"_type": "https://in-toto.io/Statement/v1", "predicateType": "https://onedroid.ai/claim/v1", "predicate": pred}
 	payload, _ := json.Marshal(stmt)
 	ans := map[string]any{
@@ -293,6 +315,21 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 		"envelope": map[string]any{"payloadType": "application/vnd.in-toto+json", "payload": base64.StdEncoding.EncodeToString(payload),
 			"signatures": []any{map[string]any{"keyid": "k1", "sig": "c2ln"}}},
 		"price": map[string]any{"credits": credits},
+	}
+	// the witness replays a call it knows by its idempotency key; the same question under a new key (a re-send) is a new call,
+	// and its signed record is another one
+	if key, _ := c.Args["idempotency_key"].(string); key != "" {
+		id := ans["record_id"].(string)
+		f.mu.Lock()
+		if f.firstKey == nil {
+			f.firstKey = map[string]string{}
+		}
+		if k, seen := f.firstKey[id]; !seen {
+			f.firstKey[id] = key
+		} else if k != key {
+			ans["record_id"] = awID(id, key)
+		}
+		f.mu.Unlock()
 	}
 	if id := ans["record_id"].(string); f.replayFree != nil {
 		if f.replayFree[id] {

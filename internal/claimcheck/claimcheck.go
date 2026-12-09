@@ -137,6 +137,10 @@ type Result struct {
 	// them beside the signed record, never inside it (claim_witness/service.py: answer["failing_tests"]), so they are
 	// not signed: shown to the person, never a ground for a decision.
 	FailingTests []string
+
+	// MethodVersion is the version of the method that answered, from the signed payload (predicate.method.version); "" when
+	// the record names none.
+	MethodVersion string
 }
 
 // maxFailingTests bounds how many failing test names of an answer are kept.
@@ -590,6 +594,7 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 			Outcome  string           `json:"outcome"`
 			Finding  any              `json:"finding"`
 			Reason   any              `json:"reason"`
+			Method   any              `json:"method"` // {id, version}
 			Detail   struct {
 				RelianceRequests any `json:"reliance_requests"`
 			} `json:"detail"`
@@ -610,6 +615,9 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 		r.RelianceRequests = int(n)
 	}
 	r.Observations = observationIDs(nil, stmt.Predicate.Evidence, stmt.Predicate.ReliedOn)
+	if m, ok := stmt.Predicate.Method.(map[string]any); ok {
+		r.MethodVersion = cut(str(m["version"]), 40)
+	}
 	for _, n := range a.FailingTests {
 		if s, ok := n.(string); ok && strings.TrimSpace(s) != "" && len(r.FailingTests) < maxFailingTests {
 			r.FailingTests = append(r.FailingTests, s)
