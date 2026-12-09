@@ -23,8 +23,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   else. Before, an answered judgement was never asked again, so such a claim stayed unjudged after the witness learned
   to load the page. The re-send is a new call (a new attempt in its idempotency key), so the witness answers anew; a
   first send keeps the key it always had. The earlier answer stays in `witness.jsonl`, after the new one. Each answer now
-  records the version of the method that gave it, and a judgement the witness's current version already answered is not
-  sent again. The estimate counts the re-sends, against `max_credits` in the run's settings file.
+  records the version of the method that gave it (an older line: the version its kept record copy names), and a
+  judgement the witness's current version already answered is not sent again. The estimate counts the re-sends, against `max_credits` in the run's settings file.
 - **`onedroid audit witness RUN --dry-run` shows the plan before anything is spent.** It prints the judge.supports
   version the witness serves now, the estimate and one line per call it would send, sends nothing and writes nothing in
   the run folder.

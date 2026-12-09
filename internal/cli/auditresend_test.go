@@ -187,6 +187,51 @@ func TestAuditWitnessResendSkipsALineTheCurrentVersionAnswered(t *testing.T) {
 	}
 }
 
+// a line written before the version was recorded (no method_version) is not re-sent when its kept record copy
+// (records/<record_id>.json) names the version the witness still serves; with no copy either, it is re-sent
+func TestAuditWitnessResendReadsTheVersionFromTheKeptRecordCopy(t *testing.T) {
+	f := &awFake{version: "1.13.0"}
+	e := awNotLoaded(t, f)
+	l := judgeLines(e.lines(t), "C-001")[0]
+	rec := filepath.Join(e.run, "records", l.RecordID+".json")
+	if !fileExists(rec) {
+		t.Fatalf("the fixture kept no copy of %s", l.RecordID)
+	}
+	file := filepath.Join(e.run, "witness.jsonl")
+	raw := readFile(t, file)
+	old := strings.ReplaceAll(raw, `,"method_version":"1.13.0"`, "")
+	if old == raw || strings.Contains(old, "method_version") {
+		t.Fatalf("could not make the line an older one:\n%s", raw)
+	}
+	if err := os.WriteFile(file, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.checksOf(""))
+	if code := e.witnessWith(t, "--resend", "page-not-loaded"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	if n := len(f.checksOf("")) - before; n != 0 {
+		t.Fatalf("%d calls re-sent although the kept record copy names the version the witness still serves", n)
+	}
+	if out := e.stdout.String(); !strings.Contains(out, "not sent again") || !strings.Contains(out, "1.13.0") {
+		t.Fatalf("the skip does not name the version:\n%s", out)
+	}
+	// no version on the line and no kept copy: nothing tells the version, so it is sent again
+	if err := os.WriteFile(file, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(rec); err != nil {
+		t.Fatal(err)
+	}
+	judged := len(f.checksOf("judge.supports"))
+	if code := e.witnessWith(t, "--resend", "page-not-loaded"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	if n := len(f.checksOf("judge.supports")) - judged; n != 1 {
+		t.Fatalf("%d judgements sent for a line with no version and no kept copy, want 1", n)
+	}
+}
+
 func TestAuditWitnessASecondResendUsesAttemptTwo(t *testing.T) {
 	f := &awFake{} // the page stays not loaded, and the records name no version: each --resend sends it again
 	e := awNotLoaded(t, f)

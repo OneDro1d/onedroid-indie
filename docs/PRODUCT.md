@@ -1088,8 +1088,9 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
      idempotency key, so the witness answers anew instead of replaying the first answer; a first send keeps the key it
      always had). The earlier answer stays in `witness.jsonl` right after the new one, marked as an earlier answer, and
      stays the answer if the re-send is refused. Each answer records the version of the method that gave it
-     (`"method_version"`, from the signed record); a judgement the version the witness serves now already answered is
-     not sent again, and the step says so. The estimate counts the re-sent judgements, against `max_credits` in
+     (`"method_version"`, from the signed record; for a line written before that, the version its kept record copy
+     `records/<record_id>.json` names); a judgement the version the witness serves now already answered is not sent
+     again, and the step says so. A line with neither a version nor a kept copy is sent again. The estimate counts the re-sent judgements, against `max_credits` in
      `RUN.onedroid.json` (the ceiling is not a flag of this step). Any other `--resend` value, or another flag, is a usage
      error: exit 2, nothing sent (`internal/cli/auditwitness.go`, `witnessArgs`, `resendable`; tests
      `internal/cli/auditresend_test.go`).
@@ -2238,7 +2239,7 @@ or a private instance's key from its operator, given with the instance's address
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
 `privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:262`
 (which keys are stored), `:279-317` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
-`internal/cli/auditwitness.go:854` and `:877` (the witness step's key and address),
+`internal/cli/auditwitness.go:883` and `:906` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
 `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),

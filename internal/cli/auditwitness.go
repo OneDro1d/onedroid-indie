@@ -521,10 +521,39 @@ func (a *witnessSession) resendable(o witnessLine) (bool, string) {
 	if !a.resend || o.Method != "judge.supports" || o.Outcome != claimcheck.CannotWitness || o.Finding != pageNotLoaded {
 		return false, ""
 	}
-	if a.versionKnown && o.MethodVersion != "" && o.MethodVersion == a.judgeVersion {
-		return false, fmt.Sprintf("not sent again: the witness still serves judge.supports %s, the version that answered %s", o.MethodVersion, pageNotLoaded)
+	v := o.MethodVersion
+	if v == "" { // a line written before the version was recorded: its kept record copy names it
+		v = a.keptVersion(o.RecordID)
+	}
+	if a.versionKnown && v != "" && v == a.judgeVersion {
+		return false, fmt.Sprintf("not sent again: the witness still serves judge.supports %s, the version that answered %s", v, pageNotLoaded)
 	}
 	return true, ""
+}
+
+// maxRecordCopy bounds how much of a kept record copy is read.
+const maxRecordCopy = 4 << 20
+
+// keptVersion is the method version the kept copy of record id (RUN/records/<id>.json) names; "" when there is no copy,
+// it is not a regular file (a link is never followed), or it names none.
+func (a *witnessSession) keptVersion(id string) string {
+	p := a.recordPath(id)
+	if p == "" {
+		return ""
+	}
+	if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxRecordCopy))
+	if err != nil {
+		return ""
+	}
+	return claimcheck.RecordMethodVersion(b)
 }
 
 // pageNotLoaded is the witness's finding when a page a judgement cites was not loaded (or not filled in) when observed.

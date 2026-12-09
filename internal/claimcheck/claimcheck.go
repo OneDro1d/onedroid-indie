@@ -557,6 +557,16 @@ func toolPayload(raw json.RawMessage) (json.RawMessage, error) {
 
 // decodeAnswer reads the witness's answer (record_id, envelope, seal, price, disclosure): the outcome from the signed
 // payload, the statement and the models' quotes from the disclosure body.
+// RecordMethodVersion is the method version a kept record copy ({record_id, envelope, disclosure}, the shape of an answer)
+// names in its signed payload (predicate.method.version); "" when the copy is not readable or names none.
+func RecordMethodVersion(kept []byte) string {
+	r, err := decodeAnswer(kept)
+	if err != nil {
+		return ""
+	}
+	return r.MethodVersion
+}
+
 func decodeAnswer(payload json.RawMessage) (Result, error) {
 	var a struct {
 		RecordID   string          `json:"record_id"`
