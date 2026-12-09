@@ -2,6 +2,24 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.14 (9 Dec 2026)
+
+A grader that runs out of turns no longer loses its claims, and no longer holds the run up for 15 minutes. Linux and
+macOS, as before; on Windows, through WSL.
+
+- **A grader stopped at its turn limit ends at once.** A prover or disprover may take 30 turns. One that Claude Code
+  stopped at exactly 30, with no answer handed back, was asked for a follow-up it could not take, so its unit waited
+  until its lease ran out (15 minutes) and was then graded again whole, with the same claims, ending the same way. A
+  clean answer handed back on the last turn is now kept, as a follow-up's would be; anything else ends the unit over
+  its turn limit straight away.
+- **A unit over its turn limit is split into halves.** A unit of more than one claim that ends over its turn limit is
+  split, as a unit cut off at its output limit already was. The halves are graded in its place, each claim once, and
+  the unit's ledger says `"split"`, `TURN_LIMIT` and names its halves. This holds when the plugin grades in Claude Code
+  and when `onedroid audit` grades through the API.
+  - **A unit of one claim can't be halved.** It ends "over its turn limit", as before, and the report says so.
+  - **A half can be graded in Claude Code.** A half's grader (for example unit `b001.1`) was refused by every
+    grading tool ("lease expired or unknown"); it now gets its task.
+
 ## v0.6.13 (9 Dec 2026)
 
 A long audit is no longer stopped by one extra key in a ranker's answer. Linux and macOS, as before; on Windows, through
