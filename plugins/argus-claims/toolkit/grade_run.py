@@ -569,9 +569,10 @@ class _Run:
             self._end(kind, unit, n, "ok", None, cost, **extra)
             self.done[kind].append(unit)
             return
-        if status == "split" and len(ids) > 1:
+        over_turns = status == "incomplete" and code == "TURN_LIMIT"  # too much work for one grader: halve it too
+        if (status == "split" or over_turns) and len(ids) > 1:
             into = [f"{unit}.1", f"{unit}.2"]
-            self._end(kind, unit, n, "split", None, cost, into=into)
+            self._end(kind, unit, n, "split", "TURN_LIMIT" if over_turns else None, cost, into=into)
             for name, half in zip(into, _halves(ids)):
                 self.ledgers[(kind, name)] = {"unit": name, "ids": list(half), "attempts": []}
                 self.queues[kind].append((name, half))

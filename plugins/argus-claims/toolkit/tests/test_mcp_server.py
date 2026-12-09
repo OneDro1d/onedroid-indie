@@ -931,6 +931,20 @@ class TaskTool(Base):
         got = self.task_call(flagged["unit"], flagged["lease"])
         self.assertEqual(got, (default["task"], False))
 
+    def test_a_half_of_a_split_unit_gets_its_task(self):
+        # A unit over its turn limit is split (session.py), and its halves are graded in the session door too: the task
+        # tool, like every tool, finds a half's lease (b001.1) as it finds a unit's.
+        ids = [TS.cid(i) for i in range(1, 16)]
+        TS.grade_run._save_ledger(self.run, "prove", "b001", {"unit": "b001", "ids": ids, "attempts": [
+            {"attempt": 1, "outcome": "split", "code": "TURN_LIMIT"}], "into": ["b001.1", "b001.2"]})
+        code, out, err = TS.run_cli(["grade", "next", self.run, "--pass", "prove"])
+        self.assertEqual(code, 0, err)
+        line = json.loads(out)
+        self.assertEqual(line["unit"], "b001.1")
+        text, is_error = self.task_call("b001.1", line["lease"])
+        self.assertFalse(is_error, text)
+        self.assertIn("unit=b001.1 ", text.split("\n", 1)[0])
+
     def test_s2_g_the_holdouts_task_is_holdout_draws(self):
         self.graded()
         default, flagged, _a, _b = self.twice(["holdout", "draw", self.run])

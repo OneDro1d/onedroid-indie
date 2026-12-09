@@ -1127,7 +1127,11 @@ line, not only the first; the witness reads the first one's file for its checks.
 fails VR-04 twice in one attempt ends `incomplete` (`PASS_INCOMPLETE`); a unit refused twice, with a model error on a
 second attempt, over its turn limit, cut off at max_tokens with one claim, or graded on a Claude Code older than 2.1.271
 or of unknown version (`CLAUDE_CODE_TOO_OLD`) ends too; such a unit ends the same way if graded again on the same
-Claude Code, so update Claude Code first, and the command says so. Rule S-35 (`_ending`, `plugins/argus-claims/toolkit/grade_run.py`) then fails the run on every resume before
+Claude Code, so update Claude Code first, and the command says so. A unit of more than one claim whose grader runs out
+of turns (Claude Code stops it at the agents' `maxTurns`, 30, the toolkit's `SESSION_TURNS`) does not end: it is split
+into halves, as a unit cut off at max_tokens is, and the halves are graded in its place, each claim once; its ledger
+records the attempt as `split`, code `TURN_LIMIT`, and names the halves in `into` (`session.py` `accept_from_hook`,
+`grade_run.py` `_result`). So only a unit of one claim ends over its turn limit. Rule S-35 (`_ending`, `plugins/argus-claims/toolkit/grade_run.py`) then fails the run on every resume before
 anything is sent, so one slip by the grading model lost the run. The exit-4 message now names the flag.
 - Without the flag a resume is as it was: the same exit 4, nothing sent, the ledgers unchanged.
 - With it, the command lists the units that ended and says what grading them again costs (it covers only those units:
