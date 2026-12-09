@@ -1773,6 +1773,20 @@ class ListAnswers(ListBase):
         self.answers(run, {"s001": json.dumps({"new": []}), "s002": self.whole("s002")})
         self.assertEqual(self.refused(run, self.snap(run)), 'lister/answers: s001: no "reworded" key')
 
+    def test_a_reworded_list_a_shard_with_no_candidates_does_give_is_kept(self):
+        # trilix cb58d110 (M5): only a missing key is filled in; a given list is read as given, so its items are judged
+        # (here: no previous run, so no id is a candidate, and the item lands in lister-rejects.jsonl as not-a-candidate)
+        run = self.listed_run(name="fresh-given", previous="none")
+        self.list_next(run)
+        p = self.proposals()
+        given = {"new": p["s001"]["new"], "reworded": [{"prev_id": "C-001", "text": "Acme answers in under a second."}]}
+        self.answers(run, {"s001": json.dumps(given), "s002": json.dumps({"new": p["s002"]["new"]})})
+        code, out, err = self.accept_answers(run)
+        self.assertEqual(code, 0, err)
+        rejects = [json.loads(x) for x in (run / "lister-rejects.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertIn({"shard": "s001", "proposed_text": "Acme answers in under a second.", "reason": "not-a-candidate"},
+                      rejects)
+
     def test_a_shard_with_no_candidates_is_told_from_one_with_them_in_the_same_run(self):
         # about has candidates (C-007); home has none once the previous run's home claims are all still on it
         prev = make_previous(self.root, name="prev-home-kept", judge={"C-009": {"verdict": "WITHDRAWN"}})
