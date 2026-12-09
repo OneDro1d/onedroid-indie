@@ -12,11 +12,12 @@ Windows, through WSL.
   evidence is other saved web pages, had none of that evidence checked, so its lines never reached the judge ("the saved
   copy of ... was not confirmed against the live page") and no claim was judged. Each saved web page that a judgement
   sent cites is now checked too, one page observation each, and counted in the estimate before anything is sent. A page
-  cited only by a judgement that is not sent costs nothing. Nothing new is fetched for a claim found in a local file:
-  only pages the run already saved are checked.
+  cited only by a judgement that is not sent costs nothing. Checking a saved page fetches only that page's own address,
+  which the person gave as a source. An address that a claim found in a local file cites, and that the run did not
+  save, is still never fetched.
 - **A claim in a local file that cites an address the run never saved says so.** Its judgement said the page check
-  "did not find it live", but no page check was made: a claim found in a local file fetches no address. It now says
-  that, and that the run saved no copy of the page.
+  "did not find it live", but no page check was made: a claim found in a local file fetches no address the run did not
+  save. It now says that, and that the run saved no copy of the page.
 - **A lister's answer is the JSON alone.** The lister's instructions now say, as the other agents' do, to answer with
   the JSON object and no prose or code fence around it, even when it proposes nothing. A sentence of prose or a fence
   around the JSON stopped two runs at listing.
