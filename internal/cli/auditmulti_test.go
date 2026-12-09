@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -376,6 +377,135 @@ func TestAuditWitnessNeverFetchesADisproveSideALocalFileNames(t *testing.T) {
 			}
 		})
 	}
+}
+
+// claims-verification, 9 Dec 2026 (run a-20261209T134612): every claim was found in a local file (a post), and the judgements
+// cite saved web pages no claim was found on. A saved web page's lines reach the judge only as the witness's observation of
+// it, so such a page is page-checked too (one observation each), and the judge gets that observation. A page that only a
+// judgement never sent cites is not checked: no observation is charged for nothing.
+func TestAuditWitnessChecksASavedWebPageOnlyAJudgementCites(t *testing.T) {
+	setup := func(t *testing.T, f *awFake) *awEnv {
+		e := awStart(t, f, true, true)
+		// every claim is found in the local file (the pricing file); the index is a saved web page no claim is found on
+		claims := filepath.Join(e.run, "claims.jsonl")
+		rows := strings.NewReplacer(`"locator":"sources/example.com-index.html L2"`, `"locator":"sources/example.com-pricing.html L1"`,
+			`"locator":"sources/example.com-index.html L4-5"`, `"locator":"sources/example.com-pricing.html L2"`).Replace(readFile(t, claims))
+		if strings.Contains(rows, "sources/example.com-index.html L") {
+			t.Fatal("the fixture's claim locators were not found to move")
+		}
+		e.write(t, "claims.jsonl", rows)
+		if err := os.WriteFile(filepath.Join(e.runs, "a-fixture.onedroid.json"), []byte(`{"kind":"file","kinds":["url","file"],"share_days":30,"max_credits":300,"max":25,"importance":"high"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.write(t, "corpus/index.json", `[{"file":"example.com-index.html","url":"https://example.com/","sha256":"00"},{"file":"example.com-pricing.html","url":"file:///work/post.md","sha256":"00"}]`)
+		return e
+	}
+	matchURLs := func(f *awFake) []string {
+		var out []string
+		for _, c := range f.checksOf("match.text") {
+			for _, ev := range c.Evidence {
+				if ev.Kind == "url" {
+					out = append(out, ev.URL)
+				}
+			}
+		}
+		return out
+	}
+	const notConfirmed = "was not confirmed against the live page"
+
+	t.Run("cited by a judgement", func(t *testing.T) {
+		f := &awFake{}
+		e := setup(t, f) // C-001's prove pass and C-003's disprove pass cite the index page
+		if code := e.witness(t); code != 0 {
+			t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+		}
+		if got := matchURLs(f); len(got) != 1 || got[0] != "https://example.com/" {
+			t.Fatalf("the cited saved web page is page-checked once: match.text pages %v", got)
+		}
+		if !strings.Contains(e.stdout.String(), "page observations (match.text, page.live): 1 page(s)") {
+			t.Fatalf("the estimate charges the page check:\n%s", e.stdout.String())
+		}
+		if n := len(f.checksOf("page.live")); n != 0 {
+			t.Fatalf("a claim found in a local file fetches no address: %d page.live calls", n)
+		}
+		indexObs := obsOf("https://example.com/")
+		for _, statement := range []string{"We ship every Friday.", "There is no free trial."} {
+			var j *awCall
+			for _, c := range f.checksOf("judge.supports") {
+				if c.Statement == statement {
+					c := c
+					j = &c
+				}
+			}
+			if j == nil || !slices.ContainsFunc(j.Evidence, func(ev awEv) bool { return ev.Kind == "observation" && ev.ID == indexObs }) {
+				t.Fatalf("%q is judged with the index page's observation %s: %+v", statement, indexObs, j)
+			}
+		}
+		for _, l := range e.lines(t) {
+			if strings.Contains(l.Note, notConfirmed) {
+				t.Fatalf("a line still says the saved copy was not confirmed: %+v", l)
+			}
+		}
+	})
+
+	t.Run("cited only by a disprove pass", func(t *testing.T) {
+		f := &awFake{}
+		e := setup(t, f)
+		prove := strings.Replace(readFile(t, filepath.Join(e.run, "prove.jsonl")), `{"ref":"sources/example.com-index.html#L2","quote":"We ship every Friday."},`, "", 1)
+		if strings.Contains(prove, "sources/example.com-index.html") {
+			t.Fatal("the fixture's C-001 ref was not found to cut")
+		}
+		e.write(t, "prove.jsonl", prove)
+		if code := e.witness(t); code != 0 {
+			t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+		}
+		if got := matchURLs(f); len(got) != 1 || got[0] != "https://example.com/" {
+			t.Fatalf("C-003's disprove pass cites the saved web page: match.text pages %v", got)
+		}
+		if l := lineFor(e.lines(t), "C-003", "judge.supports", 0); l == nil || !slices.Contains(l.ObservationIDs, obsOf("https://example.com/")) {
+			t.Fatalf("C-003's judge line names the page's observation: %+v", l)
+		}
+	})
+
+	// C-001 of that run: the judgement cited only an address the run never saved. A claim found in a local file fetches no
+	// address, so the line says that, not that a page check did not find the page live (none was made).
+	t.Run("an address a claim in a local file cites", func(t *testing.T) {
+		f := &awFake{}
+		e := setup(t, f)
+		e.disproveC3(t, `{"ref":"https://example.com/changelog#200","quote":"x"}`)
+		e.witness(t)
+		l := lineFor(e.lines(t), "C-003", "judge.supports", 0)
+		if l == nil || l.Outcome != "" || !strings.Contains(l.Note, "a claim found in a local file fetches no address") ||
+			!strings.Contains(l.Note, "https://example.com/changelog") || strings.Contains(l.Note, "did not find it live") {
+			t.Fatalf("C-003's line: %+v", l)
+		}
+	})
+
+	t.Run("cited only by a judgement not sent", func(t *testing.T) {
+		f := &awFake{}
+		e := setup(t, f)
+		// C-001 cites the index no more; C-003 cites its own file only; C-002 (NO EVIDENCE PUBLISHED, never judged) cites it
+		prove := strings.Replace(readFile(t, filepath.Join(e.run, "prove.jsonl")), `{"ref":"sources/example.com-index.html#L2","quote":"We ship every Friday."},`, "", 1)
+		prove = strings.Replace(prove, `"refs":[],"note":"Only the page itself says so."`, `"refs":[{"ref":"sources/example.com-index.html#L4","quote":"Support answers"}],"note":"x"`, 1)
+		// and C-003 (CONTRADICTED: its disprove pass is what the judge is sent) has a prove pass that cites it
+		prove = strings.Replace(prove, `"evidence":"none","refs":[]`, `"evidence":"none","refs":[{"ref":"sources/example.com-index.html#L5","quote":"free of charge"}]`, 1)
+		if strings.Count(prove, "sources/example.com-index.html") != 2 {
+			t.Fatal("the fixture's prove refs were not found to change")
+		}
+		e.write(t, "prove.jsonl", prove)
+		e.disproveC3(t, refPricing)
+		// C-002's disprove pass too: whichever pass a judgement would take, a judgement not sent charges no page
+		dis := strings.Replace(readFile(t, filepath.Join(e.run, "disprove.jsonl")), `{"id":"C-002","contradiction":"no","confidence":"high","refs":[]`,
+			`{"id":"C-002","contradiction":"no","confidence":"high","refs":[{"ref":"sources/example.com-index.html#L4","quote":"Support answers"}]`, 1)
+		if !strings.Contains(dis, "example.com-index.html#L4") {
+			t.Fatal("the fixture's C-002 disprove row was not found to change")
+		}
+		e.write(t, "disprove.jsonl", dis)
+		e.witness(t)
+		if got := matchURLs(f); len(got) != 0 {
+			t.Fatalf("no judgement sent cites a saved web page, so none is checked: match.text pages %v", got)
+		}
+	})
 }
 
 // ---------- the reports show every source ----------
