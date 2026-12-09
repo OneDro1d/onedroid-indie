@@ -2916,6 +2916,44 @@ class StoppedGraders(Base):
         self.next()
         self.assertLeftAlone()
 
+    def test_an_ending_that_is_refused_says_so(self):
+        # trilix, #134 nit 1: a REFUSED accept (a misnamed copy of a run: RUN_JSON_INVALID) left nothing anywhere, while
+        # plugin status kept saying the next grade next or grade finish ends it
+        import session
+        task = self.next()
+        self.place(self.stopped(task), self.launch(task))
+        refused = session.Outcome("REFUSED RUN_JSON_INVALID: run_id")
+        for argv in (["grade", "next", self.run, "--pass", "prove"], ["grade", "finish", self.run]):
+            with self.subTest(argv[1]), mock.patch.object(session, "accept_from_hook", return_value=refused):
+                _code, out, err = run_cli(argv)
+                self.assertEqual(err, "prove b001: stopped at its turn limit, not ended: REFUSED RUN_JSON_INVALID: "
+                                      "run_id\n", out)
+                self.assertLeftAlone()
+        with mock.patch.object(session, "accept_from_hook", side_effect=OSError("disk gone")):
+            _code, _out, err = run_cli(["grade", "next", self.run, "--pass", "prove"])
+        self.assertEqual(err, "prove b001: stopped at its turn limit, not ended: disk gone\n")
+        self.assertLeftAlone()
+        # stale: the hook or the lease's expiry ended the attempt meanwhile, so there is nothing to say
+        with mock.patch.object(session, "accept_from_hook", return_value=session.Outcome("REFUSED stale")):
+            self.assertEqual(run_cli(["grade", "next", self.run, "--pass", "prove"])[2], "")
+        code, out, err = run_cli(["grade", "next", self.run, "--pass", "prove"])  # ended now: nothing on stderr
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(self.ledger("prove", "b001")["attempts"][-1]["outcome"], "split")
+
+    def test_a_run_reached_through_a_symlink_is_still_this_leases(self):
+        # trilix, #134 nit 2: the task line's run was compared unresolved with the run resolved, so a run whose task line
+        # names it through a symlink never matched (it failed safe: the lease ran out)
+        task = self.next()
+        moved = self.root / "moved"
+        moved.mkdir()
+        self.run.rename(moved / self.run.name)
+        (self.root / self.run.name).symlink_to(moved / self.run.name)  # the task line's path, now through a symlink
+        self.run = moved / self.run.name
+        self.place(self.stopped(task), self.launch(task))
+        self.assertEqual(self.next()["unit"], "b001.1")
+        self.assertEqual(self.ledger("prove", "b001")["attempts"], [{"attempt": 1, "outcome": "split",
+                                                                    "code": "TURN_LIMIT"}])
+
     def test_plugin_status_names_why_a_lease_is_open(self):
         import session
         complete_fetch(self.run)

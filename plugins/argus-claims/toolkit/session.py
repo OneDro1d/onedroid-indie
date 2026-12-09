@@ -909,6 +909,15 @@ def stopped_at_turn_limit(entries):
     return True, turns, "stopped at its turn limit: the next grade next or grade finish ends it"
 
 
+def _same_run(named, run):
+    """Whether a task line's run names this run: both sides resolved, so a run reached through a symlink still matches
+    (trilix, #134). A path that can't be resolved is never this run."""
+    try:
+        return pathlib.Path(named).resolve() == pathlib.Path(run).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def grader_state(run, kind, unit, n, rows, lease):
     """(transcript path or None, why) for unit's started attempt n: the path only when its latest launch record names a
     transcript that is this lease's (its task line gives this run, pass, unit and attempt, and its token is the lease's)
@@ -923,7 +932,7 @@ def grader_state(run, kind, unit, n, rows, lease):
         return None, "no grader transcript to read"
     _data, entries = read
     m = task_line(entries)
-    if (m is None or pathlib.Path(m["run"]) != pathlib.Path(run).resolve() or m["kind"] != kind or m["unit"] != unit
+    if (m is None or not _same_run(m["run"], run) or m["kind"] != kind or m["unit"] != unit
             or int(m["attempt"]) != n or not isinstance(lease, dict)
             or lease.get("token_sha256") != token_sha256(m["lease"])):
         return None, "its transcript isn't this lease's"
@@ -936,7 +945,9 @@ def end_stopped(run, ids):
     attempt whose grader Claude Code stopped at its maxTurns is accepted as the SubagentStop hook would have accepted
     it, so its unit splits (or, one claim, ends TURN_LIMIT) at once instead of waiting out its lease. accept_from_hook
     checks the lease again under the lock, so a stop already accepted writes nothing more. A fault leaves the lease to
-    run out, as before."""
+    run out, as before, and says so on stderr, one line for the unit (trilix, #134: a refusal was silent while plugin
+    status kept saying the next grade next or grade finish ends it). "REFUSED stale" is not said: the attempt has
+    already ended, as the hook or the lease's expiry ended it."""
     run = pathlib.Path(run)
     rows = _launch_rows(run)
     if not rows:
@@ -950,9 +961,14 @@ def end_stopped(run, ids):
         if path is None:
             continue
         try:
-            accept_from_hook(json.dumps({"agent_type": KIND_AGENTS[kind], "agent_transcript_path": str(path)}))
-        except (OSError, ValueError):
-            continue
+            line = accept_from_hook(json.dumps({"agent_type": KIND_AGENTS[kind],
+                                                "agent_transcript_path": str(path)})).line
+        except (OSError, ValueError) as e:
+            line = str(e)
+        else:
+            if line == "REFUSED stale" or not line.startswith(("REFUSED", "IGNORED")):
+                continue
+        print(f"{kind} {unit}: stopped at its turn limit, not ended: {line}", file=sys.stderr)
 
 
 def open_leases(run):
