@@ -660,23 +660,85 @@ class Hook(Base):
         for _ in range(session.SESSION_TURNS):
             t.tool_turn()
         t.handback(report("b002", rows_for("prove", unit_ids("b002"))))  # turn 31
-        self.assertOutcome(self.accept(t), "INCOMPLETE TURN_LIMIT")
+        self.assertOutcome(self.accept(t), "SPLIT TURN_LIMIT")  # 15 claims: halved, not ended
         self.assertEqual(self.ledger("prove", "b002")["attempts"],
-                         [{"attempt": 1, "outcome": "incomplete", "code": "TURN_LIMIT"}])
+                         [{"attempt": 1, "outcome": "split", "code": "TURN_LIMIT"}])
 
-    def test_a_grader_stopped_at_its_max_turns_ends_over_its_turn_limit(self):
+    def stopped(self, turns, kind="prove"):
+        """Lease the next unit of `kind`; its grader makes `turns` tool calls and hands nothing back, as Claude Code
+        leaves a grader it stopped at maxTurns. (task line, outcome)."""
+        task = self.next(kind)
+        t = Transcript(task["task"])
+        for _ in range(turns):
+            t.tool_turn()
+        return task, self.accept(t, "argus-claims:prover" if kind == "prove" else "argus-claims:disprover")
+
+    def answer_unit(self, unit, kind="prove"):
+        """Lease the next unit, which must be `unit`, and answer it cleanly with rows for its own ids (from its ledger,
+        which grade next writes, so a half's ids are the ones the split gave it)."""
+        task = self.next(kind)
+        self.assertEqual(task["unit"], unit)
+        t = Transcript(task["task"])
+        t.handback(report(unit, rows_for(kind, self.ledger(kind, unit)["ids"])))
+        self.assertOutcome(self.accept(t, "argus-claims:prover" if kind == "prove" else "argus-claims:disprover"),
+                           "ACCEPTED")
+
+    def test_a_grader_stopped_at_its_max_turns_splits_its_unit(self):
         # The agents' maxTurns is SESSION_TURNS, so Claude Code stops a grader that is still working after exactly
         # that many turns, its last message a tool call and no handback. That is the turn limit, not an answer to
         # follow up: a stopped grader can't take a follow-up, so asking for one left the attempt open until its lease
-        # ran out (run a-20261209T085355, prove b002: LEASE_EXPIRED twice, the same 15 claims each time).
+        # ran out (run a-20261209T085355, prove b002: LEASE_EXPIRED twice, the same 15 claims each time). A unit of
+        # more than one claim is split into halves, as a max_tokens cut-off splits it: each half has half the work.
         import session
-        task = self.next()
-        t = Transcript(task["task"])
-        for _ in range(session.SESSION_TURNS):
-            t.tool_turn()
-        self.assertOutcome(self.accept(t), "INCOMPLETE TURN_LIMIT")
-        self.assertEqual(self.ledger("prove", "b001")["attempts"],
-                         [{"attempt": 1, "outcome": "incomplete", "code": "TURN_LIMIT"}])
+        task, done = self.stopped(session.SESSION_TURNS)
+        self.assertEqual(task["unit"], "b001")
+        self.assertOutcome(done, "SPLIT TURN_LIMIT")
+        parent = self.ledger("prove", "b001")
+        self.assertEqual(parent["attempts"], [{"attempt": 1, "outcome": "split", "code": "TURN_LIMIT"}])
+        self.assertEqual(parent["into"], ["b001.1", "b001.2"])
+        self.assertNotIn("rows", parent)
+        self.assertIsNone(self.lease("prove", "b001"))
+
+    def test_the_turn_limit_boundary_29_30_31(self):
+        # Under the limit the grader may still answer: one follow-up, as before. At or over it, the unit splits.
+        import session
+        task, done = self.stopped(session.SESSION_TURNS - 1)
+        self.assertEqual(task["unit"], "b001")
+        self.assertOutcome(done, "FOLLOW_UP")
+        self.assertEqual(self.ledger("prove", "b001")["attempts"], [{"attempt": 1, "outcome": "started"}])
+        task, done = self.stopped(session.SESSION_TURNS)
+        self.assertEqual(task["unit"], "b002")
+        self.assertOutcome(done, "SPLIT TURN_LIMIT")
+        task, done = self.stopped(session.SESSION_TURNS + 1)
+        self.assertEqual(task["unit"], "b002.1")
+        self.assertOutcome(done, "SPLIT TURN_LIMIT")
+        self.assertEqual(self.ledger("prove", "b002.1")["into"], ["b002.1.1", "b002.1.2"])
+
+    def test_a_split_unit_grades_each_claim_once_through_its_halves(self):
+        import session
+        self.stopped(session.SESSION_TURNS)  # b001, 15 claims: b001.1 (8) and b001.2 (7)
+        self.answer_unit("b001.1")
+        self.answer_unit("b001.2")
+        halves = [self.ledger("prove", u) for u in ("b001.1", "b001.2")]
+        self.assertEqual([len(h["ids"]) for h in halves], [8, 7])
+        graded = [r["id"] for h in halves for r in h["rows"]]
+        self.assertEqual(graded, unit_ids("b001"))  # every claim of the parent, once, in order
+        self.assertNotIn("rows", self.ledger("prove", "b001"))
+
+    def test_a_one_claim_unit_over_its_turn_limit_ends_with_the_reason_named(self):
+        # The split is bounded: a unit of one claim can't be halved, so it ends over its turn limit, with no retry.
+        import session
+        self.answer_unit("b001")
+        self.answer_unit("b002")
+        task, done = self.stopped(session.SESSION_TURNS)
+        self.assertEqual(task["unit"], "b003")
+        self.assertEqual(self.ledger("prove", "b003")["ids"], [cid(31)])
+        self.assertOutcome(done, "INCOMPLETE TURN_LIMIT")
+        ledger = self.ledger("prove", "b003")
+        self.assertEqual(ledger["attempts"], [{"attempt": 1, "outcome": "incomplete", "code": "TURN_LIMIT"}])
+        self.assertNotIn("into", ledger)
+        import grade_run
+        self.assertEqual(grade_run._ending(ledger, ledger["ids"]), "over its turn limit")
 
     def test_the_agents_max_turns_is_the_session_turn_limit(self):
         # The test above holds only while the two limits are the same number.

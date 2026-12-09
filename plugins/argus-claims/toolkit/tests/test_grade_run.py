@@ -545,6 +545,31 @@ class Splits(Fixture):
         self.assertEqual(self.ledger("prove", "b001.1")["into"], ["b001.1.1", "b001.1.2"])
         self.assertEqual(self.ledger("prove", "b001.1.2")["ids"], list(ids_of(5, 8)))
 
+    def test_a_unit_over_its_turn_limit_is_split_until_its_halves_fit(self):
+        # A grader with too much to check runs out of turns before it answers. The unit is halved, as a max_tokens
+        # cut-off halves it, down to units its grader can finish: here any unit over 4 claims never answers.
+        ask = message([{"type": "tool_use", "id": "t", "name": "repo_read",
+                        "input": {"path": "README.md", "from": 1, "to": 2}}], "tool_use")
+
+        def behave(kind, ids, n, body):
+            return ask if len(ids) > 4 else good(kind, ids)
+        out = self.go(RunTransport(behave))
+        self.assertEqual(out.status, "done")
+        self.assertEqual(self.ledger("prove", "b001")["attempts"],
+                         [{"attempt": 1, "outcome": "split", "code": "TURN_LIMIT"}])
+        self.assertEqual(self.ledger("prove", "b001")["into"], ["b001.1", "b001.2"])
+        self.assertEqual(self.ledger("prove", "b001.1")["into"], ["b001.1.1", "b001.1.2"])  # 8 claims: halved again
+        self.assertEqual(self.ledger("prove", "b001.1.1")["ids"], list(ids_of(1, 4)))
+        self.assertEqual(self.ledger("prove", "b001.1.1")["attempts"], [{"attempt": 1, "outcome": "ok"}])
+        self.assertEqual(self.ledger("prove", "b003")["attempts"], [{"attempt": 1, "outcome": "ok"}])  # 1 claim fits
+        # every claim graded once, in claim order, and no answer came from a unit over 4 claims
+        self.assertEqual(self.jsonl("prove.jsonl"), [prove_row(i) for i in self.ids])
+        self.assertEqual(self.jsonl("disprove.jsonl"), [disprove_row(i) for i in self.ids])
+        for path in (self.dir / "grade").rglob("*.json"):
+            ledger = json.loads(path.read_text(encoding="utf-8"))
+            if "rows" in ledger:
+                self.assertLessEqual(len(ledger["ids"]), 4, path.name)
+
     def test_a_one_claim_unit_cut_off_fails_the_run(self):
         def behave(kind, ids, n, body):
             if (kind, ids) == ("prove", B3):

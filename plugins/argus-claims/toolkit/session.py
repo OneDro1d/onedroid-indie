@@ -51,7 +51,7 @@ AGENT_FILES = {"prove": "agents/prover.md", "disprove": "agents/disprover.md"}  
 # spec: read as: "## Run with the publisher, domain and pass" is one "name: value" line each, in that order
 TASK_FORMAT = ("ARGUS-CLAIMS-TASK run={run} pass={kind} unit={unit} attempt={attempt} lease={lease}\n\n"
                "## Run\npublisher: {publisher}\ndomain: {domain}\npass: {kind}\n\n{batch}")
-TASK_LINE = re.compile(r"ARGUS-CLAIMS-TASK run=(?P<run>/.*) pass=(?P<kind>prove|disprove) unit=(?P<unit>b[0-9]{3,}) "
+TASK_LINE = re.compile(r"ARGUS-CLAIMS-TASK run=(?P<run>/.*) pass=(?P<kind>prove|disprove) unit=(?P<unit>b[0-9]{3,}(?:\.[12])*) "
                        r"attempt=(?P<attempt>[1-9][0-9]*) lease=(?P<lease>[0-9a-f]{32})")
 HOLDOUT_FORMAT = ("ARGUS-CLAIMS-HOLDOUT run={run} lease={lease}\n\n"
                   "## Run\npublisher: {publisher}\ndomain: {domain}\n\n{batch}")
@@ -816,6 +816,11 @@ def accept_from_hook(stdin_text):
             extra["rows"] = store
             if g3:
                 extra["g3"] = g3
+        if outcome == ("incomplete", "TURN_LIMIT") and len(batch) > 1:
+            # A unit too big for one grader's turns is halved, as a max_tokens cut-off halves it (grade_run): the
+            # halves are graded in its place (RUN.units), each claim once. One claim can't be halved: it ends here.
+            outcome, line = ("split", "TURN_LIMIT"), "SPLIT TURN_LIMIT"
+            extra["into"] = [f"{unit}.1", f"{unit}.2"]
         _end_attempt(run, kind, unit, ledger, attempt, outcome[0], outcome[1],
                      followed_up=bool(lease.get("followed_up")), **extra)  # the last write of the call
         lease_file = _lease_path(run, kind, unit)
