@@ -626,7 +626,8 @@ def parser():
     p.set_defaults(func=cmd_split_next)
     p = splits.add_parser("accept", help="check the splitters' answers and split the claims")
     p.add_argument("run")
-    p.add_argument("answers", help='a JSON file: {"<shard>": {"splits": [{"id", "children": [] | ["span", ...]}, ...]}}')
+    p.add_argument("answers", help='a JSON file: {"<shard>": {"splits": [{"id", "children": [] | ["span", ...], '
+                                   '"head"?: "opening words", "tail"?: "closing words"}, ...]}}')
     p.set_defaults(func=cmd_split_accept)
     p = sub.add_parser("select", help="keep the claims at or above an importance, in rank order, cut at a maximum: the "
                                       "smaller limit wins; claims.jsonl holds them and claims-all.jsonl the whole list")

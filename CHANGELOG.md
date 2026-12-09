@@ -2,6 +2,23 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A split claim's parts keep their subject.** A part was a bare span of the claim, so "Public records can be read
+  and searched on the Evidence site without an account" was checked, and sent to the witness, as "without an account"
+  alone. Over 55 runs, 558 of 864 parts started after the claim's first words. The splitter now gives the claim's
+  opening words as a head and, when the parts share a modifier at the end, its closing words as a tail; each part is
+  checked as head + part + tail: "Public records can be read without an account" and "Public records can be searched
+  on the Evidence site without an account". A part row keeps the composed `claim`, its `part`, and the `head` and
+  `tail` as given.
+- **A split that loses a subject, or states something the claim does not, keeps the claim whole.** A part that starts
+  after the claim's first word with no head is "not split: no head", and so is a head that is not the claim's opening
+  words; a part that takes the head and opens with a modifier (without, since, before, ...) is "not split: modifier
+  part" and the word, such as "not split: modifier part without"; two parts that come out the same, or a part that is the whole claim, are "not split: duplicate part". A
+  claim of two subjects ("Tokens can lose value, and on-chain transactions cannot be reversed") is now checked whole.
+  The check reads the words and their places, not grammar: a head that stops inside the verb is accepted (docs/PRODUCT.md,
+  limits of 3a).
+
 ## v0.6.17 (9 Dec 2026)
 
 The claims holdout runs in parts of 2, a lister's answer is taken as given, and a judgement the witness could not load a

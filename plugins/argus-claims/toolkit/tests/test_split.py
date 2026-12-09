@@ -21,7 +21,10 @@ import verdict  # noqa: E402
 
 run_cli = TS.run_cli
 A11 = "Version 2 ships in March with 11 languages"
-A11_KIDS = ["Version 2 ships", "ships in March", "with 11 languages"]
+A11_KIDS = ["Version 2 ships", "ships in March", "with 11 languages"]  # spans only: check_children's unit cases
+# the splitter's answer: the head goes in front of each part that starts after the claim's first word
+A11_ANSWER = {"head": "Version 2 ships", "children": ["Version 2 ships", "in March", "with 11 languages"]}
+A11_PARTS = ["Version 2 ships", "Version 2 ships in March", "Version 2 ships with 11 languages"]
 
 
 def selected_run(root, texts, name="acme-r1"):
@@ -44,9 +47,14 @@ def selected_run(root, texts, name="acme-r1"):
 
 
 def answers(run, **by_id):
-    """The splitters' answer file: {"p001": {"splits": [{"id", "children"}, ...]}}, [] for a claim not named."""
+    """The splitters' answer file: {"p001": {"splits": [{"id", "children"}, ...]}}, [] for a claim not named. A value is
+    the children, or a dict of children with head and tail."""
     ids = [json.loads(x)["id"] for x in (run / "claims.jsonl").read_text(encoding="utf-8").splitlines()]
-    value = {"p001": {"splits": [{"id": i, "children": by_id.get(i.replace("-", "_"), [])} for i in ids]}}
+
+    def item(i):
+        given = by_id.get(i.replace("-", "_"), [])
+        return {"id": i, **given} if isinstance(given, dict) else {"id": i, "children": given}
+    value = {"p001": {"splits": [item(i) for i in ids]}}
     path = run / "split" / "answers.json"
     path.parent.mkdir(exist_ok=True)
     TS.write_json(path, value)
@@ -127,13 +135,13 @@ class A1(Base):
 
     def test_a1_1_three_facts_make_three_children_and_the_parent_is_evidenced_only_when_all_are(self):
         run = selected_run(self.root, [A11])
-        code, out, err = self.split(run, C_001=A11_KIDS)
+        code, out, err = self.split(run, C_001=A11_ANSWER)
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out), {"claims": 1, "split": 1, "facts": 3, "not_split": 0, "checked": 3})
         rows = rows_of(run)
         self.assertEqual([r["id"] for r in rows], ["C-001", "C-001.1", "C-001.2", "C-001.3"])
         self.assertEqual(rows[0]["children"], ["C-001.1", "C-001.2", "C-001.3"])
-        self.assertEqual([(r["parent"], r["claim"]) for r in rows[1:]], [("C-001", k) for k in A11_KIDS])
+        self.assertEqual([(r["parent"], r["claim"]) for r in rows[1:]], [("C-001", k) for k in A11_PARTS])
         self.assertEqual(rows[1]["sources"], rows[0]["sources"])
         self.assertEqual(rows_of(run, "claims-all.jsonl")[0].get("children"), None)  # the lister's list is left as it was
         self.assertEqual(TS.read_json(run / "split.json")["split"], {"C-001": ["C-001.1", "C-001.2", "C-001.3"]})
@@ -149,7 +157,7 @@ class A1(Base):
 
     def test_the_children_are_the_grading_units_and_the_parent_is_never_graded(self):
         run = selected_run(self.root, [A11, "Acme is free"])
-        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        self.assertEqual(self.split(run, C_001=A11_ANSWER)[0], 0)
         import grade_request
         self.assertEqual([cid for cid, _ in grade_request.claims(run)], ["C-001.1", "C-001.2", "C-001.3", "C-002"])
         self.assertEqual(run_cli(["check", run])[0] in (0, 1, 3), True)
@@ -158,7 +166,7 @@ class A1(Base):
 
     def test_the_parent_verdict_is_computed(self):
         run = selected_run(self.root, [A11])
-        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        self.assertEqual(self.split(run, C_001=A11_ANSWER)[0], 0)
         self.grade(run, ["artefact"] * 3)
         got = {r["id"]: r for r in verdict.load_run_all(run)}
         self.assertEqual(got["C-001"]["verdict"], "EVIDENCED")
@@ -172,7 +180,7 @@ class A1(Base):
 
     def test_the_register_has_the_parent_with_its_computed_verdict_and_the_children_with_parent(self):
         run = selected_run(self.root, [A11])
-        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        self.assertEqual(self.split(run, C_001=A11_ANSWER)[0], 0)
         self.grade(run, ["artefact", "none", "artefact"])
         rows = register.build_register(run, "acme-r1", "acme.example")
         for r in rows:
@@ -187,9 +195,9 @@ class A1(Base):
         self.assertNotIn("parent", by_id["C-001"])
 
     def test_a1_2_a_split_that_drops_a_qualifier_or_a_date_is_refused_and_the_claim_stays_whole(self):
-        run = selected_run(self.root, ["Acme supports up to 5 seats since March 2020", "Acme runs in Frankfurt"])
+        run = selected_run(self.root, ["Acme supports up to 5 seats since March 2020", "Acme runs in Frankfurt and in London"])
         code, out, err = self.split(run, C_001=["Acme supports", "5 seats since March 2020"],
-                                    C_002=["Acme runs in", "in Frankfurt"])  # "in" is a word of the claim (rule R1)
+                                    C_002={"head": "Acme runs", "children": ["Acme runs in Frankfurt", "in London"]})
         self.assertEqual(code, 0, err)
         rows = rows_of(run)
         self.assertEqual([r["id"] for r in rows], ["C-001", "C-002", "C-002.1", "C-002.2"])
@@ -220,11 +228,13 @@ class A1(Base):
             self.assertTrue(rows_of(run)[0]["split"].startswith("not split: "), name)
             self.assertNotIn("children", rows_of(run)[0])
 
-    def test_the_whole_text_is_a_good_child(self):
+    def test_the_whole_text_as_a_part_keeps_the_claim_whole(self):
+        # it was accepted until the head and tail; a part that says the whole claim checks nothing apart (trilix, rule 3)
         text = "Acme builds houses and sells cars"
         run = selected_run(self.root, [text])
-        self.assertEqual(self.split(run, C_001=[text, "sells cars"])[0], 0)
-        self.assertEqual([r["id"] for r in rows_of(run)], ["C-001", "C-001.1", "C-001.2"])
+        self.assertEqual(self.split(run, C_001={"head": "Acme", "children": [text, "sells cars"]})[0], 0)
+        self.assertEqual([r["id"] for r in rows_of(run)], ["C-001"])
+        self.assertEqual(rows_of(run)[0]["split"], "not split: duplicate part")
 
     def test_the_answers_that_are_refused_as_answers(self):
         run = selected_run(self.root, [A11, "Acme is free"])
@@ -505,7 +515,7 @@ class OneFactRules(Base):
         self.assertIsNone(coverage.dropped("Acme ranks 1st today", ["Acme ranks 1st", "today"]))
         self.assertEqual(split.check_children("Acme ranks 3rd and 4th today", ["Acme ranks 3rd", "today"]), "coverage 4th")
         run = selected_run(self.root, [parent])
-        self.assertEqual(self.split(run, C_001=["Acme won the 1st prize", "the 2nd prize"])[0], 0)
+        self.assertEqual(self.split(run, C_001={"head": "Acme won", "children": ["Acme won the 1st prize", "the 2nd prize"]})[0], 0)
         self.assertEqual([r["id"] for r in rows_of(run)], ["C-001", "C-001.1", "C-001.2"])
 
 
@@ -594,7 +604,7 @@ class Report(Base):
 
     def merged(self):
         run = selected_run(self.root, [A11, "Acme is free"])
-        self.assertEqual(self.split(run, C_001=A11_KIDS)[0], 0)
+        self.assertEqual(self.split(run, C_001=A11_ANSWER)[0], 0)
         kids = ["C-001.1", "C-001.2", "C-001.3", "C-002"]
         ev = [{"ref": "sources/page.html#L1", "quote": "We build houses."}]
         (run / "prove.jsonl").write_text("".join(json.dumps({"id": k, "evidence": "artefact" if k != "C-001.2" else "none",
@@ -636,7 +646,7 @@ class Report(Base):
         only, and the run was narrated as "16 checkable parts"; the report said "19 parts and claims checked" (16 parts and
         the 3 claims that stayed whole). "checked" is the report's number: every row that is graded. """
         run = selected_run(self.root, [A11, "Acme is free", "Exports CSV or PDF"])
-        code, out, err = self.split(run, C_001=A11_KIDS, C_003=["Exports CSV", "PDF"])
+        code, out, err = self.split(run, C_001=A11_ANSWER, C_003=["Exports CSV", "PDF"])
         self.assertEqual(code, 0, err)
         counts = json.loads(out)
         self.assertEqual(counts, {"claims": 3, "split": 1, "facts": 3, "not_split": 1, "checked": 5})
@@ -660,6 +670,145 @@ class Report(Base):
         low = text.lower()
         for word in ("claims audit", "certif", "notaris", "notariz", "second audit"):
             self.assertNotIn(word, low)
+
+
+class HeadAndTail(Base):
+    """A part is composed: the head (the claim's opening words) in front, the tail (its closing words) after, so no part
+    reaches the prover or the witness without its subject. claims-verification's run a-20261209T151333 sent C-005.3
+    "without an account" alone, and the witness could only answer NOT_SUPPORTED. The claims and the splitter's real answers
+    below are from claims-verification's runs (named on each); then the same claims with a head or a tail."""
+    C005 = "Public records can be read and searched on the Evidence site without an account."  # a-20261209T151333 C-005
+    C005_REAL = ["Public records can be read", "searched on the Evidence site", "without an account"]
+    C005_HEAD, C005_TAIL = "Public records can be", "without an account"
+    C005_PARTS = ["Public records can be read without an account",
+                  "Public records can be searched on the Evidence site without an account"]
+    C006 = ("Download its bundle, run one Python file from the public verifier, and it re-checks the signature, the method "
+            "and the seal, offline, printing PASS, FAIL or SKIP for each check.")  # a-20261209T151333 C-006
+    C006_REAL = ["Download its bundle", "run one Python file from the public verifier",
+                 "it re-checks the signature, the method and the seal", "offline, printing PASS, FAIL or SKIP for each check"]
+    TOKENS = "Tokens can lose value, and on-chain transactions cannot be reversed."  # a-20261208T203221 C-006
+    TOKENS_REAL = ["Tokens can lose value", "on-chain transactions cannot be reversed"]
+    VAULT = "the vault contracts still run on Linea and Polygon"  # a-20261208T201139 C-002
+    VAULT_REAL = ["the vault contracts still run on Linea", "and Polygon"]
+    VAULT_HEAD = "the vault contracts still run on"
+    TC = ("Chairside TC calculates the in-network write-off, what insurance pays, what the patient pays, payment options "
+          "and discounts.")  # a-20261208T200233 C-022
+    TC_REAL = ["Chairside TC calculates the in-network write-off", "what insurance pays", "what the patient pays",
+               "payment options and discounts"]
+
+    def test_the_real_answers_have_parts_without_the_subject_and_now_keep_the_claim_whole(self):
+        for name, (claim, real) in {"C-005": (self.C005, self.C005_REAL), "C-006": (self.C006, self.C006_REAL),
+                                    "vault": (self.VAULT, self.VAULT_REAL), "C-022": (self.TC, self.TC_REAL),
+                                    "two subjects": (self.TOKENS, self.TOKENS_REAL)}.items():
+            with self.subTest(name):
+                self.assertIsNone(split.check_children(claim, real))  # every part a span, nothing dropped: accepted before
+                self.assertEqual(split.check_split(claim, real), ("no head", None))
+
+    def test_the_named_limit_a_claim_of_two_subjects_given_a_head_composes_nonsense(self):
+        # its parts share no opening words, so it can only be answered whole (splitter.md says so). A splitter that gives a
+        # head anyway gets a composed part made of the claim's words in the claim's order, which the word checks accept:
+        # nothing here reads grammar. The holdout carries this.
+        self.assertEqual(split.check_split(self.TOKENS, self.TOKENS_REAL, "Tokens"),
+                         (None, ["Tokens can lose value", "Tokens on-chain transactions cannot be reversed"]))
+
+    def test_c005_a_head_and_a_tail_compose_the_two_claims_the_author_meant(self):
+        self.assertEqual(split.check_split(self.C005, ["read", "searched on the Evidence site"], self.C005_HEAD, self.C005_TAIL),
+                         (None, self.C005_PARTS))
+        # the commas and the "and" where the head or the tail is joined are taken off
+        commas = "Public records can be read, and searched on the Evidence site, without an account."
+        self.assertEqual(split.check_split(commas, ["read,", "and searched on the Evidence site,"], self.C005_HEAD,
+                                           self.C005_TAIL), (None, self.C005_PARTS))
+
+    def test_c005_the_old_three_parts_never_compose_can_be_without(self):
+        # composing them would make a claim nobody made: the check, not compose, stops it
+        self.assertEqual(split.compose(self.C005, "without an account", self.C005_HEAD), "Public records can be without an account")
+        self.assertEqual(split.check_split(self.C005, self.C005_REAL, self.C005_HEAD), ("modifier part without", None))
+        self.assertEqual(split.check_split(self.C005, self.C005_REAL), ("no head", None))
+        # the modifier given as the tail, as splitter.md shows: accepted
+        self.assertEqual(split.check_split(self.C005, ["Public records can be read", "searched on the Evidence site"],
+                                           self.C005_HEAD, self.C005_TAIL), (None, self.C005_PARTS))
+
+    def test_the_vault_claim_names_each_network_with_its_subject(self):
+        want = (None, ["the vault contracts still run on Linea", "the vault contracts still run on Polygon"])
+        self.assertEqual(split.check_split(self.VAULT, ["Linea", "and Polygon"], self.VAULT_HEAD), want)
+        self.assertEqual(split.check_split(self.VAULT, self.VAULT_REAL, self.VAULT_HEAD), want)  # the real parts, with a head
+
+    def test_c022_each_amount_with_what_calculates_it(self):
+        self.assertEqual(split.check_split(self.TC, self.TC_REAL, "Chairside TC calculates"), (None, [
+            "Chairside TC calculates the in-network write-off", "Chairside TC calculates what insurance pays",
+            "Chairside TC calculates what the patient pays", "Chairside TC calculates payment options and discounts"]))
+
+    def test_a_head_that_is_not_the_claims_opening_words_is_no_head(self):
+        parts = ["read", "searched on the Evidence site"]
+        for junk in ("can be", "records can be", "the Evidence site", "Public records could be"):
+            with self.subTest(junk):
+                self.assertEqual(split.check_split(self.C005, parts, junk, self.C005_TAIL), ("no head", None))
+
+    def test_the_named_limit_a_prefix_head_that_cuts_the_verb_is_accepted(self):
+        # the code checks words and places, not grammar: "Public records can" is the claim's opening words, so it is a
+        # head, and the parts compose to "Public records can read ..." and "... can searched ...". Coverage holds ("be" is
+        # in a part); nothing here can tell that the head stops inside the verb. splitter.md and the holdout carry this.
+        self.assertEqual(split.check_split(self.C005, ["be read", "searched on the Evidence site"], "Public records can",
+                                           self.C005_TAIL),
+                         (None, ["Public records can be read without an account",
+                                 "Public records can searched on the Evidence site without an account"]))
+
+    def test_a_tail_that_is_not_the_claims_closing_words_is_refused(self):
+        self.assertEqual(split.check_split(self.C005, ["read", "searched on the Evidence site"], self.C005_HEAD, "on the Evidence site"),
+                         ("tail not at the end", None))
+
+    def test_a_part_inside_the_head_is_refused(self):
+        self.assertEqual(split.check_split(self.C005, ["Public records", "read", "searched on the Evidence site"], self.C005_HEAD,
+                                           self.C005_TAIL), ("part inside the head", None))
+
+    def test_a_part_equal_to_another_or_to_the_whole_claim_keeps_it_whole(self):
+        # both real: a-20261209T183245 C-005 and a-20261209T135609 C-005 ("parts" that are the whole claim)
+        self.assertEqual(split.check_split("OneDroid Indie runs on Linux and macOS",
+                                           ["OneDroid Indie runs on Linux", "OneDroid Indie runs on Linux and macOS"]),
+                         ("duplicate part", None))
+        self.assertEqual(split.check_split(self.C005, ["Public records can be read", "searched on the Evidence site", self.C005],
+                                           self.C005_HEAD), ("duplicate part", None))
+        self.assertEqual(split.check_split(self.VAULT, ["Linea", "Linea and Polygon", "and Polygon"], self.VAULT_HEAD),
+                         ("duplicate part", None))
+
+    def test_through_split_accept_the_rows_keep_claim_part_head_and_tail(self):
+        run = selected_run(self.root, [self.C005, self.VAULT, self.C006])
+        code, out, err = self.split(run, C_001={"head": self.C005_HEAD, "children": ["read", "searched on the Evidence site"],
+                                                "tail": self.C005_TAIL},
+                                    C_002={"head": self.VAULT_HEAD, "children": self.VAULT_REAL}, C_003=self.C006_REAL)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {"claims": 3, "split": 2, "facts": 4, "not_split": 1, "checked": 5})
+        rows = {r["id"]: r for r in rows_of(run)}
+        self.assertEqual(rows["C-001.1"], {**{k: rows["C-001.1"][k] for k in ("kind", "checkability", "status", "sources")
+                                               if k in rows["C-001.1"]},
+                                           "id": "C-001.1", "claim": self.C005_PARTS[0], "part": "read",
+                                           "head": self.C005_HEAD, "tail": self.C005_TAIL, "parent": "C-001"})
+        self.assertEqual(rows["C-001.2"]["claim"], self.C005_PARTS[1])
+        self.assertEqual((rows["C-002.2"]["claim"], rows["C-002.2"]["part"], "tail" in rows["C-002.2"]),
+                         ("the vault contracts still run on Polygon", "and Polygon", False))
+        self.assertEqual(rows["C-003"]["split"], "not split: no head")
+        # the record composes again from part, head and tail
+        for cid in ("C-001.1", "C-001.2", "C-002.1", "C-002.2"):
+            r = rows[cid]
+            self.assertEqual(split.compose(rows[r["parent"]]["claim"], r["part"], r.get("head", ""), r.get("tail", "")), r["claim"])
+        # what the graders are given is the composed claim
+        import grade_request
+        given = [(cid, json.loads(line)["claim"]) for cid, line in grade_request.claims(run)]
+        self.assertEqual(given[:2], [("C-001.1", self.C005_PARTS[0]), ("C-001.2", self.C005_PARTS[1])])
+        self.assertEqual([cid for cid, _ in given], ["C-001.1", "C-001.2", "C-002.1", "C-002.2", "C-003"])
+
+    def test_head_and_tail_must_be_texts(self):
+        run = selected_run(self.root, [self.C005])
+        run_cli(["split", "next", run, "--header-only"])
+        for bad in ({"head": 1}, {"tail": ["x"]}, {"head": None}):
+            with self.subTest(bad):
+                TS.write_json(run / "split" / "answers.json", {"p001": {"splits": [{"id": "C-001", "children": [], **bad}]}})
+                self.refused(["split", "accept", run, run / "split" / "answers.json"], "SPLIT_INVALID")
+
+    def test_the_splitter_is_told_about_head_and_tail_with_c005_as_its_example(self):
+        agent = (TOOLKIT.parent / "agents" / "splitter.md").read_text(encoding="utf-8")
+        for text in ('"head"', '"tail"', self.C005, self.C005_HEAD, self.C005_TAIL):
+            self.assertIn(text, agent)
 
 
 class MixedCaseNames(unittest.TestCase):
