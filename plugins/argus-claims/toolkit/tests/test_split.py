@@ -129,7 +129,7 @@ class A1(Base):
         run = selected_run(self.root, [A11])
         code, out, err = self.split(run, C_001=A11_KIDS)
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out), {"claims": 1, "split": 1, "facts": 3, "not_split": 0})
+        self.assertEqual(json.loads(out), {"claims": 1, "split": 1, "facts": 3, "not_split": 0, "checked": 3})
         rows = rows_of(run)
         self.assertEqual([r["id"] for r in rows], ["C-001", "C-001.1", "C-001.2", "C-001.3"])
         self.assertEqual(rows[0]["children"], ["C-001.1", "C-001.2", "C-001.3"])
@@ -630,6 +630,24 @@ class Report(Base):
         reg = [json.loads(x) for x in files["register.jsonl"].decode().splitlines()]
         self.assertEqual([r["id"] for r in reg], [r["id"] for r in verdict_rows])
         self.assertEqual(len(rows), 5)
+
+    def test_split_accept_prints_the_count_the_report_gives(self):
+        """ claims-verification's run a-20261208T232011: split accept printed "facts": 16, the parts of the 5 split claims
+        only, and the run was narrated as "16 checkable parts"; the report said "19 parts and claims checked" (16 parts and
+        the 3 claims that stayed whole). "checked" is the report's number: every row that is graded. """
+        run = selected_run(self.root, [A11, "Acme is free", "Exports CSV or PDF"])
+        code, out, err = self.split(run, C_001=A11_KIDS, C_003=["Exports CSV", "PDF"])
+        self.assertEqual(code, 0, err)
+        counts = json.loads(out)
+        self.assertEqual(counts, {"claims": 3, "split": 1, "facts": 3, "not_split": 1, "checked": 5})
+        graded = [r["id"] for r in rows_of(run) if "children" not in r]
+        self.assertEqual(len(graded), counts["checked"])
+        for name, row in (("prove.jsonl", {"evidence": "none", "uncovered": [], "refs": [], "note": "n"}),
+                          ("disprove.jsonl", {"contradiction": "no", "refs": [], "note": "n"})):
+            (run / name).write_text("".join(json.dumps({"id": k, **row}) + "\n" for k in graded), encoding="utf-8")
+        self.assertIn(f"3 claims checked ({counts['checked']} parts and claims checked:", merge_run.report(run))
+        skill = (TOOLKIT.parent / "skills" / "run" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn('Its line\'s "checked" is how many are graded', skill)  # step 4c narrates this key, not "facts"
 
     def test_the_go_report_says_the_same_sentence(self):
         cli = TOOLKIT.parent.parent.parent / "internal" / "cli"

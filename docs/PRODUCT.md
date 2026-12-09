@@ -1072,6 +1072,10 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    and `split accept` checks its answer. A claim such as "Version 2 ships in March with 11 languages" becomes three
    rows, `C-001.1` to `C-001.3`, each an exact span of the claim's words. Each row is checked, graded and sent to the
    witness on its own. The claim itself is never graded: its verdict is computed from its parts (details below).
+   `split accept` prints its counts; its `"checked"` is how many rows are graded, the parts and the claims that stayed
+   whole, the same number as the reports' "M parts and claims checked" (`"facts"` counts the parts only), and the run
+   tells the person that number (`plugins/argus-claims/toolkit/split.py`, `split_accept`; test
+   `test_split_accept_prints_the_count_the_report_gives`).
 4. `onedroid audit witness RUN` sends the checks to the claim witness (the plugin's last step runs it; you can run it
    again by hand).
 4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more model.
