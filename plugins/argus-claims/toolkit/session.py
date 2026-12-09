@@ -45,7 +45,7 @@ SESSION_TOOL_CALLS = 60
 SHARD_CHARS = 160000  # stands in for data-flow 's ~40k tokens: this door has no token counter
 MAX_DEPTH = 100  # nesting a JSON file read "as init reads the sources file" may have (step 5)
 ANSWERS = ("lister", "answers")  # one raw file per shard, <shard>.txt: each lister's answer as given (trilix a331a494)
-ANSWER_REFUSALS = ("lister", "answer-refusals.jsonl")  # one line per refused list accept: {name: reason}
+ANSWER_REFUSALS = ("lister", "answer-refusals.jsonl")  # one line per refused list accept: {time, refused, files_not_planned}
 ANSWER_MAX_BYTES = 16 * 1024 * 1024  # a 196-claim answer is about 40 KB
 CLAUDE_CODE_MIN = (2, 1, 271)  # SubagentHandback ; one constant for the hook and plugin check
 CLAUDE_CODE_TIMEOUT = 30  # seconds `<claude> --version` may take in plugin check
@@ -1372,15 +1372,32 @@ def read_answers(run, shards):
             shapes[shape] += 1
         else:
             problems[shard] = problem
+    refused = dict(problems)  # the shards' reasons: what the log keeps
     for name in entries:
         if name not in names:
-            problems[name] = "not a planned shard"
+            problems[name] = NOT_PLANNED
     if problems:
-        log = run.joinpath(*ANSWER_REFUSALS)
-        old = log.read_bytes() if log.is_file() else b""
-        _write(run, log, old + (json.dumps(problems, ensure_ascii=False) + "\n").encode("utf-8"))
+        # trilix 88a01187: one line per refusal, the shards' fixed reasons, how many files aren't a shard's (never their
+        # names: the orchestrator chose them) and the time; appended in place, never through .tmp/, so the run folder
+        # is otherwise byte for byte as it was
+        line = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "refused": refused,
+                "files_not_planned": len(problems) - len(refused)}
+        _append(run.joinpath(*ANSWER_REFUSALS), (json.dumps(line, ensure_ascii=False) + "\n").encode("utf-8"))
         raise Refusal("ANSWERS_INVALID", "lister/answers: " + "; ".join(f"{k}: {v}" for k, v in problems.items()))
     return value, shapes
+
+
+NOT_PLANNED = "not a planned shard"
+
+
+def _append(path, data):
+    """data at the end of path, created 0600 if it isn't there; a link is never followed (O_NOFOLLOW where the OS has it)."""
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0),
+                 0o600)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
 
 
 def _refused_so_far(run):
@@ -1393,8 +1410,13 @@ def _refused_so_far(run):
             row = json.loads(line)
         except ValueError:
             continue
-        for reason in (row.values() if isinstance(row, dict) else []):
-            counts[reason] = counts.get(reason, 0) + 1
+        refused = row.get("refused") if isinstance(row, dict) else None
+        for reason in (refused.values() if isinstance(refused, dict) else []):
+            if isinstance(reason, str):
+                counts[reason] = counts.get(reason, 0) + 1
+        n = row.get("files_not_planned") if isinstance(row, dict) else None
+        if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            counts[NOT_PLANNED] = counts.get(NOT_PLANNED, 0) + n
     return counts
 
 
