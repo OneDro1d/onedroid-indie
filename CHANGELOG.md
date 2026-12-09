@@ -9,7 +9,7 @@ WSL.
 
 - **A ranking item may carry a key the format has not.** A ranker of a long list sometimes adds one to a single item,
   for example `"kind_note": null` or `"kind": "conduct"`. `rank accept` refused the whole shard for it, and since the
-  retry starts the rankers afresh, a run of 416 claims stopped twice at the same step (exit 4). Such a key is now
+  retry starts the rankers afresh, a run of 416 claims was refused twice at that step and stopped (exit 4). Such a key is now
   dropped: it was never read and never reaches `ranking.json`. The step's line says how many were dropped,
   `"extra_keys_dropped"`, counted over every shard.
   - **A missing key is still refused.** An item without its id, importance or reason (or, when you gave questions,
