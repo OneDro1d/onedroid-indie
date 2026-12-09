@@ -4,7 +4,7 @@ description: Argus Claims lister. Proposes the claims on one part of one saved p
 model: claude-opus-5-5
 effort: high
 maxTurns: 30
-tools: mcp__plugin_argus-claims_tools__repo_grep, mcp__plugin_argus-claims_tools__repo_read, mcp__plugin_argus-claims_tools__http_get, mcp__plugin_argus-claims_tools__source_grep, mcp__plugin_argus-claims_tools__source_read, mcp__plugin_argus-claims_tools__task
+tools: mcp__plugin_argus-claims_tools__repo_grep, mcp__plugin_argus-claims_tools__repo_read, mcp__plugin_argus-claims_tools__http_get, mcp__plugin_argus-claims_tools__http_grep, mcp__plugin_argus-claims_tools__source_grep, mcp__plugin_argus-claims_tools__source_read, mcp__plugin_argus-claims_tools__task
 background: true
 omitClaudeMd: true
 ---

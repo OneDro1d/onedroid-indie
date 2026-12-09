@@ -116,7 +116,7 @@ class Protocol(Base):
     def test_2_26_tools_list(self):  # six tools (review 16 S2); the API door's text plus one sentence
         out = self.server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         tools = out["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["repo_grep", "repo_read", "http_get", "source_grep", "source_read",
+        self.assertEqual([t["name"] for t in tools], ["repo_grep", "repo_read", "http_get", "http_grep", "source_grep", "source_read",
                                                       "task"])
         api = {t["name"]: t for t in R.TOOLS}
         for tool in tools:
@@ -155,7 +155,7 @@ class Protocol(Base):
         by_id = {x.get("id"): x for x in got}
         self.assertEqual(len(got), 4)
         lines = [by_id[1], by_id[2], by_id[3], by_id[None]]
-        self.assertEqual(len(lines[1]["result"]["tools"]), 6)  # review 16 S2: task is the sixth
+        self.assertEqual(len(lines[1]["result"]["tools"]), 7)  # review 16 S2: task is last (seven with http_grep)
         self.assertEqual(lines[2]["result"]["content"][0]["text"],
                          "=== sources/page.html (lines 1-2 of 2) ===\nL1| We build houses.\nL2| Since 1990.")
         self.assertEqual(lines[3]["error"]["code"], -32700)
@@ -368,7 +368,7 @@ class Shown(Base):
     def test_2_26_the_api_door_keeps_its_three_tools(self):  # the source tools are the session's only
         api = grade_tools.Tools(self.run)
         self.assertEqual(api.run("source_read", {"path": "page.html", "from": 1, "to": 1}),
-                         "no such tool (the tools are repo_grep, repo_read, http_get)")
+                         "no such tool (the tools are repo_grep, repo_read, http_get, http_grep)")
 
     def test_2_28_no_tool_returns_a_ledger_lease_pass_file_or_holdout(self):
         for rel in ("prove.jsonl", "disprove.jsonl", "holdout.jsonl", "model-calls.jsonl", "private/prove/b001-a1.jsonl",
@@ -693,7 +693,7 @@ class SourceToolsTwentyFive(Base):
                          ("source_grep: the input must be {pattern: text, path_glob?: text}", False))
 
     def test_m25r_an_unknown_tool_is_named_word_for_word(self):  # 1
-        text = "no such tool (the tools are repo_grep, repo_read, http_get, source_grep, source_read)"
+        text = "no such tool (the tools are repo_grep, repo_read, http_get, http_grep, source_grep, source_read)"
         self.assertEqual(self.tools().run("rm_rf", {}), text)
         self.assertEqual(self.server.call("rm_rf", {}), (text, True))
 

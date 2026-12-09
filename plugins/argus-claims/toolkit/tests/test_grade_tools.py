@@ -173,8 +173,8 @@ class Inputs(Fixture):
                 self.assertIn("input", out)
                 self.assertEqual(len(out.split("\n")), 1)
                 self.assertNotIn("SECRET", out)
-        self.assertEqual(tools.run("rm_rf", {"path": "/"}), "no such tool (the tools are repo_grep, repo_read, http_get)")
-        self.assertEqual(tools.run("SECRET", {}), "no such tool (the tools are repo_grep, repo_read, http_get)")
+        self.assertEqual(tools.run("rm_rf", {"path": "/"}), "no such tool (the tools are repo_grep, repo_read, http_get, http_grep)")
+        self.assertEqual(tools.run("SECRET", {}), "no such tool (the tools are repo_grep, repo_read, http_get, http_grep)")
 
 
 class RepoGrep(Fixture):
@@ -376,6 +376,180 @@ class HttpGet(Fixture):
     def test_the_default_fetcher_is_held_to_the_runs_hosts(self):
         tools = T.Tools(self.run)
         self.assertEqual(tools.fetcher.allowed_hosts, frozenset(HOSTS))
+
+
+class HttpGrep(Fixture):
+    """http_grep {url, pattern}: a regular-expression search over the whole text http_get shows the first 8 KB of."""
+    URL = "https://acme.example/big"
+    DEEP = 900
+
+    @classmethod
+    def big(cls):
+        rows = [f"<p>Paragraph {n} of the long page.</p>" for n in range(1, 1001)]
+        rows[cls.DEEP - 1] = "<p>The deep NEEDLE sits here, far past 8 KB.</p>"
+        return ("<html><body>\n" + "\n".join(rows) + "\n</body></html>\n").encode()
+
+    def grep(self, tools, pattern, url=None):
+        return tools.run("http_grep", {"url": url or self.URL, "pattern": pattern})
+
+    def hit_lines(self, out):
+        return [line for line in out.split("\n") if re.match(r"L\d+: ", line)]
+
+    def test_a_match_past_8_kb_is_found_with_its_line_number(self):
+        body = self.big()
+        tools = self.tools(FakeFetcher({self.URL: (200, body)}))
+        self.assertNotIn("NEEDLE", tools.run("http_get", {"url": self.URL}))  # http_get never reaches it
+        out = self.grep(tools, "NEEDLE")
+        digest = hashlib.sha256(body).hexdigest()
+        lines = out.split("\n")
+        self.assertEqual(lines[0], f"status 200, sha256 {digest}, {len(body)} bytes")
+        n = int(re.match(r"L(\d+): ", lines[1])[1])
+        self.assertEqual(lines[1], f"L{n}: The deep NEEDLE sits here, far past 8 KB.")
+        self.assertEqual(len(lines), 2)
+        self.assertLessEqual(len(out.encode("utf-8")), LIMIT)
+        self.assertIsNone(self.g3(f"{self.URL}#200", "The deep NEEDLE sits here, far past 8 KB."))
+        self.assertEqual(self.snap_line(n), "The deep NEEDLE sits here, far past 8 KB.")
+
+    CUT = "(searched only the first 256 KB of "
+
+    def huge(self, needle_early):
+        rows = [f"<p>Row {n} of a page larger than the searched prefix, padded to be long enough.</p>" for n in range(6000)]
+        rows[10 if needle_early else 5990] = "<p>The NEEDLE row.</p>"
+        body = ("<html><body>\n" + "\n".join(rows) + "\n</body></html>\n").encode()
+        self.assertGreater(len(body), T.RENDER_PREFIX)
+        return body
+
+    def test_no_match_on_a_page_past_the_prefix_says_the_search_was_cut(self):
+        body = self.huge(needle_early=False)
+        tools = self.tools(FakeFetcher({self.URL: (200, body)}))
+        out = self.grep(tools, "NEEDLE")
+        self.assertIn("http_grep: no match", out)
+        self.assertIn(f"{self.CUT}{len(body)} bytes", out)
+
+    def test_hits_on_a_page_past_the_prefix_say_the_search_was_cut(self):
+        body = self.huge(needle_early=True)
+        tools = self.tools(FakeFetcher({self.URL: (200, body)}))
+        out = self.grep(tools, "NEEDLE")
+        self.assertEqual(len(self.hit_lines(out)), 1, out[:300])
+        self.assertIn(f"{self.CUT}{len(body)} bytes", out)
+        self.assertLessEqual(len(out.encode("utf-8")), LIMIT)
+
+    def test_a_page_inside_the_prefix_says_nothing_of_a_cut(self):
+        tools = self.tools(FakeFetcher({self.URL: (200, self.big())}))
+        self.assertNotIn(self.CUT, self.grep(tools, "NEEDLE"))
+        self.assertNotIn(self.CUT, self.grep(tools, "NO-SUCH-WORD"))
+
+    def snap_line(self, n):
+        snap = G.Snapshot(self.run)
+        digest = snap.fetches()[self.URL]["sha256"]
+        data = (self.run / "http-bodies" / digest).read_bytes()
+        return T.C._line_texts(snap.response(self.URL, digest, T._prefix(data))[1])[n]
+
+    def test_one_fetch_per_url_whichever_tool_comes_first(self):
+        fake = FakeFetcher({self.URL: (200, self.big())})
+        tools = self.tools(fake)
+        self.assertIn("NEEDLE", self.grep(tools, "NEEDLE"))
+        tools.run("http_get", {"url": self.URL})
+        self.assertEqual(fake.calls, [self.URL])
+        other = FakeFetcher({self.URL: (200, self.big())})
+        fresh = self.tools(other)
+        self.assertEqual(fresh.run("http_get", {"url": self.URL}).split("\n")[0].split(",")[0], "status 200")
+        self.assertIn("NEEDLE", self.grep(self.tools(other), "NEEDLE"))
+        self.assertEqual(other.calls, [])  # already held by the first Tools' run folder
+
+    def test_http_get_after_http_grep_fetches_once(self):
+        fake = FakeFetcher({"https://acme.example/two": (200, self.big())})
+        tools = self.tools(fake)
+        self.grep(tools, "NEEDLE", "https://acme.example/two")
+        tools.run("http_get", {"url": "https://acme.example/two"})
+        self.assertEqual(fake.calls, ["https://acme.example/two"])
+
+    def test_only_the_runs_https_hosts_and_nothing_is_fetched_otherwise(self):
+        fake = FakeFetcher({})
+        tools = self.tools(fake)
+        for url in ("https://evil.example/x", "http://acme.example/x", "https://acme.example.evil.example/x",
+                    "https://user:pw@acme.example/x", "ftp://acme.example/x", "not a url", "https:///x"):
+            with self.subTest(url=url):
+                self.assertEqual(self.grep(tools, "x", url), "http_grep: only https URLs on this run's hosts")
+        self.assertEqual(fake.calls, [])
+
+    def test_refused_patterns_fetch_nothing(self):
+        fake = FakeFetcher({self.URL: (200, self.big())})
+        tools = self.tools(fake)
+        for pattern in ("(a)\\1", "(?P<x>a)(?P=x)", "(?=a)b", "(?!a)b", "(?<=a)b", "(?<!a)b", "(?>ab)", "a++", "a*+",
+                        "(", "[z-a]"):
+            with self.subTest(pattern=pattern):
+                out = self.grep(tools, pattern)
+                self.assertTrue(out.startswith("http_grep: the pattern "), out)
+                self.assertNotIn(pattern, out)
+                self.assertEqual(len(out.split("\n")), 1)
+        for pattern in (r"\(\?=", "[(?=]", "(?:Paragraph)", "(?i)needle"):  # look-alikes and allowed forms
+            with self.subTest(pattern=pattern):
+                self.assertFalse(self.grep(tools, pattern).startswith("http_grep: the pattern "))
+
+    def test_no_match_is_one_line_after_the_status_line(self):
+        body = self.big()
+        out = self.grep(self.tools(FakeFetcher({self.URL: (200, body)})), "zebra")
+        self.assertEqual(out, f"status 200, sha256 {hashlib.sha256(body).hexdigest()}, {len(body)} bytes\n"
+                              "http_grep: no match")
+
+    def test_more_than_max_hits_shows_50_and_how_many_were_not_shown(self):
+        out = self.grep(self.tools(FakeFetcher({self.URL: (200, self.big())})), r"^Paragraph \d+ of")
+        self.assertEqual(len(self.hit_lines(out)), 50)
+        self.assertEqual(out.split("\n")[-1], "(+949 more)")  # 999 matching lines: the 1000th is the needle's
+        self.assertLessEqual(len(out.encode("utf-8")), LIMIT)
+
+    def test_a_hit_is_a_window_of_300_characters_starting_100_before_the_match(self):
+        body = ("<p>" + "a" * 150 + "NEEDLE" + "b" * 1000 + "</p>").encode()
+        out = self.grep(self.tools(FakeFetcher({self.URL: (200, body)})), "NEEDLE")
+        (hit,) = self.hit_lines(out)
+        text = hit.split(": ", 1)[1]
+        self.assertEqual(text, "a" * 100 + "NEEDLE" + "b" * 194)
+
+    def test_it_searches_the_text_http_get_shows_not_the_markup(self):
+        # G3's HTML reading (corpus._line_texts) drops tags, and since #119 script and style text too (locate.Source
+        # reads a page as its visible text); http_grep follows it exactly, so neither tool shows the script
+        body = b"<html><body>\n<script>\nvar x = 1 // INSCRIPT\n</script>\n<p class=\"MARKUPONLY\">Visible text.</p>\n</body></html>"
+        tools = self.tools(FakeFetcher({self.URL: (200, body)}))
+        shown = tools.run("http_get", {"url": self.URL})
+        self.assertNotIn("INSCRIPT", shown)
+        self.assertIn("Visible text.", shown)
+        self.assertTrue(self.grep(tools, "INSCRIPT").endswith("http_grep: no match"))
+        self.assertTrue(self.grep(tools, "MARKUPONLY").endswith("http_grep: no match"))
+        self.assertTrue(self.grep(tools, "<p").endswith("http_grep: no match"))
+        self.assertEqual(self.hit_lines(self.grep(tools, "Visible")), ["L5: Visible text."])
+
+    def test_a_status_without_a_body_is_the_status_line_only(self):
+        tools = self.tools(FakeFetcher({self.URL: ("error:host-not-found", None)}))
+        self.assertEqual(self.grep(tools, "x"), "status error:host-not-found")
+
+    def test_a_404_body_is_searched_as_http_get_shows_it(self):
+        tools = self.tools(FakeFetcher({self.URL: (404, b"<h1>404 Not Found</h1>")}))
+        out = self.grep(tools, "Not Found")
+        self.assertTrue(out.startswith("status 404, sha256 "))
+        self.assertEqual(self.hit_lines(out), ["L1: 404 Not Found"])
+
+    def test_a_saved_page_points_at_the_corpus(self):
+        out = self.grep(self.tools(FakeFetcher({self.URL: (200, PAGE)})), "houses")
+        self.assertEqual(out, f"status 200, sha256 {hashlib.sha256(PAGE).hexdigest()}, {len(PAGE)} bytes\n"
+                              "this page is saved in the corpus as sources/page.html")
+
+    def test_a_runaway_pattern_ends_with_a_message_and_does_not_hang(self):
+        body = ("<p>" + "a" * 40 + "b</p>").encode()
+        tools = self.tools(FakeFetcher({self.URL: (200, body)}))
+        with mock.patch.object(T, "GREP_SECONDS", 1):
+            started = time.monotonic()
+            out = self.grep(tools, r"(a+)+$")
+        self.assertEqual(out, "http_grep: the search took too long: narrow the pattern")
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_the_input_rule(self):
+        tools = self.tools(FakeFetcher({}))
+        for tool_input in ({}, {"url": self.URL}, {"pattern": "x"}, {"url": 3, "pattern": "x"},
+                           {"url": self.URL, "pattern": ["x"]}, {"url": self.URL, "pattern": "x", "SECRET": 1}):
+            with self.subTest(tool_input=tool_input):
+                self.assertEqual(tools.run("http_grep", tool_input),
+                                 "http_grep: the input must be {url: text, pattern: text}")
 
 
 CHILD = """

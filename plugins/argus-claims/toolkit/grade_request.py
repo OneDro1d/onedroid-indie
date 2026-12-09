@@ -9,7 +9,7 @@ claims.jsonl, builds dicts, and sends nothing.
                                               what pass_rows.errors takes for a disprove answer)
     batches(ids, size=15) -> [[id, ...], ...]
     batch_text(claims, blocks) -> str the user turn's second block; blocks = check_blocks.blocks(rows)
-    tools -> [tool, ...] repo_grep, repo_read, http_get (definitions only; slice 2b runs them)
+    tools -> [tool, ...] repo_grep, repo_read, http_get, http_grep (definitions only; slice 2b runs them)
     answer_schema -> dict one schema for both passes: rows of either shape (pass_rows.py holds each
                                               pass to its own), so both passes share one cached prefix
     body(kind, corpus, batch, publisher, domain, model=, effort=, max_tokens=) -> dict
@@ -81,6 +81,14 @@ TOOLS = [
           "returns the same answer. Cite it as <URL>#<status>.",
           {"url": {"type": "string", "description": "An https URL on one of this run's hosts."}},
           ["url"]),
+    _tool("http_grep",
+          "Search the whole visible text of a public https page on one of this run's hosts for a regular expression (no "
+          "backreferences or lookaround): the page http_get shows only the first 8 KB of. Fetches the page like "
+          "http_get, once per run. Returns the HTTP status and the sha256 of the body, then at most 50 matching lines, "
+          "each as L<n>: <text> (up to 300 characters around the match). Cite the page as <URL>#<status>.",
+          {"url": {"type": "string", "description": "An https URL on one of this run's hosts."},
+           "pattern": {"type": "string", "description": "The regular expression."}},
+          ["url", "pattern"]),
 ]
 
 

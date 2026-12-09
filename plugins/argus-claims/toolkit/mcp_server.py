@@ -4,7 +4,7 @@
     python3 -I argus-claims.pyz tools serve --runs-root DIR
 
 JSON-RPC 2.0 on stdio, one message per line: initialize, tools/list and tools/call (and ping). It exits when stdin
-closes. Six tools: repo_grep, repo_read and http_get through grade_tools.Tools.run, with the API door's texts,
+closes. Seven tools: repo_grep, repo_read, http_get and http_grep through grade_tools.Tools.run, with the API door's texts,
 source_grep and source_read over the files sources.sha256 lists, read as the corpus reads them, and (review 16 S2)
 task, which returns an agent's whole task, so the main session only ever relays the task's first line. Every call names
 its run, unit and lease; before a tool runs, the run must be a folder directly under the runs root that passes
@@ -71,7 +71,7 @@ TASK_TOOL = {  # exactly
 
 
 def definitions():
-    """The six tools: the five search tools, each the API door's definition and text plus one sentence naming run, unit
+    """The seven tools: the six search tools, each the API door's definition and text plus one sentence naming run, unit
     and lease, then task, last."""
     out = []
     for tool in R.TOOLS + T.SOURCE_TOOLS:

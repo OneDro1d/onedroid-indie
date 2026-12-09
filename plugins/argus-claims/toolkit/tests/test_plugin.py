@@ -72,7 +72,8 @@ DESCRIPTIONS = {
                "alone. Launched only by /argus-claims:run with a task from holdout draw, never for any other task."}
 # (amended 13 Nov, review 16 S2: six names, task last)
 TOOLS_LINE = ("tools: mcp__plugin_argus-claims_tools__repo_grep, mcp__plugin_argus-claims_tools__repo_read, "
-              "mcp__plugin_argus-claims_tools__http_get, mcp__plugin_argus-claims_tools__source_grep, "
+              "mcp__plugin_argus-claims_tools__http_get, mcp__plugin_argus-claims_tools__http_grep, "
+              "mcp__plugin_argus-claims_tools__source_grep, "
               "mcp__plugin_argus-claims_tools__source_read, mcp__plugin_argus-claims_tools__task")
 RANKER_TOOLS_LINE = "tools: mcp__plugin_argus-claims_tools__task"
 # (the task and tools blocks amended 13 Nov, review 16 S2)
@@ -93,7 +94,7 @@ TOOLS_BLOCK = (
     "returns. Your tools are read-only, and they are all you can reach: task returns your task; source_grep and "
     "source_read search and read the publisher's pages saved for this run; repo_grep and repo_read search and read the "
     "publisher's repository saved for this run, when the run has one; and http_get fetches a public page on this run's "
-    "hosts with a GET and no credentials. Every call also gives run, unit and lease exactly as your task line gives "
+    "hosts with a GET and no credentials. Use http_grep to find a passage in a page longer than http_get shows, then cite the URL as you cite an http_get page. Every call also gives run, unit and lease exactly as your task line gives "
     "them. When any tool but task answers \"lease expired or unknown\" or \"tool limit reached\", stop searching and "
     "answer with what you have.")
 REPORT_BLOCK = (
@@ -225,7 +226,8 @@ HOLDOUT_TOOLS_BLOCK = (
     "Your tools are read-only, and they are all you can reach: task returns your task; source_grep and source_read "
     "search and read the publisher's pages saved for this run; repo_grep and repo_read search and read the publisher's "
     "repository saved for this run, when the run has one; and http_get fetches a public page on this run's hosts with a "
-    "GET and no credentials. Every call also gives run and lease exactly as your task line gives them, and unit "
+    "GET and no credentials. Use http_grep to find a passage in a page longer than http_get shows, then cite the URL "
+    "as you cite an http_get page. Every call also gives run and lease exactly as your task line gives them, and unit "
     "\"holdout\". When any tool but task answers \"lease expired or unknown\" or \"tool limit reached\", stop searching "
     "and answer with what you have.")
 HOLDOUT_REPORT = (
@@ -588,7 +590,7 @@ class Agents(unittest.TestCase):
             self.assertTrue(": " in value or " #" in value or value[0] in bad_start, value)
 
     def test_3_12_the_tools_line_comes_from_mcp_server_names(self):
-        self.assertEqual(mcp_server.NAMES, ("repo_grep", "repo_read", "http_get", "source_grep", "source_read",
+        self.assertEqual(mcp_server.NAMES, ("repo_grep", "repo_read", "http_get", "http_grep", "source_grep", "source_read",
                                             "task"))  # review 16 S2: task is the sixth
         line = "tools: " + ", ".join(f"mcp__plugin_argus-claims_tools__{n}" for n in mcp_server.NAMES)
         self.assertEqual(line, TOOLS_LINE)
@@ -854,7 +856,7 @@ class Configured(unittest.TestCase):
             ask({"jsonrpc": "2.0", "method": "notifications/initialized"})
             tools = ask({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
             prefix = f"mcp__plugin_{PLUGIN_JSON['name']}_{next(iter(PLUGIN_JSON['mcpServers']))}__"
-            self.assertEqual(len(tools), 6)  # review 16 S2
+            self.assertEqual(len(tools), 7)  # review 16 S2 (seven with http_grep)
             self.assertEqual(tools[-1]["name"], "task")
             self.assertEqual("tools: " + ", ".join(prefix + t["name"] for t in tools), TOOLS_LINE)
             out = ask({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
