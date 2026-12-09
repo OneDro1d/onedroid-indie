@@ -562,6 +562,84 @@ func TestAuditPublicAsksAgainWithTheWitnessSentenceAndRecordsTheConfirmation(t *
 	if code, _, _ := audit(t, "y\nn\n", "https://example.com/", "--public", "--run", "u3"); code != 2 || e3.claudeRan() {
 		t.Fatalf("consent yes, public no: exit %d", code)
 	}
+	// a person's terminal answer is recorded as such
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "u1.onedroid.json"))), &set)
+	if set["public_consent_by"] != "terminal" {
+		t.Fatalf("public_consent_by %v, want terminal", set["public_consent_by"])
+	}
+}
+
+// --confirm-public is the per-run confirmation given on the command line, so a --public run can start with no terminal (an
+// agent session, a script; Michal, Slack C0CDYK0D6KW 1796804453.592589). The witness's sentence is still printed, the
+// settings say the flag confirmed it, and without the flag nothing changes: no terminal, no public run.
+func TestAuditConfirmPublicConfirmsWithoutATerminalAndSaysSo(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+
+	// no terminal, no flag: refused as before, nothing written, and the refusal names the flag
+	code, _, errs := audit(t, "", "https://example.com/", "--public", "--run", "p0")
+	if code != 2 || e.claudeRan() || !strings.Contains(errs, "--public needs you to confirm in a terminal") || !strings.Contains(errs, "--confirm-public") {
+		t.Fatalf("public with no terminal and no flag: %d %q", code, errs)
+	}
+	if _, err := os.Stat(filepath.Join(e.project, "argus-claims-runs", "p0.onedroid.json")); err == nil {
+		t.Fatal("settings written for a refused run")
+	}
+
+	// no terminal, the flag: the run starts public, the sentence is printed, nothing is read from stdin
+	code, out, errs := audit(t, "", "https://example.com/", "--public", "--confirm-public", "--run", "p1")
+	if code != 0 || !e.claudeRan() {
+		t.Fatalf("public with the flag: exit %d %q", code, errs)
+	}
+	if !strings.Contains(out, auditPublicConfirm) || strings.Contains(out, "[y/N]") {
+		t.Fatalf("the witness's sentence was not printed, or a question was asked:\n%s", out)
+	}
+	if !strings.Contains(out, "Confirmed by --confirm-public") || !strings.Contains(out, "records public") {
+		t.Fatalf("the output does not say the flag confirmed it, or the run is not public:\n%s", out)
+	}
+	var set map[string]any
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "p1.onedroid.json"))), &set)
+	if set["public"] != true || set["public_consent"] == nil || set["public_consent"] == "" || set["public_consent_by"] != "flag" {
+		t.Fatalf("settings %v", set)
+	}
+
+	// on a terminal the flag still confirms, asks nothing, and is recorded as the flag
+	os.Remove(e.args)
+	withTTY(t)
+	code, out, _ = audit(t, "", "https://example.com/", "--public", "--confirm-public", "--run", "p2")
+	if code != 0 || !e.claudeRan() || strings.Contains(out, "[y/N]") {
+		t.Fatalf("flag on a terminal: exit %d\n%s", code, out)
+	}
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "p2.onedroid.json"))), &set)
+	if set["public_consent_by"] != "flag" {
+		t.Fatalf("public_consent_by %v, want flag", set["public_consent_by"])
+	}
+
+	// the flag without --public is a mistake: refused, nothing started
+	os.Remove(e.args)
+	code, _, errs = audit(t, "", "https://example.com/", "--confirm-public", "--run", "p3")
+	if code != 2 || e.claudeRan() || !strings.Contains(errs, "--confirm-public goes with --public") {
+		t.Fatalf("flag without --public: %d %q", code, errs)
+	}
+
+	// a private run records no public consent of either kind
+	code, _, errs = audit(t, "", "https://example.com/", "--run", "p4")
+	if code != 0 {
+		t.Fatalf("private run: %d %q", code, errs)
+	}
+	set = nil
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "p4.onedroid.json"))), &set)
+	if set["public_consent"] != nil || set["public_consent_by"] != nil {
+		t.Fatalf("private run settings %v", set)
+	}
+}
+
+// The general consent is not changed by the flag: with none on record and no terminal, a --confirm-public run is refused.
+func TestAuditConfirmPublicDoesNotGiveTheFirstConsent(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	code, _, errs := audit(t, "", "https://example.com/", "--public", "--confirm-public", "--run", "q1")
+	if code != 2 || e.claudeRan() || !strings.Contains(errs, "no consent is on record") || recorder.LoadConfig(e.store).AuditConsent != "" {
+		t.Fatalf("no consent on record: %d %q", code, errs)
+	}
 }
 
 func TestAuditSettingsCarryTheFlags(t *testing.T) {

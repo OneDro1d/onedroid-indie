@@ -320,8 +320,9 @@ Any program that can run a command can start a check: another Claude Code sessio
 1. **A person's consent is on record in the store.** A person runs `onedroid audit <url|file>` once in a terminal and
    answers yes. The answer is kept in that store's `config.json` (`$VALOR_HOME`, else `~/.valor`), not for the whole
    machine: another user, or another `VALOR_HOME`, needs its own. With none on record and no terminal, the command
-   sends none of the page, does not start Claude Code, and exits 2. `--public` asks again in a terminal every time, so
-   a run without a terminal makes private records only. **The check sees a terminal, not a person:** a script that
+   sends none of the page, does not start Claude Code, and exits 2. `--public` asks again in a terminal every time;
+   with no terminal, add `--confirm-public` to confirm it on the command line, and the run records that the flag, not a
+   person, confirmed it. Without either, a `--public` run is refused. **The check sees a terminal, not a person:** a script that
    answers through a pseudo-terminal passes it. Do not do that; the consent has to be a person's.
 2. **A claim witness key is in that store** (`onedroid claims remote key`), or in `ONEDROID_WITNESS_KEY`, on an account
    with enough credits. **The key is not checked before Claude Code starts:** without one, the run does all of Claude's
