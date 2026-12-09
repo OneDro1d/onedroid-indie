@@ -292,44 +292,45 @@ class MutationTwentyFive(ListBase):
         t.handback(report("b001", rows_for("prove", self.ids("b001"))))
         self.assertOutcome(self.accept(t), "INCOMPLETE CLAUDE_CODE_TOO_OLD")
         self.assertEqual(self.unit_statuses("b001"), {1: "ok", 2: "invalid"})
-        task = self.next()  # b002: past the turn limit, nothing kept
+        task = self.next()  # b002: VR-04 fails twice
         t = Transcript(task["task"])
-        for _ in range(session.SESSION_TURNS):
-            t.tool_turn()
-        t.handback(report("b002", rows_for("prove", self.ids("b002"))))
-        self.assertOutcome(self.accept(t), "INCOMPLETE TURN_LIMIT")
-        self.assertEqual(self.unit_statuses("b002")[session.SESSION_TURNS + 1], "invalid")
-        task = self.next()  # b003: VR-04 fails twice
-        t = Transcript(task["task"])
-        t.handback(report("b003", [{"id": "C-031"}]))
+        t.handback(report("b002", [{"id": "C-016"}]))
         t.follow_up(self.assertOutcome(self.accept(t), "FOLLOW_UP"))
-        t.handback(report("b003", [{"id": "C-031"}]))
+        t.handback(report("b002", [{"id": "C-016"}]))
         self.assertOutcome(self.accept(t), "INCOMPLETE PASS_INCOMPLETE")
-        self.assertEqual(self.unit_statuses("b003"), {1: "invalid", 2: "invalid"})
-        task = self.next()  # b004: the answer as plain text (last_assistant_message): its message holds it
+        self.assertEqual(self.unit_statuses("b002"), {1: "invalid", 2: "invalid"})
+        task = self.next()  # b003: the answer as plain text (last_assistant_message): its message holds it
         t = Transcript(task["task"])
-        text = report("b004", [{"id": "C-046"}])
+        text = report("b003", [{"id": "C-031"}])
         t.text(text)
         self.assertOutcome(self.accept(t, last=text), "FOLLOW_UP")
-        self.assertEqual(self.unit_statuses("b004"), {1: "invalid"})
-        _task, t, kept, reason = self.kept_follow_up()  # b005: kept, then past the turn limit with a clean answer
+        self.assertEqual(self.unit_statuses("b003"), {1: "invalid"})
+        _task, t, kept, reason = self.kept_follow_up()  # b004: kept, then past the turn limit with a clean answer
         t.follow_up(reason)
         for _ in range(session.SESSION_TURNS):
             t.tool_turn()
-        t.handback(report("b005", rows_for("prove", self.ids("b005"))))
+        t.handback(report("b004", rows_for("prove", self.ids("b004"))))
         self.assertOutcome(self.accept(t), "ACCEPTED")
-        self.assertEqual(self.ledger("prove", "b005")["rows"], kept)  # the turn limit keeps the kept answer
-        statuses = self.unit_statuses("b005")
+        self.assertEqual(self.ledger("prove", "b004")["rows"], kept)  # the turn limit keeps the kept answer
+        statuses = self.unit_statuses("b004")
         self.assertEqual((statuses[2], statuses[len(statuses)]), ("ok", "invalid"))
-        _task, t, kept, reason = self.kept_follow_up()  # b006: kept, then a VR-04-clean answer that fails G3 too
+        _task, t, kept, reason = self.kept_follow_up()  # b005: kept, then a VR-04-clean answer that fails G3 too
         t.follow_up(reason)
-        second = [dict(g3_row(i), note="Read again.") for i in self.ids("b006")]
-        t.handback(report("b006", second))
+        second = [dict(g3_row(i), note="Read again.") for i in self.ids("b005")]
+        t.handback(report("b005", second))
         self.assertOutcome(self.accept(t), "ACCEPTED")
-        ledger = self.ledger("prove", "b006")
+        ledger = self.ledger("prove", "b005")
         self.assertEqual((ledger["rows"], ledger["attempts"]), (second, [{"attempt": 1, "outcome": "ok", "followed_up": True}]))
         self.assertEqual(len(ledger["g3"]), 15)
-        self.assertEqual(self.unit_statuses("b006"), {1: "ok", 2: "invalid", 3: "ok"})
+        self.assertEqual(self.unit_statuses("b005"), {1: "ok", 2: "invalid", 3: "ok"})
+        # Last, since a split leases its halves next. b006: past the turn limit, nothing kept: its 15 claims are split.
+        task = self.next()
+        t = Transcript(task["task"])
+        for _ in range(session.SESSION_TURNS):
+            t.tool_turn()
+        t.handback(report("b006", rows_for("prove", self.ids("b006"))))
+        self.assertOutcome(self.accept(t), "SPLIT TURN_LIMIT")
+        self.assertEqual(self.unit_statuses("b006")[session.SESSION_TURNS + 1], "invalid")
 
     def test_m25_the_unknown_row_and_a_message_with_no_model(self):  # 48-52 92-96 21 172
         import session
