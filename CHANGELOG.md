@@ -2,8 +2,22 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.17 (9 Dec 2026)
 
+The claims holdout runs in parts of 2, a lister's answer is taken as given, and a judgement the witness could not load a
+page for can be sent again, with a dry run first. Linux and macOS, as before; on Windows, through WSL.
+
+- **A lister's answer is taken exactly as given.** The orchestrator judged each lister's answer itself and copied it
+  into `proposals.json`, and an answer with prose or a fence around its JSON cost its shard a relaunch, then the whole
+  run, at listing. It now writes each answer, exactly as given, to `RUN/lister/answers/<shard>.txt` and runs
+  `list accept RUN`, which checks every planned shard's file before it writes anything. An answer that is JSON, or one
+  fenced block that is the whole text, is taken; prose around it is refused (`ANSWERS_INVALID`) with each bad shard
+  named, so only those shards are launched again. A file that is not a planned shard's is counted and named on stderr,
+  and never refuses the accept.
+- **The witness says exactly what a local file's claim fetches.** A saved web page given as a source is compared with
+  its live copy even when a local file names its address. An address the run did not save is never fetched for a claim
+  found in a local file, and the witness step now says "the run saved no copy of it, and a claim found in a local file
+  never fetches an unsaved address" instead of "fetches no address".
 - **The claims holdout runs in parts of 2 claims.** One holdout agent grading all 21 drawn claims for both passes
   stopped at its 30-turn limit with no answer, so a run stopped at its holdout. The draw is the same 21 claims, but
   `holdout draw` now cuts them into parts of at most 2 (21 claims: 11 parts), each its own agent and lease, and
@@ -24,7 +38,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   to load the page. The re-send is a new call (a new attempt in its idempotency key), so the witness answers anew; a
   first send keeps the key it always had. The earlier answer stays in `witness.jsonl`, after the new one. Each answer now
   records the version of the method that gave it (an older line: the version its kept record copy names), and a
-  judgement the witness's current version already answered is not sent again. The estimate counts the re-sends, against `max_credits` in the run's settings file.
+  judgement the witness's current version already answered is not sent again. The estimate counts the re-sends,
+  against `max_credits` in the run's settings file.
 - **`onedroid audit witness RUN --dry-run` shows the plan before anything is spent.** It prints the judge.supports
   version the witness serves now, the estimate and one line per call it would send, sends nothing and writes nothing in
   the run folder.
