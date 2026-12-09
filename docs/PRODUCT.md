@@ -1115,7 +1115,8 @@ and what it cites is fetched (`page.live`). A local file's text is redacted befo
 fetched, also for a claim found in a file and in a page. An address whose host and path appear in a local file, as
 saved (a link's `href` included) or as its text, is never fetched, whichever claim cites it (a prove ref or a disprove
 side); the scheme, query, `#` part and a trailing `/` are not compared, and the host matches in any case. A judgement
-whose only evidence was such an address says it was withheld. The estimate counts one page observation for each source that is a page. Both reports
+whose only evidence was such an address says it was withheld. The estimate counts one page observation for each saved
+page that is checked: each one a claim was found on, and each one a judgement that is sent cites. Both reports
 name every source (an address, or a file by its name alone) and, for each claim, every saved page it was found in, with its
 line, not only the first; the witness reads the first one's file for its checks. One source behaves as before. Tests:
 `internal/cli/auditmulti_test.go`, `plugins/argus-claims/toolkit/tests/test_several_sources.py`.
@@ -1279,8 +1280,10 @@ Limits of 3a:
      confirms it.
 
 **What the witness is asked.**
-- **The saved page.** Each page is compared with its live copy (`match.text`). Its record names the observation the
-  witness made.
+- **The saved page.** Each saved web page a claim was found on is compared with its live copy (`match.text`), and so is
+  each saved web page a judgement that is sent cites, though no claim was found on it: its lines reach the judge only as
+  that observation (a run whose claims are all in one post or local file cites its evidence that way). Its record
+  names the observation the witness made.
 - **Each selected claim's words.** These are looked for in the page's text (`quote.in-source`: no model, 1 credit; a
   claim joined from fragments with ` [...] ` sends each fragment).
 - **Each EVIDENCED or CONTRADICTED claim** is judged against the places its verdict cites (`judge.supports`, at most

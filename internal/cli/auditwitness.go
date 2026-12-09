@@ -134,7 +134,7 @@ type auditRunData struct {
 	index       map[string]auditIndexRow
 	corpus      map[string][]byte
 	listed      int      // claims the lister listed; claims holds the selected ones
-	pageOrder   []string // corpus files cited by a claim, in claim order
+	pageOrder   []string // the saved files the claims were found on, in claim order, then the saved web pages a sent judgement cites
 	redact      func(string) string
 	localText   map[string][2]string // each local file as saved and as corpus text, before redaction, and ASCII-lowered: read once by namedInLocalFile
 	localUnread bool                 // a local file could not be read: every address counts as named in it
@@ -243,6 +243,21 @@ func loadAuditRun(runDir string, set auditSettings) (*auditRunData, error) {
 	for _, c := range r.claims {
 		if f := claimFile(c); f != "" && !containsStr(r.pageOrder, f) {
 			r.pageOrder = append(r.pageOrder, f)
+		}
+	}
+	// then each saved web page a judgement that is sent cites (sources/<file>#L..), though no claim was found on it: its lines
+	// reach the judge only as the witness's observation of it (judgeClaim), so it is page-checked like the pages the claims
+	// were found on. A run whose claims are all in one post or local file otherwise judged on none of its saved evidence
+	// (claims-verification, 9 Dec 2026, run a-20261209T134612).
+	for _, c := range r.claims {
+		_, judge := claimQuestions(c, r.verdicts[c.ID])
+		if judge.why != "" {
+			continue
+		}
+		for _, ref := range r.judgeRefs(c.ID, judge.q.Assertion) {
+			if m := reAuditSrcRef.FindStringSubmatch(ref.Ref); m != nil && r.pageURL(m[1]) != "" && !containsStr(r.pageOrder, m[1]) {
+				r.pageOrder = append(r.pageOrder, m[1])
+			}
 		}
 	}
 	return r, nil
@@ -1270,6 +1285,9 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			if obs == "" {
 				if r.namedInLocalFile(m[1]) {
 					why = append(why, "withheld: a local file of this run names this address ("+cutRunes(m[1], 80)+"), so it is never sent to be fetched")
+				} else if !r.mayFetch(c) {
+					// no page.live was planned for it (the file rule), so no page check can have failed
+					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+": a claim found in a local file fetches no address, and the run saved no copy of it")
 				} else {
 					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+" (its page check did not find it live)")
 				}
