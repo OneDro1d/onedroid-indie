@@ -227,5 +227,8 @@ def split_accept(run_arg, answers_path):
         raise S.Refusal("SPLIT_INVALID", "an answer holds text UTF-8 can't encode (a lone surrogate)") from None
     S._write(run, run / "claims.jsonl", data)
     S._write(run, run / MARK, (json.dumps({"split": split, "not_split": kept}, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    # "facts" is the parts of the split claims only; "checked" is every row that is graded, the parts and the claims that
+    # stayed whole: the report's "N parts and claims checked" (merge_run.report). A run narrated from "facts" told the
+    # person 16 checkable parts where the report said 19 (claims-verification, run a-20261208T232011).
     return {"claims": len(wanted), "split": len(split), "facts": sum(len(v) for v in split.values()),
-            "not_split": len(kept)}
+            "not_split": len(kept), "checked": sum(1 for r in lines if "children" not in r)}
