@@ -1222,50 +1222,51 @@ nothing is sent when that is over the ceiling (raise it with `--max-credits N`).
 
 **One checkable statement per claim (3a), what the code checks.** The splitter proposes and the code decides. For each selected claim
 the splitter answers either no children (the claim is one part) or 2 to 8 spans of the claim, with a head and a tail
-when it needs them. The whole check is `check_split` (`plugins/argus-claims/toolkit/split.py:121` to `:177`). Source for
+when it needs them. The whole check is `check_split` (`plugins/argus-claims/toolkit/split.py:123` to `:179`). Source for
 each point is under it.
-- **Shape of a split.** 2 to 8 parts (`coverage.py:25`, `split.py:60`, `:135` to `:136`). Each is an exact span of the
-  claim that starts and ends on word boundaries: "5 seats" is no span of "15 seats" (`coverage.py:266`, `split.py:137`
-  to `:138`). A split into one part is refused as "one part" (`split.py:133` to `:134`). Parts are numbered
-  `<claim id>.1`, `.2`, ... (`split.py:326`).
+- **Shape of a split.** 2 to 8 parts (`coverage.py:25`, `split.py:60`, `:137` to `:138`). Each is an exact span of the
+  claim that starts and ends on word boundaries: "5 seats" is no span of "15 seats" (`coverage.py:266`, `split.py:139`
+  to `:140`). A split into one part is refused as "one part" (`split.py:135` to `:136`). Parts are numbered
+  `<claim id>.1`, `.2`, ... (`split.py:328`).
 - **Each part keeps its subject: the head and the tail.** A part that does not start where the claim starts gets the
   head in front of it: the claim's opening words, which the splitter gives as `"head"`, an exact span that starts at the
   claim's first word. A part that does not end where the claim ends gets the tail after it: the claim's closing words,
   `"tail"`, for a modifier the parts share. An "and", a "but" or a comma is taken off where they join (`split.py:90` to
-  `:118`, `coverage.py:46`, `:275` to `:290`). "Public records can be read and searched on the Evidence site without an
+  `:120`, `coverage.py:46`, `:275` to `:290`). "Public records can be read and searched on the Evidence site without an
   account." is head "Public records can be", parts "read" and "searched on the Evidence site", tail "without an
   account": two rows, "Public records can be read without an account" and "Public records can be searched on the
   Evidence site without an account". A part that does not start where the claim starts, with no head, is refused as
   "no head", and so is a head that is not the claim's opening words ("can be"); a tail that is not its closing words is
-  "tail not at the end" (`split.py:139` to `:142`, `:152` to `:154`). Before the head and tail, 558 of 864 parts over
+  "tail not at the end" (`split.py:141` to `:144`, `:154` to `:156`). Before the head and tail, 558 of 864 parts over
   55 of claims-verification's runs did not start with the claim's opening words, and a part such as "without an
   account" was sent to the witness alone. A part row keeps `"claim"` (the composed sentence, which is what is graded
   and witnessed), `"part"` (the span) and `"head"` and `"tail"` as given, so the sentence can be composed again from the
-  record (`split.py:330` to `:336`).
+  record (`split.py:332` to `:338`).
 - **A modifier is the tail, never a part.** A part that takes the head and opens with without, since, per, than,
   before, after, until, by, within or between is refused as "modifier part <word>": after the head it would state
-  something the claim does not ("Public records can be without an account") (`coverage.py:47` to `:52`, `split.py:158`
-  to `:161`). A part shorter than the head that starts where the claim starts is "part inside the head", and a part of
-  joiners only is "a part says nothing" (`split.py:155` to `:157`, `:169` to `:170`).
+  something the claim does not ("Public records can be without an account") (`coverage.py:47` to `:52`, `split.py:160`
+  to `:163`). A part shorter than the head that starts where the claim starts is "part inside the head", and a part of
+  joiners only is "a part says nothing" (`split.py:157` to `:159`, `:171` to `:172`).
 - **No word said twice where the head or the tail joins.** "Indie runs on Linux and on macOS" with head "Indie runs
   on" and parts "Linux" and "and on macOS" would compose "Indie runs on on macOS". When the words that end the head
   also start a part, the claim stays whole as "head overlaps part <words>"; when the words that end a part also start
   the tail, as "tail overlaps part <words>". The overlap is never merged: a word the claim really repeats would be
-  hidden by a merge. Head "Indie runs" with parts "on Linux" and "and on macOS" splits as "Indie runs on Linux" and
-  "Indie runs on macOS" (`split.py:101` to `:107`, `:162` to `:168`).
+  hidden by a merge. The words are compared as the claim writes them between spaces, so "on-premise" after the head
+  "The tool runs on" is no overlap. Head "Indie runs" with parts "on Linux" and "and on macOS" splits as "Indie runs
+  on Linux" and "Indie runs on macOS" (`split.py:101` to `:109`, `:164` to `:170`).
 - **No part twice, and no part that is the whole claim.** Two composed parts with the same words, or one with the
-  claim's words, are refused as "duplicate part" (`split.py:174` to `:176`).
+  claim's words, are refused as "duplicate part" (`split.py:176` to `:178`).
 - **Nothing that limits the claim is dropped.** Every number, date, name, qualifier (up to, at least, at most, only,
   every, since, ...), negation, comparison, symbol, unit (ms, s, GB, MB, credits, tokens), time bound, fraction and hedge
   of the claim must be in the head, a part or the tail. It is one list for the splitter and for the author's split in 4b
-  (`coverage.py:33` to `:60`, `dropped` at `:352`; `split.py:143` to `:146`; `askback.py:476`). Words other than the
+  (`coverage.py:33` to `:60`, `dropped` at `:352`; `split.py:145` to `:148`; `askback.py:476`). Words other than the
   joiners (and, but, also, while, which, that, then) must be held as many times as the claim has them
   (`coverage.py:44`, `:368`).
 - **An "or" is never dropped or cut.** "Exports CSV or PDF" is one part: a split that drops the "or", ends or starts a
   part on it, or states one side of it alone is refused as "cut at or", on the spans and on the composed parts
-  (`coverage.py:54`, `:377`, `split.py:147` to `:148`, `:172` to `:173`).
+  (`coverage.py:54`, `:377`, `split.py:149` to `:150`, `:174` to `:175`).
 - **No part ends on a word that limits what follows.** A composed part that ends on a negation, qualifier, comparison,
-  time bound, fraction or hedge word is refused as "dangling <word>" (`coverage.py:314`, `split.py:149` to `:151`).
+  time bound, fraction or hedge word is refused as "dangling <word>" (`coverage.py:314`, `split.py:151` to `:153`).
   Only, first, all and fully, and a comparison word other than "than" (more, less, ...), may end a part, and only where
   the claim itself closes the phrase there (`coverage.py:91` to `:92`, `_closed_in` at `:293`). "At most" is a
   qualifier like "at least" (`coverage.py:33`). In the author's own parts there is no claim text to read, so only,
@@ -1274,11 +1275,11 @@ each point is under it.
 - **Mixed-case names are whole words.** macOS, iOS and eBay are read as one word, so a claim with macOS can be split
   and "an iOS app" is not held by "an OS app" (`coverage.py:68`).
 - **A refused split keeps the claim whole.** The claim is checked as one and the run records "not split: <reason>", for
-  coverage exactly "not split: coverage <word>" (`split.py:321` to `:324`). The reasons are "one part", the part
+  coverage exactly "not split: coverage <word>" (`split.py:323` to `:326`). The reasons are "one part", the part
   count, "a child is not a span of the claim", "no head", "tail not at the end", "coverage <word>", "cut at or",
   "dangling <word>", "part inside the head", "modifier part <word>", "head overlaps part <words>", "tail overlaps
   part <words>", "a part says nothing" and "duplicate part"
-  (`split.py:133` to `:176`).
+  (`split.py:135` to `:178`).
 - **The author's split keeps every content word.** When an author splits a claim the witness could not tell (4b), every
   content word of the claim must be in some part, as it is or in another tense or plural: "exports" holds "export", a
   synonym does not. Stop words (a, the, of, is, ...) need not be kept, and a stop word of a part holds nothing: "of"

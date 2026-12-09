@@ -99,11 +99,13 @@ def _trim(text, lead):
 
 
 def _overlap(before, after):
-    """The longest run of words that ends `before` and starts `after` (case aside), joined by spaces, else ""."""
-    low_b, low_a = [w.lower() for w in before], [w.lower() for w in after]
+    """The longest run of whitespace tokens that ends the text `before` and starts the text `after`, case and the
+    punctuation at a token's ends aside, joined by spaces, else "". A token is what the claim writes between spaces, so
+    "on-premise" never holds "on" (CV.words would cut it in two)."""
+    low_b, low_a = ([t.strip(".,;:!?\"'()").lower() for t in x.split()] for x in (before, after))
     for k in range(min(len(low_b), len(low_a)), 0, -1):
         if low_b[-k:] == low_a[:k]:
-            return " ".join(after[:k])
+            return " ".join(after.split()[:k])
     return ""
 
 
@@ -159,11 +161,11 @@ def check_split(parent, parts, head="", tail=""):
             word = CV.opens_with_modifier(_trim(p, True))
             if word is not None:
                 return f"modifier part {word}", None
-            same = _overlap(CV.words(_trim(head, False)), CV.words(_trim(p, True)))
+            same = _overlap(_trim(head, False), _trim(p, True))
             if same:  # "Indie runs on" + "and on macOS" would say "on" twice; never merged, a real repeat would hide
                 return f"head overlaps part {same}", None
         if tail and not CV.at_end(parent, p):
-            same = _overlap(CV.words(_trim(p, False)), CV.words(_trim(tail, True)))
+            same = _overlap(_trim(p, False), _trim(tail, True))
             if same:
                 return f"tail overlaps part {same}", None
         if not CV.words(_trim(p, True)):
