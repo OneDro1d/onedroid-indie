@@ -1049,7 +1049,11 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    by `plugins/plugins.go`). The plugin fetches the page (or reads the file), lists every claim in it, and ranks them.
    A web page is read as its text: the `<head>`, the content of each `<script>`, `<style>` and `<noscript>` element,
    and each HTML comment are not (`Source._hidden`, `plugins/argus-claims/toolkit/locate.py`), as the witness reads it.
-   So the title, structured data such as JSON-LD, and text shown only without JavaScript are not audited. `<template>`,
+   So the title, structured data such as JSON-LD, and text shown only without JavaScript are not audited. For the same
+   reason a URL that answers with a script (`text/javascript`, `application/javascript` or another JavaScript or
+   ECMAScript type) is not read, as a URL that answers with anything but text is not: its source is recorded as
+   `error:not-text` (`SCRIPT` and `TEXT`, `plugins/argus-claims/toolkit/fetch.py`). To audit a script, save it and
+   name the file. `<template>`,
    `<svg>` and `<iframe>` text, and elements marked
    hidden, are still read here, though the witness drops them: a claim found only there comes back from the witness
    with its quote absent.

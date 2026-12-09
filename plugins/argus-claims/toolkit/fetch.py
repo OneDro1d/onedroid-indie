@@ -56,6 +56,9 @@ REFUSED = tuple(ipaddress.ip_network(n) for n in (
     # IPv6 forms that carry an IPv4 address: mapped, compatible, NAT64 (a NAT64 network routes them to internal IPv4)
     "::ffff:0:0/96", "::/96", "64:ff9b::/96", "64:ff9b:1::/48"))
 TEXT = re.compile(r"^\s*(text/[^;\s]+|application/(json|xml|xhtml\+xml|[^;\s]+\+json|[^;\s]+\+xml))\s*(;|$)", re.I)
+# A script is not a page: its content is not read (as a page's <script> is not), whichever type the server names it by,
+# so text/javascript is refused as application/javascript is. A script file to audit is given as a file source.
+SCRIPT = re.compile(r"^\s*(text|application)/(x-)?(javascript|ecmascript|jscript|livescript)\s*(;|$)", re.I)
 EXTENSIONS = (("xhtml", "html"), ("html", "html"), ("json", "json"), ("xml", "xml"), ("markdown", "md"))
 SIGN_IN = re.compile(r"(^|[/_.-])(login|log-in|signin|sign-in|sso)([/_.?-]|$)", re.I)
 HOST_REFUSALS = {f"error:{code}" for code in ("tls-error", "host-not-found", "host-not-public", "connect-failed")}
@@ -725,7 +728,8 @@ def fetch_sources(run_dir, sources, fetcher):
                 continue  # a stored response is never fetched again
             got = fetcher.get(url)
             entry = cache_entry(url, got)
-            if got["status"] == 200 and not TEXT.match(got["content_type"] or ""):
+            if got["status"] == 200 and (not TEXT.match(got["content_type"] or "")
+                                         or SCRIPT.match(got["content_type"] or "")):
                 entry["status"] = "error:not-text"
             elif got["status"] == 200:
                 parts = urllib.parse.urlsplit(url)
