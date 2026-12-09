@@ -13,6 +13,8 @@ instead of being lost. Linux and macOS, as before; on Windows, through WSL.
   It takes the same URLs and shares `http_get`'s one fetch per URL per run. It answers the status line, then at most
   50 lines `L<n>: <text>`, each up to 300 characters around the match, with "(+N more)" for the rest. A grader cites
   the page as it cites an `http_get` page.
+  - **A page that is one of the run's sources is not searched.** Like `http_get`, the answer names its saved file,
+    `sources/<file>`, whose lines the grader already has in the corpus.
   - **The whole is the first 256 KB.** On a larger page every answer, a "no match" included, says the search was
     cut.
   - **Script text is not searched.** It follows the page reading of v0.6.9, so text only in a `<script>` is neither
