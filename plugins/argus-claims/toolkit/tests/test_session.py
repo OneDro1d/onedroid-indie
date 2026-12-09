@@ -629,7 +629,8 @@ class Hook(Base):
                 self.assertEqual(ledger["attempts"], [{"attempt": 1, "outcome": "incomplete",
                                                        "code": "CLAUDE_CODE_TOO_OLD"}])
                 self.assertNotIn("rows", ledger)
-                self.assertEqual(grade_run._ending(ledger, ledger["ids"]), "CLAUDE_CODE_TOO_OLD")
+                self.assertEqual(grade_run._ending(ledger, ledger["ids"]),
+                                 "a Claude Code older than 2.1.271 or of unknown version")
                 self.assertIsNone(self.lease("prove", "b001", run))
 
     def test_2_17_step_4_the_highest_version_counts(self):  # step 4

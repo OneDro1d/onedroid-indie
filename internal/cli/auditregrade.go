@@ -68,6 +68,8 @@ func ledgerWhy(l gradeLedger) string {
 				return "VR-04 after the retry"
 			case "TURN_LIMIT":
 				return "over its turn limit"
+			case "CLAUDE_CODE_TOO_OLD":
+				return auditOldClaudeCode
 			case "":
 				return "incomplete"
 			}
@@ -146,8 +148,13 @@ func auditRegradeEstimate(units []auditEndedUnit) string {
 		claims += u.claims
 	}
 	fmt.Fprintf(&b, "Grade again, once: %d unit%s, %d claim%s.\n", len(units), plural(len(units)), claims, plural(claims))
+	old := false
 	for _, u := range units {
 		fmt.Fprintf(&b, "  %s %s (%d claim%s): ended with %s\n", u.pass, u.unit, u.claims, plural(u.claims), u.why)
+		old = old || u.why == auditOldClaudeCode
+	}
+	if old {
+		b.WriteString(auditUpdateClaudeCode + "\n")
 	}
 	b.WriteString("Every other unit keeps its rows as they are. The old attempts stay in the run's ledgers, marked as set aside.\n")
 	fmt.Fprintf(&b, "Cost of grading again: no OneDroid credits (0) for the %d claim%s: the graders are Claude Code agents, on your own Claude Code plan. ", claims, plural(claims))

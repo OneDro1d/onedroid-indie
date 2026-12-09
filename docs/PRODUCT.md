@@ -1121,7 +1121,9 @@ line, not only the first; the witness reads the first one's file for its checks.
 
 `onedroid audit resume RUN-ID --regrade-ended` grades again, once, the grading units that ended. A unit whose answer
 fails VR-04 twice in one attempt ends `incomplete` (`PASS_INCOMPLETE`); a unit refused twice, with a model error on a
-second attempt, over its turn limit, or cut off at max_tokens with one claim ends too. Rule S-35 (`_ending`, `plugins/argus-claims/toolkit/grade_run.py`) then fails the run on every resume before
+second attempt, over its turn limit, cut off at max_tokens with one claim, or graded on a Claude Code older than 2.1.271
+or of unknown version (`CLAUDE_CODE_TOO_OLD`) ends too; such a unit ends the same way if graded again on the same
+Claude Code, so update Claude Code first, and the command says so. Rule S-35 (`_ending`, `plugins/argus-claims/toolkit/grade_run.py`) then fails the run on every resume before
 anything is sent, so one slip by the grading model lost the run. The exit-4 message now names the flag.
 - Without the flag a resume is as it was: the same exit 4, nothing sent, the ledgers unchanged.
 - With it, the command lists the units that ended and says what grading them again costs (it covers only those units:

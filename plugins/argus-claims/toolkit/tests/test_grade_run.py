@@ -1300,6 +1300,27 @@ class RoundTwentyTwo(Fixture):
                                           "attempts": [{"attempt": 1, "outcome": "incomplete", "code": "NEW_CODE"}]})
         self.assertEqual(self.go().detail, "prove b002 (C-016 to C-030): NEW_CODE")
 
+    def test_a_unit_graded_on_an_old_claude_code_ends_in_plain_words(self):  # trilix's holdout on #125
+        self.put_ledger("prove", "b002", {"unit": "b002", "ids": list(B2),
+                                          "attempts": [{"attempt": 1, "outcome": "incomplete",
+                                                        "code": "CLAUDE_CODE_TOO_OLD"}]})
+        self.assertEqual(self.go().detail,
+                         "prove b002 (C-016 to C-030): a Claude Code older than 2.1.271 or of unknown version")
+
+    def test_every_incomplete_code_the_toolkit_writes_has_words(self):
+        """ read from the toolkit's own source, so a code added later cannot end a unit with only its raw name; the
+        Go side (ledgerWhy) holds the same words, TestAuditEndedCausesNameEveryWayAUnitEnds. """
+        codes, floor = set(), None
+        for path in pathlib.Path(TOOLKIT).glob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            codes |= set(re.findall(r'"incomplete",\s*(?:"code":\s*)?"([A-Z][A-Z0-9_]*)"', text))
+            floor = floor or re.search(r"^CLAUDE_CODE_MIN = \((\d+), (\d+), (\d+)\)", text, re.M)
+        self.assertLessEqual({"PASS_INCOMPLETE", "TURN_LIMIT", "CLAUDE_CODE_TOO_OLD"}, codes)
+        for code in sorted(codes):
+            with self.subTest(code=code):
+                self.assertIn(code, RUN.WHY)
+        self.assertIn("%s.%s.%s" % floor.groups(), RUN.WHY["CLAUDE_CODE_TOO_OLD"])
+
     def test_key_details(self):
         for exc, code, detail in ((LOOP.KeyMissing(), "MODEL_KEY_MISSING", "the model key is missing"),
                                   (LOOP.KeyRejected(), "MODEL_KEY_REJECTED", "the API refused the model key")):

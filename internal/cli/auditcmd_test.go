@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
@@ -285,9 +286,15 @@ func TestAuditEndedCausesNameEveryWayAUnitEnds(t *testing.T) {
 		{IDs: []string{"c1", "c2"}, Attempts: []ledgerAttempt{{Outcome: "error", Code: "STOP_REASON"}, {Outcome: "error", Code: "EMPTY_ANSWER"}}},
 		{IDs: []string{"c1"}, Attempts: []ledgerAttempt{{Outcome: "split"}}},
 	}
+	for _, code := range toolkitIncompleteCodes(t) {
+		ledgers = append(ledgers, gradeLedger{IDs: []string{"c1", "c2"}, Attempts: []ledgerAttempt{inc(code)}})
+	}
 	var errs strings.Builder
 	auditFinished(t.TempDir(), "r1", reportStamp{}, &errs)
 	for _, l := range ledgers {
+		if len(l.Attempts) == 1 && l.Attempts[0].Outcome == "incomplete" && ledgerWhy(l) == l.Attempts[0].Code {
+			t.Errorf("ledgerWhy has no words for the toolkit's incomplete code %s: it would show the raw code", l.Attempts[0].Code)
+		}
 		why := ledgerWhy(l)
 		if why == "" {
 			t.Fatalf("ledger %+v does not end", l)
@@ -297,6 +304,68 @@ func TestAuditEndedCausesNameEveryWayAUnitEnds(t *testing.T) {
 				t.Errorf("the %s does not name %q:\n%s", name, why, text)
 			}
 		}
+	}
+}
+
+// toolkitIncompleteCodes is every code the toolkit writes with an "incomplete" outcome, read from its own source, so a code
+// added there later cannot end a unit without ledgerWhy naming it (trilix's holdout on #125: CLAUDE_CODE_TOO_OLD,
+// session.py decide). It fails when the scan misses a code known today, so a changed source shape cannot empty it.
+func toolkitIncompleteCodes(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", "plugins", "argus-claims", "toolkit", "*.py"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no toolkit sources: %v", err)
+	}
+	re := regexp.MustCompile(`"incomplete",\s*(?:"code":\s*)?"([A-Z][A-Z0-9_]*)"`)
+	seen := map[string]bool{}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range re.FindAllStringSubmatch(string(src), -1) {
+			seen[m[1]] = true
+		}
+	}
+	for _, known := range []string{"PASS_INCOMPLETE", "TURN_LIMIT", "CLAUDE_CODE_TOO_OLD"} {
+		if !seen[known] {
+			t.Fatalf("the scan of the toolkit's sources missed %s; found %v", known, seen)
+		}
+	}
+	codes := make([]string, 0, len(seen))
+	for c := range seen {
+		codes = append(codes, c)
+	}
+	sort.Strings(codes)
+	return codes
+}
+
+// The Claude Code floor the old-Claude-Code cause names is the toolkit's own (session.py CLAUDE_CODE_MIN), and a regrade
+// of such a unit says to update Claude Code first: on the same Claude Code it ends the same way.
+func TestAuditOldClaudeCodeCauseNamesTheToolkitsFloor(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "plugins", "argus-claims", "toolkit", "session.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^CLAUDE_CODE_MIN = \((\d+), (\d+), (\d+)\)`).FindStringSubmatch(string(src))
+	if m == nil {
+		t.Fatal("no CLAUDE_CODE_MIN in session.py")
+	}
+	floor := m[1] + "." + m[2] + "." + m[3]
+	why := ledgerWhy(gradeLedger{IDs: []string{"c1", "c2"}, Attempts: []ledgerAttempt{{Outcome: "incomplete", Code: "CLAUDE_CODE_TOO_OLD"}}})
+	if !strings.Contains(why, floor) {
+		t.Errorf("ledgerWhy %q does not name the floor %s", why, floor)
+	}
+	var errs strings.Builder
+	auditFinished(t.TempDir(), "r1", reportStamp{}, &errs)
+	est := auditRegradeEstimate([]auditEndedUnit{{pass: "prove", unit: "b002", claims: 2, why: why}})
+	for name, text := range map[string]string{"exit-4 message": errs.String(), "regrade estimate": est} {
+		if !strings.Contains(text, auditUpdateClaudeCode) {
+			t.Errorf("the %s does not say to update Claude Code first:\n%s", name, text)
+		}
+	}
+	if other := auditRegradeEstimate([]auditEndedUnit{{pass: "prove", unit: "b002", claims: 2, why: "refused twice"}}); strings.Contains(other, auditUpdateClaudeCode) {
+		t.Errorf("the estimate says to update Claude Code when no unit ended on an old one:\n%s", other)
 	}
 }
 
