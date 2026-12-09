@@ -20,8 +20,8 @@ import (
 
 // `onedroid audit resume RUN --regrade-ended`: grade again, once, the units that ended.
 //
-// A grading unit whose answer fails VR-04 twice in one attempt ends "incomplete" (a unit refused twice, or over its turn
-// limit, ends too), and the toolkit then fails the run on every resume before anything is sent (S-35). The flag is the
+// A grading unit whose answer fails VR-04 twice in one attempt ends "incomplete" (the other ways a unit ends are in
+// ledgerWhy and auditEndedCauses), and the toolkit then fails the run on every resume before anything is sent (S-35). The flag is the
 // way out, and it is single-use. The hand-off to the plugin is a fresh token in <id>.onedroid.json ("regrade_token"):
 // the toolkit's `grade next` sets the ended units' attempts aside for a token it has not used yet (they stay in the
 // ledger, marked superseded by the token) and records the token in RUN/regrade.json. This side removes the token when
@@ -68,6 +68,8 @@ func ledgerWhy(l gradeLedger) string {
 				return "VR-04 after the retry"
 			case "TURN_LIMIT":
 				return "over its turn limit"
+			case "CLAUDE_CODE_TOO_OLD":
+				return auditOldClaudeCode
 			case "":
 				return "incomplete"
 			}
@@ -146,8 +148,13 @@ func auditRegradeEstimate(units []auditEndedUnit) string {
 		claims += u.claims
 	}
 	fmt.Fprintf(&b, "Grade again, once: %d unit%s, %d claim%s.\n", len(units), plural(len(units)), claims, plural(claims))
+	old := false
 	for _, u := range units {
 		fmt.Fprintf(&b, "  %s %s (%d claim%s): ended with %s\n", u.pass, u.unit, u.claims, plural(u.claims), u.why)
+		old = old || u.why == auditOldClaudeCode
+	}
+	if old {
+		b.WriteString(auditUpdateClaudeCode + "\n")
 	}
 	b.WriteString("Every other unit keeps its rows as they are. The old attempts stay in the run's ledgers, marked as set aside.\n")
 	fmt.Fprintf(&b, "Cost of grading again: no OneDroid credits (0) for the %d claim%s: the graders are Claude Code agents, on your own Claude Code plan. ", claims, plural(claims))

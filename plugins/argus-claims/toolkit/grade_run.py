@@ -53,7 +53,9 @@ MODEL_ERRORS = ("STOP_REASON", "EMPTY_ANSWER", "LEASE_EXPIRED")  # model behavio
 RANKS = ("key", "permanent", "incomplete", "budget", "retry")  # when several causes stop a run, the first wins
 PERMANENT_CODES = ("INVALID_REQUEST", "NOT_FOUND", "REQUEST_TOO_LARGE", "BILLING")  # 3c-14: a retry can't fix them
 CORPUS_LIMIT = 600000  # tokens (D-23, 3c-10)
-WHY = {"PASS_INCOMPLETE": "VR-04 after the retry", "TURN_LIMIT": "over its turn limit"}
+WHY = {"PASS_INCOMPLETE": "VR-04 after the retry", "TURN_LIMIT": "over its turn limit",
+       "CLAUDE_CODE_TOO_OLD": "a Claude Code older than 2.1.271 or of unknown version"}  # session.CLAUDE_CODE_MIN;
+# every incomplete code the toolkit writes has words here and in the Go side's ledgerWhy (test_grade_run, auditcmd_test)
 TOKEN = re.compile(r"[A-Za-z0-9._-]{8,128}")  # a regrade token, as `onedroid audit resume --regrade-ended` mints it
 CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")  # a transport code as text; anything else is TRANSPORT_ERROR
 
