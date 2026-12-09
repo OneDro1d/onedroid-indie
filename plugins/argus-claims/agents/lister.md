@@ -37,4 +37,4 @@ Never propose a claim the already-listed section holds. When a candidate for rew
 
 You need no tool but task: everything else is in your task. Don't call another.
 
-REPORT: end with one message whose whole text is one JSON object and nothing else: {"new": [{"text": ..., "kind": ..., "checkability": ...}], "reworded": [{"prev_id": ..., "text": ...}]}, with no other key; a list with nothing in it is []. If you have a tool named SubagentHandback, call it in that same message, with that same JSON object as its message.
+REPORT: end with one message whose whole text is one JSON object and nothing else, with no summary, no prose and no code fence before or after it, even when you propose nothing: {"new": [{"text": ..., "kind": ..., "checkability": ...}], "reworded": [{"prev_id": ..., "text": ...}]}, with no other key; a list with nothing in it is []. If you have a tool named SubagentHandback, call it in that same message, with that same JSON object as its message.

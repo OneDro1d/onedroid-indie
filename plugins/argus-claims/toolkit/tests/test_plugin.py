@@ -147,7 +147,10 @@ LISTER_BLOCKS = [
     "other words, propose it as reworded: the candidate's id as prev_id, and the new wording, word for word, as text. "
     "For a candidate that is gone, propose nothing.",
     "You need no tool but task: everything else is in your task. Don't call another.",  # review 16 S2
-    "REPORT: end with one message whose whole text is one JSON object and nothing else: {\"new\": [{\"text\": ..., "
+    # claims-verification 7c160949: listers put a sentence of prose or a ```json fence around their JSON in 3 of 9 shards
+    # (a-20261209T134523) and twice on one shard (a-20261209T125044); every other agent's REPORT already says this
+    "REPORT: end with one message whose whole text is one JSON object and nothing else, with no summary, no prose and no "
+    "code fence before or after it, even when you propose nothing: {\"new\": [{\"text\": ..., "
     "\"kind\": ..., \"checkability\": ...}], \"reworded\": [{\"prev_id\": ..., \"text\": ...}]}, with no other key; a "
     "list with nothing in it is []. If you have a tool named SubagentHandback, call it in that same message, with that "
     "same JSON object as its message."]
