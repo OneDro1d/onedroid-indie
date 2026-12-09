@@ -27,7 +27,7 @@ import (
 // `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
 //
 //	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--questions FILE]
-//	onedroid audit witness RUN       the witness calls for a finished run (auditwitness.go)
+//	onedroid audit witness RUN [--resend page-not-loaded] [--dry-run]   the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
 //	onedroid audit resume RUN-ID [--print] [--regrade-ended]   start Claude Code again on a run that stopped
 //
@@ -39,7 +39,7 @@ import (
 
 const (
 	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
-		"       onedroid audit witness RUN\n" +
+		"       onedroid audit witness RUN [--resend page-not-loaded] [--dry-run]\n" +
 		"       onedroid audit report RUN\n" +
 		"       onedroid audit resume RUN-ID [--print] [--regrade-ended]\n"
 

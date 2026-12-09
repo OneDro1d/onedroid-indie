@@ -1077,7 +1077,23 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    tells the person that number (`plugins/argus-claims/toolkit/split.py`, `split_accept`; test
    `test_split_accept_prints_the_count_the_report_gives`).
 4. `onedroid audit witness RUN` sends the checks to the claim witness (the plugin's last step runs it; you can run it
-   again by hand).
+   again by hand). A check that has an answer is not sent again. Two flags change that, and nothing else:
+   - `--dry-run` prints the judge.supports version the witness serves now (its public method list,
+     `GET /api/witness/methods`, no key sent), the estimate and the ceiling check, then one line per call it would send
+     (`would send: C-001 judge.supports`). It sends nothing, writes nothing in the run folder (not `witness.jsonl`, not
+     `onedroid-claims.jsonl`), and exits 0, or 2 when the estimate is over the ceiling.
+   - `--resend page-not-loaded` sends again each judgement whose answer is CANNOT_WITNESS with the finding
+     `page-not-loaded`, after the witness has changed how it loads pages. Nothing else is sent again: not a page check, a
+     quote check, another outcome or another finding. It is a new call, attempt n (`"attempt"` on the line, part of the
+     idempotency key, so the witness answers anew instead of replaying the first answer; a first send keeps the key it
+     always had). The earlier answer stays in `witness.jsonl` right after the new one, marked as an earlier answer, and
+     stays the answer if the re-send is refused. Each answer records the version of the method that gave it
+     (`"method_version"`, from the signed record; for a line written before that, the version its kept record copy
+     `records/<record_id>.json` names); a judgement the version the witness serves now already answered is not sent
+     again, and the step says so. A line with neither a version nor a kept copy is sent again. The estimate counts the re-sent judgements, against `max_credits` in
+     `RUN.onedroid.json` (the ceiling is not a flag of this step). Any other `--resend` value, or another flag, is a usage
+     error: exit 2, nothing sent (`internal/cli/auditwitness.go`, `witnessArgs`, `resendable`; tests
+     `internal/cli/auditresend_test.go`).
 4a. **The second question.** Every claim the witness's judge answered, a yes or a can't-tell, goes to one more model.
    With `OPENROUTER_API_KEY` set, `askback ask` sends it through OpenRouter to a model of another maker than the graders
    (Anthropic) and than the witness's judges: `openai/gpt-6.2-sol`, or the model named in
@@ -2223,8 +2239,8 @@ or a private instance's key from its operator, given with the instance's address
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
 `privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:262`
 (which keys are stored), `:279-317` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
-`internal/cli/auditwitness.go:681` and `:704` (the witness step's key and address),
-`internal/claimcheck/claimcheck.go:167` and `:181-197` (`checkURL`), `internal/cli/egresscmd.go:26`.
+`internal/cli/auditwitness.go:883` and `:906` (the witness step's key and address),
+`internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
 `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
 `TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:964`),
