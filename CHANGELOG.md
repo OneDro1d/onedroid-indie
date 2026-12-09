@@ -2,6 +2,37 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.10 (9 Dec 2026)
+
+A grader can search the whole text of a long page, and a run whose grading units ended can be graded again once,
+instead of being lost. Linux and macOS, as before; on Windows, through WSL.
+
+- **Graders can search a whole page (`http_grep`).** `http_get` shows a grader only the first 8 KB of a page.
+  `http_grep {url, pattern}` searches the same text, the page as the corpus reads it, for a regular expression, with
+  the rules of `repo_grep` (no backreference, lookaround, atomic group or possessive repeat, and the same time limit).
+  It takes the same URLs and shares `http_get`'s one fetch per URL per run. It answers the status line, then at most
+  50 lines `L<n>: <text>`, each up to 300 characters around the match, with "(+N more)" for the rest. A grader cites
+  the page as it cites an `http_get` page.
+  - **A page that is one of the run's sources is not searched.** Like `http_get`, the answer names its saved file,
+    `sources/<file>`, whose lines the grader already has in the corpus.
+  - **The whole is the first 256 KB.** On a larger page every answer, a "no match" included, says the search was
+    cut.
+  - **Script text is not searched.** It follows the page reading of v0.6.9, so text only in a `<script>` is neither
+    shown by `http_get` nor found by `http_grep`.
+- **`onedroid audit resume RUN-ID --regrade-ended` grades again, once, the grading units that ended.** A unit whose
+  answer fails VR-04 twice ends incomplete, as does a unit refused twice or over its turn limit, and rule S-35 then
+  failed the run on every resume, so one slip by the grading model lost the run. The exit-4 message now names the
+  flag.
+  - **Without the flag a resume is as before:** the same exit 4, nothing sent, the ledgers unchanged.
+  - **With it,** the command lists the units that ended and what grading them again costs, and asks in a terminal
+    before anything is sent. With no terminal, or an answer other than yes, nothing is sent. With no unit ended it
+    sends nothing and says so (exit 2).
+  - **Only the ended units are graded again.** Every other unit's rows stay byte for byte. Each earlier attempt of a
+    regraded unit stays in its ledger, marked `"superseded"`, and attempt numbers keep counting up.
+  - **Once per use of the flag.** A regrade token is used once and removed when Claude Code ends. If a regraded unit
+    ends again the run fails again, and nothing more is sent without a new `--regrade-ended`. A `RUN/regrade.json`
+    that is present but cannot be read counts every token as used.
+
 ## v0.6.9 (8 Dec 2026)
 
 `onedroid audit` checks several sources in one run, and a web page is read as a person sees it, without its script and
