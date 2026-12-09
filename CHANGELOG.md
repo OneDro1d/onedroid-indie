@@ -2,6 +2,22 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.11 (9 Dec 2026)
+
+A run that stops tells you every reason a grading unit can end, and a plugin run gives the same count of checked claims
+as its report. Linux and macOS, as before; on Windows, through WSL.
+
+- **The exit-4 message and the `--regrade-ended` help name every way a grading unit ends.** Each listed only some.
+  Both now name all six: VR-04 after the retry, refused twice, a model error on a second attempt, over its turn limit,
+  cut off at max_tokens with one claim, and a Claude Code older than 2.1.271 or of unknown version.
+  - **An old Claude Code is named in words.** A unit graded on one was shown by its bare code, `CLAUDE_CODE_TOO_OLD`.
+    The message, and the regrade's summary when such a unit is listed, now say to update Claude Code first
+    (`claude update`): graded again on the same one, the unit ends the same way.
+- **A plugin run gives the count its report gives.** A run whose claims were split into parts told the person the
+  number of parts only (for example "16 checkable parts"), while the report said "19 parts and claims checked": the
+  parts and the claims that stayed whole. `split accept` now also prints `"checked"`, the report's number, and the run
+  gives that one.
+
 ## v0.6.10 (9 Dec 2026)
 
 A grader can search the whole text of a long page, and a run whose grading units ended can be graded again once,
