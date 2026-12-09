@@ -2052,6 +2052,10 @@ class Prefetch(Base):
 # the holdout ------------------------------------------------------------------------------------
 
 class Holdout(Base):
+    """The holdout in parts (trilix f86063d7): gate.py's 21 drawn ids, in drawn order, in parts of at most
+    session.HOLDOUT_PART claims, each its own agent, lease and accept; holdout.jsonl is written once, whole, when the last
+    part is kept."""
+
     def graded(self, run=None):
         run = run or self.run
         ids = [cid(i) for i in range(1, self.N + 1)]
@@ -2060,21 +2064,38 @@ class Holdout(Base):
                                                encoding="utf-8")
         return run
 
-    def draw(self):
-        code, out, err = run_cli(["holdout", "draw", self.run])
+    def draw(self, *flags):
+        code, out, err = run_cli(["holdout", "draw", self.run, *flags])
         self.assertEqual(code, 0, err)
         return json.loads(out)
+
+    def parts(self, line):
+        """{part: its ids}, in the draw's order."""
+        return {p["part"]: p["ids"] for p in line["parts"]}
 
     def report(self, ids, **extra):
         return {"rows": [{"id": i, "prove": ["none", "restated"], "disprove": ["unverifiable"]} for i in ids], **extra}
 
-    def accept_report(self, value, raw=None):
-        path = self.root / "report.json"
+    def accept_report(self, part, value, raw=None):
+        path = self.root / f"report-{sha(part.encode())[:12]}.json"
         if raw is not None:
             path.write_bytes(raw)
         else:
             path.write_text(json.dumps(value), encoding="utf-8")
-        return run_cli(["holdout", "accept", self.run, path])
+        return run_cli(["holdout", "accept", self.run, part, path])
+
+    def accept_all(self, line, skip=(), value=None):
+        """Each part's good report, accepted in turn but those in skip; the last line printed."""
+        done = None
+        for part, ids in self.parts(line).items():
+            if part in skip:
+                continue
+            done = self.accept_report(part, value(part, ids) if value else self.report(ids))
+            self.assertEqual(done[0], 0, done)
+        return json.loads(done[1])
+
+    def accepted_rows(self):
+        return [json.loads(x) for x in (self.run / "holdout.jsonl").read_text(encoding="utf-8").splitlines()]
 
     def test_2_23_refusals(self):
         before = TC.tree(self.run)
@@ -2084,10 +2105,12 @@ class Holdout(Base):
         (self.run / "holdout.jsonl").write_text("{}\n", encoding="utf-8")
         before = TC.tree(self.run)
         self.assertRefused(run_cli(["holdout", "draw", self.run]), "HOLDOUT_DONE", self.run, before)
+        self.assertRefused(run_cli(["holdout", "replace", self.run, "h1"]), "HOLDOUT_DONE", self.run, before)
         svc = self.graded(make_run(self.root, name="svc-r1", door="service"))
         before = TC.tree(svc)
         for argv, command in ((["holdout", "draw", svc], "holdout draw"),
-                              (["holdout", "accept", svc, self.root / "r.json"], "holdout accept")):
+                              (["holdout", "accept", svc, "h1", self.root / "r.json"], "holdout accept"),
+                              (["holdout", "replace", svc, "h1"], "holdout replace")):
             with self.subTest(command=command):
                 detail = self.assertRefused(run_cli(argv), "WRONG_DOOR", svc, before)
                 self.assertEqual(detail, f"{command} is the session door; this run is the service door's")
@@ -2096,73 +2119,167 @@ class Holdout(Base):
         before = TC.tree(bad)
         self.assertRefused(run_cli(["holdout", "draw", bad]), "INPUT_INVALID", bad, before)
 
-    def test_2_23_the_draw(self):
+    def test_parts_split_the_draw_in_drawn_order(self):
         import gate
+        import session
         self.graded()
         line = self.draw()
-        self.assertEqual(sorted(line), ["ids", "lease", "task"])
-        self.assertEqual(line["ids"], gate.drawn_ids(self.run, gate.DRAW_N, "acme-r1"))
+        self.assertEqual(sorted(line), ["ids", "parts"])
+        self.assertEqual(line["ids"], gate.drawn_ids(self.run, gate.DRAW_N, "acme-r1"))  # the draw is unchanged
         self.assertEqual(len(line["ids"]), 21)
+        self.assertEqual(session.HOLDOUT_PART, 2)
+        parts = self.parts(line)
+        self.assertEqual(list(parts), [f"h{n}" for n in range(1, 12)])  # 21 claims: ten parts of 2, one of 1
+        self.assertEqual([len(ids) for ids in parts.values()], [2] * 10 + [1])
+        self.assertEqual([i for ids in parts.values() for i in ids], line["ids"])  # drawn order, each id once
         claims = dict(R.claims(self.run))
         blocks = check_blocks.blocks([json.loads(x) for x in
                                       (self.run / "checks.jsonl").read_text(encoding="utf-8").splitlines()])
-        batch = R.batch_text([(i, claims[i]) for i in line["ids"]], blocks)
-        self.assertEqual(line["task"], f"ARGUS-CLAIMS-HOLDOUT run={self.run.resolve()} lease={line['lease']}\n\n"
-                                       f"## Run\npublisher: Acme\ndomain: acme.example\n\n{batch}")
-        lease = read_json(self.run / "leases" / "holdout.json")
-        self.assertEqual(lease["token_sha256"], sha(line["lease"].encode()))
-        self.assertEqual(lease["unit"], "holdout")
-        again = self.draw()  # a new draw replaces the live one
-        self.assertEqual(again["ids"], line["ids"])
-        self.assertEqual(read_json(self.run / "leases" / "holdout.json")["token_sha256"], sha(again["lease"].encode()))
-        self.assertNotEqual(again["lease"], line["lease"])
+        for p in line["parts"]:
+            with self.subTest(part=p["part"]):
+                self.assertEqual(sorted(p), ["ids", "lease", "part", "task"])
+                batch = R.batch_text([(i, claims[i]) for i in p["ids"]], blocks)
+                self.assertEqual(p["task"], f"ARGUS-CLAIMS-HOLDOUT run={self.run.resolve()} part={p['part']} "
+                                            f"lease={p['lease']}\n\n## Run\npublisher: Acme\ndomain: acme.example\n\n{batch}")
+                lease = read_json(self.run / "leases" / "holdout" / f"{p['part']}.json")
+                self.assertEqual((lease["unit"], lease["token_sha256"]), (p["part"], sha(p["lease"].encode())))
+                self.assertEqual(session.holdout_task_text(self.run, p["part"], p["lease"]), p["task"])
+        self.assertEqual(len({p["lease"] for p in line["parts"]}), 11)  # a lease each
+        headers = self.draw("--header-only")
+        self.assertEqual([sorted(p) for p in headers["parts"]], [["header", "ids", "lease", "part"]] * 11)
+        for p in headers["parts"]:
+            self.assertEqual(p["header"], f"ARGUS-CLAIMS-HOLDOUT run={self.run.resolve()} part={p['part']} "
+                                          f"lease={p['lease']}")
 
     def test_2_23_through_the_pyz(self):
         self.graded()
         done = pyz("holdout", "draw", self.run)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(len(json.loads(done.stdout)["ids"]), 21)
+        self.assertEqual(len(json.loads(done.stdout)["parts"]), 11)
 
-    def test_2_24_accept_and_the_order(self):  # drawn ids in drawn order, then extras in claims order
+    def test_all_parts_but_one_write_no_holdout(self):
         self.graded()
-        drawn = self.draw()["ids"]
-        extra = [c for c in (cid(i) for i in range(1, self.N + 1)) if c not in drawn][:3]
-        report = self.report(list(reversed(drawn)) + list(reversed(extra)))
-        report["rows"][0] = {"id": report["rows"][0]["id"], "prove": ["none"]}  # a missing key is not checked
-        code, out, err = self.accept_report(report)
-        self.assertEqual((code, json.loads(out)), (0, {"rows": 24}), err)
-        rows = [json.loads(x) for x in (self.run / "holdout.jsonl").read_text(encoding="utf-8").splitlines()]
-        self.assertEqual([r["id"] for r in rows], drawn + extra)
-        self.assertEqual(rows[drawn.index(report["rows"][0]["id"])], report["rows"][0])
-        self.assertFalse((self.run / "leases" / "holdout.json").exists())
+        line = self.draw()
+        parts = self.parts(line)
+        last = list(parts)[-1]
+        done = self.accept_all(line, skip={last, "h2"})
+        self.assertEqual(done, {"kept": "h10", "parts_left": 2})
+        self.assertEqual(json.loads(self.accept_report("h2", self.report(parts["h2"]))[1]), {"kept": "h2", "parts_left": 1})
+        self.assertFalse((self.run / "holdout.jsonl").exists())
+        self.assertEqual(sorted(os.listdir(self.run / "leases" / "holdout")), [f"{last}.json"])  # a kept part's goes
+        code, out, err = self.accept_report(last, self.report(parts[last]))
+        self.assertEqual((code, json.loads(out)), (0, {"rows": 21}), err)
+        self.assertEqual([r["id"] for r in self.accepted_rows()], line["ids"])
+        self.assertEqual(os.listdir(self.run / "leases" / "holdout"), [])
         before = TC.tree(self.run)
-        self.assertRefused(self.accept_report(report), "HOLDOUT_DONE", self.run, before)
+        self.assertRefused(self.accept_report(last, self.report(parts[last])), "HOLDOUT_DONE", self.run, before)
+        self.assertEqual(run_cli(["plugin", "status", self.run])[0], 0)
+
+    def test_status_says_holdout_while_parts_are_out(self):
+        complete_fetch(self.run)  # review 16 S1b: a fetch reads as complete only with its request and its cache
+        self.graded()
+        line = self.draw()
+        self.accept_all(line, skip={"h11"})
+        code, out, err = run_cli(["plugin", "status", self.run])
+        self.assertEqual((code, json.loads(out)["next"]), (0, "holdout"), err)
+        self.accept_report("h11", self.report(self.parts(line)["h11"]))
+        self.assertEqual(json.loads(run_cli(["plugin", "status", self.run])[1])["next"], "gates")
+
+    def test_holdout_jsonl_is_the_single_agent_format(self):
+        # the bytes main's single-agent accept wrote for the same rows: one json.dumps line per drawn id, in drawn
+        # order, its keys id, prove, disprove, a pass left out left out
+        self.graded()
+        line = self.draw()
+
+        def value(part, ids):
+            rows = [{"disprove": ["no", "unverifiable"], "prove": ["artefact"], "id": i} for i in ids]
+            if part == "h4":
+                rows[0] = {"disprove": ["yes"], "id": ids[0]}  # one pass left out is allowed
+            return {"rows": list(reversed(rows))}
+        self.assertEqual(self.accept_all(line, value=value), {"rows": 21})
+        for part, ids in self.parts(line).items():  # each part kept in the draw's order, though answered in reverse
+            self.assertEqual([r["id"] for r in read_json(self.run / "private" / "holdout-kept" / f"{part}.json")["rows"]],
+                             ids)
+        want = []
+        for part, ids in self.parts(line).items():
+            for n, i in enumerate(ids):
+                want.append({"id": i, "disprove": ["yes"]} if (part, n) == ("h4", 0) else
+                            {"id": i, "prove": ["artefact"], "disprove": ["no", "unverifiable"]})
+        self.assertEqual((self.run / "holdout.jsonl").read_bytes(),
+                         "".join(json.dumps(r) + "\n" for r in want).encode("utf-8"))
+
+    def test_a_part_answering_another_parts_drawn_id_is_refused(self):
+        self.graded()
+        line = self.draw()
+        parts = self.parts(line)
+        before = TC.tree(self.run)
+        for name, ids in (("swapped", [parts["h1"][0], parts["h2"][0]]), ("added", parts["h1"] + parts["h2"][:1]),
+                          ("all", line["ids"])):
+            with self.subTest(name=name):
+                detail = self.assertRefused(self.accept_report("h1", self.report(ids)), "HOLDOUT_INVALID", self.run,
+                                            before)
+                for d in line["ids"]:
+                    self.assertNotIn(d, detail)
+
+    def test_a_part_answering_a_claim_not_drawn_is_refused(self):
+        # the single-agent accept appended such rows after the drawn ones; a part's rows are its ids, no more
+        self.graded()
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        other = next(c for c in (cid(i) for i in range(1, self.N + 1)) if c not in line["ids"])
+        before = TC.tree(self.run)
+        for name, rows in (("extra", self.report(h1 + [other])["rows"]),
+                           ("extra-without-passes", self.report(h1)["rows"] + [{"id": other}]),
+                           ("not-a-claim", self.report(h1)["rows"] + [{"id": "C-999", "prove": ["none"]}])):
+            with self.subTest(name=name):
+                detail = self.assertRefused(self.accept_report("h1", {"rows": rows}), "HOLDOUT_INVALID", self.run,
+                                            before)
+                self.assertNotIn(other, detail)
+
+    def test_a_part_answering_an_id_twice_or_short_is_refused(self):
+        self.graded()
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        good = self.report(h1)
+        before = TC.tree(self.run)
+        for name, rows in (("twice", good["rows"] + good["rows"][:1]), ("short", good["rows"][1:]), ("none", [])):
+            with self.subTest(name=name):
+                detail = self.assertRefused(self.accept_report("h1", {"rows": rows}), "HOLDOUT_INVALID", self.run,
+                                            before)
+                for d in line["ids"]:
+                    self.assertNotIn(d, detail)
+        detail = self.assertRefused(self.accept_report("h1", {"rows": good["rows"][1:]}), "HOLDOUT_INVALID")
+        self.assertIn("1 of 2", detail)  # a count, not a name
+
+    def test_a_part_accepted_twice_is_refused(self):
+        self.graded()
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        self.assertEqual(self.accept_report("h1", self.report(h1))[0], 0)
+        kept = TC.tree(self.run)
+        other = {"rows": [{"id": i, "prove": ["artefact"]} for i in h1]}  # editing a kept part to agree defeats it
+        self.assertRefused(self.accept_report("h1", other), "PART_KEPT", self.run, kept)
 
     def test_r15_08_a_row_with_neither_pass_is_invalid(self):  # (review 15 #06)
         self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        good = self.report(h1)
         before = TC.tree(self.run)
-        for row in ({"id": drawn[0]}, {"id": drawn[0], "prove": ["none"], "x": 1}):
+        for row in ({"id": h1[0]}, {"id": h1[0], "prove": ["none"], "x": 1}):
             with self.subTest(row=row):
                 value = {"rows": [row] + good["rows"][1:]}
-                self.assertRefused(self.accept_report(value), "HOLDOUT_INVALID", self.run, before)
-        extra = next(c for c in (cid(i) for i in range(1, self.N + 1)) if c not in drawn)
-        value = {"rows": good["rows"] + [{"id": extra}]}  # an extra id that compares nothing is no better
-        self.assertRefused(self.accept_report(value), "HOLDOUT_INVALID", self.run, before)
-        only = {"rows": [{"id": drawn[0], "disprove": ["unverifiable"]}] + good["rows"][1:]}
-        self.assertEqual(self.accept_report(only)[0], 0)  # one of the two is still allowed
+                self.assertRefused(self.accept_report("h1", value), "HOLDOUT_INVALID", self.run, before)
+        only = {"rows": [{"id": h1[0], "disprove": ["unverifiable"]}] + good["rows"][1:]}
+        self.assertEqual(self.accept_report("h1", only)[0], 0)  # one of the two is still allowed
 
     def test_2_24_holdout_invalid(self):
         self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
-        other = next(c for c in (cid(i) for i in range(1, self.N + 1)) if c not in drawn)
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        good = self.report(h1)
         cases = {"not-object": [], "no-rows": {}, "rows-not-list": {"rows": {}}, "another-top-key": {**good, "x": 1},
-                 "missing-drawn": {"rows": good["rows"][1:]},
-                 "repeated": {"rows": good["rows"] + good["rows"][:1]},
-                 "repeated-extra": {"rows": good["rows"] + self.report([other, other])["rows"]},
-                 "not-a-claim": {"rows": good["rows"] + [{"id": "C-999", "prove": ["none"]}]},
                  "empty-list": {"rows": [{**good["rows"][0], "prove": []}] + good["rows"][1:]},
                  "bad-value": {"rows": [{**good["rows"][0], "disprove": ["maybe"]}] + good["rows"][1:]},
                  "cross-pass-value": {"rows": [{**good["rows"][0], "prove": ["yes"]}] + good["rows"][1:]},
@@ -2173,163 +2290,180 @@ class Holdout(Base):
         before = TC.tree(self.run)
         for name, value in cases.items():
             with self.subTest(name=name):
-                self.assertRefused(self.accept_report(value), "HOLDOUT_INVALID", self.run, before)
+                self.assertRefused(self.accept_report("h1", value), "HOLDOUT_INVALID", self.run, before)
         for name, raw in (("bom", b"\xef\xbb\xbf" + json.dumps(good).encode()), ("too-deep", b"[" * 101 + b"]" * 101)):
             with self.subTest(name=name):
-                self.assertRefused(self.accept_report(None, raw=raw), "HOLDOUT_INVALID", self.run, before)
+                self.assertRefused(self.accept_report("h1", None, raw=raw), "HOLDOUT_INVALID", self.run, before)
 
-    # amended 25 Nov after step 4 and the answer as given, prose and all ------------------------------------------
+    # replacement: a part with no valid answer, once, by one part per claim (trilix f86063d7 (c)) --------------------
 
-    def accepted_rows(self):
-        return [json.loads(x) for x in (self.run / "holdout.jsonl").read_text(encoding="utf-8").splitlines()]
-
-    def test_s4_prose_then_json_is_accepted(self):
+    def test_replace_a_part_by_one_part_per_claim_once(self):
+        import session
         self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
-        raw = ("All 21 claims checked against the saved pages. {Summary} below.\n\n" + json.dumps(good)).encode()
-        code, out, err = self.accept_report(None, raw=raw)
-        self.assertEqual((code, json.loads(out)), (0, {"rows": 21}), err)
-        self.assertEqual([r["id"] for r in self.accepted_rows()], drawn)
-
-    def test_s4_json_then_prose_is_accepted(self):
-        self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
-        raw = ("```json\n" + json.dumps(good, indent=1) + "\n```\nThat is every drawn claim.").encode()
-        code, out, err = self.accept_report(None, raw=raw)
-        self.assertEqual((code, json.loads(out)), (0, {"rows": 21}), err)
-        self.assertEqual([r["id"] for r in self.accepted_rows()], drawn)
-
-    # amended 25 Nov, a review: exactly one top-level object whose only key is "rows", or HOLDOUT_INVALID
-
-    def test_s4_two_report_objects_are_invalid_and_name_no_id(self):
-        self.graded()
-        drawn = self.draw()["ids"]
-        first = self.report(drawn)
-        last = {"rows": [{"id": i, "prove": ["artefact"]} for i in drawn]}
+        line = self.draw()
+        parts = self.parts(line)
+        old = next(p for p in line["parts"] if p["part"] == "h3")
+        code, out, err = run_cli(["holdout", "replace", self.run, "h3"])
+        self.assertEqual(code, 0, err)
+        got = json.loads(out)
+        self.assertEqual([(p["part"], p["ids"]) for p in got["parts"]],
+                         [("h3.1", parts["h3"][:1]), ("h3.2", parts["h3"][1:])])
+        self.assertFalse((self.run / "leases" / "holdout" / "h3.json").exists())  # h3's lease is void
+        for p in got["parts"]:
+            lease = read_json(self.run / "leases" / "holdout" / f"{p['part']}.json")
+            self.assertEqual((lease["unit"], lease["token_sha256"]), (p["part"], sha(p["lease"].encode())))
+            self.assertEqual(session.holdout_task_text(self.run, p["part"], p["lease"]), p["task"])
+            self.assertTrue(p["task"].startswith(f"ARGUS-CLAIMS-HOLDOUT run={self.run.resolve()} part={p['part']} "))
+        with self.assertRaises(ValueError):  # the old part is no part of the draw any more
+            session.holdout_task_text(self.run, "h3", old["lease"])
         before = TC.tree(self.run)
-        for name, raw in (("draft-and-final", f"Draft: {json.dumps(first)}\nFinal: {json.dumps(last)}\n".encode()),
-                          ("same-twice", (json.dumps(first) + "\n" + json.dumps(first)).encode())):
+        self.assertRefused(self.accept_report("h3", self.report(parts["h3"])), "NOT_DRAWN", self.run, before)
+        self.assertRefused(run_cli(["holdout", "replace", self.run, "h3"]), "NOT_DRAWN", self.run, before)  # once
+        for single in ("h3.1", "h11"):  # a part of one claim is never replaced: the step stops
+            with self.subTest(single=single):
+                detail = self.assertRefused(run_cli(["holdout", "replace", self.run, single]), "PART_SINGLE", self.run,
+                                            before)
+                self.assertIn(single, detail)
+        for p in got["parts"]:
+            self.assertEqual(self.accept_report(p["part"], self.report(p["ids"]))[0], 0)
+        self.assertEqual(self.accept_all(line, skip={"h3"}), {"rows": 21})
+        self.assertEqual([r["id"] for r in self.accepted_rows()], line["ids"])
+        headers = run_cli(["holdout", "draw", self.run, "--header-only"])
+        self.assertEqual(headers[0], 3)  # done
+
+    def test_replace_header_only_and_a_kept_part(self):
+        self.graded()
+        line = self.draw()
+        self.accept_report("h2", self.report(self.parts(line)["h2"]))
+        before = TC.tree(self.run)
+        self.assertRefused(run_cli(["holdout", "replace", self.run, "h2"]), "PART_KEPT", self.run, before)
+        for name in ("h99", "x", "../h1", "h1.1"):
             with self.subTest(name=name):
-                detail = self.assertRefused(self.accept_report(None, raw=raw), "HOLDOUT_INVALID", self.run, before)
-                self.assertIn("exactly one", detail)
-                for d in drawn:
-                    self.assertNotIn(d, detail)
+                self.assertRefused(run_cli(["holdout", "replace", self.run, name]), "NOT_DRAWN", self.run, before)
+        code, out, err = run_cli(["holdout", "replace", self.run, "h5", "--header-only"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual([sorted(p) for p in json.loads(out)["parts"]], [["header", "ids", "lease", "part"]] * 2)
 
-    def test_s4_a_report_nested_in_another_object_is_not_counted(self):
-        # a review of 38bbbe9: an object found is skipped whole, so a report nested in it is never counted.
-        self.graded()
-        drawn = self.draw()["ids"]
-        raw = json.dumps({"answer": self.report(drawn)}).encode()
-        before = TC.tree(self.run)
-        detail = self.assertRefused(self.accept_report(None, raw=raw), "HOLDOUT_INVALID", self.run, before)
-        self.assertIn("it holds 0", detail)
-        for d in drawn:
-            self.assertNotIn(d, detail)
+    # a new draw voids every part (trilix f86063d7 (3)) ------------------------------------------------------------
 
-    def test_s4_objects_with_other_keys_beside_the_one_report_are_ignored(self):
+    def test_a_new_draw_voids_every_part_lease_and_kept_part(self):
         self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
-        example = {"rows": [{"id": "C-000", "prove": ["none"]}], "note": "an example, not the report"}
-        raw = (f"Shape: {json.dumps(example)}\nNotes: {json.dumps({'note': 'no rows here'})}\n"
-               f"Report: {json.dumps(good)}").encode()
-        code, out, err = self.accept_report(None, raw=raw)
-        self.assertEqual((code, json.loads(out)), (0, {"rows": 21}), err)
-        self.assertEqual(self.accepted_rows(), good["rows"])
+        first = self.draw()
+        parts = self.parts(first)
+        self.accept_report("h1", self.report(parts["h1"]))
+        run_cli(["holdout", "replace", self.run, "h4"])
+        relay = self.run / "private" / "holdout-report-h2.json"
+        relay.parent.mkdir(exist_ok=True)
+        relay.write_text("stale", encoding="utf-8")
+        second = self.draw()
+        self.assertEqual(second["ids"], first["ids"])
+        self.assertFalse(relay.exists())  # a relayed answer of the earlier draw goes
+        self.assertEqual(sorted(os.listdir(self.run / "leases" / "holdout")), sorted(f"h{n}.json" for n in range(1, 12)))
+        old = {p["part"]: p["lease"] for p in first["parts"]}
+        for p in second["parts"]:
+            lease = read_json(self.run / "leases" / "holdout" / f"{p['part']}.json")
+            self.assertNotEqual(lease["token_sha256"], sha(old[p["part"]].encode()))
+            self.assertEqual(lease["attempt"], 2)
+        # h1 was kept under the first draw: it is not kept now, so the others alone don't finish
+        self.assertEqual(self.accept_all(second, skip={"h1"}), {"kept": "h11", "parts_left": 1})
+        self.assertFalse((self.run / "holdout.jsonl").exists())
+        self.assertEqual(self.accept_report("h1", self.report(parts["h1"]))[0], 0)
+        self.assertTrue((self.run / "holdout.jsonl").exists())
 
-    def test_s4_no_object_with_rows_is_invalid_and_names_no_id(self):
+    # bound to the draw (trilix f86063d7 (2)) ----------------------------------------------------------------------
+
+    def test_a_pass_changed_after_the_draw_refuses_the_last_accept(self):
         self.graded()
-        drawn = self.draw()["ids"]
-        before = TC.tree(self.run)
-        for name, raw in (("prose", f"I checked {drawn[0]} and {drawn[1]} but have no table.".encode()),
-                          ("other-object", f'Here: {{"claims": ["{drawn[0]}"]}}'.encode()),
-                          ("nested-only", json.dumps([{"x": {"rows": []}}]).encode()),
-                          ("rows-and-more", json.dumps({**self.report(drawn), "x": 1}).encode()),
-                          ("broken", f'{{"rows": [{{"id": "{drawn[0]}"'.encode()),
-                          ("empty", b"")):
-            with self.subTest(name=name):
-                detail = self.assertRefused(self.accept_report(None, raw=raw), "HOLDOUT_INVALID", self.run, before)
-                for d in drawn:
-                    self.assertNotIn(d, detail)
-        # the object taken still meets every check after parsing, and those refusals name no id either
-        raw = ("Result:\n" + json.dumps({"rows": self.report(drawn)["rows"][2:]})).encode()
-        detail = self.assertRefused(self.accept_report(None, raw=raw), "HOLDOUT_INVALID", self.run, before)
-        self.assertIn("a drawn id is missing", detail)
-        for d in drawn:
-            self.assertNotIn(d, detail)
+        line = self.draw()
+        parts = self.parts(line)
+        self.accept_all(line, skip={"h11"})
+        for gone in ("prove.jsonl", "disprove.jsonl"):
+            with self.subTest(changed=gone):
+                saved = (self.run / gone).read_bytes()
+                (self.run / gone).write_bytes(saved + b"\n")
+                before = TC.tree(self.run)
+                detail = self.assertRefused(self.accept_report("h11", self.report(parts["h11"])), "HOLDOUT_STALE",
+                                            self.run, before)
+                self.assertIn("holdout draw", detail)
+                (self.run / gone).write_bytes(saved)
+        self.assertEqual(self.accept_report("h11", self.report(parts["h11"]))[0], 0)
+
+    def test_a_kept_part_bound_to_another_draw_refuses_the_last_accept(self):
+        self.graded()
+        line = self.draw()
+        parts = self.parts(line)
+        self.accept_all(line, skip={"h11"})
+        kept = self.run / "private" / "holdout-kept" / "h2.json"
+        value = read_json(kept)
+        for key, other in (("ids", list(reversed(value["ids"]))), ("prove_sha256", "0" * 64), ("run_id", "acme-r9"),
+                           ("draw", value["draw"] + 1)):
+            with self.subTest(key=key):
+                write_json(kept, {**value, key: other})
+                before = TC.tree(self.run)
+                self.assertRefused(self.accept_report("h11", self.report(parts["h11"])), "HOLDOUT_STALE", self.run,
+                                   before)
+        write_json(kept, value)
+        self.assertEqual(self.accept_report("h11", self.report(parts["h11"]))[0], 0)
 
     # issue #5 : holdout accept must not undo what holdout draw protects ----------------------------
 
     def test_i5_accept_refuses_not_graded_as_draw_does(self):  # issue #5
-        self.assertTrue(self.run.is_dir())
         before = TC.tree(self.run)
-        detail = self.assertRefused(self.accept_report(self.report([cid(i) for i in range(1, 22)])), "NOT_GRADED",
-                                    self.run, before)
+        detail = self.assertRefused(self.accept_report("h1", self.report([cid(1), cid(2)])), "NOT_GRADED", self.run,
+                                    before)
         self.assertIn("prove.jsonl", detail)
         self.assertFalse((self.run / "holdout.jsonl").exists())
 
-    def test_i5_accept_needs_the_live_holdout_lease_draw_wrote(self):  # issue #5
+    def test_i5_accept_needs_the_live_lease_of_its_part(self):  # issue #5
         self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
-        lease_file = self.run / "leases" / "holdout.json"
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        good = self.report(h1)
+        lease_file = self.run / "leases" / "holdout" / "h1.json"
         lease = read_json(lease_file)
         lease_file.unlink()  # no lease: the ids were never drawn for a holdout agent
         before = TC.tree(self.run)
-        self.assertRefused(self.accept_report(good), "NOT_DRAWN", self.run, before)
+        self.assertRefused(self.accept_report("h1", good), "NOT_DRAWN", self.run, before)
         write_json(lease_file, {**lease, "expires_at": 0})  # a run-out lease is no lease
         before = TC.tree(self.run)
-        self.assertRefused(self.accept_report(good), "NOT_DRAWN", self.run, before)
-        self.assertFalse((self.run / "holdout.jsonl").exists())
+        self.assertRefused(self.accept_report("h1", good), "NOT_DRAWN", self.run, before)
+        self.assertRefused(self.accept_report("h2", good), "HOLDOUT_INVALID", self.run, before)  # h2's lease is live
+        for name in ("h12", "holdout", "../leases/holdout/h2", "h1.1"):
+            with self.subTest(name=name):
+                self.assertRefused(self.accept_report(name, good), "NOT_DRAWN", self.run, before)
         write_json(lease_file, lease)  # the live lease the draw wrote
-        self.assertEqual(self.accept_report(good)[0], 0)
+        self.assertEqual(self.accept_report("h1", good)[0], 0)
 
-    def test_i5_either_pass_file_missing_is_not_graded(self):  # issue #5; mutation round 27 (session.py:1286)
+    def test_i5_either_pass_file_missing_is_not_graded(self):  # issue #5; mutation round 27
         self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
+        line = self.draw()
+        good = self.report(self.parts(line)["h1"])
         for gone in ("prove.jsonl", "disprove.jsonl"):
             with self.subTest(missing=gone):
                 saved = (self.run / gone).read_bytes()
                 (self.run / gone).unlink()
                 before = TC.tree(self.run)
-                detail = self.assertRefused(self.accept_report(good), "NOT_GRADED", self.run, before)
+                detail = self.assertRefused(self.accept_report("h1", good), "NOT_GRADED", self.run, before)
                 self.assertTrue(detail.endswith(f"missing {gone}"), detail)  # only the missing one is named
                 (self.run / gone).write_bytes(saved)
         self.assertFalse((self.run / "holdout.jsonl").exists())
 
-    def test_i5_no_lease_is_refused_before_the_report_is_checked_against_the_ids(self):  # round 27 (session.py:1307)
-        # as amended for #13: NOT_DRAWN comes before any check that could say anything about an id, so a
-        # report that is short of a drawn id is NOT_DRAWN, not HOLDOUT_INVALID, when there is no live lease
+    def test_i5_no_lease_is_refused_before_the_report_is_checked_against_the_ids(self):  # round 27
+        # NOT_DRAWN comes before any check that could say anything about an id
         self.graded()
-        drawn = self.draw()["ids"]
-        short = {"rows": self.report(drawn)["rows"][1:]}
-        (self.run / "leases" / "holdout.json").unlink()
+        line = self.draw()
+        short = {"rows": self.report(self.parts(line)["h1"])["rows"][1:]}
+        (self.run / "leases" / "holdout" / "h1.json").unlink()
         before = TC.tree(self.run)
-        detail = self.assertRefused(self.accept_report(short), "NOT_DRAWN", self.run, before)
-        self.assertNotIn("drawn id", detail)
+        detail = self.assertRefused(self.accept_report("h1", short), "NOT_DRAWN", self.run, before)
+        self.assertNotIn("missing", detail)
 
-    def test_i5_a_refusal_never_names_a_drawn_id(self):  # issue #5
-        self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
-        before = TC.tree(self.run)
-        for gone in (1, 5, len(drawn)):
-            with self.subTest(missing=gone):
-                detail = self.assertRefused(self.accept_report({"rows": good["rows"][gone:]}), "HOLDOUT_INVALID",
-                                            self.run, before)
-                for d in drawn:
-                    self.assertNotIn(d, detail)
-                self.assertIn("a drawn id is missing", detail)
-                self.assertIn(str(gone), detail)  # a count, not a name
-
-    def test_i5_the_done_check_and_the_write_happen_under_the_session_lock(self):  # issue #5
+    def test_i5_the_last_accept_writes_under_the_session_lock_once(self):  # issue #5; trilix f86063d7 (4)
         import session
         self.graded()
-        drawn = self.draw()["ids"]
-        good = self.report(drawn)
+        line = self.draw()
+        parts = self.parts(line)
+        self.accept_all(line, skip={"h10", "h11"})
         held = {"depth": 0, "writes": []}
         real_held, real_write = session.T._held, session._write
 
@@ -2352,17 +2486,121 @@ class Holdout(Base):
             return real_write(run, path, data)
 
         with mock.patch.object(session.T, "_held", held_spy), mock.patch.object(session, "_write", write_spy):
-            self.assertEqual(self.accept_report(good)[0], 0)
-        self.assertIn(("holdout.jsonl", 1), held["writes"])  # the write is made while the lock is held
-        # and the check is made again once the lock is held: a holdout that appeared meanwhile is never replaced
+            self.assertEqual(self.accept_report("h10", self.report(parts["h10"]))[0], 0)
+            self.assertNotIn("holdout.jsonl", [name for name, _ in held["writes"]])
+            self.assertEqual(self.accept_report("h11", self.report(parts["h11"]))[0], 0)
+        self.assertEqual([w for w in held["writes"] if w[0] == "holdout.jsonl"], [("holdout.jsonl", 1)])
+        # the check is made again once the lock is held: a holdout that appeared meanwhile is never replaced
         (self.run / "holdout.jsonl").unlink()
-        self.draw()
+        line = self.draw()
+        parts = self.parts(line)
+        self.accept_all(line, skip={"h11"})
         held["race"] = True
         with mock.patch.object(session.T, "_held", held_spy):
-            done = self.accept_report(good)
+            done = self.accept_report("h11", self.report(parts["h11"]))
         self.assertEqual(done[0], 3, done)
         self.assertIn("HOLDOUT_DONE", done[2])
         self.assertEqual((self.run / "holdout.jsonl").read_text(encoding="utf-8"), "{}\n")
+
+    def test_racing_last_accepts_write_holdout_once(self):  # trilix f86063d7 (4), as two processes
+        self.graded()
+        line = self.draw()
+        parts = self.parts(line)
+        self.accept_all(line, skip={"h10", "h11"})
+        procs = []
+        for part in ("h10", "h11"):
+            path = self.root / f"race-{part}.json"
+            path.write_text(json.dumps(self.report(parts[part])), encoding="utf-8")
+            procs.append(subprocess.Popen([sys.executable, "-I", "-B", str(TOOLKIT / "cli.py"), "holdout", "accept",
+                                           str(self.run), part, str(path)], stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, text=True, env=env()))
+        outs = []
+        for proc in procs:
+            out, err = proc.communicate(timeout=TIMEOUT)
+            self.assertEqual(proc.returncode, 0, err)
+            outs.append(json.loads(out))
+        # one keeps its part, the other finds every part kept and writes holdout.jsonl: never two writes
+        self.assertEqual(outs.count({"rows": 21}), 1, outs)
+        kept = next(o for o in outs if o != {"rows": 21})
+        self.assertIn(kept, ({"kept": "h10", "parts_left": 1}, {"kept": "h11", "parts_left": 1}))
+        self.assertEqual([r["id"] for r in self.accepted_rows()], line["ids"])
+
+    # amended 25 Nov after step 4 and the answer as given, prose and all ------------------------------------------
+
+    def test_s4_prose_then_json_is_accepted(self):
+        self.graded()
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        raw = ("Both claims checked against the saved pages. {Summary} below.\n\n" + json.dumps(self.report(h1))).encode()
+        code, out, err = self.accept_report("h1", None, raw=raw)
+        self.assertEqual((code, json.loads(out)), (0, {"kept": "h1", "parts_left": 10}), err)
+        self.assertEqual(self.accept_all(line, skip={"h1"}), {"rows": 21})
+        self.assertEqual([r["id"] for r in self.accepted_rows()], line["ids"])
+
+    def test_s4_json_then_prose_is_accepted(self):
+        self.graded()
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        raw = ("```json\n" + json.dumps(self.report(h1), indent=1) + "\n```\nThat is every claim of my part.").encode()
+        code, out, err = self.accept_report("h1", None, raw=raw)
+        self.assertEqual((code, json.loads(out)), (0, {"kept": "h1", "parts_left": 10}), err)
+
+    # amended 25 Nov, a review: exactly one top-level object whose only key is "rows", or HOLDOUT_INVALID
+
+    def test_s4_two_report_objects_are_invalid_and_name_no_id(self):
+        self.graded()
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        first = self.report(h1)
+        last = {"rows": [{"id": i, "prove": ["artefact"]} for i in h1]}
+        before = TC.tree(self.run)
+        for name, raw in (("draft-and-final", f"Draft: {json.dumps(first)}\nFinal: {json.dumps(last)}\n".encode()),
+                          ("same-twice", (json.dumps(first) + "\n" + json.dumps(first)).encode())):
+            with self.subTest(name=name):
+                detail = self.assertRefused(self.accept_report("h1", None, raw=raw), "HOLDOUT_INVALID", self.run,
+                                            before)
+                self.assertIn("exactly one", detail)
+                for d in line["ids"]:
+                    self.assertNotIn(d, detail)
+
+    def test_s4_a_report_nested_in_another_object_is_not_counted(self):
+        # a review of 38bbbe9: an object found is skipped whole, so a report nested in it is never counted.
+        self.graded()
+        line = self.draw()
+        raw = json.dumps({"answer": self.report(self.parts(line)["h1"])}).encode()
+        before = TC.tree(self.run)
+        detail = self.assertRefused(self.accept_report("h1", None, raw=raw), "HOLDOUT_INVALID", self.run, before)
+        self.assertIn("it holds 0", detail)
+        for d in line["ids"]:
+            self.assertNotIn(d, detail)
+
+    def test_s4_objects_with_other_keys_beside_the_one_report_are_ignored(self):
+        self.graded()
+        line = self.draw()
+        good = self.report(self.parts(line)["h1"])
+        example = {"rows": [{"id": "C-000", "prove": ["none"]}], "note": "an example, not the report"}
+        raw = (f"Shape: {json.dumps(example)}\nNotes: {json.dumps({'note': 'no rows here'})}\n"
+               f"Report: {json.dumps(good)}").encode()
+        code, out, err = self.accept_report("h1", None, raw=raw)
+        self.assertEqual((code, json.loads(out)), (0, {"kept": "h1", "parts_left": 10}), err)
+        self.assertEqual(read_json(self.run / "private" / "holdout-kept" / "h1.json")["rows"], good["rows"])
+
+    def test_s4_no_object_with_rows_is_invalid_and_names_no_id(self):
+        self.graded()
+        line = self.draw()
+        h1 = self.parts(line)["h1"]
+        before = TC.tree(self.run)
+        for name, raw in (("prose", f"I checked {h1[0]} and {h1[1]} but have no table.".encode()),
+                          ("other-object", f'Here: {{"claims": ["{h1[0]}"]}}'.encode()),
+                          ("nested-only", json.dumps([{"x": {"rows": []}}]).encode()),
+                          ("rows-and-more", json.dumps({**self.report(h1), "x": 1}).encode()),
+                          ("broken", f'{{"rows": [{{"id": "{h1[0]}"'.encode()),
+                          ("empty", b"")):
+            with self.subTest(name=name):
+                detail = self.assertRefused(self.accept_report("h1", None, raw=raw), "HOLDOUT_INVALID", self.run,
+                                            before)
+                for d in line["ids"]:
+                    self.assertNotIn(d, detail)
 
 
 # gates.json v2 and merge -----------------------------------------------------------------------
@@ -3595,9 +3833,14 @@ class HeaderOnly(ListBase):
             (self.run / f"{kind}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows_for(kind, ids)),
                                                     encoding="utf-8")
         (default,), (flagged,) = self.twice(["holdout", "draw", self.run], self.run)
-        self.assertEqual(list(default), ["ids", "lease", "task"])
-        self.assertHeader(default, flagged, ["ids", "lease", "header"])
-        self.assertTrue(flagged["header"].startswith("ARGUS-CLAIMS-HOLDOUT run="))
+        self.assertEqual(list(default), ["ids", "parts"])
+        self.assertEqual(flagged["ids"], default["ids"])
+        self.assertEqual(len(flagged["parts"]), len(default["parts"]))
+        for d, f in zip(default["parts"], flagged["parts"]):
+            with self.subTest(part=d["part"]):
+                self.assertEqual(list(d), ["part", "ids", "lease", "task"])
+                self.assertHeader(d, f, ["part", "ids", "lease", "header"])
+                self.assertTrue(f["header"].startswith("ARGUS-CLAIMS-HOLDOUT run="))
 
     def test_s2_c_list_next(self):
         run = self.listed_run()
@@ -4029,7 +4272,7 @@ class StatusFetch(Base):
 
 
 class RelayFiles(ListBase):
-    """S4 : holdout draw removes private/holdout-report.json and list next lister/proposals.json, once each
+    """S4 : holdout draw removes private/holdout-report-<part>.json and list next lister/proposals.json, once each
     goes ahead; a link is removed itself; a folder is left; a refused command leaves the file."""
 
     def graded(self):
@@ -4064,10 +4307,12 @@ class RelayFiles(ListBase):
 
     def test_s4_a_holdout_draw(self):
         self.graded()
-        self.check_removal(["holdout", "draw", self.run], self.run / "private" / "holdout-report.json")
+        for name in ("holdout-report-h3.json", "holdout-report-h3.1.json", "holdout-report.json"):
+            with self.subTest(name=name):
+                self.check_removal(["holdout", "draw", self.run], self.run / "private" / name)
 
     def test_s4_b_a_refused_draw_leaves_it(self):
-        relay = self.run / "private" / "holdout-report.json"
+        relay = self.run / "private" / "holdout-report-h1.json"
         relay.parent.mkdir(parents=True)
         relay.write_text("stale", encoding="utf-8")
         self.assertRefused(run_cli(["holdout", "draw", self.run, "--header-only"]), "NOT_GRADED")
@@ -4148,7 +4393,9 @@ class MutationTwentySix(Base):
         text = session.task_text(str(self.run), "prove", "b001", 1, token)
         self.assertEqual(text, session.task_text(self.run, "prove", "b001", 1, token))
         self.assertTrue(text.startswith(f"ARGUS-CLAIMS-TASK run={self.run.resolve()} pass=prove unit=b001 "))
-        self.assertEqual(session.holdout_task_text(str(self.run), token), session.holdout_task_text(self.run, token))
+        self.holdout_drawn()
+        self.assertEqual(session.holdout_task_text(str(self.run), "h1", token),
+                         session.holdout_task_text(self.run, "h1", token))
         complete_fetch(self.run)
         meta = read_json(self.run / "run.json")
         self.assertIs(session.fetch_complete(str(self.run), meta), True)
@@ -4202,8 +4449,19 @@ class MutationTwentySix(Base):
         self.assertOutcome(self.accept(t, last=self.R2, active=True), "ACCEPTED")  # no follow-up on disk: the lag
         self.assertEqual(self.ledger("prove", "b001")["rows"], json.loads(self.R2)["rows"])
 
+    def holdout_drawn(self):
+        """Both passes written and the holdout drawn, so its parts have tasks."""
+        ids = [cid(i) for i in range(1, self.N + 1)]
+        for kind in ("prove", "disprove"):
+            (self.run / f"{kind}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows_for(kind, ids)),
+                                                    encoding="utf-8")
+        code, out, err = run_cli(["holdout", "draw", self.run])
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
+
     def test_m26_holdout_task_text_refuses_a_draw_it_cant_read(self):  # ids 9, 19, 20, 21, 22, 23, 52
         import session
+        self.holdout_drawn()
         checks = self.run / "checks.jsonl"
         good = checks.read_text(encoding="utf-8")
         cases = {"missing": None, "not JSON": "not json\n", "no id": '{"x": 1}\n', "a list": "[1]\n"}
@@ -4214,13 +4472,13 @@ class MutationTwentySix(Base):
                 else:
                     checks.write_text(text, encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, r"\Achecks\.jsonl can't be read for the draw\Z"):
-                    session.holdout_task_text(self.run, "a" * 32)
+                    session.holdout_task_text(self.run, "h1", "a" * 32)
         checks.write_text(json.dumps({"id": "C-001", "types": [], "checks": []}) + "\n"
                           + json.dumps({"id": "C-999", "types": [], "checks": []}) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, r"\Achecks\.jsonl lists C-999, which isn't a claim\Z"):
-            session.holdout_task_text(self.run, "a" * 32)
+            session.holdout_task_text(self.run, "h1", "a" * 32)
         checks.write_text(good, encoding="utf-8")
-        self.assertTrue(session.holdout_task_text(self.run, "a" * 32).startswith("ARGUS-CLAIMS-HOLDOUT run="))
+        self.assertTrue(session.holdout_task_text(self.run, "h1", "a" * 32).startswith("ARGUS-CLAIMS-HOLDOUT run="))
 
     # plugin check ----------------------------------------------------------------------------------------
 

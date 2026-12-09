@@ -215,12 +215,13 @@ HOLDOUT_ROLE = (
     "compared with theirs, and a disagreement sends the claim to a person for a re-check.")
 # blocks 4 and 5, given whole since review 16 S2
 HOLDOUT_TASK_BLOCK = (
-    "Your prompt is one line, the task line: ARGUS-CLAIMS-HOLDOUT, then the run and your lease. First call the task "
-    "tool with run and lease exactly as the task line gives them, and unit \"holdout\". It returns your whole task:\n"
+    "Your prompt is one line, the task line: ARGUS-CLAIMS-HOLDOUT, then the run, your part and your lease. First call "
+    "the task tool with run and lease exactly as the task line gives them, and your part, as part= gives it, as unit. "
+    "It returns your whole task:\n"
     "- the task line again;\n"
     "- a Run section with the publisher and the domain;\n"
-    "- the drawn claims, one JSON object per line (id, claim, sources, kind, checkability), then the mechanical check "
-    "results for each claim.\n"
+    "- the claims of your part, one JSON object per line (id, claim, sources, kind, checkability), then the "
+    "mechanical check results for each claim.\n"
     "If task answers with an error, end at once with one message whose whole text is NO TASK.\n"
     "The corpus is every source saved for this run. It is not in your task: source_grep searches it and source_read "
     "reads it, and both give its lines as the corpus numbers them, one line \"L<n>| <text>\" for each line of a file "
@@ -230,8 +231,8 @@ HOLDOUT_TOOLS_BLOCK = (
     "search and read the publisher's pages saved for this run; repo_grep and repo_read search and read the publisher's "
     "repository saved for this run, when the run has one; and http_get fetches a public page on this run's hosts with a "
     "GET and no credentials. Use http_grep to find a passage in a page longer than http_get shows, then cite the URL "
-    "as you cite an http_get page. Every call also gives run and lease exactly as your task line gives them, and unit "
-    "\"holdout\". When any tool but task answers \"lease expired or unknown\" or \"tool limit reached\", stop searching "
+    "as you cite an http_get page. Every call also gives run and lease exactly as your task line gives them, and your "
+    "part as unit. When any tool but task answers \"lease expired or unknown\" or \"tool limit reached\", stop searching "
     "and answer with what you have.")
 HOLDOUT_REPORT = (
     "REPORT: end with one message whose whole text is one JSON object and nothing else, with no summary, no prose and "
@@ -289,7 +290,7 @@ Each step is one Bash command that starts with T, except steps 11 and 12, which 
 5. T check RUN.
 6. For each pass, prove and disprove: T grade next RUN --header-only --pass followed by the pass. A line with a "unit" gets one launch with that line's "header": argus-claims:prover for prove, argus-claims:disprover for disprove. Keep at most 8 agents of each pass running, and 16 in all; each time a grader's notification comes, whether it finished or stopped at its turn limit, run grade next for its pass again: grade next also ends a grader stopped at its turn limit. A line whose "unit" is null launches nothing. When no grader is running and grade next gives null for both passes, go to step 7.
 7. T grade finish RUN. Exit 1: if its "free" list isn't empty, go back to step 6; else, if its "leased" list isn't empty, stop and tell the user to run /argus-claims:run resume with the run id and the baseline (or none) in 15 minutes; else stop, and show its line: the run is incomplete.
-8. T holdout draw RUN --header-only. Launch one argus-claims:holdout with its "header". Write its answer, exactly as given, to RUN/private/holdout-report.json with the Write tool. Then T holdout accept RUN with that file's path. A launch that fails, or a refusal from accept such as HOLDOUT_INVALID: do this step once more from holdout draw; if it fails again, stop.
+8. T holdout draw RUN --header-only. It prints the drawn claims in parts of at most 2, one item of its "parts" each, with a "part" and a "header". Launch one argus-claims:holdout for each part, with that part's "header", at most 16 at once. Write each answer, exactly as given, to RUN/private/holdout-report- followed by the part and .json (for example RUN/private/holdout-report-h3.json) with the Write tool, then T holdout accept RUN with the part and that file's path. A part whose launch fails, or whose answer accept refuses, such as HOLDOUT_INVALID: T holdout replace RUN with the part, then --header-only. It prints one part for each claim of that part: launch and accept each the same way. If replace refuses, such as PART_SINGLE, or one of its parts fails the same way, stop. When accept prints "rows", every part is in: go to step 9.
 9. T gates RUN, adding --previous with the folder plugin status gave as "previous_run" when it gave one, and --baseline with the baseline folder unless it is none. Exit 1 means the gates didn't pass: go on.
 10. T merge RUN, adding --baseline with the baseline folder unless it is none. Keep the last line gates printed and the lines merge printed.
 10a. T corpus export RUN.
@@ -300,7 +301,7 @@ Each step is one Bash command that starts with T, except steps 11 and 12, which 
 
 ## Launching an agent
 
-Every launch is one Agent call with exactly three inputs: subagent_type, the agent the step names; prompt, the header exactly as the tool printed it, one line with nothing added or taken away; and description, "argus-claims " followed by the pass and the unit (for example "argus-claims prove b003"), by "list", "rank" or "split" and the shard, by "holdout", by "breaker", or by "revise". A grader launch that fails isn't launched again: the tool gives its unit out later.
+Every launch is one Agent call with exactly three inputs: subagent_type, the agent the step names; prompt, the header exactly as the tool printed it, one line with nothing added or taken away; and description, "argus-claims " followed by the pass and the unit (for example "argus-claims prove b003"), by "list", "rank" or "split" and the shard, by "holdout" and the part (for example "argus-claims holdout h3"), by "breaker", or by "revise". A grader launch that fails isn't launched again: the tool gives its unit out later.
 
 ## Never
 
@@ -946,7 +947,8 @@ class RunCommand(unittest.TestCase):
                        "argus-claims:lister", "argus-claims:ranker", "argus-claims:prover", "argus-claims:disprover", "argus-claims:holdout",
                        "exactly three inputs: subagent_type", "at most 8 agents of each pass running, and 16 in all",
                        "RUN/lister/answers/s003.txt", "T list accept RUN, which reads them", "ANSWERS_INVALID",
-                       "RUN/rank/answers.json", "RUN/private/holdout-report.json"):
+                       "RUN/rank/answers.json", "RUN/private/holdout-report-h3.json",
+                       "T holdout replace RUN", "T holdout accept RUN with the part"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 

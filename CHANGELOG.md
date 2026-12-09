@@ -2,6 +2,23 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **The claims holdout runs in parts of 2 claims.** One holdout agent grading all 21 drawn claims for both passes
+  stopped at its 30-turn limit with no answer, so a run stopped at its holdout. The draw is the same 21 claims, but
+  `holdout draw` now cuts them into parts of at most 2 (21 claims: 11 parts), each its own agent and lease, and
+  `holdout accept RUN PART FILE` takes one part's answer. The accept that takes the last part writes `holdout.jsonl`,
+  once, in the same format as before.
+- **A part with no valid answer is replaced once by one part per claim.** `holdout replace RUN PART` gives a part of
+  2 claims two parts of 1 (`h3` becomes `h3.1` and `h3.2`), and the old part's lease is void. A part of one claim is
+  never replaced (`PART_SINGLE`): the run's holdout step stops there.
+- **A holdout answer holds its part's claims and no others.** The single holdout's accept took rows for claims that
+  were not drawn and added them after the drawn ones. A part's answer with any other claim, drawn for another part or
+  not drawn at all, is now refused (`HOLDOUT_INVALID`), and `holdout.jsonl` holds the drawn claims only, in drawn order.
+- **The holdout is bound to its draw.** Each kept part records the run, the draw, its claims and the sha256 of
+  `prove.jsonl` and `disprove.jsonl` when the holdout was drawn; an accept refuses (`HOLDOUT_STALE`) when either file
+  changed since, or a kept part is not this draw's. A new draw voids every part's lease and every kept part.
+
 ## v0.6.16 (9 Dec 2026)
 
 The witness judges the evidence of a run whose claims are all in one post or local file. Linux and macOS, as before; on

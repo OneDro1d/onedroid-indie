@@ -153,7 +153,7 @@ class Refuse(unittest.TestCase):
     def test_holdout_row_with_uncovered(self):
         report = {"rows": [{"id": "C-001", "prove": ["artefact"], "uncovered": []}]}
         with self.assertRaises(S.Refusal):
-            S._holdout_rows(report, ["C-001"], ["C-001"])
+            S._holdout_rows(report, ["C-001"])  # a holdout part's ids
 
 
 def prove(uncovered=None, evidence="artefact"):

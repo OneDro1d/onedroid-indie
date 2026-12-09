@@ -132,7 +132,8 @@ class RunRoot(Base):
         argvs = [
             ["list", "next", run], ["list", "accept", run, junk],
             ["rank", "next", run], ["rank", "accept", run, junk],
-            ["select", run], ["holdout", "draw", run], ["holdout", "accept", run, junk],
+            ["select", run], ["holdout", "draw", run], ["holdout", "accept", run, "h1", junk],
+            ["holdout", "replace", run, "h1"],
             ["askback", "ask", run], ["askback", "draw", run], ["askback", "accept", run, junk],
             ["revise", "draw", run], ["revise", "accept", run, junk],
             ["fetch", run], ["check", run], ["corpus", "export", run], ["gates", run], ["merge", run],

@@ -1402,7 +1402,9 @@ against the graders.
 
 **Limits.**
 - The plugin's holdout gate can stop a run with `needs-acknowledgement` when an independent grader disagrees with the
-  graders; on the run above it disagreed on 9 of 21 claims.
+  graders; on the run above it disagreed on 9 of 21 claims. The holdout's 21 drawn claims are graded in parts of 2,
+  one holdout agent each (`session.HOLDOUT_PART`), as one agent with all 21 stopped at its turn limit. A part with no
+  valid answer is replaced once by one part per claim; a part of one claim that fails stops the run's holdout step.
 - Native Windows is not supported (its CI job runs but may fail).
 
 Tested by `internal/cli/auditcmd_test.go`, `auditwitness_test.go`, `auditjudge_test.go`, `auditanswers_test.go`,

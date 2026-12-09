@@ -47,7 +47,7 @@ SHARD = re.compile(r"s[0-9]{3,}")  # a lister's shard, as list next names it
 SPLIT_SHARD = re.compile(r"p[0-9]{3,}")  # a splitter's shard, as split next names it
 RANK_SHARD = re.compile(r"r[0-9]{3,}")  # a ranker's shard, as rank next names it
 ID_FIELDS = {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
-             "unit": {"type": "string", "description": "Your unit, as unit= in your task line (holdout for the holdout)."},
+             "unit": {"type": "string", "description": "Your unit, as unit= in your task line (for the holdout, your part, as part= gives it)."},
              "lease": {"type": "string", "description": "Your lease token, as lease= in your task line."}}
 TASK_LIMIT = 500000  # anthropic/maxResultSizeChars' documented ceiling: past it a result reaches the agent as a path
 TASK_TOO_LONG = f"task: the task is longer than {TASK_LIMIT} characters, more than a tool result can carry"
@@ -55,14 +55,14 @@ SHARD_GONE = "shard unknown, changed or already listed"
 TASK_TOOL = {  # exactly
     "name": "task",
     "description": "Return your whole task: the task line, then everything else the task holds. Call it first, with run, "
-                   "unit and lease exactly as your task line gives them: the holdout gives unit holdout, and a lister "
-                   "gives its shard as unit and none as lease.",
+                   "unit and lease exactly as your task line gives them: the holdout gives its part as unit, and a "
+                   "lister gives its shard as unit and none as lease.",
     "inputSchema": {"type": "object",
                     "properties": {"run": {"type": "string", "description": "The run folder, as run= in your task line."},
                                    "unit": {"type": "string",
-                                            "description": "Your unit, as unit= in your task line: holdout for the "
-                                                           "holdout, and your shard, as shard= in your task line, for "
-                                                           "a lister."},
+                                            "description": "Your unit, as unit= in your task line: your part, as "
+                                                           "part= in your task line, for the holdout, and your shard, "
+                                                           "as shard= in your task line, for a lister."},
                                    "lease": {"type": "string", "description": "Your lease token, as lease= in your task "
                                                                               "line: none for a lister."}},
                     "required": ["run", "unit", "lease"],
@@ -205,8 +205,8 @@ class Server:
             lease["renewed_at"], lease["expires_at"] = now, now + S.LEASE_SECONDS
             S.write_lease(run, path, lease)
         try:  # outside the lock: the same functions the commands use
-            if unit == "holdout":
-                text = S.holdout_task_text(run, token)
+            if S.HOLDOUT_PART_NAME.fullmatch(unit):
+                text = S.holdout_task_text(run, unit, token)
             elif unit == "breaker":
                 text = askback.task_text(run, token)
             elif unit == "revise":
@@ -290,10 +290,10 @@ def _sized(text):
 
 
 def _lease(run, unit, token, now):
-    """(path, lease) when the token is the unit's live lease: leases/<pass>/<unit>.json, or leases/holdout.json for the
-    unit `holdout`; None otherwise."""
-    if unit == "holdout":
-        paths = [S.holdout_lease_path(run)]
+    """(path, lease) when the token is the unit's live lease: leases/<pass>/<unit>.json, or leases/holdout/<part>.json
+    for a holdout part (h1, h2, ..., h3.1); None otherwise."""
+    if S.HOLDOUT_PART_NAME.fullmatch(unit):
+        paths = [S.holdout_lease_path(run, unit)]
     elif unit == "breaker":
         paths = [askback.lease_path(run)]
     elif unit == "revise":

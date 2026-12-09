@@ -716,19 +716,22 @@ class MutationTwentyFive(ListBase):
         graded(self.run, self.N)
         attempts = []
         for _ in range(2):
-            self.assertEqual(run_cli(["holdout", "draw", self.run])[0], 0)
-            attempts.append(read_json(self.run / "leases" / "holdout.json")["attempt"])
+            code, out, err = run_cli(["holdout", "draw", self.run])
+            self.assertEqual(code, 0, err)
+            attempts.append(read_json(self.run / "leases" / "holdout" / "h1.json")["attempt"])
         self.assertEqual(attempts, [1, 2])
         path = self.root / "report.json"
         path.write_text(json.dumps({"rows": [5]}), encoding="utf-8")
-        self.assertEqual(self.assertRefused(run_cli(["holdout", "accept", self.run, path]), "HOLDOUT_INVALID"),
+        self.assertEqual(self.assertRefused(run_cli(["holdout", "accept", self.run, "h1", path]), "HOLDOUT_INVALID"),
                          "row 1 isn't an object")
-        self.assertEqual(self.assertRefused(run_cli(["holdout", "accept", self.run, self.root / "none.json"]),
+        self.assertEqual(self.assertRefused(run_cli(["holdout", "accept", self.run, "h1", self.root / "none.json"]),
                                             "HOLDOUT_INVALID"), "report: the file can't be read")
         rows = [{"id": i, "prove": ["none"], "disprove": ["unverifiable", "no"]}
                 for i in gate.drawn_ids(self.run, gate.DRAW_N, "acme-r1")]
-        path.write_text(json.dumps({"rows": rows}), encoding="utf-8")
-        self.assertEqual(run_cli(["holdout", "accept", self.run, path])[0], 0)
+        by_id = {r["id"]: r for r in rows}
+        for part in json.loads(out)["parts"]:
+            path.write_text(json.dumps({"rows": [by_id[i] for i in part["ids"]]}), encoding="utf-8")
+            self.assertEqual(run_cli(["holdout", "accept", self.run, part["part"], path])[0], 0)
         self.assertEqual([json.loads(x) for x in (self.run / "holdout.jsonl").read_text(encoding="utf-8").splitlines()],
                          rows)
         path.write_text(json.dumps({"rows": []}), encoding="utf-8")
@@ -745,7 +748,7 @@ class MutationTwentyFive(ListBase):
             with self.subTest(accept=name):
                 run = graded(make_run(self.root, name=f"acc-{name}", n=self.N), self.N)
                 spoil(run)
-                got = self.assertRefused(run_cli(["holdout", "accept", run, path]), code)
+                got = self.assertRefused(run_cli(["holdout", "accept", run, "h1", path]), code)
                 self.assertEqual(got, detail or "checks.jsonl can't be read for the draw")
 
     def test_m25_a_draw_that_cannot_read_checks_jsonl_is_refused(self):  # 137 138 139 140 141
@@ -758,7 +761,7 @@ class MutationTwentyFive(ListBase):
                 with mock.patch.object(session.K, "drawn_ids", side_effect=error):
                     got = self.assertRefused(run_cli(["holdout", "draw", self.run]), "INPUT_INVALID")
                 self.assertEqual(got, "checks.jsonl can't be read for the draw")
-                self.assertFalse((self.run / "leases" / "holdout.json").exists())
+                self.assertFalse((self.run / "leases" / "holdout").exists())
 
     def test_m25_a_gates_json_that_does_not_read_is_stale(self):  # 151 152
         stale = "gates.json was computed from other files: run gates again"
@@ -780,15 +783,14 @@ class MutationTwentyFive(ListBase):
         draw = graded(make_run(self.root, name="name-draw", n=self.N), self.N)
         acc = graded(make_run(self.root, name="name-accept", n=self.N), self.N)
         report_path = self.root / "name-report.json"
-        report_path.write_text(json.dumps({"rows": [{"id": i, "prove": ["none"]} for i in
-                                                    gate.drawn_ids(acc, gate.DRAW_N, "name-accept")]}),
+        code, out, err = run_cli(["holdout", "draw", acc])  # issue #5: accept needs the draw's live lease
+        self.assertEqual(code, 0, err)
+        first = json.loads(out)["parts"][0]
+        self.assertEqual(first["ids"], gate.drawn_ids(acc, gate.DRAW_N, "name-accept")[:2])
+        report_path.write_text(json.dumps({"rows": [{"id": i, "prove": ["none"]} for i in first["ids"]]}),
                                encoding="utf-8")
-        import session
-        import time
-        _token, lease = session._new_lease("holdout", 1, time.time())  # issue #5: accept needs the draw's live lease
-        session.write_lease(acc, session.holdout_lease_path(acc), lease)
         for argv, code in ((["grade", "finish", fin], 1), (["holdout", "draw", draw], 0),
-                           (["holdout", "accept", acc, report_path], 0)):
+                           (["holdout", "accept", acc, "h1", report_path], 0)):
             with self.subTest(command=" ".join(argv[:2])):
                 names = []
 
@@ -807,17 +809,16 @@ class MutationTwentyFive(ListBase):
         draw = graded(make_run(self.root, name="lock-draw", n=self.N), self.N)
         acc = graded(make_run(self.root, name="lock-accept", n=self.N), self.N)
         report_path = self.root / "lock-report.json"
-        report_path.write_text(json.dumps({"rows": [{"id": i, "prove": ["none"]} for i in
-                                                    gate.drawn_ids(acc, gate.DRAW_N, "lock-accept")]}),
+        code, out, err = run_cli(["holdout", "draw", acc])  # issue #5: accept needs the draw's live lease
+        self.assertEqual(code, 0, err)
+        first = json.loads(out)["parts"][0]
+        self.assertEqual(first["ids"], gate.drawn_ids(acc, gate.DRAW_N, "lock-accept")[:2])
+        report_path.write_text(json.dumps({"rows": [{"id": i, "prove": ["none"]} for i in first["ids"]]}),
                                encoding="utf-8")
-        import session
-        import time
-        _token, lease = session._new_lease("holdout", 1, time.time())  # issue #5: accept needs the draw's live lease
-        session.write_lease(acc, session.holdout_lease_path(acc), lease)
-        argvs = [["grade", "finish", fin], ["holdout", "draw", draw], ["holdout", "accept", acc, report_path]]
+        argvs = [["grade", "finish", fin], ["holdout", "draw", draw], ["holdout", "accept", acc, "h1", report_path]]
         handles = []
         for run in (fin, draw, acc):
-            (run / ".locks").mkdir()
+            (run / ".locks").mkdir(exist_ok=True)  # acc's draw made it
             fh = open(run / ".locks" / "session.lock", "a+b")
             fcntl.flock(fh, fcntl.LOCK_EX)
             handles.append(fh)

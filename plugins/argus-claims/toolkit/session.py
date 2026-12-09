@@ -61,8 +61,14 @@ TASK_FORMAT = ("ARGUS-CLAIMS-TASK run={run} pass={kind} unit={unit} attempt={att
                "## Run\npublisher: {publisher}\ndomain: {domain}\npass: {kind}\n\n{batch}")
 TASK_LINE = re.compile(r"ARGUS-CLAIMS-TASK run=(?P<run>/.*) pass=(?P<kind>prove|disprove) unit=(?P<unit>b[0-9]{3,}(?:\.[12])*) "
                        r"attempt=(?P<attempt>[1-9][0-9]*) lease=(?P<lease>[0-9a-f]{32})")
-HOLDOUT_FORMAT = ("ARGUS-CLAIMS-HOLDOUT run={run} lease={lease}\n\n"
+HOLDOUT_FORMAT = ("ARGUS-CLAIMS-HOLDOUT run={run} part={part} lease={lease}\n\n"
                   "## Run\npublisher: {publisher}\ndomain: {domain}\n\n{batch}")
+# The holdout's drawn claims go to its agents in parts of at most HOLDOUT_PART claims (trilix f86063d7). A holdout claim
+# is both passes. In round B (claims project d7c77110) one-pass graders of 3, 4, 8 and 7 claims ended in 21, 17, 23 and
+# 28 turns, another of 7 and one of 15 stopped at the 30-turn limit, and both holdouts of 21 claims stopped at 30. A
+# part of 2 is 4 claim-passes, the load of the 3- and 4-claim graders that ended with about 10 turns to spare.
+HOLDOUT_PART = 2
+HOLDOUT_PART_NAME = re.compile(r"h[1-9][0-9]*(?:\.[12])?")  # h1, h2, ...; a replaced part's singles are h3.1 and h3.2
 VERSION = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?![0-9])")
 FENCE = re.compile(r"```[A-Za-z0-9_+-]*\n(?P<body>.*?)\n?```", re.S)
 LEASE_GONE = "lease expired or unknown: stop and answer with what you have"
@@ -209,8 +215,9 @@ def _lease_path(run, kind, unit):
     return run / "leases" / kind / f"{unit}.json"
 
 
-def holdout_lease_path(run):
-    return run / "leases" / "holdout.json"
+def holdout_lease_path(run, part):
+    """A holdout part's lease: leases/holdout/<part>.json. The caller has checked the name (HOLDOUT_PART_NAME)."""
+    return pathlib.Path(run) / "leases" / "holdout" / f"{part}.json"
 
 
 def token_sha256(token):
@@ -236,8 +243,8 @@ def live(lease, now):
 
 
 def _new_lease(unit, attempt, now):
-    # spec: read as: the holdout's lease (leases/holdout.json) has a unit lease's keys, unit "holdout", its
-    # attempt counting the draws
+    # spec: read as: a holdout part's lease (leases/holdout/<part>.json) has a unit lease's keys, its unit the part,
+    # its attempt counting the draws
     token = secrets.token_hex(16)
     lease = {"unit": unit, "attempt": attempt, "token_sha256": token_sha256(token), "started_at": now,
              "renewed_at": now, "expires_at": now + LEASE_SECONDS, "tool_calls": 0, "followed_up": False,
@@ -354,7 +361,10 @@ def _meta(run):
 
 def header_only(line):
     """ (review 16 S2): the line with "header", its task's first line, in place of "task"; a line with no task
-    (grade next's with nothing to take) is the same with or without the flag."""
+    (grade next's with nothing to take) is the same with or without the flag. A line with "parts" (holdout draw and
+    holdout replace) has each part's task so."""
+    if "parts" in line:
+        return {**line, "parts": [header_only(part) for part in line["parts"]]}
     if "task" not in line:
         return line
     return {("header" if key == "task" else key): (value.split("\n", 1)[0] if key == "task" else value)
@@ -1564,26 +1574,130 @@ def prefetch(run_arg, fetcher=None):
     return len(todo)
 
 
-# holdout draw, holdout accept ----------------------------------------------------------------
+# holdout draw, holdout accept, holdout replace ----------------------------------------------------------------------
+#
+# The holdout in parts (trilix f86063d7): gate.py's 21 drawn ids, in drawn order, cut into parts of at most HOLDOUT_PART
+# claims. Each part is one holdout agent with its own lease and its own accept; the accept keeps the part's rows in
+# private/holdout-kept/<part>.json, and the accept that keeps the last part writes holdout.jsonl, once, whole. A part
+# with no valid answer is replaced once by one part per claim (holdout replace); a part of one claim is never replaced.
+# private/holdout-plan.json is the draw: its number, the run, the drawn ids, the parts, the replaced parts and the
+# sha256 of both pass files when it was made. A new draw voids every part lease and every kept part.
 
-def holdout_draw(run_arg):
-    """: gate.py's 21 ids, seeded with the run id, on a new holdout lease, and the holdout agent's task."""
+def _holdout_plan_path(run):
+    return pathlib.Path(run) / "private" / "holdout-plan.json"
+
+
+def _kept_path(run, part):
+    return pathlib.Path(run) / "private" / "holdout-kept" / f"{part}.json"
+
+
+def _relay_name(part):
+    return f"holdout-report-{part}.json"
+
+
+def _pass_sha256(run):
+    """(prove.jsonl's sha256, disprove.jsonl's): what a draw is bound to."""
+    return tuple(hashlib.sha256((pathlib.Path(run) / f"{kind}.jsonl").read_bytes()).hexdigest()
+                 for kind in ("prove", "disprove"))
+
+
+def _cut(ids):
+    """The drawn ids in parts h1, h2, ... of at most HOLDOUT_PART, in drawn order."""
+    return [{"part": f"h{n + 1}", "ids": ids[i:i + HOLDOUT_PART]}
+            for n, i in enumerate(range(0, len(ids), HOLDOUT_PART))]
+
+
+def _read_plan(run):
+    """The draw, or None when there is none or it can't be read."""
+    plan = read_lease(_holdout_plan_path(run))  # a JSON object read as a lease is: None when it can't be
+    if (plan is None or not isinstance(plan.get("parts"), list) or not isinstance(plan.get("replaced"), dict)
+            or not isinstance(plan.get("ids"), list) or not isinstance(plan.get("draw"), int)):
+        return None
+    return plan
+
+
+def _live_parts(plan):
+    """[(part, its ids)] of the draw, in drawn order: a replaced part's place is held by its singles."""
+    out = []
+    for p in plan["parts"]:
+        if not isinstance(p, dict) or not isinstance(p.get("part"), str) or not isinstance(p.get("ids"), list):
+            continue
+        if p["part"] in plan["replaced"]:
+            out += [(f"{p['part']}.{n + 1}", [cid]) for n, cid in enumerate(p["ids"])]
+        else:
+            out.append((p["part"], p["ids"]))
+    return out
+
+
+def _part_ids(run, part, drawn):
+    """The ids of the part in the live draw, or None: a name that isn't a part's, no draw, a draw of other ids, a part
+    replaced or no part of it."""
+    if not isinstance(part, str) or not HOLDOUT_PART_NAME.fullmatch(part):
+        return None
+    plan = _read_plan(run)
+    if plan is None or plan["ids"] != drawn:
+        return None
+    return dict(_live_parts(plan)).get(part)
+
+
+def _void_holdout(run):
+    """Every part lease, every kept part and every relayed answer of an earlier draw, gone (a file or a link, the link
+    itself; a folder is left)."""
+    run = pathlib.Path(run)
+    for folder in (run / "leases" / "holdout", run / "private" / "holdout-kept"):
+        if folder.is_dir() and not folder.is_symlink():
+            for name in os.listdir(folder):
+                remove_relay(folder / name)
+    remove_relay(run / "leases" / "holdout.json")  # the one lease of a holdout drawn before parts
+    private = run / "private"
+    if private.is_dir() and not private.is_symlink():
+        for name in os.listdir(private):
+            if name == "holdout-report.json" or (name.startswith("holdout-report-") and name.endswith(".json")):
+                remove_relay(private / name)
+
+
+def _part_line(run, part, ids, attempt, now):
+    """A new lease for the part, and its line: part, ids, lease. Under the session lock."""
+    token, lease = _new_lease(part, attempt, now)
+    write_lease(run, holdout_lease_path(run, part), lease)
+    return {"part": part, "ids": ids, "lease": token}
+
+
+def _holdout_inputs(run_arg, command, inputs=None):
+    """What draw, accept and replace check first, in this order: the run, the door, (draw's grading inputs,)
+    NOT_GRADED, HOLDOUT_DONE."""
     meta = preflight(run_arg)
-    door(meta, "holdout draw")
+    door(meta, command)
     run = pathlib.Path(run_arg)
-    _corpus, claims, _tools, meta, _models, _blocks = grading_inputs(run)  # checked here
-    # spec: read as: 's input refusals come before NOT_GRADED and HOLDOUT_DONE
+    if inputs is not None:
+        # spec: read as: 's input refusals come before NOT_GRADED and HOLDOUT_DONE
+        inputs(run)
     missing = [f for f in ("prove.jsonl", "disprove.jsonl") if not (run / f).is_file()]
     if missing:
-        raise Refusal("NOT_GRADED", f"the holdout is drawn only after both passes are written (grade finish); "
+        verb = "drawn" if command == "holdout draw" else "accepted" if command == "holdout accept" else "replaced"
+        raise Refusal("NOT_GRADED", f"the holdout is {verb} only after both passes are written (grade finish); "
                                     f"missing {', '.join(missing)}")
     if (run / "holdout.jsonl").exists():
+        # spec: read as: accept and replace refuse HOLDOUT_DONE too, as draw does, so holdout.jsonl is never replaced
+        # (: "editing the holdout to agree defeats it"); accept checks it again under the lock
         raise Refusal("HOLDOUT_DONE", "holdout.jsonl exists: this run's holdout is done")
-    by_id = dict(claims)
+    return meta, run
+
+
+def _drawn(run, meta):
     try:
-        drawn = K.drawn_ids(run, K.DRAW_N, meta["run_id"])
+        return K.drawn_ids(run, K.DRAW_N, meta["run_id"])
     except (OSError, ValueError, KeyError, TypeError):
         raise Refusal("INPUT_INVALID", "checks.jsonl can't be read for the draw") from None
+
+
+def holdout_draw(run_arg):
+    """: gate.py's 21 ids, seeded with the run id, cut into parts, each on a new lease with its agent's task."""
+    got = {}
+    meta, run = _holdout_inputs(run_arg, "holdout draw", lambda r: got.update(inputs=grading_inputs(r)))  # checked here
+    _corpus, claims, _tools, meta, _models, _blocks = got["inputs"]
+    by_id = dict(claims)
+    drawn = _drawn(run, meta)
     stray = [cid for cid in drawn if cid not in by_id]
     if stray:
         raise Refusal("INPUT_INVALID", f"checks.jsonl lists {stray[0]}, which isn't a claim")
@@ -1592,20 +1706,25 @@ def holdout_draw(run_arg):
     settle = go_ahead(run, ids, claims, _tools, meta["run_id"])
     with T._held(run, "session"):
         _ledgers, now = settle()  # expired attempts end first (a kept answer is stored, review 15 #01)
-        path = holdout_lease_path(run)
-        old = read_lease(path)
-        attempt = old["attempt"] + 1 if old is not None and isinstance(old.get("attempt"), int) else 1
-        token, lease = _new_lease("holdout", attempt, now)
-        # (review 16 S4): the relayed report of an earlier draw goes, under the lock, before the new lease
-        remove_relay(run / "private" / "holdout-report.json")
-        write_lease(run, path, lease)  # a new draw replaces a live one: one holdout agent is ever current
-    return {"ids": drawn, "lease": token, "task": holdout_task_text(run, token)}
+        old = read_lease(_holdout_plan_path(run))
+        attempt = old["draw"] + 1 if old is not None and isinstance(old.get("draw"), int) else 1
+        # (review 16 S4): the relayed answers of an earlier draw go, under the lock, before the new leases; so do its
+        # leases and its kept parts: a new draw replaces the whole holdout
+        _void_holdout(run)
+        prove_sha, disprove_sha = _pass_sha256(run)
+        parts = _cut(drawn)
+        plan = {"draw": attempt, "run_id": meta["run_id"], "ids": drawn, "parts": parts, "replaced": {},
+                "prove_sha256": prove_sha, "disprove_sha256": disprove_sha}
+        _write(run, _holdout_plan_path(run), RUN._dump(plan) + b"\n")
+        lines = [_part_line(run, p["part"], p["ids"], attempt, now) for p in parts]
+    return {"ids": drawn, "parts": [{**line, "task": holdout_task_text(run, line["part"], line["lease"])}
+                                    for line in lines]}
 
 
-def holdout_task_text(run, token):
-    """ (amended, review 16 S2): the holdout's whole task, from run.json's publisher, domain and run_id,
-    grade_request.claims, grade_run._blocks and gate.drawn_ids. holdout draw prints it, and the task tool returns it
-    . Raises corpus.Refused or ValueError."""
+def holdout_task_text(run, part, token):
+    """ (amended, review 16 S2): a holdout part's whole task, from run.json's publisher, domain and run_id,
+    grade_request.claims, grade_run._blocks, gate.drawn_ids and the draw's part. holdout draw and holdout replace print
+    it, and the task tool returns it. Raises corpus.Refused or ValueError."""
     run = pathlib.Path(run)
     meta = _meta(run)
     by_id = dict(R.claims(run))
@@ -1616,12 +1735,17 @@ def holdout_task_text(run, token):
     stray = [cid for cid in drawn if cid not in by_id]
     if stray:
         raise ValueError(f"checks.jsonl lists {stray[0]}, which isn't a claim")
-    return HOLDOUT_FORMAT.format(run=run.resolve(), lease=token, publisher=meta["publisher"], domain=meta["domain"],
-                                 batch=R.batch_text([(cid, by_id[cid]) for cid in drawn], RUN._blocks(run, drawn)))
+    ids = _part_ids(run, part, drawn)
+    if ids is None:
+        raise ValueError(f"{str(part)[:20]} isn't a part of this run's holdout draw: run holdout draw again")
+    return HOLDOUT_FORMAT.format(run=run.resolve(), part=part, lease=token, publisher=meta["publisher"],
+                                 domain=meta["domain"],
+                                 batch=R.batch_text([(cid, by_id[cid]) for cid in ids], RUN._blocks(run, ids)))
 
 
-def _holdout_rows(report, claim_ids, drawn):
-    """: gate.py's holdout rows, checked; the rows in holdout.jsonl's order. HOLDOUT_INVALID otherwise."""
+def _holdout_rows(report, part_ids):
+    """: gate.py's holdout rows, checked; one row for each of the part's ids, in its order, and no other.
+    HOLDOUT_INVALID otherwise. No message names an id (issue #5)."""
     def bad(detail):
         return Refusal("HOLDOUT_INVALID", detail)
     if not isinstance(report, dict) or set(report) != {"rows"} or not isinstance(report["rows"], list):
@@ -1635,10 +1759,11 @@ def _holdout_rows(report, claim_ids, drawn):
         if "prove" not in row and "disprove" not in row:  # it would compare nothing, and pass (review 15 #06)
             raise bad(f"row {n} holds neither prove nor disprove")
         cid = row.get("id")
-        if not isinstance(cid, str) or cid not in claim_ids:
-            raise bad(f"row {n}: its id isn't a claim's")
+        # trilix f86063d7 (1): a part's rows are its own ids; another part's drawn id, or a claim not drawn, is refused
+        if not isinstance(cid, str) or cid not in part_ids:
+            raise bad(f"row {n}: its id isn't one of this part's claims")
         if cid in seen:
-            raise bad(f"row {n}: {cid} is repeated")
+            raise bad(f"row {n}: an id is repeated")
         seen.add(cid)
         for which, (_field, allowed) in K.PASSES.items():
             # spec: read as: a row may leave out prove or disprove, as gate.py's format says ("a missing key
@@ -1649,12 +1774,11 @@ def _holdout_rows(report, claim_ids, drawn):
                         or not all(isinstance(g, str) and g in allowed for g in given)):
                     raise bad(f"row {n}: {which} must be a non-empty list of {', '.join(sorted(allowed))}")
         rows[cid] = {k: row[k] for k in ("id", "prove", "disprove") if k in row}
-    missing = [cid for cid in drawn if cid not in rows]
+    missing = [cid for cid in part_ids if cid not in rows]
     if missing:
         # issue #5: never the id itself: the ids stay unknown to the grader until the holdout agent has them
-        raise bad(f"a drawn id is missing ({len(missing)} of {len(drawn)} drawn ids)")
-    extra = [cid for cid in claim_ids if cid in rows and cid not in drawn]
-    return [rows[cid] for cid in drawn] + [rows[cid] for cid in extra]
+        raise bad(f"a claim of this part is missing ({len(rows)} of {len(part_ids)} answered)")
+    return [rows[cid] for cid in part_ids]
 
 
 def holdout_report(path):
@@ -1683,47 +1807,103 @@ def holdout_report(path):
     return value
 
 
-def holdout_accept(run_arg, report_path):
-    """: the relayed report, checked, as holdout.jsonl; the holdout lease removed. Issue #5: it refuses what
-    holdout draw refuses (NOT_GRADED, HOLDOUT_DONE), needs the live lease that draw wrote (NOT_DRAWN), and makes its
-    HOLDOUT_DONE and lease checks and its write under the session lock."""
-    meta = preflight(run_arg)
-    door(meta, "holdout accept")
-    run = pathlib.Path(run_arg)
-    # issue #5: as holdout draw's, so the drawn ids are never checked (or learned) before both passes are written
-    missing = [f for f in ("prove.jsonl", "disprove.jsonl") if not (run / f).is_file()]
-    if missing:
-        raise Refusal("NOT_GRADED", f"the holdout is accepted only after both passes are written (grade finish); "
-                                    f"missing {', '.join(missing)}")
-    if (run / "holdout.jsonl").exists():
-        # spec: read as: accept refuses HOLDOUT_DONE too, as draw does, so holdout.jsonl is never replaced
-        # (: "editing the holdout to agree defeats it"); checked again under the lock below
-        raise Refusal("HOLDOUT_DONE", "holdout.jsonl exists: this run's holdout is done")
-    path = holdout_lease_path(run)
+STALE = ("prove.jsonl or disprove.jsonl changed since the holdout draw, or a kept part isn't this draw's: run holdout "
+         "draw again")
+
+
+def _bound(kept, plan, part, ids):
+    """Whether a kept part is this draw's: its run, draw, part and ids, and the pass files' sha256 at the draw."""
+    return (isinstance(kept, dict) and kept.get("run_id") == plan.get("run_id") and kept.get("draw") == plan["draw"]
+            and kept.get("part") == part and kept.get("ids") == ids
+            and kept.get("prove_sha256") == plan.get("prove_sha256")
+            and kept.get("disprove_sha256") == plan.get("disprove_sha256") and isinstance(kept.get("rows"), list))
+
+
+def holdout_accept(run_arg, part, report_path):
+    """: one part's relayed report, checked, kept; the accept that keeps the last part writes holdout.jsonl. Issue #5:
+    it refuses what holdout draw refuses (NOT_GRADED, HOLDOUT_DONE), needs the part's live lease (NOT_DRAWN), and makes
+    its checks and its writes under the session lock."""
+    meta, run = _holdout_inputs(run_arg, "holdout accept")
     report = holdout_report(report_path)
     try:
-        claim_ids = [cid for cid, _ in R.claims(run)]
+        R.claims(run)
     except C.Refused as refused:
         raise _from_corpus(refused) from None
-    try:
-        drawn = K.drawn_ids(run, K.DRAW_N, meta["run_id"])
-    except (OSError, ValueError, KeyError, TypeError):
-        raise Refusal("INPUT_INVALID", "checks.jsonl can't be read for the draw") from None
-    # issue #5: a draw's lease is what makes the drawn ids the holdout agent's: no live lease, no accept, and so no
-    # refusal from here on that says anything about the ids (_holdout_rows is the first that could)
-    if not live(read_lease(path), _now()):
-        raise Refusal("NOT_DRAWN", "no live holdout lease: run holdout draw first")
-    rows = _holdout_rows(report, claim_ids, drawn)
+    drawn = _drawn(run, meta)
+
+    def kept_already(ids):
+        if ids is not None and os.path.lexists(_kept_path(run, part)):
+            raise Refusal("PART_KEPT", f"{part}'s answer is kept: a kept part is never answered again")
+
+    def drawn_for_this(ids):
+        # issue #5: a draw's lease is what makes the ids the part's agent's: no live lease, no accept, and so no
+        # refusal from here on that says anything about the ids (_holdout_rows is the first that could)
+        if ids is None or not live(read_lease(holdout_lease_path(run, part)), _now()):
+            raise Refusal("NOT_DRAWN", "no live lease for this holdout part: run holdout draw first")
+    ids = _part_ids(run, part, drawn)
+    kept_already(ids)
+    drawn_for_this(ids)
+    rows = _holdout_rows(report, ids)
     with T._held(run, "session"):
-        # issue #5: the check and the write are one step: two accepts can't both pass the check
+        # issue #5: the checks and the writes are one step: two accepts can't both write holdout.jsonl
         if (run / "holdout.jsonl").exists():
             raise Refusal("HOLDOUT_DONE", "holdout.jsonl exists: this run's holdout is done")
-        if not live(read_lease(path), _now()):
-            raise Refusal("NOT_DRAWN", "no live holdout lease: run holdout draw first")
-        _write(run, run / "holdout.jsonl", "".join(json.dumps(r) + "\n" for r in rows).encode("utf-8"))
-        if path.exists():
-            path.unlink()
-    return {"rows": len(rows)}
+        if _part_ids(run, part, drawn) != ids:
+            raise Refusal("NOT_DRAWN", "no live lease for this holdout part: run holdout draw first")
+        kept_already(ids)
+        drawn_for_this(ids)
+        plan = _read_plan(run)
+        # trilix f86063d7 (2): the answers are of the passes as they were drawn
+        if _pass_sha256(run) != (plan.get("prove_sha256"), plan.get("disprove_sha256")):
+            raise Refusal("HOLDOUT_STALE", STALE)
+        parts = _live_parts(plan)
+        others = [(p, pids) for p, pids in parts if p != part]
+        kept = {p: read_lease(_kept_path(run, p)) for p, _ in others if os.path.lexists(_kept_path(run, p))}
+        whole = None
+        if len(kept) == len(others):  # this is the last part: every other one's rows, as kept, bound to this draw
+            if not all(_bound(kept[p], plan, p, pids) for p, pids in others):
+                raise Refusal("HOLDOUT_STALE", STALE)
+            by_id = {r["id"]: r for p, _ in others for r in kept[p]["rows"] if isinstance(r, dict)}
+            by_id.update({r["id"]: r for r in rows})
+            whole = [by_id[cid] for cid in plan["ids"]]
+        _write(run, _kept_path(run, part), RUN._dump({"run_id": plan.get("run_id"), "draw": plan["draw"], "part": part,
+                                                       "ids": ids, "prove_sha256": plan.get("prove_sha256"),
+                                                       "disprove_sha256": plan.get("disprove_sha256"),
+                                                       "rows": rows}) + b"\n")
+        lease = holdout_lease_path(run, part)
+        if lease.exists():
+            lease.unlink()
+        if whole is None:
+            return {"kept": part, "parts_left": len(others) - len(kept)}
+        _write(run, run / "holdout.jsonl", "".join(json.dumps(r) + "\n" for r in whole).encode("utf-8"))
+    return {"rows": len(whole)}
+
+
+def holdout_replace(run_arg, part):
+    """A part that gave no valid answer, replaced once by one part per claim (h3 -> h3.1, h3.2), each on a new lease
+    with its agent's task; the part's own lease is void (trilix f86063d7 (c)). A part of one claim is never replaced:
+    PART_SINGLE, and the holdout step stops there."""
+    meta, run = _holdout_inputs(run_arg, "holdout replace")
+    drawn = _drawn(run, meta)
+    with T._held(run, "session"):
+        ids = _part_ids(run, part, drawn)
+        if ids is None:
+            raise Refusal("NOT_DRAWN", "no such part in this run's holdout draw: run holdout draw first")
+        if os.path.lexists(_kept_path(run, part)):
+            raise Refusal("PART_KEPT", f"{part}'s answer is kept: a kept part is never replaced")
+        if len(ids) < 2:
+            raise Refusal("PART_SINGLE", f"{part} holds one claim: a part of one claim is never replaced")
+        plan = _read_plan(run)
+        plan["replaced"][part] = True
+        _write(run, _holdout_plan_path(run), RUN._dump(plan) + b"\n")
+        lease = holdout_lease_path(run, part)
+        if lease.exists():
+            lease.unlink()
+        remove_relay(run / "private" / _relay_name(part))
+        now = _now()
+        lines = [_part_line(run, single, sids, plan["draw"], now) for single, sids in _live_parts(plan)
+                 if single.startswith(f"{part}.")]
+    return {"parts": [{**line, "task": holdout_task_text(run, line["part"], line["lease"])} for line in lines]}
 
 
 # the plugin's commands (step 3) -------------------------------------------------------------------
