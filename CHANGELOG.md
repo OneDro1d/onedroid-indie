@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The reviser is told it may give 8 references a list, and one refusal names every list over that.** A reviser that
+  kept every still-needed reference gave 10 in one row and 14 in another; `revise accept` refused at the first, and the
+  one retry, which fixed it, was refused at the second, so 11 claims were never revised. `agents/reviser.md` now says
+  each list holds 1 to 8, and the refusal names every list over 8 ("row 1 (10 refs), row 4 (14 refs): ...") so one
+  retry can fix them all. An answer is still taken whole or not at all.
+
 - **A split claim's parts keep their subject.** A part was a bare span of the claim, so "Public records can be read
   and searched on the Evidence site without an account" was checked, and sent to the witness, as "without an account"
   alone. Over 55 runs, 558 of 864 parts started after the claim's first words. The splitter now gives the claim's

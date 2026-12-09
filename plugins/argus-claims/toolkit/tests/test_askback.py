@@ -368,6 +368,37 @@ class Revise(unittest.TestCase):
         self.assertIn("dangling not", err)
         self.assertFalse((self.run / "askback" / "revised.jsonl").exists())
 
+    def test_every_refs_list_over_the_limit_is_named_in_one_refusal(self):
+        # a run whose reviser kept every still-needed reference: rows 1 and 4 held 10 and 14; the refusal named row 1
+        # only, and the one retry, which fixed row 1, was refused at row 4. Now one refusal names them all.
+        jsonl(self.run / "witness.jsonl", [witness("C-001", "CANNOT_WITNESS", "judged-silent", "r1"),
+                                           witness("C-002", "CANNOT_WITNESS", "judged-silent", "r2"),
+                                           witness("C-003", "SUPPORTED", "judged-supported", "r3")])
+        jsonl(self.run / "askback" / "breaker.jsonl", [
+            {"id": "C-001", "question": "missing", "record_id": "r1", "facts": ["a"], "not_shown": "a", "note": ""},
+            {"id": "C-002", "question": "missing", "record_id": "r2", "facts": ["b"], "not_shown": "b", "note": ""},
+            {"id": "C-003", "question": "yes", "record_id": "r3", "facts": ["c"], "not_shown": None, "note": ""}])
+        self.assertEqual(self.draw()["ids"], ["C-001", "C-002"])
+        rows = [self.row(action="evidence", refs=[REF] * 10, note="Found."),
+                self.row(id="C-002", action="evidence", refs=[REF] * 14, note="Found.")]
+        code, _out, err = self.accept(rows)
+        self.assertEqual(code, 3, err)
+        self.assertTrue(err.startswith("REVISE_INVALID: row 1 (10 refs), row 2 (14 refs): refs must be a list of 1 to 8"), err)
+        self.assertIn("keep the ones that show the missing part", err)
+        self.assertFalse((self.run / "askback" / "revised.jsonl").exists())  # all or nothing
+        # a part's list is named with its place; a list of 8 is no problem
+        self.draw()
+        split = [{"fact": "Acme builds houses (claim number 1).", "refs": [REF] * 9},
+                 {"fact": "Acme says so (claim number 1).", "refs": [REF] * 8}]
+        code, _out, err = self.accept([self.row(action="split", facts=split, note="Two."),
+                                       self.row(id="C-002", action="evidence", refs=[REF] * 9, note="Found.")])
+        self.assertEqual(code, 3, err)
+        self.assertTrue(err.startswith("REVISE_INVALID: row 1 facts[0] (9 refs), row 2 (9 refs): "), err)
+
+    def test_the_reviser_is_told_the_limit(self):
+        agent = (pathlib.Path(askback.__file__).resolve().parent.parent / "agents" / "reviser.md").read_text(encoding="utf-8")
+        self.assertIn(f"holds 1 to {askback.MAX_REFS} references: keep the ones that show the missing part", agent)
+
     def test_r5_a_reviser_fact_with_an_ordinal_holds_it(self):
         self.set_claim("Acme won the 1st prize and the 2nd prize.")
         self.draw()

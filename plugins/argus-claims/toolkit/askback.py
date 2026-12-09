@@ -427,12 +427,35 @@ def _checked_refs(snap, refs, n, where, words):
     return [{"ref": r["ref"], "quote": r["quote"]} for r in refs]
 
 
+def _over_refs(rows):
+    """Every refs list of the report, a row's or one of its facts', that holds more than MAX_REFS references, as
+    "row 1 (10 refs)" or "row 2 facts[0] (9 refs)", in the report's order."""
+    out = []
+    for n, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            continue
+        lists = [("", row.get("refs"))]
+        if isinstance(row.get("facts"), list):
+            lists += [(f" facts[{i}]", f.get("refs")) for i, f in enumerate(row["facts"]) if isinstance(f, dict)]
+        out += [f"row {n}{where} ({len(refs)} refs)" for where, refs in lists if isinstance(refs, list) and len(refs) > MAX_REFS]
+    return out
+
+
 def revise_rows(run, value, items):
-    """The reviser's rows, checked, in the items' order. REVISE_INVALID otherwise."""
+    """The reviser's rows, checked, in the items' order. REVISE_INVALID otherwise.
+
+    All or nothing: one bad row refuses the whole report, and nothing is revised; the run's step gives the reviser one
+    retry with the refusal. So every refs list over MAX_REFS is named in one refusal, before any other check: a run
+    (a-20261209T200543) whose rows 1 and 4 both held too many references spent its one retry fixing row 1 alone. The
+    other checks still name the first bad row."""
     def bad(detail):
         return S.Refusal("REVISE_INVALID", detail)
     if not isinstance(value.get("rows"), list):
         raise bad('the report must be {"rows": [{id, action, facts, refs, wording, note}, ...]}')
+    over = _over_refs(value["rows"])
+    if over:
+        raise bad(f"{', '.join(over)}: refs must be a list of 1 to {MAX_REFS} references; keep the ones that show the "
+                  f"missing part")
     snap = G.Snapshot(run, C._rules(run))
     wanted, got = {i["id"]: i for i in items}, {}
     keys = {"id", "action", "facts", "refs", "wording", "note"}

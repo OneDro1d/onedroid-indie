@@ -1111,11 +1111,14 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
    or with none named when it found every part shown (the author then looks for why the witness could not tell)
    (`plugins/argus-claims/agents/reviser.md`, with the graders' tools). The author may add evidence for the missing part,
    split the claim into one checkable statement per claim with each part's own references, or mark it unproven. Every quote is checked
-   at its place, as the graders' are. Nothing changes what the claim says: other words are kept as a proposal for the
+   at its place, as the graders' are. Each list of references holds 1 to 8, and the reviser is told so; one bad row
+   refuses the whole answer, and the one retry gets one refusal that names every list over 8, so a retry can fix them
+   all (`askback.py:88`, `:430` to `:441`, `:455` to `:458`; test
+   `test_every_refs_list_over_the_limit_is_named_in_one_refusal`). Nothing changes what the claim says: other words are kept as a proposal for the
    person running the check and never judged in its place, and a split claim counts as shown only when the witness said
    yes to every part and the second agent broke none. A claim that 3a already split is not asked and not sent back: its
-   parts are (`askback.py:161`, `:383`). The author's own parts get the same word check as 3a (below, `askback.py:476`
-   to `:490`), and the author must keep every content word of the claim (below). The witness is then asked again of what changed
+   parts are (`askback.py:161`, `:383`). The author's own parts get the same word check as 3a (below, `askback.py:499`
+   to `:513`), and the author must keep every content word of the claim (below). The witness is then asked again of what changed
    (`internal/cli/auditrevise.go`), and the second question again of each new answer.
 5. `onedroid audit report RUN` writes `audit-report.md` and `audit-report.html` in the run folder, with every attempt of
    each claim, oldest first (`askback/history.jsonl`).
@@ -1259,7 +1262,7 @@ each point is under it.
 - **Nothing that limits the claim is dropped.** Every number, date, name, qualifier (up to, at least, at most, only,
   every, since, ...), negation, comparison, symbol, unit (ms, s, GB, MB, credits, tokens), time bound, fraction and hedge
   of the claim must be in the head, a part or the tail. It is one list for the splitter and for the author's split in 4b
-  (`coverage.py:33` to `:60`, `dropped` at `:352`; `split.py:145` to `:148`; `askback.py:476`). Words other than the
+  (`coverage.py:33` to `:60`, `dropped` at `:352`; `split.py:145` to `:148`; `askback.py:499`). Words other than the
   joiners (and, but, also, while, which, that, then) must be held as many times as the claim has them
   (`coverage.py:44`, `:368`).
 - **An "or" is never dropped or cut.** "Exports CSV or PDF" is one part: a split that drops the "or", ends or starts a
@@ -1286,7 +1289,7 @@ each point is under it.
   never holds "off". A word with a mark or a digit in it (a possessive, S3, v2, 99.9) is only lower-cased, so it must
   appear letter for letter, case aside. Irregular forms (ran for run) do not match, so such a split is refused and the claim stays whole
   (`coverage.py:198` for `stem`, `:232` for `STOP`, `:239` for `content_words`, `:252` for `unheld_content`;
-  `askback.py:481`).
+  `askback.py:504`).
 - **The claim's verdict is computed, never graded.** EVIDENCED only when every part is, CONTRADICTED when any is, else
   NO EVIDENCE PUBLISHED, naming the first part not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:142`;
   after the ask-back, `register.py:295`). The witness judges the parts and never the claim
