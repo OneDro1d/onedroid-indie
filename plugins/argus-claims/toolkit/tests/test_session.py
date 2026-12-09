@@ -714,6 +714,25 @@ class Hook(Base):
         self.assertOutcome(done, "SPLIT TURN_LIMIT")
         self.assertEqual(self.ledger("prove", "b002.1")["into"], ["b002.1.1", "b002.1.2"])
 
+    def test_a_clean_answer_on_the_last_turn_is_kept_and_not_split(self):
+        # The one path where a split would throw a usable answer away: a grader that hands back a VR-04-clean answer
+        # as its SESSION_TURNS-th turn. Claude Code has stopped it, so there is no follow-up to ask for, but its answer
+        # is stored as a follow-up's would be, G3 lines and all, and the unit is not halved.
+        import session
+        task = self.next()
+        self.assertEqual(task["unit"], "b001")
+        t = Transcript(task["task"])
+        for _ in range(session.SESSION_TURNS - 1):
+            t.tool_turn()
+        rows = [g3_row(i) for i in unit_ids("b001")]  # clean, but G3 fails each: no follow-up can be asked for
+        t.handback(report("b001", rows))  # turn 30
+        self.assertOutcome(self.accept(t), "ACCEPTED")
+        ledger = self.ledger("prove", "b001")
+        self.assertEqual(ledger["rows"], rows)
+        self.assertNotIn("into", ledger)
+        self.assertEqual(set(ledger["g3"]), set(unit_ids("b001")))
+        self.assertEqual(ledger["attempts"], [{"attempt": 1, "outcome": "ok"}])
+
     def test_a_split_unit_grades_each_claim_once_through_its_halves(self):
         import session
         self.stopped(session.SESSION_TURNS)  # b001, 15 claims: b001.1 (8) and b001.2 (7)
