@@ -2,6 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A script URL is not read, whichever JavaScript type its server names.** A source URL served as
+  `application/javascript` was recorded as `error:not-text`, but the same script served as `text/javascript` was read
+  as a page, so one script got two answers from a header the auditor cannot see. A script's content is not read, as a
+  page's script elements are not, and the witness fetches a URL itself, so every JavaScript and ECMAScript type is now
+  `error:not-text`. To audit a script, save it and name the file: a file source reads it as before.
+
 ## v0.6.19 (10 Dec 2026)
 
 A run whose lister leaves out an empty list of reworded claims no longer stops at listing. Linux and macOS, as before;

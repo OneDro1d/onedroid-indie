@@ -161,6 +161,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/data": (200, b'{"a": 1}', "application/json"),
             "/feed": (200, b"<rss/>", "application/rss+xml"),
             "/img": (200, b"\x89PNG....", "image/png"),
+            "/app.js": (200, b"var claim = 'fast';", "application/javascript; charset=utf-8"),
+            "/old.js": (200, b"var claim = 'fast';", "text/javascript"),
+            "/x.js": (200, b"var claim = 'fast';", "application/x-javascript"),
+            "/notes.txt": (200, b"javascript is fast", "text/plain"),
+            "/style.css": (200, b"p { color: red }", "text/css"),
             "/missing": (404, b"not here", "text/html"),
             "/private": (401, b"sign in", "text/html"),
             "/forbidden": (403, b"no", "text/html"),
@@ -288,6 +293,18 @@ class Fetching(Fixture):
         self.fetch("https://a.example/img")
         self.assertEqual(self.status("https://a.example/img"), "error:not-text")
         self.assertEqual(list((self.run / "sources").glob("*img*")), [])
+
+    def test_a_script_is_not_text_whichever_type_names_it(self):
+        # text/javascript matched text/* and was read, while application/javascript was refused: one script, two answers
+        self.fetch("https://a.example/app.js", "https://a.example/old.js", "https://a.example/x.js")
+        self.assertEqual([self.status(f"https://a.example/{p}") for p in ("app.js", "old.js", "x.js")],
+                         ["error:not-text"] * 3)
+        self.assertEqual(list((self.run / "sources").glob("*js*")), [])
+
+    def test_other_text_types_are_still_read(self):
+        self.fetch("https://a.example/notes.txt", "https://a.example/style.css")
+        self.assertEqual([self.status(f"https://a.example/{p}") for p in ("notes.txt", "style.css")], [200, 200])
+        self.assertEqual(len(list((self.run / "sources").iterdir())), 2)
 
     def test_another_status_is_recorded_with_its_body_hash_not_snapshotted(self):
         self.fetch("https://a.example/missing")
