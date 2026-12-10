@@ -134,5 +134,39 @@ class Assemble(unittest.TestCase):
         self.assertEqual([r["reason"] for r in out["rejects"]], ["bad-kind", "bad-checkability"])
 
 
+class PinnedSpans(unittest.TestCase):
+    def test_the_quoted_words_at_the_end_of_a_question(self):
+        self.assertEqual(LI.pinned_spans([
+            'What does it say ("We test every build.")?', 'No pin here?', 'Spaces ( "x" )?', 'Twice ("A")?',
+            'Again ("A")', 'Mid ("not at the end") of it?', 7, None, 'Backticks ("run `x --y`.") ?']),
+            ["We test every build.", "A", "run `x --y`."])
+        self.assertEqual(LI.pinned_spans(None), [])
+
+    def test_numbered_pins_and_the_ones_on_no_page(self):
+        qs = ['No pin?', 'One ("We test every build.")?', 'Gone ("We test no build.")?', 'Dup ("We test every build.")?']
+        self.assertEqual(LI.pinned_questions(qs), [(2, "We test every build."), (3, "We test no build.")])
+        self.assertEqual(LI.pins_not_on_a_page(qs, sources()), [(3, "We test no build.")])
+        self.assertEqual(LI.pins_not_on_a_page(['No pin?'], sources()), [])
+
+    def test_the_added_kind_is_a_graded_fact_kind(self):
+        self.assertIn(LI.PIN_KIND, LI.FACT_KINDS)
+        self.assertTrue(LI._kind_fits(LI.PIN_KIND, LI.PIN_CHECKABILITY))
+        self.assertNotEqual(LI.PIN_CHECKABILITY, "N")
+
+    def test_a_pin_is_listed_as_its_own_claim_beside_a_longer_one_that_holds_it(self):
+        out = LI.assemble([], sources(), {"new": [
+            {"text": "Runs are sealed before they start.", "kind": "process", "checkability": "A"}]}, 0,
+            pinned=["sealed before they start", "We test every build.", "Runs are sealed before they start."])
+        texts = [c["claim"] for c in out["claims"]]
+        self.assertEqual(sorted(texts), sorted(["Runs are sealed before they start.", "sealed before they start",
+                                                "We test every build."]))
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_pin_not_on_any_page_is_rejected_never_listed(self):
+        out = LI.assemble([], sources(), {}, 0, pinned=["We test no build."])
+        self.assertEqual(out["claims"], [])
+        self.assertEqual(out["rejects"], [{"proposed_text": "We test no build.", "reason": "not-verbatim"}])
+
+
 if __name__ == "__main__":
     unittest.main()

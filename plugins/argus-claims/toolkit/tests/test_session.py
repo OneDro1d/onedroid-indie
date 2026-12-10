@@ -1487,6 +1487,93 @@ class ListNext(ListBase):
         self.assertEqual(sources[0], {"url": "https://acme.example/"})
 
 
+class PinnedSpans(ListBase):
+    """A question ending ("<exact words>") pins those words: list accept lists each one that is word for word on a page,
+    whatever the lister proposed, on a long one-shard page too (D52, 10 Dec 2026: the lister skipped 9 of 11 named spans
+    of a 26 KB README in run a-20261210T165500-indie-readme-pub)."""
+    SPANS = ["With Go 1.24 or newer:", "brew install --cask OneDro1d/tap/onedroid",
+             "Indie checks each claim against the session record",
+             "Before you delete or move the binary, run `onedroid uninstall --claude`."]
+
+    def long_page(self):
+        filler = "".join(f"Paragraph {n} says something about the product, in words that fill the page.\n"
+                         for n in range(330))
+        return ("# Indie\n" + filler + "With Go 1.24 or newer:\n\n    go install example.com/indie@latest\n\n"
+                "    brew install --cask OneDro1d/tap/onedroid\n\n" + filler +
+                "At the end of every turn, Indie checks each claim against the\nsession record. You see one line.\n\n"
+                "> **Before you delete or move the binary, run `onedroid uninstall --claude`.** The prompt stays.\n"
+                ).encode()
+
+    def pinned_run(self, questions):
+        run = self.listed_run(previous="none", pages=[("https://acme.example/", "home.md", self.long_page())])
+        write_json(self.root / f"{run.name}.onedroid.json", {"public": False, "max": 4, "importance": "medium",
+                                                             "questions": questions})
+        plan = self.list_next(run)
+        self.assertEqual(len(plan), 1)  # one shard: the page is under SHARD_CHARS
+        return run
+
+    def test_every_pinned_span_is_listed_on_a_long_page_though_the_lister_proposed_none(self):
+        self.assertGreater(len(self.long_page()), 26000)
+        run = self.pinned_run([f'What does it say ("{s}")?' for s in self.SPANS])
+        code, out, err = self.accept_list(run, {"s001": {"new": [], "reworded": []}})
+        self.assertEqual(code, 0, err)
+        claims = [json.loads(x) for x in (run / "claims.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(sorted(c["claim"] for c in claims), sorted(self.SPANS))
+        for c in claims:
+            self.assertEqual((c["kind"], c["checkability"], c["status"]), ("process", "A", "new"))
+            self.assertTrue(c["sources"])
+        self.assertEqual(json.loads(out)["rejects"], 0)
+
+    def test_a_pin_the_lister_also_proposed_is_listed_once_with_the_listers_kind(self):
+        run = self.pinned_run(['Go ("With Go 1.24 or newer:")?', 'A question with no pin?'])
+        code, out, err = self.accept_list(run, {"s001": {"new": [
+            {"text": "With Go 1.24 or newer:", "kind": "status", "checkability": "A"}], "reworded": []}})
+        self.assertEqual(code, 0, err)
+        claims = [json.loads(x) for x in (run / "claims.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(c["claim"], c["kind"]) for c in claims], [("With Go 1.24 or newer:", "status")])
+        self.assertEqual(json.loads(out)["rejects"], 0)
+
+    def test_a_pin_on_no_saved_page_refuses_list_next_and_writes_nothing(self):
+        run = self.listed_run(previous="none", pages=[("https://acme.example/", "home.md", self.long_page())])
+        write_json(self.root / f"{run.name}.onedroid.json", {"public": False, "max": 4, "importance": "medium",
+                                                             "questions": ['Go ("With Go 1.24 or newer:")?',
+                                                                           'Not there ("Indie runs on the moon.")?',
+                                                                           'Nor ("Indie flies.")?']})
+        before = TC.tree(run)
+        detail = self.assertRefused(run_cli(["list", "next", run]), "PIN_NOT_ON_PAGE", run, before)
+        self.assertIn("question 2", detail)
+        self.assertIn("'Indie runs on the moon.'", detail)
+        self.assertIn("and 1 more", detail)
+        self.assertFalse((run / "claims.jsonl").exists())
+        self.assertFalse((run / "lister" / "plan.json").exists())
+
+    def test_without_pins_list_next_and_accept_are_byte_for_byte_unchanged(self):
+        """Pin-less questions, or none at all: plan.json, every lister task line and claims.jsonl are the same bytes."""
+        out = {}
+        for name, questions in (("plain", None), ("asked", ["Does it work offline?", 'Ends ("in a quote") but not?'])):
+            run = self.listed_run(name=name, previous="none",
+                                  pages=[("https://acme.example/", "home.md", self.long_page())])
+            if questions is not None:
+                write_json(self.root / f"{name}.onedroid.json", {"public": False, "max": 4, "importance": "medium",
+                                                                  "questions": questions})
+            code, lines, err = run_cli(["list", "next", run])
+            self.assertEqual(code, 0, err)
+            code, _o, err = self.accept_list(run, {"s001": {"new": [
+                {"text": "With Go 1.24 or newer:", "kind": "status", "checkability": "A"}], "reworded": []}})
+            self.assertEqual(code, 0, err)
+            out[name] = ((run / "lister" / "plan.json").read_text(encoding="utf-8").replace(name, "RUN"),
+                         lines.replace(str(run.resolve()), "RUN").replace(name, "RUN"),
+                         (run / "claims.jsonl").read_bytes())
+        self.assertEqual(out["plain"], out["asked"])
+
+    def test_without_questions_nothing_is_added(self):
+        run = self.listed_run(previous="none", pages=[("https://acme.example/", "home.md", self.long_page())])
+        self.list_next(run)
+        code, out, err = self.accept_list(run, {"s001": {"new": [], "reworded": []}})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["claims"], 0)
+
+
 class ListAccept(ListBase):
     def proposals(self):
         return {"s001": {"new": [{"text": "Plans start at 10 dollars a month.", "kind": "number", "checkability": "A"},
