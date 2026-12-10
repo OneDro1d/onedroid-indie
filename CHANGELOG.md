@@ -12,7 +12,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **Evidence a claim's author adds reaches the judge.** A judgement is sent with at most 5 evidence items, taken in the
   order of the claim's references, and the references an author added at ask-back were put last. A claim whose
   references already filled the 5 items (9 references on 5 saved pages, in a real run) was judged again with nothing
-  new, and the earlier answer was kept in silence. The added references now go first. When they still change nothing
+  new, and the earlier answer was kept in silence. The added references now go first, and of them those on a page not
+  sent before go before those that cite a sent page again, so a new page is not cut by pages re-cited. When they still change nothing
   the judge is sent (they cite a page already sent whole), the earlier answer stands and the witness step says so, with
   what became of each added reference.
 

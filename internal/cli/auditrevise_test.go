@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,48 +88,118 @@ func TestAddedEvidenceAsksTheClaimAgain(t *testing.T) {
 	}
 }
 
+// awRepoRefs writes repo/<name>.md for each name, gives C-001 the refs of the first earlier of them as its prove refs, and
+// returns every name's ref.
+func awRepoRefs(t *testing.T, e *awEnv, names []string, earlier int) []string {
+	t.Helper()
+	var refs []string
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(e.run, "repo", name+".md"), []byte("file "+name+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, `{"ref":"repo/`+name+`.md#L1","quote":"file `+name+`"}`)
+	}
+	prove := `{"id":"C-001","evidence":"artefact","refs":[` + strings.Join(refs[:earlier], ",") + `],"note":"The files."}` + "\n" +
+		`{"id":"C-002","evidence":"restated","refs":[],"note":"Only the page itself says so."}` + "\n" +
+		`{"id":"C-003","evidence":"none","refs":[],"note":"Nothing backs it."}` + "\n"
+	if err := os.WriteFile(filepath.Join(e.run, "prove.jsonl"), []byte(prove), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return refs
+}
+
+// awReviseJudged runs the witness step, has C-001's author add refs, runs it again, and returns the evidence names of the
+// judgement sent again (fatal when it is not sent again).
+func awReviseJudged(t *testing.T, f *awFake, e *awEnv, added []string) []string {
+	t.Helper()
+	var names []string
+	for _, ev := range awReviseJudgedEvidence(t, f, e, added) {
+		names = append(names, ev.Name)
+	}
+	return names
+}
+
+// awReviseJudgedEvidence is awReviseJudged, with the evidence items of the judgement sent again.
+func awReviseJudgedEvidence(t *testing.T, f *awFake, e *awEnv, added []string) []awEv {
+	t.Helper()
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	before := len(f.checksOf("judge.supports"))
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[`+strings.Join(added, ",")+`],"wording":null,"note":"More.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if after := len(f.checksOf("judge.supports")); after != before+1 {
+		t.Fatalf("judge.supports calls: %d before, %d after; want one more for C-001, with what was added\n%s", before, after, e.stdout.String())
+	}
+	return f.checksOf("judge.supports")[before].Evidence
+}
+
 // A judgement goes with at most auditMaxItems items, in the order of the refs. The references an author adds go first: added
 // at the end, a claim whose refs already filled the items was judged again with nothing new, and the earlier answer reused
 // (a real run: 9 refs on 5 saved pages; trilix, 10 Dec 2026).
 func TestAddedEvidenceIsSentWhenTheRefsFillTheItems(t *testing.T) {
 	f := &awFake{byEvidence: true}
 	e := awStart(t, f, true, true)
-	var refs []string
-	for _, name := range []string{"a", "b", "c", "d", "e", "f"} {
-		if err := os.WriteFile(filepath.Join(e.run, "repo", name+".md"), []byte("file "+name+"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		refs = append(refs, `{"ref":"repo/`+name+`.md#L1","quote":"file `+name+`"}`)
-	}
-	prove := `{"id":"C-001","evidence":"artefact","refs":[` + strings.Join(refs[:auditMaxItems], ",") + `],"note":"Five files."}` + "\n" +
-		`{"id":"C-002","evidence":"restated","refs":[],"note":"Only the page itself says so."}` + "\n" +
-		`{"id":"C-003","evidence":"none","refs":[],"note":"Nothing backs it."}` + "\n"
-	if err := os.WriteFile(filepath.Join(e.run, "prove.jsonl"), []byte(prove), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if code := e.witness(t); code != 0 {
-		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
-	}
-	before := len(f.checksOf("judge.supports"))
-	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[`+refs[5]+`],"wording":null,"note":"File f.","missing":"x","at":"t"}`+"\n")
-	if code := e.witness(t); code != 0 {
-		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
-	}
-	if after := len(f.checksOf("judge.supports")); after != before+1 {
-		t.Fatalf("judge.supports calls: %d before, %d after; want one more for C-001, with the added file\n%s", before, after, e.stdout.String())
-	}
-	last := f.checksOf("judge.supports")[before]
-	var names []string
-	for _, ev := range last.Evidence {
-		names = append(names, ev.Name)
-	}
+	refs := awRepoRefs(t, e, []string{"a", "b", "c", "d", "e", "f"}, auditMaxItems)
+	names := awReviseJudged(t, f, e, refs[5:])
 	if len(names) != auditMaxItems || names[0] != "repo/f.md:1-1" {
 		t.Errorf("C-001 was sent with %v; want %d items, the added file first", names, auditMaxItems)
 	}
 }
 
+// An author who cites again the places already sent and adds a new one: the new one goes before the ones cited again, so
+// the items they fill do not cut it (trilix, 10 Dec 2026).
+func TestANewPlaceAddedWithTheSentOnesCitedAgainIsSent(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	refs := awRepoRefs(t, e, []string{"a", "b", "c", "d", "e", "f"}, auditMaxItems)
+	names := awReviseJudged(t, f, e, refs)
+	if len(names) != auditMaxItems || names[0] != "repo/f.md:1-1" {
+		t.Errorf("C-001 was sent with %v; want %d items, the new file first", names, auditMaxItems)
+	}
+}
+
+// A place the earlier refs cite but the limit cut was never sent: an author who cites it again with the sent ones adds it,
+// and it goes first.
+func TestAPlaceTheLimitCutIsNotTakenAsSent(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	refs := awRepoRefs(t, e, []string{"a", "b", "c", "d", "e", "f"}, 6) // f is the sixth: cut
+	names := awReviseJudged(t, f, e, refs)
+	if len(names) != auditMaxItems || names[0] != "repo/f.md:1-1" {
+		t.Errorf("C-001 was sent with %v; want %d items, the file the limit cut before first", names, auditMaxItems)
+	}
+}
+
+// A ref the limit cuts says so, with the limit: it is never left as a bare "not sent".
+func TestARefTheLimitCutsSaysSo(t *testing.T) {
+	e := awStart(t, &awFake{}, true, true)
+	awRepoRefs(t, e, []string{"a", "b", "c", "d", "e", "f"}, 6)
+	set, err := loadAuditSettings(e.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := loadAuditRun(e.run, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noted := map[string]string{}
+	a := &witnessSession{r: run, byKey: map[string]*witnessLine{}}
+	run.judgeClaimNoting(a, run.claims[0], true, run.judgeRefs("C-001", true), noted)
+	want := "not sent: a judgement goes with at most 5 evidence items, and the refs before it filled them"
+	if got := noted["repo/f.md#L1"]; got != want {
+		t.Errorf("the sixth ref: %q, want %q (all: %v)", got, want, noted)
+	}
+	if got := noted["repo/a.md#L1"]; !strings.HasPrefix(got, "sent as repo/a.md:1-1 sha256:") {
+		t.Errorf("the first ref: %q", got)
+	}
+}
+
 // An added reference on a page the judgement is already sent whole changes nothing the judge sees: the earlier answer
-// stands, nothing is paid, and the witness step says why instead of keeping it in silence.
+// stands, nothing is paid, and the witness step says why instead of keeping it in silence. A second ref on that page says
+// it went as the same observation, never "not sent".
 func TestAddedEvidenceOnAPageAlreadySentSaysWhyTheAnswerStands(t *testing.T) {
 	f := &awFake{byEvidence: true}
 	e := awStart(t, f, true, true)
@@ -135,7 +207,7 @@ func TestAddedEvidenceOnAPageAlreadySentSaysWhyTheAnswerStands(t *testing.T) {
 		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
 	}
 	before := len(f.checksOf("judge.supports"))
-	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[{"ref":"https://example.com/changelog#300","quote":"release 1.4"}],"wording":null,"note":"Same page.","missing":"x","at":"t"}`+"\n")
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[{"ref":"https://example.com/changelog#300","quote":"release 1.4"},{"ref":"https://example.com/changelog#400","quote":"release 1.4"}],"wording":null,"note":"Same page.","missing":"x","at":"t"}`+"\n")
 	if code := e.witness(t); code != 0 {
 		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
 	}
@@ -146,6 +218,99 @@ func TestAddedEvidenceOnAPageAlreadySentSaysWhyTheAnswerStands(t *testing.T) {
 	for _, want := range []string{
 		"C-001 judge.supports: the earlier answer stands: the evidence its author added changes nothing the judge is sent (",
 		"https://example.com/changelog#300: sent as observation ",
+		"https://example.com/changelog#400: sent as observation ",
+		" (its whole page, which another ref also cites)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the witness step does not say %q:\n%s", want, out)
+		}
+	}
+}
+
+// awSavedPages adds a saved web page for each name (sources/<name>.html, its corpus text of 3 lines, its row in the
+// corpus index at https://example.org/<name>), gives C-001 a ref to line 1 of the first earlier of them, and returns each
+// page's address.
+func awSavedPages(t *testing.T, e *awEnv, names []string, earlier int) []string {
+	t.Helper()
+	var rows []auditIndexRow
+	b, err := os.ReadFile(filepath.Join(e.run, "corpus", "index.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &rows); err != nil {
+		t.Fatal(err)
+	}
+	var urls, refs []string
+	for _, name := range names {
+		u := "https://example.org/" + name
+		text := "page " + name + " line 1\npage " + name + " line 2\npage " + name + " line 3\n"
+		for _, w := range []struct{ dir, file, body string }{{"sources", name + ".html", "<p>" + text + "</p>"}, {"corpus", name + ".html.txt", text}} {
+			if err := os.WriteFile(filepath.Join(e.run, w.dir, w.file), []byte(w.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows = append(rows, auditIndexRow{File: name + ".html", URL: &u})
+		urls = append(urls, u)
+		refs = append(refs, awPageRef(name, 1))
+	}
+	b, _ = json.Marshal(rows)
+	if err := os.WriteFile(filepath.Join(e.run, "corpus", "index.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prove := `{"id":"C-001","evidence":"artefact","refs":[` + strings.Join(refs[:earlier], ",") + `],"note":"The pages."}` + "\n" +
+		`{"id":"C-002","evidence":"restated","refs":[],"note":"Only the page itself says so."}` + "\n" +
+		`{"id":"C-003","evidence":"none","refs":[],"note":"Nothing backs it."}` + "\n"
+	if err := os.WriteFile(filepath.Join(e.run, "prove.jsonl"), []byte(prove), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return urls
+}
+
+func awPageRef(name string, line int) string {
+	return fmt.Sprintf(`{"ref":"sources/%s.html#L%d","quote":"page %s line %d"}`, name, line, name, line)
+}
+
+// The shape of a real run (C-025: every ref on a saved page): the author cites other lines of the 5 saved pages already
+// sent, and a line of a 6th. A saved page is one place, by its address, whatever line is cited, so the lines re-cited are
+// not new and the 6th page goes first (trilix, 10 Dec 2026: keyed by the ref, each re-cited line counted as new and cut
+// the 6th page again).
+func TestANewSavedPageAddedWithTheSentOnesCitedAgainIsSent(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	names := []string{"pa", "pb", "pc", "pd", "pe", "pf"}
+	urls := awSavedPages(t, e, names, auditMaxItems)
+	var added []string
+	for _, name := range names[:auditMaxItems] {
+		added = append(added, awPageRef(name, 2))
+	}
+	added = append(added, awPageRef("pf", 1))
+	f2 := awReviseJudgedEvidence(t, f, e, added)
+	var ids []string
+	for _, ev := range f2 {
+		ids = append(ids, ev.ID)
+	}
+	if len(ids) != auditMaxItems || ids[0] != f.obs(urls[5]) {
+		t.Errorf("C-001 was sent with observations %v; want %d, the 6th page's (%s) first", ids, auditMaxItems, f.obs(urls[5]))
+	}
+}
+
+// Two added lines of one saved page that was already sent: the first goes as its observation, and the second says it went
+// as that same observation, the whole page, never "not sent".
+func TestASecondAddedLineOfASentSavedPageSaysItWentWhole(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	urls := awSavedPages(t, e, []string{"pa", "pb"}, 2)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[`+awPageRef("pa", 2)+`,`+awPageRef("pa", 3)+`],"wording":null,"note":"Same page.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	out := e.stdout.String()
+	for _, want := range []string{
+		"sources/pa.html#L2: sent as observation " + f.obs(urls[0]) + ";",
+		"sources/pa.html#L3: sent as observation " + f.obs(urls[0]) + " (its whole page, which another ref also cites)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the witness step does not say %q:\n%s", want, out)
