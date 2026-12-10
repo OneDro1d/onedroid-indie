@@ -52,7 +52,7 @@ func acStart(t *testing.T, python, claude string, claudeExit int) *acEnv {
 	if claude != "" {
 		fakeScript(t, e.bin, "claude", `for a in "$@"; do printf '%s\n' "$a"; done > "`+e.args+`"
 pwd > "`+e.args+`.pwd"
-printf '%s\n' "ARGUS_CLAIMS_RUNS_ROOT=$ARGUS_CLAIMS_RUNS_ROOT" "ARGUS_CLAIMS_SOURCES=$ARGUS_CLAIMS_SOURCES" > "`+e.args+`.env"
+printf '%s\n' "ARGUS_CLAIMS_RUNS_ROOT=$ARGUS_CLAIMS_RUNS_ROOT" "ARGUS_CLAIMS_SOURCES=$ARGUS_CLAIMS_SOURCES" "CLAUDE_CODE_EFFORT_LEVEL=$CLAUDE_CODE_EFFORT_LEVEL" > "`+e.args+`.env"
 if [ -z "$FAKE_CLAUDE_NO_REPORT" ]; then
   eval "last=\${$#}"
   set -- $last

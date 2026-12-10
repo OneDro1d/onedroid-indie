@@ -35,6 +35,47 @@ func (e *acEnv) wantEffort(t *testing.T, effort string) {
 			t.Errorf("%s does not run at effort %s:\n%s", filepath.Base(p), effort, b[:min(len(b), 300)])
 		}
 	}
+	if got := e.claudeEnv(t)["CLAUDE_CODE_EFFORT_LEVEL"]; got != effort {
+		t.Errorf("claude's CLAUDE_CODE_EFFORT_LEVEL = %q, want %q", got, effort)
+	}
+}
+
+// Claude Code ranks CLAUDE_CODE_EFFORT_LEVEL above --effort and above an agent's effort line, so a value the machine
+// exported must not reach claude: the run's effort replaces it, on a start and on a resume.
+func TestAuditEffortOutranksTheMachinesEffortVariable(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_EFFORT_LEVEL", "high")
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, out, errs := audit(t, "", "https://example.com/", "--run", "r1"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	e.wantEffort(t, "low")
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	if err := os.WriteFile(filepath.Join(runs, "r1", "run.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := audit(t, "", "resume", "r1"); code != 0 {
+		t.Fatalf("resume: %d\n%s\n%s", code, out, errs)
+	}
+	e.wantEffort(t, "low")
+	if code, out, errs := audit(t, "", "resume", "r1", "--effort", "medium"); code != 0 {
+		t.Fatalf("resume --effort medium: %d\n%s\n%s", code, out, errs)
+	}
+	e.wantEffort(t, "medium")
+}
+
+// The environment holds the variable exactly once, so which copy claude reads never depends on its lookup.
+func TestAuditEnvHoldsTheRunsEffortExactlyOnce(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_EFFORT_LEVEL", "high")
+	var got []string
+	for _, kv := range auditEnv(t.TempDir(), "r1", "low") {
+		if strings.HasPrefix(kv, "CLAUDE_CODE_EFFORT_LEVEL=") {
+			got = append(got, kv)
+		}
+	}
+	if !slices.Equal(got, []string{"CLAUDE_CODE_EFFORT_LEVEL=low"}) {
+		t.Fatalf("CLAUDE_CODE_EFFORT_LEVEL entries: %q", got)
+	}
 }
 
 // Grading and audits run at low effort unless told otherwise (Michal, 10 Dec 2026): the session claude gets --effort low,

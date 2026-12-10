@@ -9,7 +9,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   does every agent it launches: an agent's own effort line wins over the session's, and the published agents say
   `high`, so the run's copy of the plugin carries the chosen effort in each agent's file, one folder per effort. The
   run records its effort, and a resume keeps it unless told otherwise. Before this a check ran the session at the
-  machine's default and every agent at high.
+  machine's default and every agent at high. The claude process also gets `CLAUDE_CODE_EFFORT_LEVEL` set to the run's
+  effort, because Claude Code ranks that variable above both: a value you exported no longer decides the level. An
+  organisation's effort cap still applies.
 
 ## v0.6.20 (10 Dec 2026)
 

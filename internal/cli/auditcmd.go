@@ -384,7 +384,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	fmt.Fprintf(stdout, "onedroid audit: run %s (%s), records %s. Starting Claude Code with the argus-claims plugin.\n",
 		id, what, map[bool]string{true: "public", false: "private"}[settings.isPublic()])
 	cmd := exec.Command(claude, clArgs...)
-	cmd.Env = auditEnv(runs, id)
+	cmd.Env = auditEnv(runs, id, *effort)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	before := auditReportNow(filepath.Join(runs, id))
 	if err := cmd.Run(); err != nil {
@@ -536,7 +536,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	prompt := strings.Join([]string{"/argus-claims:run", "resume", id, "none"}, " ")
 	fmt.Fprintf(stdout, "onedroid audit: resuming run %s. Starting Claude Code with the argus-claims plugin.\n", id)
 	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, id, prompt, effort, *printMode)...)
-	cmd.Env = auditEnv(runs, id)
+	cmd.Env = auditEnv(runs, id, effort)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	before := auditReportNow(filepath.Join(runs, id))
 	if err := cmd.Run(); err != nil {
@@ -564,14 +564,20 @@ func claudeArgs(pluginDir, runs, id, domain, publisher, sources, effort string, 
 // launcher rule starts runs there. Any value the machine already had for them is replaced.
 //   - ARGUS_CLAIMS_RUNS_ROOT: the runs folder; the toolkit takes only its direct children as run folders.
 //   - ARGUS_CLAIMS_SOURCES: the sources file written above; a file source is read only if that file lists it.
-func auditEnv(runs, id string) []string {
+//
+// It also sets CLAUDE_CODE_EFFORT_LEVEL to the run's effort. Claude Code ranks that variable above both --effort and an
+// agent's own effort line, so a value the machine exported (say high) would otherwise run the session and every agent at
+// it while the run records another.
+func auditEnv(runs, id, effort string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "ARGUS_CLAIMS_RUNS_ROOT=") && !strings.HasPrefix(kv, "ARGUS_CLAIMS_SOURCES=") {
+		if !strings.HasPrefix(kv, "ARGUS_CLAIMS_RUNS_ROOT=") && !strings.HasPrefix(kv, "ARGUS_CLAIMS_SOURCES=") &&
+			!strings.HasPrefix(kv, "CLAUDE_CODE_EFFORT_LEVEL=") {
 			env = append(env, kv)
 		}
 	}
-	return append(env, "ARGUS_CLAIMS_RUNS_ROOT="+runs, "ARGUS_CLAIMS_SOURCES="+filepath.Join(runs, id+".sources.json"))
+	return append(env, "ARGUS_CLAIMS_RUNS_ROOT="+runs, "ARGUS_CLAIMS_SOURCES="+filepath.Join(runs, id+".sources.json"),
+		"CLAUDE_CODE_EFFORT_LEVEL="+effort)
 }
 
 // claudeCommand is Claude Code's command line for one prompt to the run skill. The tools come one to an argument and the
