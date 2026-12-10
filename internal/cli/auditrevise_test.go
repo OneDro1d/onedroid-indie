@@ -318,6 +318,123 @@ func TestASecondAddedLineOfASentSavedPageSaysItWentWhole(t *testing.T) {
 	}
 }
 
+// Why the earlier answer stands is kept on the judgement's line in witness.jsonl and shown in the report, which is what a
+// publisher reads; it goes when the revision does (trilix, 10 Dec 2026).
+func TestWhyTheAnswerStandsIsInTheReport(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[{"ref":"https://example.com/changelog#300","quote":"release 1.4"}],"wording":null,"note":"Same page.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	l := lineFor(e.lines(t), "C-001", "judge.supports", 0)
+	if l == nil || !strings.HasPrefix(l.Stands, "https://example.com/changelog#300: sent as observation ") {
+		t.Fatalf("C-001's judgement line in witness.jsonl: %+v", l)
+	}
+	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
+		t.Fatalf("report exit %d %s", code, e.stderr.String())
+	}
+	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
+	want := "Its author added evidence, but it changes nothing the judge is sent, so the earlier answer stands: https://example.com/changelog#300: sent as observation "
+	if !strings.Contains(md, want) {
+		t.Errorf("the report lacks %q:\n%s", want, md)
+	}
+	if err := os.Remove(filepath.Join(e.run, "askback", "revised.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if l := lineFor(e.lines(t), "C-001", "judge.supports", 0); l == nil || l.Stands != "" {
+		t.Errorf("with the revision gone, the line still says why it stands: %+v", l)
+	}
+}
+
+// The answer stands only when the evidence with the added refs is what it would be without them. An answer judged on what
+// the author added is that evidence's own answer: a rerun with nothing changed, or the same refs added again after being
+// taken back, reuses it and never says the added refs change nothing (trilix, 10 Dec 2026: compared with the last run,
+// every rerun after a revision that changed the evidence said so, and the report printed it).
+func TestAnAnswerJudgedOnTheAddedRefsNeverSaysItStands(t *testing.T) {
+	stands := func(t *testing.T, e *awEnv, when string) {
+		t.Helper()
+		if strings.Contains(e.stdout.String(), "the earlier answer stands") {
+			t.Errorf("%s: the witness step says the answer stands:\n%s", when, e.stdout.String())
+		}
+		if l := lineFor(e.lines(t), "C-001", "judge.supports", 0); l == nil || l.Stands != "" {
+			t.Errorf("%s: C-001's judgement line: %+v", when, l)
+		}
+	}
+	setup := func(t *testing.T) (*awFake, *awEnv) {
+		f := &awFake{byEvidence: true}
+		e := awStart(t, f, true, true)
+		refs := awRepoRefs(t, e, []string{"a", "b", "c"}, 2)
+		awReviseJudged(t, f, e, refs[2:]) // judged again, with c
+		stands(t, e, "the revision")
+		return f, e
+	}
+	t.Run("a rerun with nothing changed", func(t *testing.T) {
+		f, e := setup(t)
+		before := len(f.checksOf("judge.supports"))
+		if code := e.witness(t); code != 0 {
+			t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+		}
+		if after := len(f.checksOf("judge.supports")); after != before {
+			t.Errorf("judge.supports calls: %d before, %d after the rerun", before, after)
+		}
+		stands(t, e, "the rerun")
+	})
+	t.Run("the refs taken back and added again", func(t *testing.T) {
+		_, e := setup(t)
+		revised := readFile(t, filepath.Join(e.run, "askback", "revised.jsonl"))
+		if err := os.Remove(filepath.Join(e.run, "askback", "revised.jsonl")); err != nil {
+			t.Fatal(err)
+		}
+		if code := e.witness(t); code != 0 {
+			t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+		}
+		writeAskback(t, e.run, "revised.jsonl", revised)
+		if code := e.witness(t); code != 0 {
+			t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+		}
+		stands(t, e, "added again")
+		if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
+			t.Fatalf("report exit %d %s", code, e.stderr.String())
+		}
+		if md := readFile(t, filepath.Join(e.run, "audit-report.md")); strings.Contains(md, "so the earlier answer stands") {
+			t.Errorf("the report says the answer stands:\n%s", md)
+		}
+	})
+}
+
+// An author who cites again, word for word, a ref the claim already had adds nothing: the answer stands, and says so. The
+// claim without the added refs is its refs before the revision, never its refs less the added ones, which would drop that
+// ref from the comparison and hide why the answer stands (trilix, 10 Dec 2026).
+func TestAnAddedRefTheClaimAlreadyHadLeavesTheAnswerStanding(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	refs := awRepoRefs(t, e, []string{"a", "b", "c"}, 3)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	before := len(f.checksOf("judge.supports"))
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[`+refs[0]+`],"wording":null,"note":"The same.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if after := len(f.checksOf("judge.supports")); after != before {
+		t.Errorf("judge.supports calls: %d before, %d after; nothing new is sent", before, after)
+	}
+	if want := "C-001 judge.supports: the earlier answer stands: the evidence its author added changes nothing the judge is sent (repo/a.md#L1: sent as repo/a.md:1-1 sha256:"; !strings.Contains(e.stdout.String(), want) {
+		t.Errorf("the witness step does not say %q:\n%s", want, e.stdout.String())
+	}
+	if l := lineFor(e.lines(t), "C-001", "judge.supports", 0); l == nil || !strings.HasPrefix(l.Stands, "repo/a.md#L1: sent as repo/a.md:1-1 sha256:") {
+		t.Errorf("C-001's judgement line: %+v", l)
+	}
+}
+
 // A proposal and an unproven mark change nothing the witness is asked.
 func TestAProposalIsNeverJudgedInPlaceOfTheClaim(t *testing.T) {
 	f := &awFake{}

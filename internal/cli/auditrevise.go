@@ -105,12 +105,12 @@ func (r *auditRunData) applyRevisions() error {
 					refs = append(refs, ref)
 				}
 			}
+			if r.added == nil {
+				r.added, r.unrevised = map[string][]auditRef{}, map[string][]auditRef{}
+			}
+			r.added[c.ID], r.unrevised[c.ID] = added, p.Refs
 			p.Refs = refs
 			r.prove[c.ID] = p
-			if r.added == nil {
-				r.added = map[string][]auditRef{}
-			}
-			r.added[c.ID] = added
 		case "split":
 			for n, f := range rev.Facts {
 				id := factID(c.ID, n+1)
@@ -289,6 +289,11 @@ func (d *reportData) revisionNodes(id string) []reportNode {
 			}
 			n = append(n, reportNode{kind: "p", text: "The claim came back split into parts, one checkable statement each. The claim as written stands, and counts as shown only when every part is:"},
 				reportNode{kind: "table", rows: rows})
+		case "evidence":
+			// the witness step's reason, when what the author added changed nothing the judge is sent (witnessLine.Stands)
+			if l, ok := currentJudge(d.lines, id); ok && l.Stands != "" {
+				n = append(n, reportNode{kind: "p", text: "Its author added evidence, but it changes nothing the judge is sent, so the earlier answer stands: " + l.Stands})
+			}
 		case "unproven":
 			n = append(n, reportNode{kind: "p", text: "Its author marked it unproven: " + rev.Note})
 		case "propose":
