@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Every code cite in docs/PRODUCT.md points at its code, and a test keeps it so.** 29 of the 327 file and line cites
+  had drifted as the code moved (for example `judgeClaim` was cited 10 lines early); they now point at the right line.
+  A new test, `TestProductCitesPointAtTheirCode`, fails when a cited Go or Python file is missing, a cited line is past
+  the end of its file, or a cited name is not on its line. Nothing in the program changes.
+
 ## v0.6.21 (10 Dec 2026)
 
 A claim check (`onedroid audit`) now runs at low effort by default, the session and every agent it launches, to spend
