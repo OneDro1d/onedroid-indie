@@ -140,6 +140,7 @@ type auditRunData struct {
 	verdicts    map[string]auditVerdictRow
 	prove       map[string]auditPass
 	added       map[string][]auditRef // the references a claim's author added (askback/revised.jsonl, "evidence"): first in prove
+	unrevised   map[string][]auditRef // the claim's prove refs before they were added (what its judgement is compared with)
 	disprove    map[string]auditPass
 	index       map[string]auditIndexRow
 	corpus      map[string][]byte
@@ -1014,9 +1015,12 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				now := evidencePrint(asked)
 				changed := a.settleJudge(l, judge.q, now)
 				l.Stands = "" // set again below while it holds; a revision taken back, or evidence that changed, clears it
-				if noted != nil && !changed && l.answered() && now != "" && l.Evidence == now {
+				if noted != nil && !changed && l.answered() && now != "" && l.Evidence == now && now == run.unrevisedPrint(a, c, assertion) {
 					// what its author added changes nothing the judge would be sent: the earlier answer stands, and says why,
-					// here and in witness.jsonl, which the report reads (a publisher reads the report, not this output)
+					// here and in witness.jsonl, which the report reads (a publisher reads the report, not this output). It is
+					// compared with what the claim would be sent WITHOUT the added refs, never with the last run: after a
+					// revision that changed the evidence and was judged, a rerun sends the same again, and that answer was
+					// judged on what the author added (trilix, 10 Dec 2026)
 					var each []string
 					for _, ref := range added {
 						each = append(each, cutRunes(ref.Ref, 80)+": "+cmp.Or(noted[ref.Ref], "not sent"))
@@ -1377,6 +1381,13 @@ func (r *auditRunData) rawWindow(file string, from, to int) string {
 // item is (evidencePrint).
 func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion bool, refs []auditRef) (*claimcheck.Claim, []string, string) {
 	return r.judgeClaimNoting(a, c, assertion, refs, nil)
+}
+
+// unrevisedPrint is the fingerprint of the evidence the claim's judgement would be sent with if its author had added
+// nothing (its prove refs before applyRevisions).
+func (r *auditRunData) unrevisedPrint(a *witnessSession, c auditClaim, assertion bool) string {
+	_, asked, _ := r.judgeClaim(a, c, assertion, r.unrevised[c.ID])
+	return evidencePrint(asked)
 }
 
 // judgeClaimNoting is judgeClaim, and, when noted is not nil, what became of each ref (by its ref): the item it went as

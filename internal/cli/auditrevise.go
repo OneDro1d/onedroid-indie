@@ -105,12 +105,12 @@ func (r *auditRunData) applyRevisions() error {
 					refs = append(refs, ref)
 				}
 			}
+			if r.added == nil {
+				r.added, r.unrevised = map[string][]auditRef{}, map[string][]auditRef{}
+			}
+			r.added[c.ID], r.unrevised[c.ID] = added, p.Refs
 			p.Refs = refs
 			r.prove[c.ID] = p
-			if r.added == nil {
-				r.added = map[string][]auditRef{}
-			}
-			r.added[c.ID] = added
 		case "split":
 			for n, f := range rev.Facts {
 				id := factID(c.ID, n+1)
