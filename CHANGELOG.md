@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.19 (10 Dec 2026)
+
+A run whose lister leaves out an empty list of reworded claims no longer stops at listing. Linux and macOS, as before;
+on Windows, through WSL.
 
 - **A lister with no claim to reword may leave "reworded" out.** Listers given a raw JSON page (an ABI, a search
   index's answer) left the "reworded" key out of their answer, twice in a row, and the run stopped at listing. A shard
