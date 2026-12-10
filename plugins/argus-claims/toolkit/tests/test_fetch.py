@@ -164,6 +164,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             "/app.js": (200, b"var claim = 'fast';", "application/javascript; charset=utf-8"),
             "/old.js": (200, b"var claim = 'fast';", "text/javascript"),
             "/x.js": (200, b"var claim = 'fast';", "application/x-javascript"),
+            "/tx.js": (200, b"var claim = 'fast';", "text/x-javascript"),
+            "/e.js": (200, b"var claim = 'fast';", "text/ecmascript"),
             "/notes.txt": (200, b"javascript is fast", "text/plain"),
             "/style.css": (200, b"p { color: red }", "text/css"),
             "/missing": (404, b"not here", "text/html"),
@@ -296,9 +298,10 @@ class Fetching(Fixture):
 
     def test_a_script_is_not_text_whichever_type_names_it(self):
         # text/javascript matched text/* and was read, while application/javascript was refused: one script, two answers
-        self.fetch("https://a.example/app.js", "https://a.example/old.js", "https://a.example/x.js")
-        self.assertEqual([self.status(f"https://a.example/{p}") for p in ("app.js", "old.js", "x.js")],
-                         ["error:not-text"] * 3)
+        # text/x-javascript and text/ecmascript also pass TEXT, so only SCRIPT's (x-)? and ecmascript refuse them
+        scripts = ("app.js", "old.js", "x.js", "tx.js", "e.js")
+        self.fetch(*(f"https://a.example/{p}" for p in scripts))
+        self.assertEqual([self.status(f"https://a.example/{p}") for p in scripts], ["error:not-text"] * len(scripts))
         self.assertEqual(list((self.run / "sources").glob("*js*")), [])
 
     def test_other_text_types_are_still_read(self):
