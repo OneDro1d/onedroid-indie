@@ -2,6 +2,15 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A check grades at low effort, unless `--effort` says otherwise.** `onedroid audit` and `audit resume` take
+  `--effort low|medium|high|xhigh|max`, default `low`, to spend fewer tokens. The Claude Code session gets it, and so
+  does every agent it launches: an agent's own effort line wins over the session's, and the published agents say
+  `high`, so the run's copy of the plugin carries the chosen effort in each agent's file, one folder per effort. The
+  run records its effort, and a resume keeps it unless told otherwise. Before this a check ran the session at the
+  machine's default and every agent at high.
+
 ## v0.6.20 (10 Dec 2026)
 
 A script URL is never read as a page, whichever JavaScript type its server names, and evidence a claim's author

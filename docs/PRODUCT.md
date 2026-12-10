@@ -1151,6 +1151,15 @@ line, not only the first; the witness reads the first one's file for its checks.
 `onedroid audit resume RUN-ID` starts Claude Code again on a run that stopped. Implemented in
 `internal/cli/auditcmd.go` (`auditCmd`, `auditResume`), `auditwitness.go` (`auditWitness`) and `auditreport.go`.
 
+`--effort low|medium|high|xhigh|max` (default `low`) is the Claude Code effort a run grades at. The session gets it
+(`claude --effort`), and so does every agent it launches: an agent's own `effort:` line wins over the session's, so the
+run's copy of the plugin carries the chosen effort in each agent's file. The plugin as published says `high`. Each effort
+has its own plugin folder under the store (`argus-claims-<version>-effort-<level>`), so a run at one effort never
+rewrites the plugin of a session running at another. The run records its effort in `<id>.onedroid.json` (`"effort"`),
+and `audit resume` uses it unless given `--effort`, so one run is not graded at two efforts; a run started before the
+flag existed resumes at `low`. A value Claude Code does not take is refused, exit 2 (`auditPlugin`, `claudeCommand`,
+`internal/cli/auditcmd.go`; tests `internal/cli/auditeffort_test.go`, `plugins/effort_test.go`).
+
 `onedroid audit resume RUN-ID --regrade-ended` grades again, once, the grading units that ended. A unit whose answer
 fails VR-04 twice in one attempt ends `incomplete` (`PASS_INCOMPLETE`); a unit refused twice, with a model error on a
 second attempt, over its turn limit, cut off at max_tokens with one claim, or graded on a Claude Code older than 2.1.271
@@ -1449,13 +1458,13 @@ unless you pass `--public`, and a file audit fetches no page.
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.
-3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:581`)
+3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:616`)
    checks that the first two are there, and python's version. It does not check that Claude Code is signed in, nor
    `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:50`). The check
    runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
    Claude login or API key, whichever agent called it: the caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`; `claudeCommand`,
-   `internal/cli/auditcmd.go:490`). A run without it and without a terminal has not been
+   `internal/cli/auditcmd.go:579`). A run without it and without a terminal has not been
    tested with a real check.
 
 The first real run, on https://onedroid.ai/privacy (30 Nov 2026, witness step and report):

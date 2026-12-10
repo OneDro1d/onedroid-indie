@@ -211,7 +211,7 @@ func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
 	if set["public"] != false || set["share_days"] != float64(30) || set["max_credits"] != float64(330) || set["kind"] != "url" || set["public_consent"] != nil {
 		t.Fatalf("settings %v", set)
 	}
-	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())
+	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion()+"-effort-low")
 	if _, err := os.Stat(filepath.Join(pluginDir, plugins.StampName)); err != nil {
 		t.Fatalf("the plugin was not written to %s: %v", pluginDir, err)
 	}
@@ -219,7 +219,7 @@ func TestAuditAUrlRunWritesSourcesAndSettingsAndStartsClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := e.claudeArgs(t)
-	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools",
+	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--effort", "low", "--allowedTools",
 		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
@@ -685,8 +685,8 @@ func TestAuditResumeStartsClaudeOnTheRunWithTheSameTools(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("resume: %d\n%s\n%s", code, out, errs)
 	}
-	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion())
-	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools",
+	pluginDir := filepath.Join(e.store.Dir, "plugins", "argus-claims-"+kitVersion()+"-effort-low")
+	want := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--effort", "low", "--allowedTools",
 		"Agent",
 		"mcp__plugin_argus-claims_tools__*",
 		"Bash(python3 -I " + filepath.Join(pluginDir, "toolkit", "plugin_launch.py") + " *)",
