@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -80,7 +79,27 @@ func (r *auditRunData) applyRevisions() error {
 					added = append(added, ref)
 				}
 			}
-			refs := slices.Clone(added)
+			// and of them, those on a place the judge was not sent before come first, then those that cite one again: an author
+			// who re-cites the pages already sent and adds a new one must not have the new one cut by the ones re-cited. The
+			// places sent before are taken as the first auditMaxItems places the earlier refs cite. A ref the judge cannot be
+			// sent takes no item but is counted here, so a place sent after it may be taken as new and put first, which costs
+			// nothing; a place the limit cut is never taken as sent.
+			earlier := map[string]bool{}
+			for _, ref := range p.Refs {
+				if len(earlier) == auditMaxItems {
+					break
+				}
+				earlier[r.refPlace(c, ref)] = true
+			}
+			var refs, again []auditRef
+			for _, ref := range added {
+				if earlier[r.refPlace(c, ref)] {
+					again = append(again, ref)
+				} else {
+					refs = append(refs, ref)
+				}
+			}
+			refs = append(refs, again...)
 			for _, ref := range p.Refs {
 				if !containsRef(added, ref) {
 					refs = append(refs, ref)
@@ -104,6 +123,21 @@ func (r *auditRunData) applyRevisions() error {
 		}
 	}
 	return nil
+}
+
+// refPlace is what a reference goes to the judge as: a web page (saved or not) by its address, since the judge gets it whole
+// as one observation however many of its lines are cited; anything else (lines of the claim's own page, of a local file, of
+// the repository) by the reference itself, since each goes as its own lines.
+func (r *auditRunData) refPlace(c auditClaim, ref auditRef) string {
+	if m := reAuditSrcRef.FindStringSubmatch(ref.Ref); m != nil && m[1] != claimFile(c) {
+		if u := r.pageURL(m[1]); u != "" {
+			return u
+		}
+	}
+	if m := reAuditURLRef.FindStringSubmatch(ref.Ref); m != nil {
+		return m[1]
+	}
+	return ref.Ref
 }
 
 func containsRef(refs []auditRef, x auditRef) bool {
