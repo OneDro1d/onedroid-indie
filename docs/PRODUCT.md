@@ -1151,6 +1151,20 @@ line, not only the first; the witness reads the first one's file for its checks.
 `onedroid audit resume RUN-ID` starts Claude Code again on a run that stopped. Implemented in
 `internal/cli/auditcmd.go` (`auditCmd`, `auditResume`), `auditwitness.go` (`auditWitness`) and `auditreport.go`.
 
+`--effort low|medium|high|xhigh|max` (default `low`) is the Claude Code effort a run grades at. The session gets it
+(`claude --effort`), and so does every agent it launches: an agent's own `effort:` line wins over the session's, so the
+run's copy of the plugin carries the chosen effort in each agent's file. The plugin as published says `high`. Each effort
+has its own plugin folder under the store (`argus-claims-<version>-effort-<level>`), so a run at one effort never
+rewrites the plugin of a session running at another. The run records its effort in `<id>.onedroid.json` (`"effort"`),
+and `audit resume` uses it unless given `--effort`, so one run is not graded at two efforts; a run started before the
+flag existed resumes at `low`. A value Claude Code does not take is refused, exit 2. Claude Code ranks the
+`CLAUDE_CODE_EFFORT_LEVEL` environment variable above both `--effort` and an agent's `effort:` line, so the claude process
+gets `CLAUDE_CODE_EFFORT_LEVEL` set to the run's effort, in place of any value the machine exported. Two limits stay
+outside the run: an organisation's effort cap (Claude Enterprise effort limits, or the `maxEffortLevel` managed setting)
+still lowers the level, and the levels available depend on the model (one it does not support runs at the highest it
+supports below it) (`auditPlugin`, `claudeCommand`, `auditEnv`, `internal/cli/auditcmd.go`; tests
+`internal/cli/auditeffort_test.go`, `plugins/effort_test.go`).
+
 `onedroid audit resume RUN-ID --regrade-ended` grades again, once, the grading units that ended. A unit whose answer
 fails VR-04 twice in one attempt ends `incomplete` (`PASS_INCOMPLETE`); a unit refused twice, with a model error on a
 second attempt, over its turn limit, cut off at max_tokens with one claim, or graded on a Claude Code older than 2.1.271
@@ -1219,7 +1233,7 @@ credits (ceiling 300)`, and with a ceiling of 47 it sent nothing and said `the e
 at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:856`,
 `:859`; `TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything`, `internal/cli/auditwitness_test.go:1219`).
 
-The default `--max-credits` is 330 (`internal/cli/auditcmd.go:47`): the default 25 claims, each with a quote check and a
+The default `--max-credits` is 330 (`internal/cli/auditcmd.go:48`): the default 25 claims, each with a quote check and a
 judged claim, at their least cost (25 x 13 = 325), plus the one page observation of a page checked by URL (5). So a
 default run fits its own default ceiling whether it checks a page or a local file (`internal/cli/auditselect.go:190`;
 `TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice`, `internal/cli/auditselect_test.go:233`). It
@@ -1431,7 +1445,7 @@ unless you pass `--public`, and a file audit fetches no page.
 
 **From another agent or a script.** Any program that can run a command can start a check. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
-   `internal/cli/auditcmd.go:613`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
+   `internal/cli/auditcmd.go:654`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
    `~/.valor`: `Home`, `internal/recorder/store.go:39`), so another user or another `VALOR_HOME` needs its own. With none
    on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
@@ -1449,13 +1463,13 @@ unless you pass `--public`, and a file audit fetches no page.
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.
-3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:581`)
+3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:622`)
    checks that the first two are there, and python's version. It does not check that Claude Code is signed in, nor
    `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:50`). The check
    runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
    Claude login or API key, whichever agent called it: the caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`; `claudeCommand`,
-   `internal/cli/auditcmd.go:490`). A run without it and without a terminal has not been
+   `internal/cli/auditcmd.go:585`). A run without it and without a terminal has not been
    tested with a real check.
 
 The first real run, on https://onedroid.ai/privacy (30 Nov 2026, witness step and report):

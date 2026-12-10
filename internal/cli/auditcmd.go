@@ -26,10 +26,10 @@ import (
 
 // `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
 //
-//	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--questions FILE]
+//	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--effort LEVEL] [--questions FILE]
 //	onedroid audit witness RUN [--resend page-not-loaded] [--dry-run]   the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
-//	onedroid audit resume RUN-ID [--print] [--regrade-ended]   start Claude Code again on a run that stopped
+//	onedroid audit resume RUN-ID [--print] [--effort LEVEL] [--regrade-ended]   start Claude Code again on a run that stopped
 //
 // This is not the turn audit (audit.go), which marks the claims of an agent's own turn.
 //
@@ -38,10 +38,10 @@ import (
 // The skill ends by calling the other two forms.
 
 const (
-	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--questions FILE]\n" +
+	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print] [--effort LEVEL] [--questions FILE]\n" +
 		"       onedroid audit witness RUN [--resend page-not-loaded] [--dry-run]\n" +
 		"       onedroid audit report RUN\n" +
-		"       onedroid audit resume RUN-ID [--print] [--regrade-ended]\n"
+		"       onedroid audit resume RUN-ID [--print] [--effort LEVEL] [--regrade-ended]\n"
 
 	auditRunsFolder     = "argus-claims-runs"
 	auditDefaultShare   = 30
@@ -93,6 +93,27 @@ type auditSettings struct {
 	// Questions is the asker's questions (--questions FILE), in the file's order. The run's rank step reads them from this
 	// file, saves them in RUN/questions.json and has the ranker put the claims that answer them first.
 	Questions []string `json:"questions,omitempty"`
+	// Effort is the Claude Code effort the run's session and every agent it launches run at (--effort). A resume uses it
+	// unless told otherwise, so one run is not graded at two efforts. "" in a run started before the flag existed.
+	Effort string `json:"effort,omitempty"`
+}
+
+// auditDefaultEffort is the effort a run uses when --effort is not given: grading and audits run at low effort to save
+// tokens (Michal, 10 Dec 2026). The agents' own files say high; the run's copy of the plugin carries this instead.
+const auditDefaultEffort = "low"
+
+// auditEffortOK says whether effort is one Claude Code takes.
+func auditEffortOK(effort string) bool { return slices.Contains(plugins.Efforts, effort) }
+
+// auditPlugin writes the plugin, with every agent at effort, to its own folder under the store, and returns the folder.
+// Each effort has its own folder: a running session's plugin is never rewritten under it by a run at another effort.
+func auditPlugin(s recorder.Store, effort string) (string, error) {
+	dir := filepath.Join(s.Dir, "plugins", plugins.Name+"-"+kitVersion()+"-effort-"+effort)
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { // Extract makes the folder, not the ones above it
+		return "", err
+	}
+	_, err := plugins.Extract(plugins.WithEffort(plugins.Tree(), effort), dir, kitVersion())
+	return dir, err
 }
 
 func (a auditSettings) withDefaults() auditSettings {
@@ -214,6 +235,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	maxClaims := fs.Int("max", auditDefaultMax, "check at most this many claims, the most important first")
 	importance := fs.String("importance", auditDefaultImportance, "check only claims of this importance or higher: high, medium or low")
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
+	effort := fs.String("effort", auditDefaultEffort, "the Claude Code effort of the session and of every agent it launches: "+strings.Join(plugins.Efforts, ", "))
 	questionsFile := fs.String("questions", "", fmt.Sprintf("a text file of the questions you want answered, one to a line, at most %d: the claims that answer them come first", auditMaxQuestions))
 	var rest []string
 	for len(args) > 0 {
@@ -234,6 +256,10 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	}
 	if *confirmPublic && !*public {
 		fmt.Fprintln(stderr, "onedroid audit: --confirm-public goes with --public; without --public the records are private and there is nothing to confirm")
+		return 2
+	}
+	if !auditEffortOK(*effort) {
+		fmt.Fprintf(stderr, "onedroid audit: --effort is one of %s, not %q\n", strings.Join(plugins.Efforts, ", "), *effort)
 		return 2
 	}
 	if len(rest) > auditMaxSources {
@@ -306,7 +332,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		kind = "file" // an older onedroid reads kind alone: it then applies the file rule to the whole run, never to none of it
 	}
 	settings := auditSettings{Public: *public, ShareDays: *shareDays, MaxCredits: *maxCredits, Kind: kind, Kinds: kinds,
-		Max: *maxClaims, Importance: *importance, Questions: questions}
+		Max: *maxClaims, Importance: *importance, Questions: questions, Effort: *effort}
 	if *public {
 		settings.PublicConsent = time.Now().UTC().Format(time.RFC3339)
 		settings.PublicConsentBy = confirmedBy
@@ -326,12 +352,8 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		}
 	}
 
-	pluginDir := filepath.Join(s.Dir, "plugins", plugins.Name+"-"+kitVersion())
-	if err := os.MkdirAll(filepath.Dir(pluginDir), 0o755); err != nil { // Install makes the folder, not the ones above it
-		fmt.Fprintln(stderr, "onedroid audit: could not write the plugin:", err)
-		return 1
-	}
-	if _, err := plugins.Install(pluginDir, kitVersion()); err != nil {
+	pluginDir, err := auditPlugin(s, *effort)
+	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit: could not write the plugin:", err)
 		return 1
 	}
@@ -354,7 +376,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		return 1
 	}
 
-	clArgs := claudeArgs(pluginDir, runs, id, domain, pub, sourcesPath, *printMode)
+	clArgs := claudeArgs(pluginDir, runs, id, domain, pub, sourcesPath, *effort, *printMode)
 	what := target.kind
 	if len(targets) > 1 {
 		what = fmt.Sprintf("%d sources", len(targets))
@@ -362,7 +384,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	fmt.Fprintf(stdout, "onedroid audit: run %s (%s), records %s. Starting Claude Code with the argus-claims plugin.\n",
 		id, what, map[bool]string{true: "public", false: "private"}[settings.isPublic()])
 	cmd := exec.Command(claude, clArgs...)
-	cmd.Env = auditEnv(runs, id)
+	cmd.Env = auditEnv(runs, id, *effort)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	before := auditReportNow(filepath.Join(runs, id))
 	if err := cmd.Run(); err != nil {
@@ -423,7 +445,7 @@ func auditFinished(runDir, id string, before reportStamp, stderr io.Writer) int 
 	return auditExitIncomplete
 }
 
-// auditResume is `onedroid audit resume RUN-ID [--print] [--regrade-ended]`: it starts Claude Code again on a run that stopped (its leases
+// auditResume is `onedroid audit resume RUN-ID [--print] [--effort LEVEL] [--regrade-ended]`: it starts Claude Code again on a run that stopped (its leases
 // ran out, a permission was missing, the session ended), from the step the run's own status names. It needs the run's
 // folder and settings under ./argus-claims-runs, and the consent given when the run was started; it asks nothing new.
 func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -431,6 +453,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	fs.SetOutput(stderr)
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
 	regrade := fs.Bool("regrade-ended", false, auditRegradeFlagHelp)
+	effortFlag := fs.String("effort", "", "the Claude Code effort of the session and its agents (default: the effort the run was started with, else "+auditDefaultEffort+")")
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -443,7 +466,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 		}
 	}
 	if len(rest) != 1 || !reAuditRunID.MatchString(rest[0]) {
-		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print] [--regrade-ended]")
+		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print] [--effort LEVEL] [--regrade-ended]")
 		return 2
 	}
 	id := rest[0]
@@ -462,16 +485,26 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 		fmt.Fprintln(stderr, "onedroid audit resume: no consent is on record, so nothing was started. Give it with onedroid audit <url|file> in a terminal.")
 		return 2
 	}
+	// the effort the run was started with, unless --effort says otherwise, so a run is not graded at two efforts by accident
+	effort := *effortFlag
+	if effort == "" {
+		if set, err := loadAuditSettings(filepath.Join(runs, id)); err == nil {
+			effort = set.Effort
+		}
+	}
+	if effort == "" {
+		effort = auditDefaultEffort
+	}
+	if !auditEffortOK(effort) {
+		fmt.Fprintf(stderr, "onedroid audit resume: --effort is one of %s, not %q\n", strings.Join(plugins.Efforts, ", "), effort)
+		return 2
+	}
 	claude, code := auditTools(stderr)
 	if code != 0 {
 		return code
 	}
-	pluginDir := filepath.Join(s.Dir, "plugins", plugins.Name+"-"+kitVersion())
-	if err := os.MkdirAll(filepath.Dir(pluginDir), 0o755); err != nil {
-		fmt.Fprintln(stderr, "onedroid audit resume: could not write the plugin:", err)
-		return 1
-	}
-	if _, err := plugins.Install(pluginDir, kitVersion()); err != nil {
+	pluginDir, err := auditPlugin(s, effort)
+	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit resume: could not write the plugin:", err)
 		return 1
 	}
@@ -502,8 +535,8 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	}
 	prompt := strings.Join([]string{"/argus-claims:run", "resume", id, "none"}, " ")
 	fmt.Fprintf(stdout, "onedroid audit: resuming run %s. Starting Claude Code with the argus-claims plugin.\n", id)
-	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, id, prompt, *printMode)...)
-	cmd.Env = auditEnv(runs, id)
+	cmd := exec.Command(claude, claudeCommand(pluginDir, runs, id, prompt, effort, *printMode)...)
+	cmd.Env = auditEnv(runs, id, effort)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	before := auditReportNow(filepath.Join(runs, id))
 	if err := cmd.Run(); err != nil {
@@ -518,12 +551,12 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 }
 
 // claudeArgs is Claude Code's command line for a new run.
-func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bool) []string {
+func claudeArgs(pluginDir, runs, id, domain, publisher, sources, effort string, print bool) []string {
 	if strings.ContainsAny(publisher, " ") {
 		publisher = `"` + publisher + `"`
 	}
 	prompt := strings.Join([]string{"/argus-claims:run", "new", id, domain, publisher, sources, "none", "none", "none"}, " ")
-	return claudeCommand(pluginDir, runs, id, prompt, print)
+	return claudeCommand(pluginDir, runs, id, prompt, effort, print)
 }
 
 // auditEnv is the environment of the claude process: the machine's own, plus the two variables the toolkit reads to stay
@@ -531,19 +564,25 @@ func claudeArgs(pluginDir, runs, id, domain, publisher, sources string, print bo
 // launcher rule starts runs there. Any value the machine already had for them is replaced.
 //   - ARGUS_CLAIMS_RUNS_ROOT: the runs folder; the toolkit takes only its direct children as run folders.
 //   - ARGUS_CLAIMS_SOURCES: the sources file written above; a file source is read only if that file lists it.
-func auditEnv(runs, id string) []string {
+//
+// It also sets CLAUDE_CODE_EFFORT_LEVEL to the run's effort. Claude Code ranks that variable above both --effort and an
+// agent's own effort line, so a value the machine exported (say high) would otherwise run the session and every agent at
+// it while the run records another.
+func auditEnv(runs, id, effort string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "ARGUS_CLAIMS_RUNS_ROOT=") && !strings.HasPrefix(kv, "ARGUS_CLAIMS_SOURCES=") {
+		if !strings.HasPrefix(kv, "ARGUS_CLAIMS_RUNS_ROOT=") && !strings.HasPrefix(kv, "ARGUS_CLAIMS_SOURCES=") &&
+			!strings.HasPrefix(kv, "CLAUDE_CODE_EFFORT_LEVEL=") {
 			env = append(env, kv)
 		}
 	}
-	return append(env, "ARGUS_CLAIMS_RUNS_ROOT="+runs, "ARGUS_CLAIMS_SOURCES="+filepath.Join(runs, id+".sources.json"))
+	return append(env, "ARGUS_CLAIMS_RUNS_ROOT="+runs, "ARGUS_CLAIMS_SOURCES="+filepath.Join(runs, id+".sources.json"),
+		"CLAUDE_CODE_EFFORT_LEVEL="+effort)
 }
 
 // claudeCommand is Claude Code's command line for one prompt to the run skill. The tools come one to an argument and the
 // prompt after "--": the option takes a list, and the prompt would be read as one more tool without it.
-func claudeCommand(pluginDir, runs, id, prompt string, print bool) []string {
+func claudeCommand(pluginDir, runs, id, prompt, effort string, print bool) []string {
 	tools := []string{
 		// The run skill launches its agents (lister, prover, ...) with the Agent tool. Under dontAsk a tool the list
 		// does not name is refused, so it is named.
@@ -566,7 +605,9 @@ func claudeCommand(pluginDir, runs, id, prompt string, print bool) []string {
 	//     hook (~/.claude/...) to let itself through. Its allow-list never named that file; nothing enforced it.
 	//   - --permission-mode dontAsk: a tool or path the list does not allow is refused, never asked and never let
 	//     through by a default, so the session writes only under the runs folder whatever the machine is set to.
-	args := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--allowedTools"}
+	//   - --effort: the session's effort; its agents get the same from their own files in the run's copy of the plugin
+	//     (auditPlugin). Before --allowedTools, whose list takes every argument after it.
+	args := []string{"--plugin-dir", pluginDir, "--setting-sources", "", "--permission-mode", "dontAsk", "--effort", effort, "--allowedTools"}
 	args = append(args, tools...)
 	if print {
 		args = append(args, "-p")
