@@ -2,7 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.20 (10 Dec 2026)
+
+A script URL is never read as a page, whichever JavaScript type its server names, and evidence a claim's author
+adds at ask-back reaches the judge, or the run and the report say why it changes nothing. Linux and macOS, as
+before; on Windows, through WSL.
 
 - **A script URL is not read, whichever JavaScript type its server names.** A source URL served as
   `application/javascript` was recorded as `error:not-text`, but the same script served as `text/javascript` was read
@@ -13,10 +17,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   order of the claim's references, and the references an author added at ask-back were put last. A claim whose
   references already filled the 5 items (9 references on 5 saved pages, in a real run) was judged again with nothing
   new, and the earlier answer was kept in silence. The added references now go first, and of them those on a page not
-  sent before go before those that cite a sent page again, so a new page is not cut by pages re-cited. When they still change nothing
-  the judge is sent (they cite a page already sent whole), the earlier answer stands and the witness step says so, with
-  what became of each added reference. The reason is kept on the judgement's line in `witness.jsonl` (`"stands"`) and
-  shown in the report under the claim, which is what a publisher reads.
+  sent before go before those that cite a sent page again, so a new page is not cut by pages re-cited. When they still
+  change nothing the judge is sent (they cite a page already sent whole), the earlier answer stands and the witness
+  step says so, with what became of each added reference. The reason is kept on the judgement's line in
+  `witness.jsonl` (`"stands"`) and shown in the report under the claim, which is what a publisher reads. It is said
+  only when the evidence with the added references is what it would be without them, so a rerun of an answer judged
+  on what the author added never says it.
 
 ## v0.6.19 (10 Dec 2026)
 
