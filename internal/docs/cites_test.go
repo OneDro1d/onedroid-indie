@@ -109,6 +109,59 @@ func hasWord(line, name string) bool {
 	}
 }
 
+// codePart returns the line without its trailing comment: `//` for Go, `#` for Python. A comment
+// marker inside a string literal does not count. A line that is only a comment returns "", so a cite
+// that lands on a doc comment (which in Go starts with the function's name) does not hold the name.
+func codePart(line, ext string) string {
+	var quote byte // the open string's delimiter, 0 outside one
+	for i := 0; i < len(line); i++ {
+		b := line[i]
+		if quote != 0 {
+			switch {
+			case b == '\\' && quote != '`':
+				i++
+			case b == quote:
+				quote = 0
+			}
+			continue
+		}
+		switch {
+		case b == '"' || b == '\'' || (b == '`' && ext == ".go"):
+			quote = b
+		case ext == ".go" && b == '/' && i+1 < len(line) && (line[i+1] == '/' || line[i+1] == '*'):
+			return line[:i]
+		case ext == ".py" && b == '#':
+			return line[:i]
+		}
+	}
+	return line
+}
+
+// checkCite returns why a resolved cite is wrong, or nil. ext is the cited file's extension.
+func checkCite(c cite, src []string, path, ext string) []string {
+	var why []string
+	for _, s := range c.spans {
+		if s.from < 1 || s.to < s.from || s.to > len(src) {
+			why = append(why, fmt.Sprintf("line is past the end of %s (%d lines)", path, len(src)))
+		}
+	}
+	if len(why) > 0 || len(c.syms) == 0 {
+		return why
+	}
+	// With a range or a list the symbol may be on any of the lines, but only in their code.
+	for _, s := range c.spans {
+		for n := s.from; n <= s.to; n++ {
+			code := codePart(src[n-1], ext)
+			for _, w := range c.syms {
+				if hasWord(code, w) {
+					return nil
+				}
+			}
+		}
+	}
+	return []string{fmt.Sprintf("%q is not in the code of the cited line of %s", strings.Join(c.syms, " or "), path)}
+}
+
 // blankFences returns the text with every fenced code block replaced by empty lines.
 func blankFences(text string) string {
 	lines := strings.Split(text, "\n")
@@ -288,31 +341,57 @@ func TestProductCitesPointAtTheirCode(t *testing.T) {
 		}
 		path := hits[0]
 		checked++
-		src := lines(path)
-		inside := true
-		for _, s := range c.spans {
-			if s.from < 1 || s.to < s.from || s.to > len(src) {
-				inside = false
-				fail(c, fmt.Sprintf("line is past the end of %s (%d lines)", path, len(src)))
-			}
-		}
-		if !inside || len(c.syms) == 0 {
-			continue
-		}
-		// With a range or a list the symbol may be on any of the lines.
-		found := false
-		for _, s := range c.spans {
-			for n := s.from; n <= s.to && !found; n++ {
-				for _, w := range c.syms {
-					found = found || hasWord(src[n-1], w)
-				}
-			}
-		}
-		if !found {
-			fail(c, fmt.Sprintf("%q is not on the cited line of %s", strings.Join(c.syms, " or "), path))
+		for _, why := range checkCite(c, lines(path), path, ext) {
+			fail(c, why)
 		}
 	}
 	if bad > 0 {
 		t.Errorf("%d bad cites out of %d checked", bad, checked)
+	}
+}
+
+// A blank line added above a function with a one-line doc comment moves the code down, so a cite to
+// the old line now lands on the comment, which starts with the function's name. That must fail.
+func TestCiteOnDocCommentAfterDriftIsCaught(t *testing.T) {
+	before := []string{"package ui", "", "// Loopback reports whether host is local.", "func Loopback(host string) bool {", "}"}
+	c := cite{file: "ui.go", spans: []span{{4, 4}}, syms: []string{"Loopback"}}
+	if why := checkCite(c, before, "ui.go", ".go"); why != nil {
+		t.Fatalf("cite to the func line should hold: %v", why)
+	}
+	after := append([]string{"package ui", "", ""}, before[2:]...)
+	if why := checkCite(c, after, "ui.go", ".go"); why == nil {
+		t.Fatal("after a blank line above the doc comment, the cite sits on the comment and passed; it must fail")
+	}
+	high := cite{file: "ui.go", spans: []span{{3, 3}}, syms: []string{"Loopback"}}
+	if why := checkCite(high, before, "ui.go", ".go"); why == nil {
+		t.Fatal("cite one line high, on the doc comment, passed; it must fail")
+	}
+	rng := cite{file: "ui.go", spans: []span{{3, 4}}, syms: []string{"Loopback"}}
+	if why := checkCite(rng, before, "ui.go", ".go"); why != nil {
+		t.Fatalf("a range over the comment and the func line should hold: %v", why)
+	}
+	py := []string{"# judge_claim decides one claim.", "def judge_claim(c):", "    pass"}
+	if why := checkCite(cite{file: "j.py", spans: []span{{1, 1}}, syms: []string{"judge_claim"}}, py, "j.py", ".py"); why == nil {
+		t.Fatal("a .py cite on a # comment passed; it must fail")
+	}
+}
+
+func TestCodePart(t *testing.T) {
+	for _, tc := range []struct{ line, ext, want string }{
+		{"// Loopback reports", ".go", ""},
+		{"\t// Loopback reports", ".go", "\t"},
+		{"x := Loopback(h) // Loopback", ".go", "x := Loopback(h) "},
+		{`u := "http://x" // c`, ".go", `u := "http://x" `},
+		{"r := `a//b` + f()", ".go", "r := `a//b` + f()"},
+		{`q := '"' // c`, ".go", `q := '"' `},
+		{`s := "a\"//b"`, ".go", `s := "a\"//b"`},
+		{"x := 1 /* Loopback */", ".go", "x := 1 "},
+		{"# judge_claim does", ".py", ""},
+		{"def judge_claim(x):  # judge", ".py", "def judge_claim(x):  "},
+		{`s = "#not" + 'a#b'`, ".py", `s = "#not" + 'a#b'`},
+	} {
+		if got := codePart(tc.line, tc.ext); got != tc.want {
+			t.Errorf("codePart(%q, %s) = %q, want %q", tc.line, tc.ext, got, tc.want)
+		}
 	}
 }
