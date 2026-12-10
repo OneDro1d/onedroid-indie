@@ -4,10 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
-- **Every code cite in docs/PRODUCT.md points at its code, and a test keeps it so.** 29 of the 327 file and line cites
-  had drifted as the code moved (for example `judgeClaim` was cited 10 lines early); they now point at the right line.
-  A new test, `TestProductCitesPointAtTheirCode`, fails when a cited Go or Python file is missing, a cited line is past
-  the end of its file, or a cited name is not on its line. Nothing in the program changes.
+- **Every code cite in docs/PRODUCT.md points at its code, and a test keeps it so.** 33 of the 327 file and line cites
+  had drifted as the code moved (for example `judgeClaim` was cited 10 lines early, and 4 sat on a doc comment one or
+  two lines above the declaration); they now point at the right line. A new test, `TestProductCitesPointAtTheirCode`,
+  fails when a cited Go or Python file is missing, a cited line is past the end of its file, or a cited name is not in
+  the code of its line: a comment does not count, so a cite that drifts onto a doc comment starting with the name
+  fails. A cite with no name is checked only for its line existing. Nothing in the program changes.
 
 ## v0.6.21 (10 Dec 2026)
 

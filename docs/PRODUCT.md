@@ -1446,7 +1446,7 @@ unless you pass `--public`, and a file audit fetches no page.
 **From another agent or a script.** Any program that can run a command can start a check. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
    `internal/cli/auditcmd.go:654`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
-   `~/.valor`: `Home`, `internal/recorder/store.go:39`), so another user or another `VALOR_HOME` needs its own. With none
+   `~/.valor`: `Home`, `internal/recorder/store.go:40`), so another user or another `VALOR_HOME` needs its own. With none
    on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
    either, the run is refused (exit 2) and nothing is sent.
@@ -2109,8 +2109,8 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 agent is not asked for claims (B3). Run again later without the flag, `init --claude` keeps the choice.
 
 Source: `internal/cli/main.go:453-469` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
-`:45-88` (`claimsSetup`), `internal/recorder/claude.go:21` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
-(skills beside the settings file), `internal/recorder/store.go:39` (`Home`).
+`:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
+(skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
 
 ### T2. Indie has no project-level Claude Code setup: `init --claude` writes only the user's settings, and a project that commits recording hooks of its own is warned that every event would be recorded twice.
@@ -2167,7 +2167,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 repository can read each author's token counts in `git log` (C1).
 
 Source: `internal/cli/main.go:564-582`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
-`:20` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
+`:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
 ### T4. The git hooks are per clone and are not committed: a fresh clone has the file but no hooks, so each developer runs `onedroid init` in each clone.
