@@ -409,6 +409,32 @@ func TestAnAnswerJudgedOnTheAddedRefsNeverSaysItStands(t *testing.T) {
 	})
 }
 
+// An author who cites again, word for word, a ref the claim already had adds nothing: the answer stands, and says so. The
+// claim without the added refs is its refs before the revision, never its refs less the added ones, which would drop that
+// ref from the comparison and hide why the answer stands (trilix, 10 Dec 2026).
+func TestAnAddedRefTheClaimAlreadyHadLeavesTheAnswerStanding(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	refs := awRepoRefs(t, e, []string{"a", "b", "c"}, 3)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	before := len(f.checksOf("judge.supports"))
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[`+refs[0]+`],"wording":null,"note":"The same.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if after := len(f.checksOf("judge.supports")); after != before {
+		t.Errorf("judge.supports calls: %d before, %d after; nothing new is sent", before, after)
+	}
+	if want := "C-001 judge.supports: the earlier answer stands: the evidence its author added changes nothing the judge is sent (repo/a.md#L1: sent as repo/a.md:1-1 sha256:"; !strings.Contains(e.stdout.String(), want) {
+		t.Errorf("the witness step does not say %q:\n%s", want, e.stdout.String())
+	}
+	if l := lineFor(e.lines(t), "C-001", "judge.supports", 0); l == nil || !strings.HasPrefix(l.Stands, "repo/a.md#L1: sent as repo/a.md:1-1 sha256:") {
+		t.Errorf("C-001's judgement line: %+v", l)
+	}
+}
+
 // A proposal and an unproven mark change nothing the witness is asked.
 func TestAProposalIsNeverJudgedInPlaceOfTheClaim(t *testing.T) {
 	f := &awFake{}
