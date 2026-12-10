@@ -5,6 +5,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -135,6 +136,7 @@ type auditRunData struct {
 	split       []auditClaim // the claims split into facts: never graded or judged, but their words are the page's (quote.in-source)
 	verdicts    map[string]auditVerdictRow
 	prove       map[string]auditPass
+	added       map[string][]auditRef // the references a claim's author added (askback/revised.jsonl, "evidence"): first in prove
 	disprove    map[string]auditPass
 	index       map[string]auditIndexRow
 	corpus      map[string][]byte
@@ -1000,8 +1002,24 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				return cl, why
 			},
 			settle: func() bool {
-				_, asked, _ := run.judgeClaim(a, c, assertion, refs)
-				return a.settleJudge(l, judge.q, evidencePrint(asked))
+				added := run.added[c.ID]
+				var noted map[string]string
+				if assertion && len(added) > 0 {
+					noted = map[string]string{}
+				}
+				_, asked, _ := run.judgeClaimNoting(a, c, assertion, refs, noted)
+				now := evidencePrint(asked)
+				changed := a.settleJudge(l, judge.q, now)
+				if noted != nil && !changed && l.answered() && now != "" && l.Evidence == now {
+					// what its author added changes nothing the judge would be sent: the earlier answer stands, and says why
+					var each []string
+					for _, ref := range added {
+						each = append(each, cutRunes(ref.Ref, 80)+": "+cmp.Or(noted[ref.Ref], "not sent"))
+					}
+					fmt.Fprintf(stdout, "%s judge.supports: the earlier answer stands: the evidence its author added changes nothing the judge is sent (%s)\n",
+						c.ID, strings.Join(each, "; "))
+				}
+				return changed
 			}})
 	}
 	// a split claim's words are the page's: they are looked for, as any claim's are; the claim is not judged (its facts are)
@@ -1352,6 +1370,12 @@ func (r *auditRunData) rawWindow(file string, from, to int) string {
 // judgeClaim is judge.supports: the claim's words as the statement, at most five evidence items from the refs, and what each
 // item is (evidencePrint).
 func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion bool, refs []auditRef) (*claimcheck.Claim, []string, string) {
+	return r.judgeClaimNoting(a, c, assertion, refs, nil)
+}
+
+// judgeClaimNoting is judgeClaim, and, when noted is not nil, what became of each ref (by its ref): the item it went as
+// ("sent as ..."), or why it went as none.
+func (r *auditRunData) judgeClaimNoting(a *witnessSession, c auditClaim, assertion bool, refs []auditRef, noted map[string]string) (*claimcheck.Claim, []string, string) {
 	var asked []string
 	if n := len([]rune(c.Claim)); n > 4000 {
 		return nil, nil, fmt.Sprintf("the claim is over 4000 characters (%d); it is never cut", n)
@@ -1361,13 +1385,25 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 	var why []string
 	own := claimFile(c)
 	for _, ref := range refs {
+		note := func(s string) {
+			if _, done := noted[ref.Ref]; noted != nil && !done {
+				noted[ref.Ref] = s
+			}
+		}
+		sent := func() { note("sent as " + asked[len(asked)-1]) }
+		whyNot := func(s string) {
+			why = append(why, s)
+			note("not sent: " + s)
+		}
 		if len(items) == auditMaxItems {
-			break
+			note(fmt.Sprintf("not sent: a judgement goes with at most %d evidence items, and the refs before it filled them", auditMaxItems))
+			continue
 		}
 		m := reAuditSrcRef.FindStringSubmatch(ref.Ref)
 		if m != nil && m[1] == own && ownWords(c.Claim, ref.Quote) {
 			// the claim's own words on its own page are never its evidence (a disprove side often quotes the claim it sets
 			// against another passage); skipped before the ref counts as seen, since another quote may cite the same lines
+			note("not sent: the claim's own words on its own page are never its evidence")
 			continue
 		}
 		if seenRef[ref.Ref] {
@@ -1381,7 +1417,7 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 				// judge shown it finds the claim "supported" by itself. Only the cited lines go, exactly.
 				b, err := r.corpusText(file)
 				if err != nil {
-					why = append(why, err.Error())
+					whyNot(err.Error())
 					continue
 				}
 				from, to := exactRange(m[2], m[3], len(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")))
@@ -1391,6 +1427,7 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 				name := fmt.Sprintf("%s.txt#L%d-L%d sha256:%s", shorten(file, 80), from, to, hex.EncodeToString(sum[:]))
 				items = append(items, r.objectEvidence("evidence", name, []byte(lineWindow(string(b), from, to))))
 				asked = append(asked, itemPrint(fmt.Sprintf("%s#L%d-L%d", file, from, to), r.rawWindow(file, from, to)))
+				sent()
 				continue
 			}
 			if obs := a.pageObservation(file); obs != "" {
@@ -1398,7 +1435,9 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 					seenObs[obs] = true
 					items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindObservation, ObservationID: obs})
 					asked = append(asked, "observation "+obs)
+					sent()
 				}
+				note("sent as observation " + obs + " (its whole page, which another ref also cites)")
 				continue
 			}
 			// a web page's saved copy goes only as the witness's own observation, which exists only when match.text found
@@ -1406,28 +1445,30 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			// judge exactly when the page check found it differs (trilix, 2 Dec 2026). A local file has no live page: its
 			// saved lines go, and the report's limits say nothing outside the session pins them.
 			if u := r.pageURL(file); strings.HasPrefix(u, "http") {
-				why = append(why, "the saved copy of "+cutRunes(u, 80)+" was not confirmed against the live page, so its lines are not sent")
+				whyNot("the saved copy of " + cutRunes(u, 80) + " was not confirmed against the live page, so its lines are not sent")
 				continue
 			}
 			b, err := r.corpusText(file)
 			if err != nil {
-				why = append(why, err.Error())
+				whyNot(err.Error())
 				continue
 			}
 			from, to := windowOf(m[2], m[3], len(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")))
 			items = append(items, r.objectEvidence("evidence", fmt.Sprintf("%s:%d-%d", file, from, to), []byte(lineWindow(string(b), from, to))))
 			asked = append(asked, itemPrint(fmt.Sprintf("%s:%d-%d", file, from, to), r.rawWindow(file, from, to)))
+			sent()
 			continue
 		}
 		if m := reAuditRepoRef.FindStringSubmatch(ref.Ref); m != nil {
 			text, err := r.repoText(m[1])
 			if err != nil {
-				why = append(why, err.Error())
+				whyNot(err.Error())
 				continue
 			}
 			from, to := windowOf(m[2], m[3], len(strings.Split(strings.TrimSuffix(text, "\n"), "\n")))
 			items = append(items, r.objectEvidence("evidence", fmt.Sprintf("repo/%s:%d-%d", m[1], from, to), []byte(r.redact(lineWindow(text, from, to)))))
 			asked = append(asked, itemPrint(fmt.Sprintf("repo/%s:%d-%d", m[1], from, to), lineWindow(text, from, to)))
+			sent()
 			continue
 		}
 		if m := reAuditURLRef.FindStringSubmatch(ref.Ref); m != nil {
@@ -1435,12 +1476,12 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 			obs := a.urlObservation(m[1])
 			if obs == "" {
 				if r.namedInLocalFile(m[1]) {
-					why = append(why, "withheld: a local file of this run names this address ("+cutRunes(m[1], 80)+"), so it is never sent to be fetched")
+					whyNot("withheld: a local file of this run names this address (" + cutRunes(m[1], 80) + "), so it is never sent to be fetched")
 				} else if !r.mayFetch(c) {
 					// no page.live was planned for it (the file rule), so no page check can have failed
-					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+": the run saved no copy of it, and a claim found in a local file never fetches an unsaved address")
+					whyNot("the witness has no observation of " + cutRunes(m[1], 80) + ": the run saved no copy of it, and a claim found in a local file never fetches an unsaved address")
 				} else {
-					why = append(why, "the witness has no observation of "+cutRunes(m[1], 80)+" (its page check did not find it live)")
+					whyNot("the witness has no observation of " + cutRunes(m[1], 80) + " (its page check did not find it live)")
 				}
 				continue
 			}
@@ -1448,10 +1489,12 @@ func (r *auditRunData) judgeClaim(a *witnessSession, c auditClaim, assertion boo
 				seenObs[obs] = true
 				items = append(items, claimcheck.Evidence{Slot: "evidence", Kind: claimcheck.KindObservation, ObservationID: obs})
 				asked = append(asked, "observation "+obs)
+				sent()
 			}
+			note("sent as observation " + obs + " (its whole page, which another ref also cites)")
 			continue
 		}
-		why = append(why, "a ref the kit cannot send: "+cutRunes(ref.Ref, 80))
+		whyNot("a ref the kit cannot send: " + cutRunes(ref.Ref, 80))
 	}
 	if len(items) == 0 {
 		reason := "no cited place could be sent as evidence"

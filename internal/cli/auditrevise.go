@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -68,14 +69,29 @@ func (r *auditRunData) applyRevisions() error {
 		}
 		switch rev.Action {
 		case "evidence":
+			// the added references go first: a judgement is sent with at most auditMaxItems items, in the order of the refs,
+			// and added at the end they were the ones cut, so a claim whose refs already filled the items was never shown
+			// what its author added (trilix, 10 Dec 2026)
 			p := r.prove[c.ID]
 			p.ID = c.ID
+			var added []auditRef
 			for _, ref := range rev.Refs {
-				if !containsRef(p.Refs, ref) {
-					p.Refs = append(p.Refs, ref)
+				if !containsRef(added, ref) {
+					added = append(added, ref)
 				}
 			}
+			refs := slices.Clone(added)
+			for _, ref := range p.Refs {
+				if !containsRef(added, ref) {
+					refs = append(refs, ref)
+				}
+			}
+			p.Refs = refs
 			r.prove[c.ID] = p
+			if r.added == nil {
+				r.added = map[string][]auditRef{}
+			}
+			r.added[c.ID] = added
 		case "split":
 			for n, f := range rev.Facts {
 				id := factID(c.ID, n+1)
