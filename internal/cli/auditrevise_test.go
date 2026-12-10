@@ -86,6 +86,73 @@ func TestAddedEvidenceAsksTheClaimAgain(t *testing.T) {
 	}
 }
 
+// A judgement goes with at most auditMaxItems items, in the order of the refs. The references an author adds go first: added
+// at the end, a claim whose refs already filled the items was judged again with nothing new, and the earlier answer reused
+// (a real run: 9 refs on 5 saved pages; trilix, 10 Dec 2026).
+func TestAddedEvidenceIsSentWhenTheRefsFillTheItems(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	var refs []string
+	for _, name := range []string{"a", "b", "c", "d", "e", "f"} {
+		if err := os.WriteFile(filepath.Join(e.run, "repo", name+".md"), []byte("file "+name+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, `{"ref":"repo/`+name+`.md#L1","quote":"file `+name+`"}`)
+	}
+	prove := `{"id":"C-001","evidence":"artefact","refs":[` + strings.Join(refs[:auditMaxItems], ",") + `],"note":"Five files."}` + "\n" +
+		`{"id":"C-002","evidence":"restated","refs":[],"note":"Only the page itself says so."}` + "\n" +
+		`{"id":"C-003","evidence":"none","refs":[],"note":"Nothing backs it."}` + "\n"
+	if err := os.WriteFile(filepath.Join(e.run, "prove.jsonl"), []byte(prove), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	before := len(f.checksOf("judge.supports"))
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[`+refs[5]+`],"wording":null,"note":"File f.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if after := len(f.checksOf("judge.supports")); after != before+1 {
+		t.Fatalf("judge.supports calls: %d before, %d after; want one more for C-001, with the added file\n%s", before, after, e.stdout.String())
+	}
+	last := f.checksOf("judge.supports")[before]
+	var names []string
+	for _, ev := range last.Evidence {
+		names = append(names, ev.Name)
+	}
+	if len(names) != auditMaxItems || names[0] != "repo/f.md:1-1" {
+		t.Errorf("C-001 was sent with %v; want %d items, the added file first", names, auditMaxItems)
+	}
+}
+
+// An added reference on a page the judgement is already sent whole changes nothing the judge sees: the earlier answer
+// stands, nothing is paid, and the witness step says why instead of keeping it in silence.
+func TestAddedEvidenceOnAPageAlreadySentSaysWhyTheAnswerStands(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	before := len(f.checksOf("judge.supports"))
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[{"ref":"https://example.com/changelog#300","quote":"release 1.4"}],"wording":null,"note":"Same page.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if after := len(f.checksOf("judge.supports")); after != before {
+		t.Errorf("judge.supports calls: %d before, %d after; the judge would be sent the same evidence", before, after)
+	}
+	out := e.stdout.String()
+	for _, want := range []string{
+		"C-001 judge.supports: the earlier answer stands: the evidence its author added changes nothing the judge is sent (",
+		"https://example.com/changelog#300: sent as observation ",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the witness step does not say %q:\n%s", want, out)
+		}
+	}
+}
+
 // A proposal and an unproven mark change nothing the witness is asked.
 func TestAProposalIsNeverJudgedInPlaceOfTheClaim(t *testing.T) {
 	f := &awFake{}

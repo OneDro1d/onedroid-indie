@@ -1364,9 +1364,13 @@ Limits of 3a:
   - A cited saved page goes as the witness's own observation of it.
   - A cited web page the run did not save gets a `page.live` check first, and the judgement cites the observation that
     check made (`judge.supports` takes no url item).
+  - The items are taken in the order of the claim's references, and the references its author added at ask-back go
+    first, so the 5-item limit never cuts them in favour of the earlier ones (`applyRevisions`,
+    `internal/cli/auditrevise.go`). When they change nothing the judge is sent (a page already sent whole), the earlier
+    answer stands, and the witness step prints why, ref by ref.
   - **The page a claim is made on is never its own evidence:** from it only the cited lines go, exactly, and never the
     claim's own words. The item is named `<file>.txt#L<a>-L<b> sha256:<whole saved copy>`, the same bytes
-    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:1131`).
+    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:1372`).
 - **A NO EVIDENCE PUBLISHED claim is not judged,** since its only evidence would be its own sentence; its line says so.
 - **A claim split into parts is not judged itself:** each of its parts is, and its line says so. Its own words are
   still looked for in the page (`quote.in-source`); a part's are not, since they are not the page's words
