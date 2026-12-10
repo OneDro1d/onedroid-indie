@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.21 (10 Dec 2026)
+
+A claim check (`onedroid audit`) now runs at low effort by default, the session and every agent it launches, to spend
+fewer tokens; `--effort` picks another level. Linux and macOS, as before; on Windows, through WSL.
 
 - **A check grades at low effort, unless `--effort` says otherwise.** `onedroid audit` and `audit resume` take
   `--effort low|medium|high|xhigh|max`, default `low`, to spend fewer tokens. The Claude Code session gets it, and so
