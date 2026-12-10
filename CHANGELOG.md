@@ -15,7 +15,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   new, and the earlier answer was kept in silence. The added references now go first, and of them those on a page not
   sent before go before those that cite a sent page again, so a new page is not cut by pages re-cited. When they still change nothing
   the judge is sent (they cite a page already sent whole), the earlier answer stands and the witness step says so, with
-  what became of each added reference.
+  what became of each added reference. The reason is kept on the judgement's line in `witness.jsonl` (`"stands"`) and
+  shown in the report under the claim, which is what a publisher reads.
 
 ## v0.6.19 (10 Dec 2026)
 

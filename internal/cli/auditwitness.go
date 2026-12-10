@@ -115,6 +115,9 @@ type witnessLine struct {
 	Note           string   `json:"note"`
 	Evidence       string   `json:"evidence,omitempty"`   // judge.supports: the fingerprint of the evidence it was sent with (evidencePrint)
 	Superseded     string   `json:"superseded,omitempty"` // an earlier answer, to another question than the line asks now (auditanswers.go)
+	// Stands, on a judgement whose author added evidence that changes nothing the judge is sent: what became of each added
+	// ref, "; " between them. The answer stands, and the report says why. "" otherwise.
+	Stands string `json:"stands,omitempty"`
 	// Attempt is which sending of this call made the answer: 0 the first, n the n-th re-send (--resend). It is part of the
 	// idempotency key (claimcheck.Claim.Attempt), so a re-send is a new call and never a replay of the earlier answer.
 	Attempt int `json:"attempt,omitempty"`
@@ -1010,14 +1013,17 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				_, asked, _ := run.judgeClaimNoting(a, c, assertion, refs, noted)
 				now := evidencePrint(asked)
 				changed := a.settleJudge(l, judge.q, now)
+				l.Stands = "" // set again below while it holds; a revision taken back, or evidence that changed, clears it
 				if noted != nil && !changed && l.answered() && now != "" && l.Evidence == now {
-					// what its author added changes nothing the judge would be sent: the earlier answer stands, and says why
+					// what its author added changes nothing the judge would be sent: the earlier answer stands, and says why,
+					// here and in witness.jsonl, which the report reads (a publisher reads the report, not this output)
 					var each []string
 					for _, ref := range added {
 						each = append(each, cutRunes(ref.Ref, 80)+": "+cmp.Or(noted[ref.Ref], "not sent"))
 					}
+					l.Stands = strings.Join(each, "; ")
 					fmt.Fprintf(stdout, "%s judge.supports: the earlier answer stands: the evidence its author added changes nothing the judge is sent (%s)\n",
-						c.ID, strings.Join(each, "; "))
+						c.ID, l.Stands)
 				}
 				return changed
 			}})

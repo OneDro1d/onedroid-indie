@@ -318,6 +318,41 @@ func TestASecondAddedLineOfASentSavedPageSaysItWentWhole(t *testing.T) {
 	}
 }
 
+// Why the earlier answer stands is kept on the judgement's line in witness.jsonl and shown in the report, which is what a
+// publisher reads; it goes when the revision does (trilix, 10 Dec 2026).
+func TestWhyTheAnswerStandsIsInTheReport(t *testing.T) {
+	f := &awFake{byEvidence: true}
+	e := awStart(t, f, true, true)
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	writeAskback(t, e.run, "revised.jsonl", `{"id":"C-001","action":"evidence","facts":[],"refs":[{"ref":"https://example.com/changelog#300","quote":"release 1.4"}],"wording":null,"note":"Same page.","missing":"x","at":"t"}`+"\n")
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	l := lineFor(e.lines(t), "C-001", "judge.supports", 0)
+	if l == nil || !strings.HasPrefix(l.Stands, "https://example.com/changelog#300: sent as observation ") {
+		t.Fatalf("C-001's judgement line in witness.jsonl: %+v", l)
+	}
+	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
+		t.Fatalf("report exit %d %s", code, e.stderr.String())
+	}
+	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
+	want := "Its author added evidence, but it changes nothing the judge is sent, so the earlier answer stands: https://example.com/changelog#300: sent as observation "
+	if !strings.Contains(md, want) {
+		t.Errorf("the report lacks %q:\n%s", want, md)
+	}
+	if err := os.Remove(filepath.Join(e.run, "askback", "revised.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.witness(t); code != 0 {
+		t.Fatalf("witness exit %d\n%s", code, e.stderr.String())
+	}
+	if l := lineFor(e.lines(t), "C-001", "judge.supports", 0); l == nil || l.Stands != "" {
+		t.Errorf("with the revision gone, the line still says why it stands: %+v", l)
+	}
+}
+
 // A proposal and an unproven mark change nothing the witness is asked.
 func TestAProposalIsNeverJudgedInPlaceOfTheClaim(t *testing.T) {
 	f := &awFake{}
