@@ -171,6 +171,14 @@ jobs:
             if bash -eo pipefail -x "$RUNNER_TEMP/run.sh"; then exit 0; fi
             if [ "$n" -ge "$attempts" ]; then exit 1; fi
             n=$((n + 1))
+            # Unlike the Linux legs, every macOS attempt runs on the same runner, so what the last one installed stays.
+            # `brew install --cask` skips a cask that is installed and does not refresh the tap it cloned: v0.6.26's
+            # tag-push run cloned the tap a minute before the release's cask reached it, then kept 0.6.25 for all 15
+            # tries. Before a retry, take the cask and the tap away, so the next try starts as a new user would.
+            if [ "${{ matrix.method }}" = homebrew ]; then
+              brew uninstall --cask onedroid || true
+              brew untap onedro1d/tap || true
+            fi
             echo "attempt failed; retrying in 60 s (attempt $n of $attempts)"
             sleep 60
           done

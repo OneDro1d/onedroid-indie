@@ -91,6 +91,7 @@ mkdir -p "$HOME/onedroid-download"
 cd "$HOME/onedroid-download"
 OS=linux
 case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
+rm -f onedroid_*_${OS}_${ARCH}.tar.gz
 gh release download ${TAG:-} --repo OneDro1d/onedroid-indie --clobber --pattern "onedroid_*_${OS}_${ARCH}.tar.gz" --pattern checksums.txt
 sha256sum -c --ignore-missing checksums.txt
 gh attestation verify onedroid_*_${OS}_${ARCH}.tar.gz --repo OneDro1d/onedroid-indie
@@ -113,6 +114,7 @@ mkdir -p "$HOME/onedroid-download"
 cd "$HOME/onedroid-download"
 OS=darwin
 case "$(uname -m)" in x86_64) ARCH=amd64 ;; arm64) ARCH=arm64 ;; *) echo "unsupported CPU: $(uname -m)" >&2; false ;; esac
+rm -f onedroid_*_${OS}_${ARCH}.tar.gz
 gh release download ${TAG:-} --repo OneDro1d/onedroid-indie --clobber --pattern "onedroid_*_${OS}_${ARCH}.tar.gz" --pattern checksums.txt
 shasum -a 256 -c --ignore-missing checksums.txt
 gh attestation verify onedroid_*_${OS}_${ARCH}.tar.gz --repo OneDro1d/onedroid-indie
@@ -122,7 +124,8 @@ install -m 755 onedroid "$HOME/.local/bin/onedroid"
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile to keep it. The archive also holds `valor`, the old
+Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile to keep it. The same commands upgrade an earlier
+install: the `rm -f` line takes away the archive a previous run left, so the checks below it see only the new one. The archive also holds `valor`, the old
 name of the same program; the commands above do not install it.
 
 **2. `go install` (Linux, macOS).** It needs Go 1.24 or newer. On Linux, if you do not have it, take the current
