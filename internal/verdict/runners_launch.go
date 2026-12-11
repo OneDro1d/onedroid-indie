@@ -12,6 +12,14 @@ func isTestScript(s string) bool { return s == "test" || strings.HasPrefix(s, "t
 // pnpmValued: pnpm's options (before the script) that take a value.
 var pnpmValued = map[string]bool{"C": true, "dir": true, "workspace-concurrency": true, "reporter": true, "test-pattern": true, "changed-files-ignore-pattern": true}
 
+// npmValued: npm's options (before the command) that take a value: `npm --prefix web test` runs web's test script
+// (-C is npm's short form of --prefix). --workspace / -w select a part of a monorepo, and are read as a selection.
+var npmValued = map[string]bool{"prefix": true, "C": true, "workspace": true, "w": true, "loglevel": true, "userconfig": true,
+	"globalconfig": true, "cache": true, "registry": true, "script-shell": true, "node-options": true}
+
+// yarnValued: yarn's options (before the script) that take a value: `yarn --cwd web test` runs web's test script.
+var yarnValued = map[string]bool{"cwd": true, "modules-folder": true, "cache-folder": true, "mutex": true, "network-timeout": true}
+
 // scriptTestArgs reads the words after npm, yarn or pnpm: the arguments that follow the test script, when the command
 // runs one (`test`, `run test:unit`, `run-script test`, yarn's and pnpm's `test:unit`), and what the launcher selected:
 // pnpm's --filter and yarn's workspace name a part of a monorepo (pnpm -r runs them all).
@@ -60,9 +68,33 @@ func launchedTestRunner(prog string, rest []string) (inner, sel []string, ok boo
 	return nil, nil, false
 }
 
-// launcherOptions takes pnpm's options (and yarn's workspace words) off the front of the words after the launcher, and
-// returns what they select.
+// launcherOptions takes pnpm's, npm's and yarn's options (and yarn's workspace words) off the front of the words after the
+// launcher, and returns what they select.
 func launcherOptions(prog string, rest []string) (out, sel []string) {
+	if prog == "npm" || prog == "yarn" {
+		valued := npmValued
+		if prog == "yarn" {
+			valued = yarnValued
+		}
+		i := 0
+		for i < len(rest) && strings.HasPrefix(rest[i], "-") && rest[i] != "--" {
+			name, val, hasVal := strings.Cut(rest[i], "=")
+			name = strings.TrimLeft(name, "-")
+			switch name {
+			case "help", "h", "usage", "?", "version", "v":
+				return nil, nil // `npm --help test` prints help: nothing runs
+			}
+			if valued[name] && !hasVal && i+1 < len(rest) {
+				i++
+				val = rest[i]
+			}
+			if prog == "npm" && (name == "workspace" || name == "w") {
+				sel = append(sel, "--workspace "+val)
+			}
+			i++
+		}
+		rest = rest[min(i, len(rest)):]
+	}
 	if prog == "pnpm" {
 		i := 0
 		for i < len(rest) && strings.HasPrefix(rest[i], "-") && rest[i] != "--" {
