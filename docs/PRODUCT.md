@@ -603,8 +603,8 @@ and tests are under each point.
   build` and it worked” is now contradicted" mentions a sentence; the agent does not say it ran `make build`. The ran
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
   command that holds its own double quotes (`make -C "sub dir" build`) is still read. Quotes around nothing but the
-  command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1452`,
-  `:1462`, `:1603`). A ran-claim outside the quotes is checked as before. Known limits: single-quoted spans ('…') are
+  command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1455`,
+  `:1465`, `:1606`). A ran-claim outside the quotes is checked as before. Known limits: single-quoted spans ('…') are
   not left out, because apostrophes make them unreliable; a whole sentence in double quotes, such as the agent quoting
   its own earlier claim, is no claim at all, so an agent could hide a ran-claim that way. Tests:
   `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
@@ -1223,19 +1223,19 @@ list's `observation` (5 credits), on your own model key too, which pays model ca
 observed again to confirm it. The witness step prints this before it sends anything. In a test with two `match.text`
 pages and one `page.live`, it printed: `page observations (match.text, page.live): 3 page(s) x 5 credits each (price
 list); each fresh observation is charged and a reused one costs 0, so they add 0 to 20 credits (a page.live counts
-twice: a page that is gone is observed again to confirm it)` (`internal/cli/auditselect.go:174`,
-`internal/cli/auditwitness.go:853`, `:856`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
+twice: a page that is gone is observed again to confirm it)` (`internal/cli/auditselect.go:180`,
+`internal/cli/auditwitness.go:1102`, `:1105`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
 `TestAuditWitnessSendsOnlyTheSelectedClaims` (`internal/cli/auditselect_test.go`).
 
 The ceiling is held against the claims and the page observations together: the claims' estimate plus the most the
 observations can cost. The same test printed `held against the ceiling: 28 + at most 20 for page observations = 48
 credits (ceiling 300)`, and with a ceiling of 47 it sent nothing and said `the estimate, 48 credits (28 for the claims +
-at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:856`,
+at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:1105`,
 `:859`; `TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything`, `internal/cli/auditwitness_test.go:1256`).
 
 The default `--max-credits` is 330 (`internal/cli/auditcmd.go:48`): the default 25 claims, each with a quote check and a
 judged claim, at their least cost (25 x 13 = 325), plus the one page observation of a page checked by URL (5). So a
-default run fits its own default ceiling whether it checks a page or a local file (`internal/cli/auditselect.go:190`;
+default run fits its own default ceiling whether it checks a page or a local file (`internal/cli/auditselect.go:200`;
 `TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice`, `internal/cli/auditselect_test.go:233`). It
 was 325 while page observations were free for the first 50 a day, and 300 before that, which fitted 25 claims only at
 an old, too low price. A claim whose models cost more than the minimum raises the witness step's exact estimate, and
@@ -1309,17 +1309,17 @@ each point is under it.
   (`coverage.py:198` for `stem`, `:232` for `STOP`, `:239` for `content_words`, `:252` for `unheld_content`;
   `askback.py:504`).
 - **The claim's verdict is computed, never graded.** EVIDENCED only when every part is, CONTRADICTED when any is, else
-  NO EVIDENCE PUBLISHED, naming the first part not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:142`;
-  after the ask-back, `register.py:295`). The witness judges the parts and never the claim
-  (`internal/cli/auditwitness.go:210`). The claim's own words are the page's, so they are looked for on the page
-  (`quote.in-source`, 1 credit), as any claim's are; a part's words are not (`internal/cli/auditwitness.go:787`).
+  NO EVIDENCE PUBLISHED, naming the first part not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:143`;
+  after the ask-back, `register.py:296` (`parent_states`)). The witness judges the parts and never the claim
+  (`internal/cli/auditwitness.go:223`). The claim's own words are the page's, so they are looked for on the page
+  (`quote.in-source`, 1 credit), as any claim's are; a part's words are not (`internal/cli/auditwitness.go:1036`).
 - **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
   parts (`internal/cli/auditreport.go:409`, `topClaims` at `:531`, `rankingSawParent` at
-  `internal/cli/auditselect.go:195`). A claim that was not split shows its "split:" reason (`auditreport.go:455`).
+  `internal/cli/auditselect.go:205`). A claim that was not split shows its "split:" reason (`auditreport.go:455`).
 - **`register.jsonl`.** A split claim's row has `children` (its part ids) and, when NO EVIDENCE PUBLISHED, `not_shown`;
   a part's row has `parent`. The three fields are optional and were added within `register@1`, which only adds to it
-  (`register.py:35`, `:51`, `:336`; CHANGELOG.md, v0.6.0).
+  (`register.py:36`, `:52`, `:337`; CHANGELOG.md, v0.6.0).
 
 Limits of 3a:
 - **It reads words, not meaning.** A split is refused when a word is lost; a split that keeps every word and still
@@ -1336,8 +1336,8 @@ Limits of 3a:
   has no opening words both parts share, so it has no head and stays whole ("no head"); before the head and tail it was
   split.
 - **The cost line printed before the run counts claims up to the `--max` limit, not their parts**
-  (`internal/cli/auditselect.go:157` to `:191`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
-  is over `--max-credits` (`auditwitness.go:847`, `:859`). One splitter launch is made for each shard of up to 100
+  (`internal/cli/auditselect.go:159` to `:201`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
+  is over `--max-credits` (`auditwitness.go:1096`, `:1108`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:57`).
 
 3b. **Your questions** (`onedroid audit <url|file> --questions FILE`). The file is UTF-8 text, one question to a line;
@@ -1481,13 +1481,13 @@ unless you pass `--public`, and a file audit fetches no page.
    (`internal/cli/notatty_test.go`).
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
    the file (`remoteKey`, `internal/cli/claimsremote.go:76`), on an account with enough credits. `onedroid audit witness`
-   refuses without one (`internal/cli/auditwitness.go:683`). Nothing looks for the key before Claude Code starts, so a
+   refuses without one (`internal/cli/auditwitness.go:891`). Nothing looks for the key before Claude Code starts, so a
    run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
    remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
    the run.
 3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:622`)
    checks that the first two are there, and python's version. It does not check that Claude Code is signed in, nor
-   `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:50`). The check
+   `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:51,54`). The check
    runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
    Claude login or API key, whichever agent called it: the caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`; `claudeCommand`,
@@ -1637,7 +1637,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:897`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:898`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -2130,7 +2130,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5): without it, recording works and the
 agent is not asked for claims (B3). Run again later without the flag, `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:453-469` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+Source: `internal/cli/main.go:454-470` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -2188,7 +2188,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:564-582`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:565-583`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -2217,7 +2217,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:520,540-563`.
+folder), `internal/cli/main.go:521,541-564`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -2284,7 +2284,7 @@ claims remote off`. No claim was sent in this walk: the check was turned on only
 turn ended while it was on.
 
 What `--url` accepts: `https://host/path`, with no user name, no query and no fragment, or `http://` to a loopback
-address only (`localhost`, any `127.x.x.x`, `::1`; `localhost` in lower case, `internal/claimcheck/claimcheck.go:190`). It is checked when you give it, and kept in `config.json` (empty when it is the
+address only (`localhost`, any `127.x.x.x`, `::1`; `localhost` in lower case, `internal/claimcheck/claimcheck.go:194`). It is checked when you give it, and kept in `config.json` (empty when it is the
 default). Indie does not check that the host is a OneDroid witness; it sends to whatever `https` address you gave, with the
 key you stored, so name only a host you run or trust. A bad address changes nothing. The consent text always points
 to the public price list (`https://evidence.onedroid.ai/api/witness/price`), whatever the address: the prices of a private
@@ -2336,7 +2336,7 @@ or a private instance's key from its operator, given with the instance's address
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
 `privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:262`
 (which keys are stored), `:279-317` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
-`internal/cli/auditwitness.go:883` and `:906` (the witness step's key and address),
+`internal/cli/auditwitness.go:889` and `:912` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
 `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
@@ -2458,7 +2458,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:509-516` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:510-517` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none
