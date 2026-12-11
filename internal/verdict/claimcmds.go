@@ -4,7 +4,6 @@ package verdict
 
 import (
 	"fmt"
-	"path"
 	"regexp"
 	"strings"
 
@@ -237,16 +236,15 @@ func runCovers(t Command, parts []string) bool {
 // placeScoped): the packages its output names as failed, or else, for a run narrowed to a part, that part. Only then can
 // a pass claimed for that place not be contradicted by t. When t names no failing package and selected no part, where
 // it failed is not known, and the contradiction stays (trilix's gate of #189: "In internal/docs the tests pass." after
-// internal/docs failed is contradicted).
+// internal/docs failed is contradicted). A failing package is matched by every segment of its import path, not its last
+// one only: a failure in internal/cli/shapes is a failure under "internal/cli" (gate at fc83f16). A segment that
+// happens to match (cmd/cli for internal/cli) keeps a red that may not apply: the safe side.
 func placeMissesFailure(s string, t Command) bool {
 	place := reScopePlace.FindString(s)
 	if place == "" {
 		return false
 	}
-	var failed []string
-	for _, p := range t.out.failPkgs {
-		failed = append(failed, path.Base(p))
-	}
+	failed := t.out.failPkgs
 	if len(failed) == 0 {
 		failed = t.narrowSel
 		if failed == nil {

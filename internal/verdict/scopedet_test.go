@@ -94,6 +94,8 @@ func TestALeadPhraseIsNotAScopeAdjective(t *testing.T) {
 		{cliRed, "The tests pass in internal/cli."},
 		{mixed, "In internal/docs the tests pass."},
 		{mixed, "For the docs package, all tests pass."},
+		// a failing sub-package under the named path (trilix's gate of #189 at fc83f16)
+		{step{"go test ./internal/cli/... -count=1", 1, "ok  \tgithub.com/x/y/internal/cli\t0.2s\n--- FAIL: TestZ (0.00s)\nFAIL\nFAIL\tgithub.com/x/y/internal/cli/shapes\t0.3s\nFAIL"}, "In internal/cli the tests pass."},
 	} {
 		cs := kindsOf(claimsSeq(t, []step{tc.run}, tc.say), "tests_pass")
 		if len(cs) != 1 || cs[0].Status != Contradicted {
