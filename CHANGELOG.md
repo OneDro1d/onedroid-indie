@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The Stop check no longer ties a sentence about tests to the wrong run.** "The new tests fail on the old code" is
+  checked against the run that failed, not a later passing one. "They pass, but only within the internal/cli and
+  internal/docs packages" is not held back for the packages it names (a `-skip` it does not name still holds it). A
+  folder in backticks (`./internal/cli/`) is no longer read as a command that should have run.
 - **`onedroid audit` no longer pays to judge a claim whose words do not stand alone.** A claim is the page's words, and
   the judge is sent them without the text around them, so "GET …/witness/price (no key needed) lists it" or "… read
   from that price list when you open this page" came back CANNOT_WITNESS at the judged price (at least 12 credits).

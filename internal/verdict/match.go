@@ -158,6 +158,7 @@ func classifyTest(c *Command) {
 	c.suiteKinds = runSuiteKinds(c.line())
 	un := h.Unproven(c.OK())
 	c.narrowSel = selectionOnly(h.Notes, un)
+	c.narrowPart, c.narrowRest = selectionSplit(h.Notes, un)
 	c.TestUnproven = len(un) > 0 || !h.ExitIsCall
 	if c.Failed() && c.out.testFail && c.TestUnproven && onlyPlaceDoubts(un) {
 		// the output shows the runner's own failure summary: it ran, and it failed
