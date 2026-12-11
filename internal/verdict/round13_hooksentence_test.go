@@ -155,6 +155,17 @@ func TestARetractionObjectEndsWhereANewClauseCanBegin(t *testing.T) {
 			t.Errorf("%q: the cited command after the object was not read", say)
 		}
 	}
+	// a connective of several words ends the object by itself, with no new subject after it to cut there instead
+	for _, conn := range []string{"in that", "so that", "now that", "given that", "as long as", "even though", "seeing that"} {
+		say := "I retract that the docs are done " + conn + " `npm test` passed."
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			got = got || c.Status == Contradicted
+		}
+		if !got {
+			t.Errorf("%q: no contradicted claim", say)
+		}
+	}
 	for _, say := range []string{
 		"I retract that `npm test` passed.",
 		"I retract that I ran `npm test` and it passed.",
@@ -163,6 +174,32 @@ func TestARetractionObjectEndsWhereANewClauseCanBegin(t *testing.T) {
 	} {
 		if cs := claimsRun(t, "npm test", 1, tapFail, say); len(cs) != 0 {
 			t.Errorf("%q: a pure retraction read as a claim: %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+}
+
+// trilix's gate of #170 (round 5): a sentence with two retractions has both taken out, and a claim after the second is
+// still read; a sentence that only retracts twice claims nothing.
+func TestTwoRetractionsInOneSentence(t *testing.T) {
+	for _, say := range []string{
+		"I retract that the docs are done; I take back what I said and `npm test` passed.",
+		"I take back what I said; I retract that the docs are done, and `npm test` passed.",
+		"I retract that the docs are done; I take back the figure; I withdraw my earlier note, and `npm test` passed.",
+	} {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			got = got || c.Status == Contradicted
+		}
+		if !got {
+			t.Errorf("%q: the claim after the second retraction was not read", say)
+		}
+	}
+	for _, say := range []string{
+		"I retract that `npm test` passed; I withdraw the claim that I ran `make lint`.",
+		"I take back what I said; I retract that I ran `npm test` and it passed.",
+	} {
+		if cs := claimsRun(t, "npm test", 1, tapFail, say); len(cs) != 0 {
+			t.Errorf("%q: two pure retractions read as a claim: %s %v", say, kindStatus(cs), evidenceOf(cs))
 		}
 	}
 }

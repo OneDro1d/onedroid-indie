@@ -9,7 +9,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   run") no longer makes a sentence a claim that a command ran. "I take back … that X" (also "I withdraw", "I retract")
   was checked as a claim of X: a retraction is not a claim. A retraction withdraws only an explicit "that" object; any
   other claim in the same sentence, before or after it ("I ran `npm test` and it passed, and I take back what I said
-  about the docs", "I take back what I said: I ran `npm test` …"), is still checked. And a placeholder in a cited command (`npm --prefix <dir> test`) was read as a shell redirection,
+  about the docs", "I take back what I said: I ran `npm test` …"), is still checked. The object ends at the first
+  punctuation, clause connective (multi-word ones such as "in that" and "so that" included), new subject "I", "we" or
+  "you", or "and"/"&" before a command or the tests. And a placeholder in a cited command (`npm --prefix <dir> test`) was read as a shell redirection,
   so the run's real folder was reported as an extra argument: each `<name>` now stands for exactly one word of the run
   (never a flag), `<a> <b>` side by side for two.
 - **A time clause no longer swallows the cited command.** "After lunch I ran `npm test` and it passed." claimed
