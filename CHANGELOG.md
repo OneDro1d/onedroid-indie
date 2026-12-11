@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.24 (11 Dec 2026)
+
+The end-of-turn claim check reads `npm --prefix DIR test` (and npm's and yarn's other options before the script) as a
+test run, and a held judgement says each reason once. Linux and macOS, as before; on Windows, through WSL.
 
 - **A held or unsent judgement says each reason once.** When it cited several lines of one saved page the witness had
   not confirmed, the reason repeated "the saved copy of <page> was not confirmed against the live page" once per line
