@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.23 (11 Dec 2026)
+
+A claim check's witness step can observe again a page it could not fetch (`--resend unreachable`), and the dry run no
+longer lists judgements that cannot be sent. Linux and macOS, as before; on Windows, through WSL.
 
 - **A code cite with no name in docs/PRODUCT.md is now held too.** The cite test checked only that such a cite's line
   existed, so cites drifted and passed: five to `internal/cli/auditselect.go` when v0.6.22 moved its lines, and 26
@@ -24,7 +27,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   cited web pages have no observation by the witness) that cites no page observed in this step is held: `--dry-run` lists
   it as `held: C-008 judge.supports: <why>` instead of `would send`, and the estimate leaves it out and says how many are
   held. Before, a run whose two CSV pages came back unreachable listed 7 judgements at 84 credits that the step then
-  could not send. The reason names the unreachable page and says `--resend unreachable` observes it again.
+  could not send. The reason names the unreachable page and says `--resend unreachable` observes it again. Tests also
+  cover an unsaved cited page (a download) whose `page.live` came back unreachable, and show that a page check with
+  another finding (such as `timeout`) is not sent again.
 
 ## v0.6.22 (11 Dec 2026)
 

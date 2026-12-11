@@ -221,3 +221,113 @@ func TestAuditWitnessTakesBothResendValuesTogether(t *testing.T) {
 		t.Fatalf("both values: %s", out)
 	}
 }
+
+// awLive is a cited page the run did not save (a CSV served as a download, in the real run): the witness checks it with
+// page.live, not match.text.
+const awLive = "https://example.com/changelog"
+
+func liveLines(ls []witnessLine, page string) []witnessLine {
+	var out []witnessLine
+	for _, l := range ls {
+		if l.Page == page && l.Method == "page.live" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// The real case: C-001 cites only an unsaved page, whose page.live comes back unreachable. The judgement is held with a
+// page.live hint, and --resend unreachable sends the page.live again, then the judgement.
+func TestAuditWitnessResendUnreachableSendsAnUnsavedPagesPageLiveAgain(t *testing.T) {
+	f := &awFake{unreachable: map[string]bool{awLive: true}}
+	e := awStart(t, f, true, true)
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(e.run, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("prove.jsonl", `{"id":"C-001","evidence":"artefact","refs":[{"ref":"`+awLive+`#200","quote":"x"}],"note":"n"}
+{"id":"C-002","evidence":"restated","refs":[],"note":"Only the page itself says so."}
+{"id":"C-003","evidence":"none","refs":[],"note":"Nothing backs it."}
+`)
+	write("disprove.jsonl", `{"id":"C-001","contradiction":"no","confidence":"high","refs":[],"sides":[],"note":"n"}
+{"id":"C-002","contradiction":"no","confidence":"high","refs":[],"sides":[],"note":"n"}
+{"id":"C-003","contradiction":"no","confidence":"high","refs":[],"sides":[],"note":"n"}
+`)
+	e.witness(t) // exits 1: C-003 cites nothing; only C-001's lines matter here
+	if ll := liveLines(e.lines(t), awLive); len(ll) != 1 || ll[0].Outcome != "CANNOT_WITNESS" || ll[0].Finding != "unreachable" {
+		t.Fatalf("first step page.live lines %+v\n%s\n%s", ll, e.stdout.String(), e.stderr.String())
+	}
+	if jl := judgeLines(e.lines(t), "C-001"); len(jl) != 1 || jl[0].Outcome != "" {
+		t.Fatalf("first step sent C-001 with nothing to send it with: %+v", jl)
+	}
+	f.unreachable = nil
+	e.witnessWith(t, "--dry-run")
+	out := e.stdout.String()
+	for _, want := range []string{
+		"held: C-001 judge.supports",
+		"the witness could not fetch " + awLive + " (page.live unreachable); --resend unreachable observes it again",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the plain dry run does not print %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "would send: C-001") {
+		t.Fatalf("the plain dry run lists C-001 as sent:\n%s", out)
+	}
+	e.witnessWith(t, "--resend", "unreachable", "--dry-run")
+	out = e.stdout.String()
+	for _, want := range []string{"page.live (re-send: unreachable, attempt 1)", "would send: C-001 judge.supports"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the --resend unreachable dry run does not print %q:\n%s", want, out)
+		}
+	}
+	before := len(f.checksOf(""))
+	e.witnessWith(t, "--resend", "unreachable") // exits 1 for C-003, as the first step did
+	if got := strings.Join(methods(f.checksOf("")[before:]), " "); got != "page.live judge.supports" {
+		t.Fatalf("sent %q, want the page.live again, then the judgement", got)
+	}
+	ls := e.lines(t)
+	if ll := liveLines(ls, awLive); len(ll) != 2 || ll[0].Outcome != "SUPPORTED" || ll[0].Attempt != 1 ||
+		ll[1].Finding != "unreachable" || ll[1].Superseded != resentUnreachable {
+		t.Fatalf("page.live lines %+v", ll)
+	}
+	if jl := judgeLines(ls, "C-001"); len(jl) != 1 || jl[0].Outcome != "SUPPORTED" {
+		t.Fatalf("C-001 lines %+v", jl)
+	}
+}
+
+// Only unreachable is sent again: a page check that found something else with no observation (here timeout) is not, costs
+// nothing, and gets no --resend unreachable hint.
+func TestAuditWitnessResendUnreachableLeavesOtherFindingsAlone(t *testing.T) {
+	f := &awFake{}
+	e := awUnreachable(t, f)
+	p := filepath.Join(e.run, "witness.jsonl")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.ReplaceAll(string(b), `"finding":"unreachable"`, `"finding":"timeout"`)
+	if s == string(b) {
+		t.Fatal("no unreachable finding to rewrite")
+	}
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.unreachable = nil
+	before := len(f.checksOf(""))
+	e.witnessWith(t, "--resend", "unreachable", "--dry-run")
+	out := e.stdout.String()
+	if !strings.Contains(out, "page observations (match.text, page.live): 0 page(s)") {
+		t.Fatalf("the dry run counts a timeout page as re-sent:\n%s", out)
+	}
+	for _, not := range []string{"re-send", "--resend unreachable observes it again"} {
+		if strings.Contains(out, not) {
+			t.Fatalf("the dry run prints %q for a timeout finding:\n%s", not, out)
+		}
+	}
+	e.witnessWith(t, "--resend", "unreachable")
+	if n := len(f.checksOf("")) - before; n != 0 {
+		t.Fatalf("--resend unreachable sent %d call(s) for timeout findings: %v", n, methods(f.checksOf("")[before:]))
+	}
+}
