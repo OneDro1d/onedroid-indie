@@ -9,17 +9,19 @@ sentence as a mention, keeps "still" from hiding a pass, and no longer reads a l
 suite. `onedroid audit` no longer pays to judge a claim whose words do not stand alone, and a live walkthrough is new
 in the docs. Linux and macOS, as before; on Windows, through WSL.
 
-- **A lead phrase is no longer read as naming part of the tests.** "With the fix the tests pass." and "After the
-  refactor the tests are all passing." were held back as about some of the tests ("fix the" read as an adjective). Only
-  the words after the last determiner before "tests" name a part now; "the auth tests" still does.
+- **A lead phrase is no longer read as naming part of the tests.** "With the fix the tests pass." was held back as
+  about some of the tests ("fix the" read as an adjective). Only the words after the last determiner before "tests"
+  name a part now; "the auth tests" still does. A leading "After …" is still read as an earlier state.
 - **A place phrase names part of the tests.** "In the cli package the tests pass." after a run where cli passed and
   internal/docs failed was 🔴 as a whole-suite claim; it is unproven now. A place phrase never makes a pass 🟢: two
   places, a place in another clause, or a widened place keep the whole-suite reading, and a place that is the one
   that failed ("In internal/docs the tests pass." after internal/docs failed) stays 🔴. "All tests still succeed."
   and "Still, all tests pass." are checked as pass claims; "Still, I hope all tests pass." stays silent.
 - **"Still" no longer hides a pass claim from the Stop check.** "All tests still pass." and '"All tests pass." on main
-  still holds up.' asserted a pass that nothing checked. "still" now holds a pass back only before words that say it is
-  not there yet ("still need to pass", "still waiting for the tests"), as "The tests still need to pass." is.
+  still holds up.' asserted a pass that nothing checked. "still" now counts only where it is part of the pass claim
+  ("tests still pass", "is still the case", "still holds up", "Still, all tests pass."); anywhere else it still holds
+  the pass back, so "The tests still need to pass." and "Still hoping all tests pass after the rebase." are no pass
+  claim.
 - **A quoted test sentence followed by "after …", "on main" and a verb about it is a mention, not your claim.**
   '"All tests pass; …" after a run of only `./internal/cli/` now stays unproven' was 🔴 after a failing run: the quote
   was read as the writer saying all tests pass. A limit in a parenthesis ("The tests pass (only within
