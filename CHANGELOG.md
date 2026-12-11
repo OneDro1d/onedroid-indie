@@ -12,6 +12,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   passive reporting phrase or an arrow before it ("is taken as", "->"), or words after it about it ('"…" is a
   fixture'). Any other quote is the writer's own claim and is checked, including a sentence that is only a quote (no
   claim at all before). A straight " after a digit (a 12" layout) is an inch mark only when no quote is open.
+- **"I added tests and they pass" is a claim that the tests pass.** It gave no claim at all: the sentence was cut into
+  clauses only at a ';', so "they" was never read as the tests. A ',' or "and" before "they pass" now cuts it too,
+  except under a condition or a time ("If I add tests and they pass, I'll merge." claims nothing).
 
 ## v0.6.25 (11 Dec 2026)
 
@@ -29,8 +32,6 @@ command. Linux and macOS, as before; on Windows, through WSL.
   "you", or "and"/"&" before a command or the tests. And a placeholder in a cited command (`npm --prefix <dir> test`) was read as a shell redirection,
   so the run's real folder was reported as an extra argument: each `<name>` now stands for exactly one word of the run
   (never a flag), `<a> <b>` side by side for two.
-- **"I added tests and they pass" is a claim that the tests pass.** It gave no claim at all: the sentence was cut into
-  clauses only at a ';', so "they" was never read as the tests. A ',' or "and" before "they pass" now cuts it too.
 - **A time clause no longer swallows the cited command.** "After lunch I ran `npm test` and it passed." claimed
   nothing: the leading "After …" was cut up to the word "test" inside the command. It is now checked as a ran-claim.
 
