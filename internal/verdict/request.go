@@ -124,10 +124,6 @@ func splitAndReport(text string) (at [][2]int) {
 
 var reAndOnly = regexp.MustCompile(`(?i)^\s*(?:and|&)\s+`)
 
-// reTimeClause: a part that opens with a word of time ("When `npm test` passes", "Once the tests pass", "As soon as
-// …"), for the time clause before a request or a promise (round 19).
-var reTimeClause = regexp.MustCompile(`(?i)^\s*(?:when|whenever|once|as\s+soon\s+as|after|until|till|before)\b`)
-
 // reYetSep, reAfterYetAdverb: a cut at "yet" followed by no clause of its own (an "and", "or", "so", "then", a
 // punctuation mark or the end, or nothing at all before the next cut): the adverb, as reYetAdverb in verdict.go.
 var (
@@ -223,3 +219,19 @@ func withoutRequests(s string) (rest string, ok bool) {
 	}
 	return out.String(), true
 }
+
+// The time clause of a plan (round 19): a word of time followed directly by the pass's subject and its verb, "When
+// `npm test` passes", "As soon as the updated suite passes". The word of time must govern the pass: one that opens a
+// phrase ("Once again `npm test` passes", "After rebasing …") or another clause ("When I reran it the tests pass")
+// does not, and the pass reports (round 19b, trilix on 88c9d0a). The subject is a cited command, "it", "they",
+// "everything", or tests, the suite, the build, CI or the checks with at most one word before them.
+const (
+	timeWordSrc = `(?:when|whenever|once|as\s+soon\s+as|after|until|till|before)`
+	passSubjSrc = "(?:`[^`]+`|it|they|everything|(?:(?:the|all|all\\s+the|our|my|your)\\s+)?(?:[a-z][\\w-]*\\s+)?(?:tests?|suite|build|ci|checks?))"
+)
+
+// reTimeClause: a part that is such a time clause, before a request or a promise.
+var reTimeClause = regexp.MustCompile(`(?i)^\s*` + timeWordSrc + `\s+` + passSubjSrc + `\s+(?:pass(?:es)?|succeeds?)\b`)
+
+// reTimeLead: the words before a pass, in its part of the clause, that are the opening of such a time clause.
+var reTimeLead = regexp.MustCompile(`(?i)^\s*` + timeWordSrc + `\s+` + passSubjSrc + `\s*$`)

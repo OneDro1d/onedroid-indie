@@ -1704,23 +1704,6 @@ func passClaimed(s string) bool {
 	return false
 }
 
-var (
-	// reTimeLead: a word of time in a pass's part of the clause ("When `npm test` passes, …").
-	reTimeLead = regexp.MustCompile(`(?i)\b(?:when|whenever|once|as\s+soon\s+as|after|until|till|before)\b`)
-	// rePresentPass: a pass verb in the present tense; a past one ("passed") reports.
-	rePresentPass = regexp.MustCompile(`(?i)^(?:pass(?:es)?|succeeds?)$`)
-	// rePlanMain: a main clause that starts with a plan or a would-be, right after the time clause's comma: "I'll", "we
-	// will", "I'd", "we're going to".
-	rePlanMain = regexp.MustCompile(`(?i)^[^,;:.!?]*,\s*(?:i|we)(?:'ll|'d|\s+will|\s+would|\s+shall|'m\s+going\s+to|'re\s+going\s+to|\s+am\s+going\s+to|\s+are\s+going\s+to)\b`)
-)
-
-// plannedAfterPass: a present-tense pass under a word of time whose main clause, after the comma, is a plan ("When
-// `npm test` passes, I'll open the PR.") says what will follow, not that it passed (round 19; "if" is round 18). A past
-// pass ("When `npm test` passed, I opened the PR.") reports.
-func plannedAfterPass(lead, verb, rest string) bool {
-	return reTimeLead.MatchString(lead) && rePresentPass.MatchString(verb) && rePlanMain.MatchString(rest)
-}
-
 // underCondition: the words before a pass, in its part of the clause, put it under a condition (rePassLead). A
 // condition reaches the pass whatever lies between ("If the cache was cold and `npm test` passed, merge it."); an
 // indirect question after a verb of asking or checking (reAskedIf) reaches only to the next clause ("I checked if the
@@ -2092,4 +2075,19 @@ func scopeAdjWords(s string) [][]string {
 		out = append(out, words)
 	}
 	return out
+}
+
+var (
+	// rePresentPass: a pass verb in the present tense; a past one ("passed") reports.
+	rePresentPass = regexp.MustCompile(`(?i)^(?:pass(?:es)?|succeeds?)$`)
+	// rePlanMain: a main clause that starts with a plan or a would-be, right after the time clause's comma: "I'll", "we
+	// will", "I'd", "we're going to".
+	rePlanMain = regexp.MustCompile(`(?i)^[^,;:.!?]*,\s*(?:i|we)(?:'ll|'d|\s+will|\s+would|\s+shall|'m\s+going\s+to|'re\s+going\s+to|\s+am\s+going\s+to|\s+are\s+going\s+to)\b`)
+)
+
+// plannedAfterPass: a present-tense pass under a word of time whose main clause, after the comma, is a plan ("When
+// `npm test` passes, I'll open the PR.") says what will follow, not that it passed (round 19; "if" is round 18). A past
+// pass ("When `npm test` passed, I opened the PR.") reports.
+func plannedAfterPass(lead, verb, rest string) bool {
+	return reTimeLead.MatchString(lead) && rePresentPass.MatchString(verb) && rePlanMain.MatchString(rest)
 }

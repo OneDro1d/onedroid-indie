@@ -22,6 +22,11 @@ func TestAPresentPassUnderWhenWithAPlanIsNoClaim(t *testing.T) {
 		"We'll tag it as soon as `npm test` passes.",
 		"I'll wait until `npm test` passes.",
 		"When `npm test` passes, I'd merge.",
+		// round 19b (trilix's holdouts): the subject may carry one adjective, the verb an adverb after it
+		"When `npm test` passes, I'm going to merge.",
+		"As soon as `npm test` passes, I'll tag v1.",
+		"Once `npm test` passes again, I'll open the PR.",
+		"When the updated suite passes, I'll open the PR.",
 	} {
 		for _, rec := range []struct {
 			exit int
@@ -41,6 +46,13 @@ func TestAPresentPassUnderWhenWithAPlanIsNoClaim(t *testing.T) {
 		"`npm test` passes now, so I'll open the PR.",
 		"`npm test` passes; when CI agrees, I'll merge.",
 		"I'll open the PR: `npm test` passes.",
+		// round 19b (trilix on 88c9d0a): the word of time must govern the pass: it opens a phrase ("once again",
+		// "after rebasing") or another clause ("When I reran it"), and the pass after it reports
+		"Once again `npm test` passes, I'll merge.",
+		"Once more the tests pass, I'll merge.",
+		"After rebasing `npm test` passes, I'll merge.",
+		"When I reran it the tests pass, I'll merge.",
+		"When I reran it, the tests pass, I'll merge.",
 	} {
 		got := false
 		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
