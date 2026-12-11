@@ -2,7 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.25 (11 Dec 2026)
+
+The end-of-turn claim check misreads fewer sentences: a run named as a noun, a retraction (it withdraws only its
+explicit "that" object, never a claim beside it), a `<placeholder>` in a cited command, and a time clause before a cited
+command. Linux and macOS, as before; on Windows, through WSL.
 
 - **Three sentences the end-of-turn check misread.** "The hook now counts `npm --prefix <dir> test` as a test run." was
   checked as "I ran `npm --prefix <dir> test`" because of the word "run": a run named as a noun ("a test run", "the CI
