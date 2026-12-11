@@ -1,15 +1,89 @@
 package docs
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+// The cite lock (testdata/product-cites.lock) holds, for every span a PRODUCT.md cite points at in a .go or .py file,
+// the sha256 of the cited lines' text. A name check catches a named cite that drifts; the lock also catches a cite with
+// no name (a bare `file.go:174`), which the name check can only test for its line existing: when the code moves, the
+// locked text is no longer at the cited line, and the test says where it went. When a cited line is changed on purpose,
+// check the cite still points at its code, then rewrite the lock with
+//
+//	UPDATE_CITE_LOCK=1 go test ./internal/docs -run TestProductCitesPointAtTheirCode
+const citeLockPath = "internal/docs/testdata/product-cites.lock"
+
+// spanKey names one cited span of a resolved file, as the lock keys it.
+func spanKey(path string, s span) string {
+	if s.from == s.to {
+		return fmt.Sprintf("%s:%d", path, s.from)
+	}
+	return fmt.Sprintf("%s:%d-%d", path, s.from, s.to)
+}
+
+// spanHash is the sha256 of lines from..to (1-based, inclusive), joined with "\n".
+func spanHash(src []string, from, to int) string {
+	sum := sha256.Sum256([]byte(strings.Join(src[from-1:to], "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// movedTo is where the text locked for a span of n lines now is: the one start line whose n lines hash to want, or 0
+// when no window or more than one does.
+func movedTo(src []string, n int, want string) int {
+	found := 0
+	for start := 1; start+n-1 <= len(src); start++ {
+		if spanHash(src, start, start+n-1) == want {
+			if found != 0 {
+				return 0
+			}
+			found = start
+		}
+	}
+	return found
+}
+
+func readCiteLock(path string) (map[string]string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	lock := map[string]string{}
+	for i, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, sum, ok := strings.Cut(line, " ")
+		if !ok || len(sum) != 64 {
+			return nil, fmt.Errorf("%s:%d: want \"<file>:<span> <sha256>\"", path, i+1)
+		}
+		lock[key] = sum
+	}
+	return lock, nil
+}
+
+func writeCiteLock(path string, lock map[string]string) error {
+	keys := make([]string, 0, len(lock))
+	for k := range lock {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString("# The text of every span docs/PRODUCT.md cites in a .go or .py file, as sha256. See internal/docs/cites_test.go.\n")
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s %s\n", k, lock[k])
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
 
 // A cite is a code reference in docs/PRODUCT.md such as internal/cli/auditcmd.go:654,
 // askback.py:88, split.py:123 to :179, claude.go:128-132, or a continuation ":N" that
@@ -316,6 +390,7 @@ func TestProductCitesPointAtTheirCode(t *testing.T) {
 	}
 
 	bad, checked := 0, 0
+	current, citeOf := map[string]string{}, map[string]cite{}
 	fail := func(c cite, why string) {
 		bad++
 		t.Errorf("PRODUCT.md:%d: %s: %s", c.line, c, why)
@@ -341,8 +416,65 @@ func TestProductCitesPointAtTheirCode(t *testing.T) {
 		}
 		path := hits[0]
 		checked++
-		for _, why := range checkCite(c, lines(path), path, ext) {
+		whys := checkCite(c, lines(path), path, ext)
+		for _, why := range whys {
 			fail(c, why)
+		}
+		if len(whys) > 0 {
+			continue // a span past the end has no text to lock
+		}
+		for _, s := range c.spans {
+			key := spanKey(path, s)
+			if _, seen := current[key]; !seen {
+				current[key] = spanHash(lines(path), s.from, s.to)
+				citeOf[key] = c
+			}
+		}
+	}
+	lockFile := filepath.Join(root, filepath.FromSlash(citeLockPath))
+	if os.Getenv("UPDATE_CITE_LOCK") == "1" {
+		if bad > 0 {
+			t.Fatalf("not writing the cite lock: %d bad cites", bad)
+		}
+		if err := writeCiteLock(lockFile, current); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("wrote %s: %d spans", citeLockPath, len(current))
+		return
+	}
+	lock, err := readCiteLock(lockFile)
+	if err != nil {
+		t.Fatalf("cite lock: %v", err)
+	}
+	keys := make([]string, 0, len(current))
+	for k := range current {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		c := citeOf[key]
+		want, ok := lock[key]
+		switch {
+		case !ok:
+			fail(c, key+" is not in the cite lock: check the cite points at its code, then UPDATE_CITE_LOCK=1")
+		case want != current[key]:
+			path, sp, _ := strings.Cut(key, ":")
+			from, to, _ := strings.Cut(sp, "-")
+			n := 1
+			if to != "" {
+				n = atoi(to) - atoi(from) + 1
+			}
+			if at := movedTo(lines(path), n, want); at != 0 {
+				fail(c, fmt.Sprintf("%s: the cited text moved to :%d", key, at))
+			} else {
+				fail(c, key+": the cited text changed since the cite lock was written")
+			}
+		}
+	}
+	for key := range lock {
+		if _, ok := current[key]; !ok {
+			bad++
+			t.Errorf("cite lock: %s is cited nowhere in PRODUCT.md any more: rewrite the lock", key)
 		}
 	}
 	if bad > 0 {
@@ -373,6 +505,27 @@ func TestCiteOnDocCommentAfterDriftIsCaught(t *testing.T) {
 	py := []string{"# judge_claim decides one claim.", "def judge_claim(c):", "    pass"}
 	if why := checkCite(cite{file: "j.py", spans: []span{{1, 1}}, syms: []string{"judge_claim"}}, py, "j.py", ".py"); why == nil {
 		t.Fatal("a .py cite on a # comment passed; it must fail")
+	}
+}
+
+// A bare cite (no name to look for) is held by the lock: when the code moves the locked text is no longer at the cited
+// line, and movedTo finds where it went; text that occurs twice gives no single answer.
+func TestCiteLockFindsWhereABareCitesTextMoved(t *testing.T) {
+	src := []string{"package x", "", "func a() {", "\treturn 1", "}"}
+	want := spanHash(src, 4, 4)
+	moved := append([]string{"package x", "", "// new", "", "func a() {"}, src[3:]...)
+	if spanHash(moved, 4, 4) == want {
+		t.Fatal("the cited line still holds the locked text after the code moved")
+	}
+	if at := movedTo(moved, 1, want); at != 6 {
+		t.Fatalf("movedTo = %d, want 6", at)
+	}
+	twice := append(append([]string{}, moved...), "\treturn 1")
+	if at := movedTo(twice, 1, want); at != 0 {
+		t.Fatalf("movedTo with the text twice = %d, want 0", at)
+	}
+	if at := movedTo(moved, 2, spanHash(src, 3, 4)); at != 5 {
+		t.Fatalf("a two-line span moved: movedTo = %d, want 5", at)
 	}
 }
 
