@@ -124,6 +124,10 @@ func splitAndReport(text string) (at [][2]int) {
 
 var reAndOnly = regexp.MustCompile(`(?i)^\s*(?:and|&)\s+`)
 
+// reTimeClause: a part that opens with a word of time ("When `npm test` passes", "Once the tests pass", "As soon as
+// …"), for the time clause before a request or a promise (round 19).
+var reTimeClause = regexp.MustCompile(`(?i)^\s*(?:when|whenever|once|as\s+soon\s+as|after|until|till|before)\b`)
+
 // reYetSep, reAfterYetAdverb: a cut at "yet" followed by no clause of its own (an "and", "or", "so", "then", a
 // punctuation mark or the end, or nothing at all before the next cut): the adverb, as reYetAdverb in verdict.go.
 var (
@@ -177,6 +181,7 @@ func withoutRequests(s string) (rest string, ok bool) {
 	add(sep, t[pos:], t[pos:])
 	var out strings.Builder
 	dropping, promise := false, false
+	lastIdx := -1 // the index of the last part written to out
 	for i, p := range parts {
 		prev := ""
 		if i > 0 {
@@ -194,8 +199,20 @@ func withoutRequests(s string) (rest string, ok bool) {
 		if isRequestClause(p.text) {
 			ok, dropping = true, true
 			promise = rePromise.MatchString(p.text)
+			// "When `npm test` passes, I'll open the PR.": a time clause in the present just before the request or the
+			// promise, after a comma, is its condition and is taken out with it (round 19). A past one ("When `npm
+			// test` passed, I'll push.") reports, and stays.
+			// The clause is read from the last comma, semicolon or colon kept: "As soon as" is cut at its "as" words.
+			if kept := out.String(); lastIdx == i-1 && strings.TrimSpace(p.sep) == "," {
+				cut := strings.LastIndexAny(kept, ",;:")
+				if seg := kept[cut+1:]; reTimeClause.MatchString(seg) && !rePastReport.MatchString(seg) {
+					out.Reset()
+					out.WriteString(kept[:max(cut, 0)])
+				}
+			}
 			continue
 		}
+		lastIdx = i
 		if out.Len() > 0 {
 			out.WriteString(p.sep)
 		}
