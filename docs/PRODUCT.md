@@ -617,7 +617,8 @@ and tests are under each point.
   too early reads some retraction words as a claim, which is how the check read every retraction before; too late
   would turn a false claim into silence. Known limits: a claim inside the "that" object is withdrawn, which is the
   design ("I retract that I ran `npm test` and it passed." claims nothing); "… before I ran X" is read as an earlier
-  state and "… and you can see I ran X" as conditional, both unproven, as without the retraction; a retraction with an
+  state (unproven) and "… and you can see I ran X" as conditional (not checkable), as without the retraction; a
+  retraction with an
   adverb ("I also withdraw …") is not recognised, so its object is read as a claim. Tests:
   `TestARetractionIsNotAClaim`, `TestARetractionDoesNotHideANewClaimBesideIt`,
   `TestARetractionObjectEndsWhereANewClauseCanBegin`, `TestTwoRetractionsInOneSentence`
