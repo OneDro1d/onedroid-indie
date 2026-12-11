@@ -12,6 +12,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `demo/1-caught-overclaim.sh` for a 🔴 that shows every time.
 - **The walkthrough is for release v0.6.28.** docs/WALKTHROUGH.md installs and checks out v0.6.28; its replayed
   scenarios were run again with v0.6.28 (all three passed, 48 checks).
+- **"When the suite passes, I'll open the PR." is a plan, not a claim.** A time clause in the present tense ("when",
+  "once", "as soon as", "after", "until", "before") just before a promise or a request, after a comma, says what will
+  follow, as "if" does; it was read as a claim that the tests passed. In the past tense ("When `npm test` passed, I'll
+  push.") it still reports and is checked.
 
 ## v0.6.28 (11 Dec 2026)
 
