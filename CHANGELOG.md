@@ -28,9 +28,11 @@ the replayed scenario. Linux and macOS, as before; on Windows, through WSL.
   promise inside it ("…, I'll merge.") no longer cuts the quote open. A sentence that is only a quote, with nothing
   introducing it, is still read as the writer's own.
 - **A report after a promise and ", and" is checked.** "I won't merge, and the tests pass now." claimed nothing: the
-  promise took the rest of the sentence with it, and "I won't" was not read as a plan at all. A part after "and" about
-  the tests, a cited command, it or they, with a past form or "now" / "already", is now read on its own; one that only
-  goes on with the plan ("…, and the tests will pass") still is not.
+  promise took the rest of the sentence with it, and "I won't" was not read as a plan at all. A part after "and" is
+  now read on its own, as the same words alone would be: "…, and the tests pass now." and "…, and `npm test` passed."
+  are checked; one that only goes on with the plan ("…, and the tests will pass") still is not. Words that give no
+  claim in a sentence of their own give none here either ("it passes now", "they pass now", "the tests already pass",
+  "the suite passes now").
 
 ## v0.6.28 (11 Dec 2026)
 
