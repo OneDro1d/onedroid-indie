@@ -10,7 +10,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   pinned claim first, whatever `--max` says (`--max` cuts only the claims after them), so `--max` at the number of pins
   checks exactly those words. Pinned words that are not word for word on any saved page stop the run before the lister
   runs (`PIN_NOT_ON_PAGE`, naming the question and the words). Before, questions only reordered the claims the lister
-  chose, and on a long page it could skip a named sentence (9 of 11 on one 26 KB README). A run without pins is unchanged.
+  chose, and on a long page it could skip a named sentence (9 of 11 on one 26 KB README). Typographic quotes (“…”) pin
+  too. The least cost shown before the run prices every pin when there are more pins than `--max`, and says so. A run
+  without pins is unchanged.
 - **Every code cite in docs/PRODUCT.md points at its code, and a test keeps it so.** 33 of the 327 file and line cites
   had drifted as the code moved (for example `judgeClaim` was cited 10 lines early, and 4 sat on a doc comment one or
   two lines above the declaration); they now point at the right line. A new test, `TestProductCitesPointAtTheirCode`,

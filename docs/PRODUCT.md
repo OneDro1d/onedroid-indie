@@ -1356,10 +1356,14 @@ Limits of 3a:
      With `--max` smaller than the number of questions the page answers, some questions get no checked claim, and the
      report names the claims that answer them as not checked.
    - **Pinned words.** A question that ends with the exact words it asks about, in brackets and double quotes
-     (`What does the README say you see ("You see one line per claim")?`), pins those words.
+     (`What does the README say you see ("You see one line per claim")?`), pins those words. Typographic quotes
+     (`“…”`) pin as well, and two spans that differ only in whitespace are one pin.
+     - The cost shown before the run prices the larger of `--max` and the number of pins, and says the pins are always
+       checked (`internal/cli/auditquestions.go`, `auditPinnedSpans`; `auditselect.go`, `auditMaxCostOf`).
      - Before the lister runs, `list next` refuses the run when a pinned span is not word for word on any saved page:
        `PIN_NOT_ON_PAGE`, naming the question's number and the words, and nothing is written that marks the run listed.
-     - `list accept` lists each pinned span as a claim of its own, whatever the lister proposed. It gets kind `process`
+     - `list accept` lists each pinned span as a claim of its own, whatever the lister proposed; a pin that is already a
+       kept or reworded claim is that claim, with no lister reject. A span it adds gets kind `process`
        and checkability `A`: `A` because the words are on the publisher's own saved pages and are checked against them;
        a fact kind because only fact kinds are ranked, graded and sent to the witness (never `N` or `not-for`).
      - `select` always selects every pinned claim, first, in rank order, whatever its label and whatever `--max` says:

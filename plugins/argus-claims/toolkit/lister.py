@@ -41,18 +41,21 @@ CHECKABILITY = ("A", "B", "C", "N")
 # because only fact kinds are ranked, graded and sent to the witness (N and not-for never are, and the asker asked for
 # a check). "process" is the most neutral fact kind: the graders read the claim's words, not its kind.
 PIN_KIND, PIN_CHECKABILITY = "process", "A"
-_PIN = re.compile(r'\("(?P<span>[^"]+)"\)\s*\??\s*$')
+# straight double quotes or typographic ones (“…”, as an editor or a doc types them): either pins; the Go side
+# (internal/cli/auditquestions.go, auditPinnedSpans) counts pins with the same pattern for the cost shown before a run
+_PIN = re.compile(r'\((?:"(?P<straight>[^"]+)"|“(?P<curly>[^”]+)”)\)\s*\??\s*$')
 
 
 def pinned_questions(questions):
     """[(question number from 1, span)] for the questions that end with a quoted span, in the asker's order, each span
-    once (the first question that pins it)."""
+    once (the first question that pins it; two spans that differ only in whitespace are one)."""
     out, seen = [], set()
     for n, q in enumerate(questions or [], 1):
         m = _PIN.search(q) if isinstance(q, str) else None
-        span = m["span"].strip() if m else ""
-        if span and span not in seen:
-            seen.add(span)
+        span = (m["straight"] or m["curly"]).strip() if m else ""
+        key = locate.norm_claim(span)
+        if key and key not in seen:
+            seen.add(key)
             out.append((n, span))
     return out
 
@@ -117,12 +120,11 @@ def _not_found_reason(text, sources):
 
 
 def assemble(previous_claims, sources, proposals, id_high_water, pinned=()):
-    """`pinned`: the asker's pinned spans (pinned_spans). Each one not already listed word for word is proposed as a new
-    claim of its own (kind PIN_KIND, checkability PIN_CHECKABILITY), after the lister's proposals, through the same checks:
-    a span that is not word for word on a page is rejected (not-verbatim), never listed."""
-    proposals = {"new": _rows(proposals, "new") + [{"text": s, "kind": PIN_KIND, "checkability": PIN_CHECKABILITY}
-                                                   for s in pinned],
-                 "reworded": _rows(proposals, "reworded")}
+    """`pinned`: the asker's pinned spans (pinned_spans). Each one that is not already a kept or reworded claim is proposed
+    as a new claim of its own (kind PIN_KIND, checkability PIN_CHECKABILITY), after the lister's proposals, through the
+    same checks: a span that is not word for word on a page is rejected (not-verbatim), never listed (list next refuses
+    such a run before this, PIN_NOT_ON_PAGE)."""
+    pinned = list(pinned)
     prev_max = max((_num(c["id"]) for c in previous_claims), default=0)
     if id_high_water < prev_max:
         raise ValueError(f"id_high_water {id_high_water} is below C-{prev_max:03d}, an id already issued")
@@ -171,8 +173,12 @@ def assemble(previous_claims, sources, proposals, id_high_water, pinned=()):
                          "checkability": prev["checkability"], "status": "reworded"})
         listed.add(locate.norm_claim(text))
 
+    # the asker's pins, after the lister's proposals; a pin already listed (kept or reworded) is not proposed again, so the
+    # asker's words never show as a "duplicate" reject
+    pin_rows = [{"text": s, "kind": PIN_KIND, "checkability": PIN_CHECKABILITY} for s in pinned
+                if locate.norm_claim(s) not in listed]
     fresh, seen = [], set()
-    for p in _rows(proposals, "new") + leftover:
+    for p in _rows(proposals, "new") + leftover + pin_rows:
         if not isinstance(p, dict):
             reject(str(p), "empty")
             continue

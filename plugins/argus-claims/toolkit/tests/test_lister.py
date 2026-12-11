@@ -148,6 +148,27 @@ class PinnedSpans(unittest.TestCase):
         self.assertEqual(LI.pins_not_on_a_page(qs, sources()), [(3, "We test no build.")])
         self.assertEqual(LI.pins_not_on_a_page(['No pin?'], sources()), [])
 
+    def test_typographic_quotes_pin_too_and_whitespace_variants_are_one_pin(self):  # talos, PR #162 R2 and nit
+        qs = ['Curly (“We test every build.”)?', 'Spaced ("We  test   every build.") ?', 'Open (“no close")?']
+        self.assertEqual(LI.pinned_questions(qs), [(1, "We test every build.")])
+        self.assertEqual(LI.pins_not_on_a_page(['Curly (“We test no build.”)?'], sources()),
+                         [(1, "We test no build.")])
+
+    def test_a_pin_equal_to_a_carried_claim_is_kept_once_with_no_reject(self):  # talos, PR #162 R3
+        out = LI.assemble(PREVIOUS, sources(), {}, 9, pinned=["We test every build.", "Runs are sealed before they start."])
+        by_text = {c["claim"]: c for c in out["claims"]}
+        self.assertEqual(by_text["We test every build."]["id"], "C-001")
+        self.assertEqual(by_text["We test every build."]["status"], "kept")
+        self.assertEqual(by_text["Runs are sealed before they start."]["status"], "new")
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_pin_equal_to_a_reworded_claim_writes_no_reject(self):  # talos, PR #162 R3
+        out = LI.assemble(PREVIOUS, sources(), {"reworded": [{"prev_id": "C-003", "text": "Our runner is MIT licensed."}]},
+                          9, pinned=["Our runner is MIT licensed."])
+        self.assertEqual([(c["id"], c["status"]) for c in out["claims"] if c["claim"] == "Our runner is MIT licensed."],
+                         [("C-003", "reworded")])
+        self.assertEqual(out["rejects"], [])
+
     def test_the_added_kind_is_a_graded_fact_kind(self):
         self.assertIn(LI.PIN_KIND, LI.FACT_KINDS)
         self.assertTrue(LI._kind_fits(LI.PIN_KIND, LI.PIN_CHECKABILITY))
