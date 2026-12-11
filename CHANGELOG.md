@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A quoted test sentence followed by "after …", "on main" and a verb about it is a mention, not your claim.**
+  '"All tests pass; …" after a run of only `./internal/cli/` now stays unproven' was 🔴 after a failing run: the quote
+  was read as the writer saying all tests pass. A limit in a parenthesis ("The tests pass (only within
+  internal/cli).") now counts like one after the clause.
 - **The Stop check no longer ties a sentence about tests to the wrong run.** "The new tests fail on the old code" is
   checked against the run that failed, not a later passing one (a run of the part the sentence names, or of the whole
   suite). "They pass, but only within the internal/cli and internal/docs packages" is not held back for the packages
