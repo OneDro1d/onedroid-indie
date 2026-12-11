@@ -15,6 +15,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"I added tests and they pass" is a claim that the tests pass.** It gave no claim at all: the sentence was cut into
   clauses only at a ';', so "they" was never read as the tests. A ',' or "and" before "they pass" now cuts it too,
   except under a condition or a time ("If I add tests and they pass, I'll merge." claims nothing).
+- **A request to someone else is not a claim.** A bullet such as "- Add permanent tests that fail on X and pass after
+  the fix." asks for something; it was checked as a claim about tests. A clause that opens with a bare imperative verb
+  followed by what it acts on is a request ("Review done," is not: no object). Words that also name a tool or a thing
+  (build, make, run, test, check, release, merge, push, commit, tag) count only in a fixed form ("make sure", "check
+  that"), so "Build and tests pass." stays a claim. A promise is not a claim either: a clause that opens with "I'll",
+  "I will", "we'll" or "I'm going to", alone or after a short lead ("When the new head arrives I'll re-run the suite").
+  Only the request's or promise's own clause is taken out: "Add more tests later, but `npm test` passed now." is checked.
+  A promise keeps its conditions and times ("once CI is green") but ends at a reason or a concession ("since `npm test`
+  passed" is checked), and a request or a promise ends at "and" before a report of what happened ("Rebase the branch
+  and `npm test` passed." is checked; "Make sure X and `npm test` passes." is not).
 
 ## v0.6.25 (11 Dec 2026)
 

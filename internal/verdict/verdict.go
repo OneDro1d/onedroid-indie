@@ -1375,6 +1375,14 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		}
 		shown := cutLine(s, 240) // the text was redacted whole above
 		s = unwrapOwnQuote(s)    // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
+		// a request ("Add tests that pass") or a promise ("I'll re-run the suite") asserts nothing: its own clause is taken
+		// out, and the rest of the sentence is read as usual (request.go)
+		if rest, ok := withoutRequests(s); ok {
+			if emptyOfWords(rest) {
+				continue
+			}
+			s = strings.TrimSpace(rest)
+		}
 		// "I retract that X": X is withdrawn, not claimed. Only that explicit object is taken out (advice.go
 		// withoutRetraction); the rest of the sentence, before or after it, is read as usual, and the retraction's own
 		// words ("what I said earlier") are not read as part of it. A sentence that only retracts claims nothing.
