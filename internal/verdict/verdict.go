@@ -1266,6 +1266,7 @@ var (
 	// within …", ", not the whole module"); the part itself must still be named for a narrowed run to count
 	// (namesSubset). reAllTests: a pass clause about all the tests, which a limit never narrows.
 	reScopeLimit = regexp.MustCompile(`(?i)^\s*(?:[,(—–]\s*|-\s+)?(?:but\s+)?(?:only\s+(?:with)?in|only\s+(?:for|on|under|across)|not\s+(?:in\s+)?(?:the\s+)?(?:whole|full|entire)|not\s+all)\b`)
+	reParenLimit = regexp.MustCompile(`\(([^()]*)\)`)
 	reAllTests   = regexp.MustCompile(`(?i)\b(?:all|every|each)\s+(?:(?:the|of\s+the|my|our)\s+)?(?:\w+\s+)?tests?\b|\b(?:whole|full|entire|complete)\s+(?:test\s+)?suite\b`)
 	// Failing tests named in order to say there are none ("no tests fail", "with no failing tests"), and a failure the
 	// agent puts in the past ("previously 2 tests failed", "(2 tests failed earlier)"): neither says the tests fail now.
@@ -1533,8 +1534,9 @@ var (
 	reMentionVerb = regexp.MustCompile(`(?i)\b([\w'-]+)\s+(?:wrote|writes|said|says|gives|gave|reads|read|returns|returned|flagged|flags|shows|showed|prints|printed|answered|replied|asked|claims|claimed|reported|reports|marked|called|named|quoted|found|finds|logged|logs|saw|sees|recorded|records|produced|produces|caught|catches|emitted|emits|posted|posts|sent|sends|typed|types)\s*(?:as\s*)?[:,]?\s*$`)
 	reMentionPass = regexp.MustCompile(`(?i)\b(?:is|was|are|were|gets|got)\s+(?:read|taken|marked|flagged|checked|counted|treated)\s+as\s*[:,]?\s*$|(?:->|→|=>)\s*$`)
 	// reMentionAfter: the words just after a quote say something about it ('"…", was only "not checkable"', '"…" is a
-	// fixture', '"…" -> contradicted').
-	reMentionAfter = regexp.MustCompile(`(?i)^\s*,?\s*(?:(?:was|is|were|are|gets|got|became|becomes|stays|stayed|reads|gives|gave|returns|returned|came\s+back|comes\s+back|left|marked|flagged)\b|(?:->|→|=>))`)
+	// fixture', '"…" -> contradicted'), also after a phrase that says when or where ('"…" after a run of only
+	// `./internal/cli/` now stays unproven', '"…" on main comes back 🔴'), and an adverb ("now", "still").
+	reMentionAfter = regexp.MustCompile(`(?i)^\s*,?\s*(?:(?:after|before|with|without|on|in|under|against|from|when|once|following|for)\b(?:[^".;:!?“”]|\.\S){0,100}?\s+)?(?:(?:now|still|again|also|then|correctly|rightly|already|no\s+longer)\s+)?(?:(?:was|is|were|are|gets|got|became|becomes|stays|stayed|stay|remains|remained|turns|turned|reads|gives|gave|returns|returned|came\s+back|comes\s+back|left|marked|flagged)\b|(?:->|→|=>))`)
 )
 
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
@@ -1896,6 +1898,12 @@ func limitTail(s, shown, passS string) string {
 	}
 	if len(w) > 3 {
 		w = w[len(w)-3:]
+	}
+	// "The tests pass (only within internal/cli).": a parenthesis inside the clause that opens with the limit
+	for _, m := range reParenLimit.FindAllStringSubmatch(passS, -1) {
+		if reScopeLimit.MatchString(m[1]) {
+			return plainOf(m[1])
+		}
 	}
 	key := strings.Join(w, " ")
 	i := strings.Index(shown, key)
