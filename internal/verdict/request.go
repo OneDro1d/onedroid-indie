@@ -24,7 +24,7 @@ var (
 	reNotObject = regexp.MustCompile(`(?i)^(?:done|ok|okay|complete|completed|fine|green|red|good|ready|clean|passing|failing|finished|pending|approved|merged|landed|shipped|pass(?:es|ed)?|fail(?:s|ed)?|succeed(?:s|ed)?|work(?:s|ed)?|ran|runs|is|was|are|were|has|had|broke|breaks|errored|timed|went|looks|stays|stayed|still|now|already|[a-z]+ed)$`)
 	// rePromise: a clause that opens with I/we and a future, alone or after a short lead ("When X", "Next", "Then"). A
 	// lead that itself reports an outcome ("Once the tests passed, I'll push") is not part of the promise.
-	rePromise     = regexp.MustCompile(`(?i)^\s*(?:((?:when|once|after|as\s+soon\s+as|if|then|next|later|afterwards|tomorrow|meanwhile)\b[^.;:]*?)[,\s]\s*)?(?:i|we)(?:'ll|\s+will|\s+shall|'m\s+going\s+to|\s+am\s+going\s+to|'re\s+going\s+to|\s+are\s+going\s+to|\s+plan\s+to|\s+intend\s+to)\b`)
+	rePromise     = regexp.MustCompile(`(?i)^\s*(?:((?:when|once|after|as\s+soon\s+as|if|then|next|later|afterwards|tomorrow|meanwhile)\b[^.;:]*?)[,\s]\s*)?(?:i|we)(?:'ll|\s+will|\s+won't|\s+shall|'m\s+going\s+to|\s+am\s+going\s+to|'re\s+going\s+to|\s+are\s+going\s+to|\s+plan\s+to|\s+intend\s+to)\b`)
 	reLeadOutcome = regexp.MustCompile(`(?i)\b(?:pass(?:es|ed)?|fail(?:s|ed)?|succeed(?:s|ed)?|work(?:s|ed)?|ran|green|red|broke|merged|pushed|released)\b|` + "`")
 )
 
@@ -71,7 +71,7 @@ var (
 	reReasonSep = regexp.MustCompile(`(?i)^\s*(?:` + reasonWords + `)\s*$`)
 	// reAndReport: "and" (or "&") before a cited command or a new subject I/we/you: where a report may start inside a
 	// request's or a promise's clause ("Rebase the branch and `npm test` passed.").
-	reAndReport = regexp.MustCompile("(?i)(?:^|\\s+)(?:and|&)\\s+(?:`|(?:i|we|you)(?:'(?:ve|d|m|ll|re))?\\b)")
+	reAndReport = regexp.MustCompile("(?i)(?:^|\\s+)(?:and|&)\\s+(?:`|(?:i|we|you)(?:'(?:ve|d|m|ll|re))?\\b|" + reportSubjSrc + ")")
 	// reReasonLead: a part that opens with a reason or a concession after a comma ("…, as `npm test` passed"); not "as
 	// soon as", "as long as", "as well as", "as if".
 	reReasonLead = regexp.MustCompile(`(?i)^\s*(?:` + reasonWords + `)\b(\s+\w+)?`)
@@ -115,7 +115,7 @@ func splitAndReport(text string) (at [][2]int) {
 		if n := reAndReport.FindStringIndex(text[end:]); n != nil {
 			next = end + n[0]
 		}
-		if rePastReport.MatchString(text[end:next]) {
+		if rePastReport.MatchString(text[end:next]) || reportsNow(text[end:next]) {
 			at = append(at, [2]int{start, end})
 		}
 		pos = end
@@ -151,13 +151,13 @@ func withoutRequests(s string) (rest string, ok bool) {
 	// rest: the sentence from this part to its end. An open question starts the sentence or a part after a comma or a
 	// strong break ("When CI is done, I'll check if …"), and ends at the next one.
 	add := func(sep, text, rest string) {
-		pos, report := 0, false
+		pos, report := 0, andReportPart(sep, text, rest)
 		cuts := splitAndReport(text)
 		if sep == "" || strings.TrimSpace(sep) == "," || reStrongSep.MatchString(sep) {
 			inQuestion = reRequestQuestion.MatchString(rest)
 		}
 		if inQuestion {
-			cuts = nil // the question is the reader's to answer, "and" included (round 18d)
+			cuts, report = nil, false // the question is the reader's to answer, "and" included (round 18d)
 		}
 		for _, a := range cuts {
 			if a[0] == 0 {
@@ -237,3 +237,46 @@ var reTimeClause = regexp.MustCompile(`(?i)^\s*` + timeWordSrc + `\s+` + passSub
 
 // reTimeLead: the words before a pass, in its part of the clause, that are the opening of such a time clause.
 var reTimeLead = regexp.MustCompile(`(?i)^\s*` + timeWordSrc + `\s+` + passSubjSrc + `\s*$`)
+
+// reportSubjSrc: what a report after "and" may be about, beside a cited command and I/we/you (reAndReport): the tests,
+// the suite, the build, CI or the checks (bare, or after a determiner and at most one word), it or they. "I won't
+// merge, and the tests pass now." holds a report the promise clause used to swallow (round 21, trilix on 2d5c22d).
+const reportSubjSrc = `(?:(?:the|all|all\s+the|our|my)\s+(?:[\w-]+\s+)?)?(?:tests?|suite|build|ci|checks?)\b|(?:it|they)\b`
+
+// reNowReport, reFutureForm: a present form that reports, "now" or "already" ("and the tests pass now"), unless the
+// part says what will be ("and the tests will pass now"): that is still the plan.
+var (
+	reNowReport  = regexp.MustCompile(`(?i)\b(?:now|already)\b`)
+	reFutureForm = regexp.MustCompile(`(?i)\b(?:will|would|shall|going\s+to|gonna)\b|'(?:ll|d)\b`)
+)
+
+// reportsNow: the part reports in the present: "now" or "already" and no future form (round 21).
+func reportsNow(s string) bool { return reNowReport.MatchString(s) && !reFutureForm.MatchString(s) }
+
+var (
+	reAndSep        = regexp.MustCompile(`(?i)\b(?:and|&)\s*$|&\s*$`)
+	reReportSubject = regexp.MustCompile(`(?i)^\s*(?:` + reportSubjSrc + `)`)
+	reAndLead       = regexp.MustCompile(`(?i)^\s*(?:and|&)\s+`)
+	reStop          = regexp.MustCompile(`[.;:!?]`)
+)
+
+// andReportPart: a part that opens a report after "and" (in the part, or in its separator, ", and"), about the tests,
+// a cited command, it or they, with a past form, or a present that reports ("the tests pass now"; "now" is itself a
+// clause cut, so the rest of the sentence up to its next stop is read for it): it starts a report, which a promise
+// clause before it does not take (round 21, trilix on 2d5c22d).
+func andReportPart(sep, text, rest string) bool {
+	body := text
+	if m := reAndLead.FindString(text); m != "" {
+		body = text[len(m):]
+	} else if !reAndSep.MatchString(sep) {
+		return false
+	}
+	if !reReportSubject.MatchString(body) && !strings.HasPrefix(strings.TrimSpace(body), "`") {
+		return false
+	}
+	tail := rest
+	if i := reStop.FindStringIndex(rest); i != nil {
+		tail = rest[:i[0]]
+	}
+	return rePastReport.MatchString(body) || reportsNow(tail)
+}
