@@ -2,7 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.26 (11 Dec 2026)
+
+The end-of-turn claim check misreads fewer sentences: an adverb before "passed", a pass under a condition or inside a
+question, a sentence quoted as a mention, "I added tests and they pass", and a request or promise to someone else.
+Linux and macOS, as before; on Windows, through WSL.
 
 - **"`npm test` already passed." is a claim that `npm test` passed.** An adverb between a cited command and its verb
   ("already", "again", "just", …), or "has" before "passed", hid the claim. Negations and modals ("never passed",
