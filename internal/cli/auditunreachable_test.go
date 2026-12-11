@@ -331,3 +331,34 @@ func TestAuditWitnessResendUnreachableLeavesOtherFindingsAlone(t *testing.T) {
 		t.Fatalf("--resend unreachable sent %d call(s) for timeout findings: %v", n, methods(f.checksOf("")[before:]))
 	}
 }
+
+// a held judgement that cites two lines of one unconfirmed page says why once for that page, not once per line (the real
+// run's C-035 repeated the same sentence six times)
+func TestAuditWitnessHeldReasonNamesAnUnconfirmedPageOnce(t *testing.T) {
+	f := &awFake{}
+	e := awUnreachable(t, f)
+	if err := os.WriteFile(filepath.Join(e.run, "prove.jsonl"), []byte(`{"id":"C-001","evidence":"artefact","refs":[{"ref":"sources/example.com-pricing.html#L4","quote":"The team plan costs 10 dollars a month."},{"ref":"sources/example.com-pricing.html#L5","quote":"There is a free trial for 14 days."}],"note":"n"}
+{"id":"C-002","evidence":"restated","refs":[],"note":"Only the page itself says so."}
+{"id":"C-003","evidence":"none","refs":[],"note":"Nothing backs it."}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.witnessWith(t, "--dry-run"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	var held string
+	for _, line := range strings.Split(e.stdout.String(), "\n") {
+		if strings.HasPrefix(line, "held: C-001 judge.supports:") {
+			held = line
+		}
+	}
+	const why = "the saved copy of " + awPricing + " was not confirmed against the live page"
+	if n := strings.Count(held, why); n != 1 {
+		t.Fatalf("the held reason names the unconfirmed page %d time(s), want once:\n%s", n, held)
+	}
+	// the step itself writes the same reason on the line
+	e.witness(t)
+	if jl := judgeLines(e.lines(t), "C-001"); len(jl) != 1 || strings.Count(jl[0].Note, why) != 1 {
+		t.Fatalf("C-001 lines %+v", jl)
+	}
+}
