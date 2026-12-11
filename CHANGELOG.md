@@ -7,9 +7,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **Three sentences the end-of-turn check misread.** "The hook now counts `npm --prefix <dir> test` as a test run." was
   checked as "I ran `npm --prefix <dir> test`" because of the word "run": a run named as a noun ("a test run", "the CI
   run") no longer makes a sentence a claim that a command ran. "I take back … that X" (also "I withdraw", "I retract")
-  was checked as a claim of X: a retraction is not a claim. And a placeholder in a cited command (`npm --prefix <dir>
-  test`) was read as a shell redirection, so the run's real folder was reported as an extra argument: `<name>` now
-  stands for exactly one word of the run (never a flag).
+  was checked as a claim of X: a retraction is not a claim. A retraction withdraws only its object: a new claim beside
+  it in the same sentence ("I take back what I said and I ran `npm test` and it passed", after "; ", ", but", ", and")
+  is still checked. And a placeholder in a cited command (`npm --prefix <dir> test`) was read as a shell redirection,
+  so the run's real folder was reported as an extra argument: each `<name>` now stands for exactly one word of the run
+  (never a flag), `<a> <b>` side by side for two.
+- **A time clause no longer swallows the cited command.** "After lunch I ran `npm test` and it passed." claimed
+  nothing: the leading "After …" was cut up to the word "test" inside the command. It is now checked as a ran-claim.
 
 ## v0.6.24 (11 Dec 2026)
 

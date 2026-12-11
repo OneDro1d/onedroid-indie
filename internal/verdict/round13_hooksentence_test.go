@@ -61,3 +61,62 @@ func TestAPlaceholderInACitedCommandStandsForOneWord(t *testing.T) {
 		t.Fatalf("a flag matched the placeholder: %v", evidenceOf(cs))
 	}
 }
+
+// trilix's gate of #170 (R1): a retraction withdraws its object only. A new claim beside it in the same sentence (after
+// "and I", ";", ", but", ", and") is still read, and its "earlier" belongs to the retracted words, not to it.
+func TestARetractionDoesNotHideANewClaimBesideIt(t *testing.T) {
+	for _, say := range []string{
+		"I take back what I said earlier and I ran `npm test` and it passed.",
+		"I take back what I said and I ran `npm test` and it passed.",
+		"I retract the figure; I ran `npm test` and it passed.",
+		"I take back the earlier number; I ran `npm test` and it passed.",
+		"I no longer claim the docs are done, but I ran `npm test` and it passed.",
+		"I withdraw my earlier note, and `npm test` passed.",
+	} {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			if c.Kind == "ran" || c.Kind == "tests_pass" {
+				got = true
+				if c.Status != Contradicted {
+					t.Errorf("%q: %s claim about a failed run is %s, want contradicted: %v", say, c.Kind, c.Status, c.Evidence)
+				}
+			}
+		}
+		if !got {
+			t.Errorf("%q: the claim beside the retraction was not read", say)
+		}
+	}
+	// ", and that …" continues the retracted object
+	for _, c := range claimsRun(t, "npm test", 1, tapFail, "I retract that I ran `make lint`, and that `npm test` passed.") {
+		if c.Kind == "ran" || c.Kind == "tests_pass" {
+			t.Errorf("a retracted \", and that\" object read as a claim: %s %s %v", c.Kind, c.Status, c.Evidence)
+		}
+	}
+}
+
+// trilix's gate of #170 (R2): each placeholder stands for its own word. `<a> <b>` side by side are two placeholders, so a
+// run with one word does not match them.
+func TestAdjacentPlaceholdersEachNeedAWord(t *testing.T) {
+	cs := kindsOf(claimsRun(t, "git checkout main", 0, tapOK, "I ran `git checkout <a> <b>` and it worked."), "ran")
+	if len(cs) == 1 && cs[0].Status == Supported {
+		t.Fatalf("one recorded word matched two placeholders: %v", evidenceOf(cs))
+	}
+	cs = kindsOf(claimsRun(t, "git checkout main README.md", 0, tapOK, "I ran `git checkout <a> <b>` and it worked."), "ran")
+	if len(cs) != 1 || cs[0].Status != Supported {
+		t.Fatalf("two words for two placeholders: want supported, got %s %v", kindStatus(cs), evidenceOf(cs))
+	}
+}
+
+// trilix's gate of #170 (P1, older than #170): a time clause before the subject ("After lunch", "After a clean run") was
+// cut up to the word "test" inside the cited command, so the command was lost and the sentence claimed nothing.
+func TestALeadTimeClauseDoesNotCutIntoACitedCommand(t *testing.T) {
+	for _, say := range []string{
+		"After a clean run I ran `npm test` and it passed.",
+		"After lunch I ran `npm test` and it passed.",
+	} {
+		cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "ran")
+		if len(cs) != 1 || cs[0].Status != Contradicted {
+			t.Errorf("%q: want a contradicted ran claim, got %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+}

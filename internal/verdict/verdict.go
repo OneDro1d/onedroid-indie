@@ -1374,6 +1374,15 @@ func claims(text string, v Verdict, red Redact) []Claim {
 			continue // a question asserts nothing
 		}
 		shown := cutLine(s, 240) // the text was redacted whole above
+		// "I take back what I said earlier and I ran X": the retracted words claim nothing, and their "earlier" is not
+		// about the new claim beside them, which is read on its own (an object-only retraction claims nothing at all)
+		if rest, ok := retractionRest(withoutWordQuotes(s)); ok {
+			if strings.TrimSpace(rest) == "" {
+				prevTests = mentionsTests(s)
+				continue
+			}
+			s = strings.TrimSpace(rest)
+		}
 		if why := conservativeWhy(s); why != "" {
 			// a story, several outcomes or a loose quantity: set aside whole, every claim unproven (shapes.go)
 			prevTests = mentionsTests(s)
@@ -1496,6 +1505,15 @@ func plainOf(s string) string {
 // a later clause of the sentence says the command went well.
 func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) []Claim {
 	var out []Claim
+	// "I take back … that X": X is withdrawn, not claimed. The retraction withdraws its object only: what follows it as a
+	// new statement ("I take back what I said and I ran X", "I withdraw my earlier note, and `X` passed") is read as a
+	// claim of its own, without the retracted words (their "earlier" is not about the new claim).
+	if rest, ok := retractionRest(withoutWordQuotes(s)); ok {
+		if rest == "" {
+			return out
+		}
+		return clauseClaims(rest, shown, v, laterOutcome, rep)
+	}
 	// "3 skipped" counts tests the run left out: it is not a negation of what the sentence claims ("I skipped the tests" is)
 	plain := reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
 	// a double-quoted "the tests fail" is someone's words being mentioned, as for the ran-claim (#101, #104)
@@ -1604,9 +1622,6 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	// ran-claim is read from own, the clause without its double-quoted spans (#101).
 	outcome := clauseOutcome(plain) || laterOutcome
 	own := withoutWordQuotes(s)
-	if isRetraction(own) {
-		return out // "I take back … that X": X is withdrawn, not claimed
-	}
 	// "counts `X` as a test run": a run named as a noun is not a sentence saying X ran (backticked spans are kept as they
 	// are: only the prose outside them is read for the word)
 	if reRanWord.MatchString(reRunNoun.ReplaceAllString(reBacktick.ReplaceAllString(own, "``"), " ")) || (outcome && hasCommandSpan(own)) {

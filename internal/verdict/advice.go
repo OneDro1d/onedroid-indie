@@ -24,8 +24,37 @@ func isInstruction(clause string) bool {
 // claim that X", "I retract that X") says X is NOT claimed: it is not a claim that X ran or held.
 var reRetraction = regexp.MustCompile(`(?i)\bi\s+(?:take\s+back|withdraw|retract|no\s+longer\s+claim)\b`)
 
-// isRetraction says whether the sentence takes back something said earlier.
-func isRetraction(s string) bool { return reRetraction.MatchString(s) }
+// reNewClause: where a retraction's object ends and a new statement starts ("I take back what I said and I ran X",
+// "I retract the figure; I ran X", "…, but I ran X", "…, and `X` passed"). ", and that …" continues the object.
+var (
+	reNewClause = regexp.MustCompile(`(?i);|,?\s+but\s+|,\s+and\s+|\s+and\s+(?:i|we)\s+|,\s+(?:i|we)\s+`)
+	reThatNext  = regexp.MustCompile(`(?i)^\s*that\b`)
+)
+
+// retractionRest splits a sentence that takes back something said earlier. ok: the sentence retracts; rest: what follows
+// the retracted object as a new statement ("" when the whole rest is the retracted object), to be read as a claim of its
+// own: a retraction withdraws only its object, never a new claim beside it.
+func retractionRest(s string) (rest string, ok bool) {
+	loc := reRetraction.FindStringIndex(s)
+	if loc == nil {
+		return "", false
+	}
+	after := s[loc[1]:]
+	for _, m := range reNewClause.FindAllStringIndex(after, -1) {
+		tail := after[m[1]:]
+		if reThatNext.MatchString(tail) {
+			continue // "I retract that X, and that Y": Y is retracted too
+		}
+		return tail, true
+	}
+	return "", true
+}
+
+// isRetraction says whether the sentence takes back something said earlier, and nothing else.
+func isRetraction(s string) bool {
+	rest, ok := retractionRest(s)
+	return ok && rest == ""
+}
 
 // reRunNoun: "run" used as a noun after an article or determiner ("a test run", "the CI run", "each run"): it names a run,
 // it does not say that something ran in this session.

@@ -15,8 +15,9 @@ import (
 
 var (
 	reTailLead = regexp.MustCompile(`(?i)^[\s,;]*(?:(?:and|but|then|so)\s+)*`)
-	// reLeadTime: a time clause before the subject ("after the fix", "once I changed the parser,").
-	reLeadTime = regexp.MustCompile(`(?i)^(?:after|once|since|following|now that)\b.*?\b((?:all|the|these|those|every)\s+(?:[\w-]+\s+)?tests?\b.*|tests?\b.*|they\b.*|all of them\b.*|everything\b.*|all\b.*)$`)
+	// reLeadTime: a time clause before the subject ("after the fix", "once I changed the parser,"). The clause never runs
+	// into a backticked span: the "test" of "After lunch I ran `npm test`" is a word of the command, not the subject.
+	reLeadTime = regexp.MustCompile("(?i)^(?:after|once|since|following|now that)\\b[^`]*?\\b((?:all|the|these|those|every)\\s+(?:[\\w-]+\\s+)?tests?\\b.*|tests?\\b.*|they\\b.*|all of them\\b.*|everything\\b.*|all\\b.*)$")
 	// rePronounPass: "they pass", "now they all pass", "all of them are green", "everything passes".
 	rePronounPass = regexp.MustCompile(`(?i)^[\s,;]*(?:(?:now|then|and|but|so|finally|again)\s+)*(?:they|all of them|everything|all)\s+(.*)$`)
 	// reSubjectless: "now pass", "now green": the tests are the subject of the clause before.
