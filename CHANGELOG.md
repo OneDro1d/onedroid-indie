@@ -4,6 +4,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid audit` no longer pays to judge a claim whose words do not stand alone.** A claim is the page's words, and
+  the judge is sent them without the text around them, so "GET …/witness/price (no key needed) lists it" or "… read
+  from that price list when you open this page" came back CANNOT_WITNESS at the judged price (at least 12 credits).
+  Such a claim is now not judged: its line says `not sent: the claim's words do not stand alone (…)` and names the
+  words (a leading it/this/that/these/those/they/here/such, a one-clause claim ending on a bare pronoun, "this
+  page"-like references, "the above"); its words are still looked for in the page, and the estimate does not count it.
+  It reads words, not meaning: a pronoun ending a claim of more than one clause ("… and keeps it.") goes to the judge,
+  as does "the price list's seal line …".
 - **A live walkthrough: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).** Five scenes in a real Claude Code session, with
   the exact commands, prompts and what to say: an over-claim caught at the end of the turn, a leaked key refused, the
   cost of a commit, the signed record, and the optional claim witness. It runs in a sandbox folder and leaves your
