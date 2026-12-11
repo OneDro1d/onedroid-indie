@@ -55,8 +55,9 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  # The release the install must name: the dispatched version, or the latest. A run for a named release (release.yml's
-  # dispatch, or one by hand) tries the install up to 15 times, because the module proxy and the tap may not show it yet.
+  # The release the install must name: the dispatched version, the pushed tag, or the latest. A run for a named release
+  # (release.yml's dispatch, one by hand, or a tag push) tries the install up to 15 times, because the release, the
+  # module proxy and the tap may not show it yet.
   expected:
     runs-on: ubuntu-latest
     outputs:
@@ -72,6 +73,11 @@ jobs:
           attempts=1
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != latest ]; then
             tag="$INPUT_VERSION"
+            attempts=15
+          elif [ "$EVENT" = push ] && [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
+            # a tag push starts this run while release.yml is still publishing: "latest" is still the release before
+            # it (v0.6.25's run expected 0.6.24 and failed after installing 0.6.25). The tag is the release to expect.
+            tag="${GITHUB_REF#refs/tags/}"
             attempts=15
           fi
           if [ -z "$tag" ]; then tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
