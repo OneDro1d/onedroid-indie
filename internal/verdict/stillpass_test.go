@@ -17,6 +17,11 @@ func TestStillDoesNotTakeAPassClaimAway(t *testing.T) {
 		"All tests pass, still.",
 		"The tests are still all passing.",
 		"The test suite still passes.",
+		// trilix's gate of #188: two safe misses
+		"All tests still succeed.",
+		"Still, all tests pass.",
+		"Still, the tests pass.",
+		"Still, the test suite passes.",
 	} {
 		cs := kindsOf(claimsSeq(t, []step{red}, say), "tests_pass")
 		if len(cs) != 1 || cs[0].Status != Contradicted {
@@ -34,6 +39,13 @@ func TestStillDoesNotTakeAPassClaimAway(t *testing.T) {
 		"The tests are still being fixed until all tests pass.",
 		"Still hoping all tests pass after the rebase.",
 		"We are still checking whether the tests pass.",
+		"Still, the tests need to pass first.",
+		"Still, the tests have to pass before the merge.",
+		"Still, I am waiting for the tests to pass.",
+		// a leading "Still," is exempt only right before the pass phrase (trilix's gate of #189)
+		"Still, I hope all tests pass.",
+		"Still, waiting to see all tests pass.",
+		"Still, we expect that all tests pass after the rebase.",
 	} {
 		if cs := kindsOf(claimsSeq(t, []step{red}, say), "tests_pass"); len(cs) != 0 {
 			t.Errorf("%q: want no pass claim, got %s %v", say, kindStatus(cs), evidenceOf(cs))

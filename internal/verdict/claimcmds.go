@@ -201,8 +201,8 @@ var failGeneric = map[string]bool{"new": true, "old": true, "added": true, "fail
 // "the tests for the parser" -> parser); nil when it names none.
 func failParts(s string) []string {
 	var parts []string
-	for _, m := range reScopeAdj.FindAllStringSubmatch(s, -1) {
-		for _, w := range strings.Fields(strings.ToLower(m[1])) {
+	for _, words := range scopeAdjWords(s) {
+		for _, w := range words {
 			if !wholeSuiteWords[w] && !failGeneric[w] {
 				parts = append(parts, w)
 			}
@@ -230,6 +230,28 @@ func runCovers(t Command, parts []string) bool {
 		sel = t.narrowPart
 	}
 	return sel != nil && namesSubset(strings.Join(parts, " "), sel)
+}
+
+// placeMissesFailure says whether the failing run t shows its failure outside the one place a sentence names (see
+// placeScoped): the packages its output names as failed, or else, for a run narrowed to a part, that part. Only then can
+// a pass claimed for that place not be contradicted by t. When t names no failing package and selected no part, where
+// it failed is not known, and the contradiction stays (trilix's gate of #189: "In internal/docs the tests pass." after
+// internal/docs failed is contradicted). A failing package is matched by every segment of its import path, not its last
+// one only: a failure in internal/cli/shapes is a failure under "internal/cli" (gate at fc83f16). A segment that
+// happens to match (cmd/cli for internal/cli) keeps a red that may not apply: the safe side.
+func placeMissesFailure(s string, t Command) bool {
+	place := reScopePlace.FindString(s)
+	if place == "" {
+		return false
+	}
+	failed := t.out.failPkgs
+	if len(failed) == 0 {
+		failed = t.narrowSel
+		if failed == nil {
+			failed = t.narrowPart
+		}
+	}
+	return len(failed) > 0 && !namesSubset(place, failed)
 }
 
 // reOtherCode: words by which a sentence about failing tests says the failure is on code other than the current one:
