@@ -20,6 +20,14 @@ command. Linux and macOS, as before; on Windows, through WSL.
   (never a flag), `<a> <b>` side by side for two.
 - **A time clause no longer swallows the cited command.** "After lunch I ran `npm test` and it passed." claimed
   nothing: the leading "After …" was cut up to the word "test" inside the command. It is now checked as a ran-claim.
+- **A sentence quoted in a report is a mention, not a claim.** 'One of them, "I withdraw my earlier note, and `npm test`
+  passed.", was only "not checkable"' was checked as the writer's claim that `npm test` passed. The checks of a cited
+  command that passed, or of a stage, now leave double-quoted words out (straight or curly quotes), as the ran-claim
+  already did (#101). Quoted words count as a mention only when the text around them marks them so: a reference noun
+  before the quote ("the sentence"), a reporting verb whose subject is not I or we ("Talos wrote", "the hook gives"), or
+  words after it about it ('"…" is a fixture'). Any other quote is the writer's own claim and is checked, including a
+  sentence that is only a quote (no claim at all before). A straight " after a digit (a 12" layout) is an inch mark
+  only when no quote is open.
 
 ## v0.6.24 (11 Dec 2026)
 
