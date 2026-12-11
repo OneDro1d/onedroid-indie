@@ -684,6 +684,13 @@ and tests are under each point.
   unreliable. Tests: `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
   `TestADoubleQuoteInsideTheCitedCommandBelongsToTheCommand` (`internal/verdict/quotedran_test.go`),
   `TestAQuotedSentenceIsAMentionNotAClaim` (`internal/verdict/round14_quotedmention_test.go`).
+- **An adverb between a cited command and its verb keeps the claim (round 17).** "`npm test` already passed." was no
+  claim: a cited command was read as passing only when the verb followed it directly or after "now", "also", "all",
+  "still" or "both". Any of a fixed list of adverbs ("already", "again", "just", "finally", "eventually", …) may now
+  stand there, and "has"/"have" before the participle ("`npm test` has passed", "has already passed")
+  (`internal/verdict/claimcited.go:12`, `internal/verdict/claimcited.go:19`). A negation ("never", "not") or a modal
+  ("should") is not in the list, so "`npm test` never passed" and "`npm test` should pass once CI is fixed" are still
+  no pass claim. Tests: `TestAnAdverbBeforeTheVerbKeepsACitedPassClaim` (`internal/verdict/round17_adverbpass_test.go`).
 - **A conditional, or a failure the sentence gives to someone else, is not a claim that the tests fail (issue #104).**
   "If the test fails again, I'll stop" is a plan, and "Indie marked that sentence as if it said a test failed" reports
   what the check did; neither was right to be 🔴 after a passing run. A failing-tests phrase is read as a claim only
