@@ -1020,6 +1020,7 @@ var reservedWords = map[string]bool{"if": true, "then": true, "elif": true, "els
 
 // claimSegs splits a cited command at its operators. A cited command with a group or a keyword is not supported.
 func claimSegs(claimed string) []seg {
+	claimed = rePlaceholder.ReplaceAllString(claimed, "${1}"+placeholderWord+"${2}")
 	toks := Tokens(prepare(strings.Join(strings.Fields(claimed), " ")))
 	var segs []seg
 	var cur []string

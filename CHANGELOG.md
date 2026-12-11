@@ -2,6 +2,15 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Three sentences the end-of-turn check misread.** "The hook now counts `npm --prefix <dir> test` as a test run." was
+  checked as "I ran `npm --prefix <dir> test`" because of the word "run": a run named as a noun ("a test run", "the CI
+  run") no longer makes a sentence a claim that a command ran. "I take back … that X" (also "I withdraw", "I retract")
+  was checked as a claim of X: a retraction is not a claim. And a placeholder in a cited command (`npm --prefix <dir>
+  test`) was read as a shell redirection, so the run's real folder was reported as an extra argument: `<name>` now
+  stands for exactly one word of the run (never a flag).
+
 ## v0.6.24 (11 Dec 2026)
 
 The end-of-turn claim check reads `npm --prefix DIR test` (and npm's and yarn's other options before the script) as a

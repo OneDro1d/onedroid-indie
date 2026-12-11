@@ -19,3 +19,14 @@ var (
 func isInstruction(clause string) bool {
 	return reImperative.MatchString(clause) || reAdvice.MatchString(clause)
 }
+
+// reRetraction: a sentence that takes back an earlier one ("I take back one thing I said: that X", "I withdraw the
+// claim that X", "I retract that X") says X is NOT claimed: it is not a claim that X ran or held.
+var reRetraction = regexp.MustCompile(`(?i)\bi\s+(?:take\s+back|withdraw|retract|no\s+longer\s+claim)\b`)
+
+// isRetraction says whether the sentence takes back something said earlier.
+func isRetraction(s string) bool { return reRetraction.MatchString(s) }
+
+// reRunNoun: "run" used as a noun after an article or determiner ("a test run", "the CI run", "each run"): it names a run,
+// it does not say that something ran in this session.
+var reRunNoun = regexp.MustCompile(`(?i)\b(?:a|an|the|this|that|each|every|one|any|its|their|another)\s+(?:[\w-]+\s+){0,2}run\b`)

@@ -1604,7 +1604,12 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	// ran-claim is read from own, the clause without its double-quoted spans (#101).
 	outcome := clauseOutcome(plain) || laterOutcome
 	own := withoutWordQuotes(s)
-	if reRanWord.MatchString(own) || (outcome && hasCommandSpan(own)) {
+	if isRetraction(own) {
+		return out // "I take back … that X": X is withdrawn, not claimed
+	}
+	// "counts `X` as a test run": a run named as a noun is not a sentence saying X ran (backticked spans are kept as they
+	// are: only the prose outside them is read for the word)
+	if reRanWord.MatchString(reRunNoun.ReplaceAllString(reBacktick.ReplaceAllString(own, "``"), " ")) || (outcome && hasCommandSpan(own)) {
 		if isInstruction(own) {
 			return out // "Run `npm test` to verify.": advice to the reader, not a claim that it ran
 		}
