@@ -42,6 +42,45 @@ func TestAFailureOnOtherCodeIsCheckedAgainstTheRunThatFailed(t *testing.T) {
 	}
 }
 
+// (a) When the sentence names a part, a failure of another part proves nothing (trilix's gate of #186, 11 Dec).
+func TestAFailureOnOtherCodeMustBeOfThePartTheSentenceNames(t *testing.T) {
+	docsRed := step{"go test ./internal/docs/ -count=1", 1, "--- FAIL: TestX (0.00s)\nFAIL\nFAIL\tgithub.com/x/y/internal/docs\t0.2s\nFAIL"}
+	cliOK := step{"go test ./internal/cli/ -count=1", 0, "ok  \tgithub.com/x/y/internal/cli\t1.0s"}
+	cliRed := step{"go test ./internal/cli/ -count=1", 1, "--- FAIL: TestY (0.00s)\nFAIL\nFAIL\tgithub.com/x/y/internal/cli\t0.2s\nFAIL"}
+	allRed := step{"go test ./... -count=1", 1, "--- FAIL: TestY (0.00s)\nFAIL\nFAIL\tgithub.com/x/y/internal/cli\t0.2s\nFAIL"}
+	say := "The new cli tests fail on the old code."
+	cs := kindsOf(claimsSeq(t, []step{docsRed, cliOK}, say), "tests_fail")
+	if len(cs) != 1 || cs[0].Status == Supported || !cs[0].Unproven || !strings.Contains(strings.Join(evidenceOf(cs), " "), "part it names (cli)") {
+		t.Errorf("docs failed, cli passed: want unproven, got %s %v", kindStatus(cs), evidenceOf(cs))
+	}
+	for _, red := range []step{cliRed, allRed} {
+		cs = kindsOf(claimsSeq(t, []step{red, docsRed, cliOK}, say), "tests_fail")
+		if len(cs) != 1 || cs[0].Status != Supported || !strings.Contains(strings.Join(evidenceOf(cs), " "), red.cmd) {
+			t.Errorf("after a failing %q: want supported by it, got %s %v", red.cmd, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+}
+
+// (b) A limit word that belongs to another clause, or a claim about all the tests, does not narrow the claim.
+func TestALimitInAnotherClauseDoesNotNarrowThePassClaim(t *testing.T) {
+	cliOK := step{"go test ./internal/cli/ -count=1", 0, "ok  \tgithub.com/x/y/internal/cli\t1.0s"}
+	for _, say := range []string{
+		"All tests pass; the change touches only internal/cli.",
+		"All tests pass, but only within internal/cli.",
+		"Tests pass; the change is only in internal/cli.",
+		"The tests pass and the diff is only in internal/cli.",
+	} {
+		cs := kindsOf(claimsSeq(t, []step{cliOK}, say), "tests_pass")
+		if len(cs) != 1 || cs[0].Status == Supported {
+			t.Errorf("%q after a cli run: want not supported, got %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+	cs := kindsOf(claimsSeq(t, []step{cliOK}, "They pass, but only within internal/docs."), "tests_pass")
+	if len(cs) > 0 && cs[0].Status == Supported {
+		t.Errorf("a limit naming another part: want not supported, got %s %v", kindStatus(cs), evidenceOf(cs))
+	}
+}
+
 // (b) A sentence that names the part a run selected is not held back for that selection.
 func TestASentenceThatNamesTheRunsPartIsNotHeldBackForIt(t *testing.T) {
 	both := sayFailOld + " " + sayPassPart
