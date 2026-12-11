@@ -1566,6 +1566,22 @@ Limits of 3a:
   line says why, and the report prints the verdict as `CONTRADICTED (low confidence)` or `EVIDENCED (partly proven)`.
   Only EVIDENCED and CONTRADICTED claims are ever judged, whatever the file says. Anything but `true` there is not sent; a
   run made before the field existed has none, and is sent as it was (`internal/cli/auditjudge.go`).
+- **A claim whose words do not stand alone is not judged either.** A claim is the page's words, and the judge gets those
+  words and the cited evidence, never the text around them. When they point outside themselves, no judge can settle
+  them: "GET https://evidence.onedroid.ai/api/witness/price (no key needed) lists it" (lists what?) and "… are read from
+  that price list when you open this page" came back CANNOT_WITNESS at the judged price. Such a claim's line says
+  `not sent: the claim's words do not stand alone (…)`, naming the words; its words are still looked for in the page
+  (`quote.in-source`), and the estimate does not count it (`claimQuestions`, `internal/cli/auditanswers.go:56`;
+  `judgeClaim` holds it too, `internal/cli/auditwitness.go:1441`). The words that point outside, read without meaning
+  (`claimStandsAlone`, `internal/cli/auditstandalone.go:43`):
+  - it, its, this, that, these, those, they, their, here or such as the first word (after a label such as "Note:");
+  - a clause that ends on a bare it, them, this, that, these or those ("… lists it.");
+  - this, that, these or those before a place in a document ("this page", "that price list", "these steps");
+  - "the above", "the following", "the preceding", "see above", "see below", "as above".
+  - **Limits.** It reads words, not meaning. A clause that ends on "it" whose referent is in the same claim ("The witness
+    signs each record and keeps it.") is held back too, though a judge could settle it. A definite noun phrase whose
+    referent is elsewhere ("the price list's seal line says what sealing costs today") is not caught, and goes to the
+    judge as before. The claim's text is never rewritten: a claim is the page's words, verbatim.
 
 **What the reports say besides the verdicts** (the argus `report.md` and `audit-report.md`/`.html`; a test per section in
 `auditreport_limits_test.go` and `test_report_limits.py`):

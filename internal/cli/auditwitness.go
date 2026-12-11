@@ -1456,6 +1456,9 @@ func (r *auditRunData) judgeClaimNoting(a *witnessSession, c auditClaim, asserti
 	if n := len([]rune(c.Claim)); n > 4000 {
 		return nil, nil, fmt.Sprintf("the claim is over 4000 characters (%d); it is never cut", n)
 	}
+	if why := claimStandsAlone(c.Claim); why != "" {
+		return nil, nil, notStandingAlone(why) // claimQuestions already keeps such a claim from being judged; this holds every other caller
+	}
 	var items []claimcheck.Evidence
 	seenObs, seenRef := map[string]bool{}, map[string]bool{}
 	var why []string

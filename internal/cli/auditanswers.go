@@ -73,6 +73,11 @@ func claimQuestions(c auditClaim, v auditVerdictRow) (quotes []auditQuestion, ju
 	if len(c.Children) > 0 && withdrawn == "" { // its verdict is computed from its facts, and each fact is judged
 		judge.answer, judge.why = false, splitNotJudged
 	}
+	if judge.answer && judge.why == "" { // words that point outside themselves: no judge can settle them (auditstandalone.go)
+		if why := claimStandsAlone(c.Claim); why != "" {
+			judge.answer, judge.why = false, notStandingAlone(why)
+		}
+	}
 	return quotes, judge
 }
 
