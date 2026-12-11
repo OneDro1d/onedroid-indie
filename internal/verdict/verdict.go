@@ -1777,7 +1777,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		if !named {
 			c = testsPassClaim(shown, v, scope)
 		}
-		if c.Status == Contradicted && (scopedTests(passS) || placeScoped(passS)) {
+		if c.Status == Contradicted && (scopedTests(passS) || placeScoped(passS) && len(v.Tests) > 0 && placeMissesFailure(passS, v.Tests[len(v.Tests)-1])) {
 			c = unprovenClaim(c, "the sentence is about some of the tests, not the whole suite; the last test run failing does not show that these fail: "+c.Evidence[0])
 		}
 		if oneTest && c.Status == Contradicted {

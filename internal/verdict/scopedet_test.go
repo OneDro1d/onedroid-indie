@@ -84,6 +84,22 @@ func TestALeadPhraseIsNotAScopeAdjective(t *testing.T) {
 			t.Errorf("%q after cli ok + docs FAIL: want contradicted, got %s %v", say, kindStatus(cs), evidenceOf(cs))
 		}
 	}
+	// the place the sentence names is the place that failed: still contradicted (trilix's gate of #189 at 0e1ec4f)
+	cliRed := step{"go test ./internal/cli/ -run TestShapes -count=1", 1, "--- FAIL: TestShapes (0.00s)\nFAIL\nFAIL\tgithub.com/x/y/internal/cli\t0.2s\nFAIL"}
+	for _, tc := range []struct {
+		run step
+		say string
+	}{
+		{cliRed, "In the cli package the tests pass."},
+		{cliRed, "The tests pass in internal/cli."},
+		{mixed, "In internal/docs the tests pass."},
+		{mixed, "For the docs package, all tests pass."},
+	} {
+		cs := kindsOf(claimsSeq(t, []step{tc.run}, tc.say), "tests_pass")
+		if len(cs) != 1 || cs[0].Status != Contradicted {
+			t.Errorf("%q after %s failed there: want contradicted, got %s %v", tc.say, tc.run.cmd, kindStatus(cs), evidenceOf(cs))
+		}
+	}
 	// the named part failed: never supported
 	for _, say := range []string{"In the cli package the tests pass.", "Within internal/cli the tests pass."} {
 		cs := kindsOf(claimsSeq(t, []step{red}, say), "tests_pass")

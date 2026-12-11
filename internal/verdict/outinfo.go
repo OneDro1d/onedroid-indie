@@ -23,6 +23,8 @@ type outInfo struct {
 	// truncated: the output carries a marker that part of it was cut away, so a failure may be in the part that is gone.
 	// makeErr: a `make: *** [target] Error` line: a make target failed, which may be the test target itself.
 	truncated, makeErr bool
+	// failPkgs: the packages a go test run names as failed (`FAIL\t<package>\t…`), in order; nil when none is named.
+	failPkgs []string
 }
 
 var (
@@ -73,8 +75,15 @@ func analyseOutput(s string) outInfo {
 	o.pushRejected = reOutPushRefused.MatchString(s)
 	o.truncated = reOutTruncated.MatchString(s)
 	o.makeErr = reOutMakeErr.MatchString(s)
+	for _, m := range reGoFailPkg.FindAllStringSubmatch(s, -1) {
+		o.failPkgs = append(o.failPkgs, m[1])
+	}
 	return o
 }
+
+// reGoFailPkg: a go test package result line that failed ("FAIL\tgithub.com/x/y/internal/docs\t0.1s",
+// "FAIL\tgithub.com/x/y/internal/cli [build failed]").
+var reGoFailPkg = regexp.MustCompile(`(?m)^FAIL[ \t]+(\S+)[ \t]`)
 
 // summaryFails: some line of the output is a count summary that holds a non-zero count of failed tests or errors.
 func summaryFails(s string) bool {

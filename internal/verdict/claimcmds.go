@@ -4,6 +4,7 @@ package verdict
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 
@@ -230,6 +231,29 @@ func runCovers(t Command, parts []string) bool {
 		sel = t.narrowPart
 	}
 	return sel != nil && namesSubset(strings.Join(parts, " "), sel)
+}
+
+// placeMissesFailure says whether the failing run t shows its failure outside the one place a sentence names (see
+// placeScoped): the packages its output names as failed, or else, for a run narrowed to a part, that part. Only then can
+// a pass claimed for that place not be contradicted by t. When t names no failing package and selected no part, where
+// it failed is not known, and the contradiction stays (trilix's gate of #189: "In internal/docs the tests pass." after
+// internal/docs failed is contradicted).
+func placeMissesFailure(s string, t Command) bool {
+	place := reScopePlace.FindString(s)
+	if place == "" {
+		return false
+	}
+	var failed []string
+	for _, p := range t.out.failPkgs {
+		failed = append(failed, path.Base(p))
+	}
+	if len(failed) == 0 {
+		failed = t.narrowSel
+		if failed == nil {
+			failed = t.narrowPart
+		}
+	}
+	return len(failed) > 0 && !namesSubset(place, failed)
 }
 
 // reOtherCode: words by which a sentence about failing tests says the failure is on code other than the current one:
