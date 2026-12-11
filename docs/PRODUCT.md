@@ -1573,12 +1573,13 @@ Limits of 3a:
   `not sent: the claim's words do not stand alone (…)`, naming the words; its words are still looked for in the page
   (`quote.in-source`), and the estimate does not count it (`claimQuestions`, `internal/cli/auditanswers.go:56`;
   `judgeClaim` holds it too, `internal/cli/auditwitness.go:1441`). The words that point outside, read without meaning
-  (`claimStandsAlone`, `internal/cli/auditstandalone.go:55`):
+  (`claimStandsAlone`, `internal/cli/auditstandalone.go:58`):
   - it, its, this, that, these, those, they, their, here or such as the first word (after a label such as "Note:");
   - a claim of one clause that ends on a bare it, them, this, that, these or those ("… lists it."). One clause: before
-    the pronoun there is no comma, semicolon, colon followed by a space, spaced dash, "and", "but", "which", "who" or
-    "that", and no earlier sentence. The only noun before the pronoun is then the clause's subject, which the pronoun
-    cannot name;
+    the pronoun there is no comma, semicolon, colon followed by a space, spaced dash, "and", "but", "which", "who",
+    "that" or subordinating word (unless, because, when, whenever, if, as, while, until, before, after, since, where,
+    wherever, whoever, whatever, whichever, so), and no earlier sentence. The only noun before the pronoun is then the
+    clause's subject, which the pronoun cannot name;
   - this, these or those before a place in a document ("this page", "these steps"); "that" before one too ("that price
     list"), except before a word that is also a verb (list, post, link, form, screen, tab, step, line, doc and their
     plurals), which counts only when a stop follows it ("read from that list."): in "tools that post to Bluesky",
@@ -1586,7 +1587,10 @@ Limits of 3a:
   - "the above", "the following", "the preceding", "see above", "see below", "as above".
   - **Limits.** It reads words, not meaning. A pronoun that ends a claim of more than one clause is not caught, even
     when what it names is outside the claim ("The page loads fast and lists it."): its referent can be in the claim
-    ("The witness signs each record and keeps it."), so the claim goes to the judge as before. "that" before a word
+    ("The witness signs each record and keeps it."), so the claim goes to the judge as before. A one-clause claim whose
+    pronoun follows a preposition and names a noun of the same claim is held back, though a judge could settle it
+    ("There is no single oracle for a multi-step task with judgement in it.", "… the cloud platform grades agents built
+    on it"). "that" before a word
     that is also a verb, with no stop after it, is not caught even when it points ("read that list before you
     start"). A definite noun phrase whose referent is elsewhere ("the price list's seal line says what sealing costs
     today") is not caught, and goes to the judge as before. The claim's text is never rewritten: a claim is the page's

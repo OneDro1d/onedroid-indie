@@ -56,6 +56,15 @@ func TestClaimStandsAloneShapes(t *testing.T) {
 		{"The page that lists the prices updates it.", ""},
 		{"Support answers within one business day [...] and we mean it", ""},
 		{"Records are signed. The witness keeps them.", ""},
+		// R2 limit: a subordinating word before the pronoun opens a second clause (trilix's sample, 11 Dec)
+		{"Nothing can be made to fail unless the system's operator has listed it; the rest is read only.", ""},
+		{"Every component here exists because a real deployment needed it: none is speculative.", ""},
+		{"`page.live` (a page answered when the witness fetched it)", ""},
+		{"`match.text` (a text matches a page as the witness observed it)", ""},
+		{"Records are private unless their owner publishes them", ""},
+		{"A doubt about a claim is sent to whoever published it", ""},
+		// R2 limit, stated in PRODUCT.md: "<preposition> it" whose referent is in the claim is still flagged
+		{"There is no single oracle for a multi-step task with judgement in it.", `ends a one-clause claim with "it"`},
 		// R3 and R4: a place in a document
 		{"The models in this list are ranked by price.", `"this list"`},
 		{"The prices are read from that list.", `"that list"`},
