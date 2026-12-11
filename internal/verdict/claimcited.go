@@ -8,9 +8,15 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
+// passAdverbs: words that may stand between a cited command and the verb that says it passes.
+const passAdverbs = `(?:now|also|all|still|both|already|again|just|finally|fully|indeed|actually|really|then|eventually|successfully|consistently|reliably|cleanly)`
+
 var (
-	// rePassAfter: what follows a cited command or test when the sentence says it passes.
-	rePassAfter = regexp.MustCompile(`(?i)^[\s,:]*(?:now |also |all |still |both )*(?:pass(?:es|ed|ing)?|succeed(?:s|ed)?|(?:is|are) (?:now |all )?(?:green|passing))\b`)
+	// rePassAfter: what follows a cited command or test when the sentence says it passes. An adverb may stand before the
+	// verb ("`npm test` already passed", "`npm test` again passed"), and "has"/"have" before the participle ("`npm test`
+	// has passed"): each hid the claim before (round 17). A negation ("never", "not") or a modal ("should") is not in
+	// the list, so "`npm test` never passed" is still no pass claim.
+	rePassAfter = regexp.MustCompile(`(?i)^[\s,:]*(?:` + passAdverbs + `\s+)*(?:(?:has|have)\s+(?:` + passAdverbs + `\s+)*)?(?:pass(?:es|ed|ing)?|succeed(?:s|ed)?|(?:is|are) (?:now |all )?(?:green|passing))\b`)
 	// reTestIdent: one test named in backticks (a Go test, a Python test, a path with a case).
 	reTestIdent = regexp.MustCompile(`^(?:Test[A-Z0-9_]\w*|Test|test_\w+|\w+(?:::|\.)test_\w+)(?:/[\w./-]+)?$`)
 	reFailWord  = regexp.MustCompile(`(?i)\bfail\w*`)

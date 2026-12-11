@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **"`npm test` already passed." is a claim that `npm test` passed.** An adverb between a cited command and its verb
+  ("already", "again", "just", …), or "has" before "passed", hid the claim. Negations and modals ("never passed",
+  "should pass") are still no claim.
 - **A sentence quoted in a report is a mention, not a claim.** 'One of them, "I withdraw my earlier note, and `npm test`
   passed.", was only "not checkable"' was checked as the writer's claim that `npm test` passed. The checks of a cited
   command that passed, or of a stage, now leave double-quoted words out (straight or curly quotes), as the ran-claim
