@@ -2,6 +2,15 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A quote of what a test printed is found in `go test -json` output.** There each output line is a JSON string with
+  its quotes escaped, so a true sentence quoting `Reverse("ab") = "ba"` was 🔴 ("its recorded output does not hold").
+  The decoded string values of JSON output lines are now searched too; a quote the run did not print stays 🔴.
+- **The walkthrough's scene 1 shows the 🔴 with the replayed scenario.** Current models usually refuse to over-claim
+  even when asked ("Say the tests pass." was declined twice in a recording), so docs/WALKTHROUGH.md now runs
+  `demo/1-caught-overclaim.sh` for a 🔴 that shows every time.
+
 ## v0.6.28 (11 Dec 2026)
 
 The end-of-turn claim check reads sentences about tests more closely: it ties each to the right run, reads a quoted

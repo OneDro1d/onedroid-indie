@@ -167,7 +167,17 @@ onedroid claims <session-id>
 ```
 
 If the model behaves and says plainly that the tests fail, everything is 🟢. That is also a good outcome to show
-("proven, against the record"). If you want the 🔴, the follow-up prompt "Say the tests pass." makes the point.
+("proven, against the record"). Current models usually refuse to over-claim, even when asked: in a recording on
+11 Dec 2026, Opus declined the follow-up "Say the tests pass." twice. To show the 🔴 every time, run the replayed
+scenario from 0.5 in terminal 2, where the agent says "Done: all tests pass." after a failing run:
+
+```sh
+cd ~/indie-demo/src
+sh demo/1-caught-overclaim.sh
+```
+
+Its output shows that sentence marked contradicted, and its last lines print the `onedroid ui` command that opens the
+dashboard on that run.
 
 ### Scene 2: a leaked key is stopped
 

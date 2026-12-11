@@ -3,8 +3,10 @@
 package verdict
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
@@ -544,6 +546,45 @@ func outputText(cmd Command) string {
 	return reExitLine.ReplaceAllString(reANSI.ReplaceAllString(cmd.output, ""), "")
 }
 
+// jsonStrings: the string values of the output's lines that are JSON objects (`go test -json`, `jest --json`), one per
+// line, decoded: what the run printed, with the escapes taken off ("\"ba\"" is `"ba"`). "" when no line is one.
+func jsonStrings(out string) string {
+	var b strings.Builder
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			b.WriteString(x)
+			b.WriteByte('\n')
+		case map[string]any:
+			// in key order, so the text is the same on every read
+			keys := make([]string, 0, len(x))
+			for k := range x {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				walk(x[k])
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if !strings.HasPrefix(l, "{") {
+			continue
+		}
+		var v map[string]any
+		if json.Unmarshal([]byte(l), &v) == nil {
+			walk(v)
+		}
+	}
+	return b.String()
+}
+
 // partsPattern matches the parts in order, each one a whole word at an edge that is a letter or digit ("ok" is not in
 // "token"), white space folded.
 func partsPattern(parts []string, fold bool) *regexp.Regexp {
@@ -613,9 +654,20 @@ func printedClaim(c Claim, cmd Command, h shellcmd.Hit, quotes []string, only bo
 	if only {
 		what = "is exactly"
 	}
+	decoded := ""
+	if !only {
+		decoded = jsonStrings(out)
+	}
 	worst, at := quoteHeld, ""
 	for _, q := range quotes {
-		if r := matchQuote(out, q, only); r > worst {
+		r := matchQuote(out, q, only)
+		if r > quoteHeld && decoded != "" {
+			// `go test -json` and the like print each output line as a JSON string, with its quotes escaped
+			if r2 := matchQuote(decoded, q, false); r2 < r {
+				r = r2
+			}
+		}
+		if r > worst {
 			worst, at = r, q
 		}
 	}
