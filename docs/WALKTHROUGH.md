@@ -154,8 +154,8 @@ its claims and checks each one against the record. Each claim gets a mark:
 A 🔴 or 🟠 claim goes back to Claude to fix by itself (at most twice per prompt). You see the final audit, one line
 per claim, under `Stop says: OneDroid Indie · N claim(s): …`, with a link to the session's page.
 
-> **Say:** "The agent's own words are checked against what actually ran. When it says something the record
-> contradicts, it is sent back before you ever read it as done."
+> **Say:** "The agent's own words are checked against what actually ran.
+> When it says something the record contradicts, it is sent back before you ever read it as done."
 
 In the browser: refresh, click the new session in Sessions. Show "Claims, turn by turn" (each turn's claims with
 marks and reasons) and the timeline. In terminal 2, the same from the command line:
@@ -220,8 +220,8 @@ onedroid report --by commit
 `git log -1` shows `Valor:` lines with tokens per model and the ticket `ABC-7`. The report totals cost per commit at
 list prices. In the browser, open the Costs page: `http://127.0.0.1:<port>/costs`.
 
-> **Say:** "Every commit carries what the AI cost to make it, read from Claude Code's own transcripts. No proxy, no
-> API in between."
+> **Say:** "Every commit carries what the AI cost to make it, read from Claude Code's own transcripts.
+> No proxy, no API in between."
 
 ### Scene 4: the record cannot be quietly changed
 
