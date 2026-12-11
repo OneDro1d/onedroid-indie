@@ -7,6 +7,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"`npm test` already passed." is a claim that `npm test` passed.** An adverb between a cited command and its verb
   ("already", "again", "just", …), or "has" before "passed", hid the claim. Negations and modals ("never passed",
   "should pass") are still no claim.
+- **"If `npm test` passed, I'd merge." is not a claim that it passed.** A pass led by "if", "unless", "whether", "in
+  case", "provided" or "assuming" in its part of the clause is a condition, as a failure there already was (#104).
+  An "if" or "whether" after a verb of asking ("I asked if it was done once `npm test` passed.") is a question that
+  ends at the next clause, so the pass after it is still checked; a question the reader is asked to answer ("Let me
+  know if the cache was cold and `npm test` passed.") is not, and "in case the team missed it" sets no condition.
 - **A sentence quoted in a report is a mention, not a claim.** 'One of them, "I withdraw my earlier note, and `npm test`
   passed.", was only "not checkable"' was checked as the writer's claim that `npm test` passed. The checks of a cited
   command that passed, or of a stage, now leave double-quoted words out (straight or curly quotes), as the ran-claim

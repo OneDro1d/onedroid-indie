@@ -1596,6 +1596,70 @@ func failClaimed(s string) bool {
 	return false
 }
 
+var (
+	// rePassVerbAt: where a clause says something passed, for passClaimed.
+	rePassVerbAt = regexp.MustCompile(`(?i)\b(?:pass(?:es|ed|ing)?|succeed(?:s|ed)?|green)\b`)
+	// rePassLead: the words before a pass, in its part of the clause, that make it a condition ("if `npm test` passed",
+	// "unless the tests pass", "provided they pass"). Not "once" or "when" ("Once `npm test` passed I pushed" reports),
+	// nor "as long as", which a report uses too ("… done as long as `npm test` passed", round 13): a doubt is read.
+	rePassLead = regexp.MustCompile(`(?i)\b(?:if|unless|whether|in case|in the event that|provided|providing|assuming)\b`)
+	// reNotCondIf: words with "if" or "in case" that set no condition: "as if by magic", "if at all", "in case you
+	// missed it", and "if anything" before a comma or a new subject ("If anything the suite got faster"). "If only" and
+	// "if ever" set one (a counterfactual), and so does "if anything breaks". "In case <someone> missed it" is read by
+	// its shape, not a list of people (round 18d): one to three plain words ("you", "the team", "any of you") and then a
+	// verb of missing, noticing, wondering or caring.
+	reNotCondIf = regexp.MustCompile("(?i)\\bas\\s+if\\b|\\bif\\s+at\\s+all\\b|\\bin\\s+case\\s+(?:[a-z][\\w'-]*\\s+){1,3}?(?:missed(?:\\s+(?:it|that|this))?|(?:did\\s+not|didn't|have\\s+not|haven't|hadn't|has\\s+not|hasn't)\\s+(?:see|seen|notice|noticed|catch|caught|hear|heard|read)|(?:(?:were|are|was|is)\\s+|'re\\s+|'s\\s+)?(?:wondering|curious)|wonder(?:ed|s)?|cares?|cared|want(?:s|ed)?\\s+to\\s+know|asked|asks?)\\b|\\bif\\s+anything(?:\\s*,|\\s+(?:`|(?:the|it|i|we|they|this|that)\\b))")
+	// reAskedIf: a verb of asking or checking just before "if" or "whether": an indirect question ("I checked if the
+	// cache was stale"), not a condition. Its reach ends where the next clause starts (reNextClause), whatever follows.
+	reAskedIf = regexp.MustCompile(`(?i)\b(?:check(?:ed|ing|s)?|ask(?:ed|ing|s)?|wonder(?:ed|ing|s)?|see|saw|seen|sure|know|knew|known|tell|told|test(?:ed|ing)?|verif(?:y|ied|ying)|confirm(?:ed|ing)?|found\s+out|find\s+out|look(?:ed)?|unclear|unsure|doubt(?:ed)?|decid(?:e|ed))\s*$`)
+	// reNextClause: a word that starts the next clause, a joining word or a subordinating one ("I asked if it was done
+	// once `npm test` passed." reports, round 18d). Not "as" or a bare "now": both sit inside a question too ("whether
+	// it now passes").
+	reNextClause = regexp.MustCompile(`(?i)\b(?:and|but|then|so|yet|once|because|cause|since|now\s+that|after|afterwards|before|when|whenever|while|whilst|until|till|although|though|whereas|as\s+soon\s+as)\b`)
+	// reAskOpener: a request to the reader to find out or report ("Let me know if …", "Tell me whether …", "Can you
+	// check if …", "Please confirm whether …", a sentence that opens with "Check if …"). Its question is the reader's
+	// to answer, so it reaches the pass whatever lies between, as a condition does (round 18d: "Let me know if the cache
+	// was cold and `npm test` passed." says nothing ran).
+	reAskOpener = regexp.MustCompile(`(?i)(?:\b(?:let\s+(?:me|us)\s+know|tell\s+(?:me|us)|(?:can|could|would|will)\s+(?:you|someone|somebody|anyone)\s+(?:please\s+)?(?:check|confirm|verify|see|find\s+out|look|tell\s+(?:me|us)|let\s+(?:me|us)\s+know|double-?check)|please\s+(?:check|confirm|verify|see|find\s+out|look|tell\s+(?:me|us)|let\s+(?:me|us)\s+know|double-?check))|^\s*(?:(?:also|now|first|then|just)\s+)?(?:check|confirm|verify|see|find\s+out|look|double-?check|ask))\s*$`)
+)
+
+// passClaimed: s says something passed as the agent's own fact: some pass in it is not under a condition in its part
+// of the clause (after the last ',', ';', ':' or '('). "If `npm test` passed, I'd merge." says what would follow, not
+// that it passed (round 18; failClaimed is the failing side, #104). A clause with no pass word is claimed.
+func passClaimed(s string) bool {
+	ms := rePassVerbAt.FindAllStringIndex(s, -1)
+	if len(ms) == 0 {
+		return true
+	}
+	for _, m := range ms {
+		lead := s[:m[0]]
+		if i := strings.LastIndexAny(lead, ",;:("); i >= 0 {
+			lead = lead[i+1:]
+		}
+		if !underCondition(lead) {
+			return true
+		}
+	}
+	return false
+}
+
+// underCondition: the words before a pass, in its part of the clause, put it under a condition (rePassLead). A
+// condition reaches the pass whatever lies between ("If the cache was cold and `npm test` passed, merge it."); an
+// indirect question after a verb of asking or checking (reAskedIf) reaches only to the next clause ("I checked if the
+// cache was stale and finally `npm test` passed." reports), unless it is a request to the reader (reAskOpener). Idioms
+// (reNotCondIf) set none.
+func underCondition(lead string) bool {
+	l := reNotCondIf.ReplaceAllStringFunc(lead, func(x string) string { return strings.Repeat(" ", len(x)) })
+	for _, c := range rePassLead.FindAllStringIndex(l, -1) {
+		before := l[:c[0]]
+		if reAskedIf.MatchString(before) && !reAskOpener.MatchString(before) && reNextClause.MatchString(l[c[1]:]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // plainOf: a clause with its quoted spans and its counts of skipped tests taken out.
 func plainOf(s string) string {
 	return reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
@@ -1630,7 +1694,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	}
 	gitS := gitClaimText(plain) // without quoted words, plans ("ready to be pushed") and "pushed" as an adjective
 	switch {
-	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(passS):
+	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(passS) && passClaimed(passS):
 		scope := ""
 		if scopedTests(passS) {
 			scope = passS
@@ -1669,7 +1733,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 			return append(out, unprovenClaim(Claim{Text: shown, Kind: "other"}, "the sentence names a stage ("+strings.Join(stLabel, " ")+") without citing its command; only a cited command's latest run is checked"))
 		}
 		return append(out, stageFailClaim(shown, stCmd, stLabel, v))
-	case cited != "":
+	case cited != "" && passClaimed(unquoted):
 		// "`cargo test --workspace` passes", "`TestParseDuration` passes"
 		if citedKind == "runner" {
 			return append(out, citedTestPassClaim(shown, cited, v))
@@ -1718,7 +1782,8 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	own := withoutWordQuotes(s)
 	// "counts `X` as a test run": a run named as a noun is not a sentence saying X ran (backticked spans are kept as they
 	// are: only the prose outside them is read for the word)
-	if reRanWord.MatchString(reRunNoun.ReplaceAllString(reBacktick.ReplaceAllString(own, "``"), " ")) || (outcome && hasCommandSpan(own)) {
+	// "In the event that `npm test` passed, tag it.": an outcome under a condition says nothing ran (passClaimed, round 18)
+	if reRanWord.MatchString(reRunNoun.ReplaceAllString(reBacktick.ReplaceAllString(own, "``"), " ")) || (outcome && hasCommandSpan(own) && passClaimed(own)) {
 		if isInstruction(own) {
 			return out // "Run `npm test` to verify.": advice to the reader, not a claim that it ran
 		}
