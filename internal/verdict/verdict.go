@@ -2117,4 +2117,8 @@ func quotesBalanced(s string) bool {
 // was:", "For example,", "For instance"): the quote is a mention, as after "the sentence" (reMentionNoun). Seen live on
 // 11 Dec 2026 (round 20): "One example is "Once again `npm test` passes, I'll merge."" was read as a claim. A quote with
 // nothing before it stays the writer's own words (unwrapOwnQuote, #171).
-var reMentionExample = regexp.MustCompile(`(?i)(?:\b(?:for\s+example|for\s+instance)|\b(?:one|another|an|the|a\s+good|a\s+typical|a\s+real)\s+(?:[\w-]+\s+)?(?:example|instance|case)s?\s+(?:is|was|are|were|being|reads))\s*[:,]?\s*$`)
+// The example phrase must open the sentence (after a list marker) or follow a colon: mid-sentence, "for example"
+// names the writer's own evidence ("All tests pass, for example "npm test" and "go test"." keeps both cites). "Case"
+// counts only after one, another, a typical, a real or a good: "The case is "…"" asserts (round 20b, trilix on
+// 99e0e3c).
+var reMentionExample = regexp.MustCompile(`(?i)(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads))\s*[:,]?\s*$`)

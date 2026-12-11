@@ -34,6 +34,8 @@ func TestAQuotedExampleIsAMention(t *testing.T) {
 		"\"`npm test` passed.\"",
 		"Result: \"`npm test` passed.\"",
 		"For example, I ran it and `npm test` passed.",
+		// round 20b (trilix on 99e0e3c): "the case is" asserts, it does not introduce an example
+		"The case is \"all tests pass.\"",
 	} {
 		got := false
 		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
