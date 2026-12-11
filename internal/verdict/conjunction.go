@@ -38,7 +38,10 @@ var (
 		"okay": true, "fine": true, "succeed": true, "succeeds": true, "succeeded": true, "success": true, "successful": true, "successfully": true}
 	conjFailTok = map[string]bool{"fail": true, "fails": true, "failed": true, "failing": true, "red": true, "broken": true}
 	conjFiller  = map[string]bool{"the": true, "a": true, "an": true, "my": true, "our": true, "both": true, "all": true, "now": true, "also": true,
-		"again": true, "is": true, "are": true, "does": true, "do": true, "too": true, "so": true, "well": true, "as": true}
+		"again": true, "is": true, "are": true, "does": true, "do": true, "too": true, "so": true, "well": true, "as": true,
+		// adverbs before the outcome that leave the list a list ("`npm test` and `go vet` both already passed", round 17);
+		// "still", "just", "has" and "have" stay rejects below
+		"already": true, "finally": true, "eventually": true, "fully": true, "cleanly": true}
 	// words that make the sentence not a plain list of things with an outcome: a verb, a negation, a time, a condition
 	conjReject = map[string]bool{"i": true, "we": true, "you": true, "it": true, "they": true, "he": true, "she": true, "this": true, "that": true,
 		"these": true, "those": true, "there": true, "who": true, "which": true, "what": true, "not": true, "no": true, "never": true, "but": true,

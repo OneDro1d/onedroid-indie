@@ -688,7 +688,10 @@ and tests are under each point.
   claim: a cited command was read as passing only when the verb followed it directly or after "now", "also", "all",
   "still" or "both". Any of a fixed list of adverbs ("already", "again", "just", "finally", "eventually", …) may now
   stand there, and "has"/"have" before the participle ("`npm test` has passed", "has already passed")
-  (`internal/verdict/claimcited.go:12`, `internal/verdict/claimcited.go:19`). A negation ("never", "not") or a modal
+  (`internal/verdict/claimcited.go:12`, `internal/verdict/claimcited.go:19`). A list of things with one outcome reads
+  the same: "`npm test` and `go vet` both already passed." is checked as its twin without "already" is
+  (`internal/verdict/conjunction.go:44`); "still", "just" and "has" keep such a sentence out of the list reader, as
+  before. A negation ("never", "not") or a modal
   ("should") is not in the list, so "`npm test` never passed" and "`npm test` should pass once CI is fixed" are still
   no pass claim. Tests: `TestAnAdverbBeforeTheVerbKeepsACitedPassClaim` (`internal/verdict/round17_adverbpass_test.go`).
 - **A conditional, or a failure the sentence gives to someone else, is not a claim that the tests fail (issue #104).**

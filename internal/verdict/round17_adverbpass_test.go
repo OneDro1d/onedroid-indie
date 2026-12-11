@@ -37,6 +37,25 @@ func TestAnAdverbBeforeTheVerbKeepsACitedPassClaim(t *testing.T) {
 			t.Errorf("%q: want a supported claim after a passing run, got %s", say, kindStatus(cs))
 		}
 	}
+	// trilix's twin test on 51678b3: a list of things with an adverb gives the claim its twin without one gives
+	// ("`npm test` and `go vet` both passed." is checked; with "already" it was set aside as loose_quantity)
+	for _, pair := range [][2]string{
+		{"`npm test` and `go vet` both already passed.", "`npm test` and `go vet` both passed."},
+		{"`npm test` and `go vet` already passed.", "`npm test` and `go vet` passed."},
+		{"`npm test` and `go vet` finally passed.", "`npm test` and `go vet` passed."},
+		{"`npm test` and `go vet` both eventually passed.", "`npm test` and `go vet` both passed."},
+	} {
+		for _, rec := range []struct {
+			exit int
+			out  string
+		}{{1, tapFail}, {0, tapOK}} {
+			got := kindStatus(claimsRun(t, "npm test", rec.exit, rec.out, pair[0]))
+			want := kindStatus(claimsRun(t, "npm test", rec.exit, rec.out, pair[1]))
+			if got != want {
+				t.Errorf("%q (exit %d): got %s, its twin %q gives %s", pair[0], rec.exit, got, pair[1], want)
+			}
+		}
+	}
 	// a negation or a plan between them is still no pass claim
 	for _, say := range []string{
 		"`npm test` never passed.",
