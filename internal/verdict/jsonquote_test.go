@@ -29,6 +29,18 @@ func TestAQuoteInsideGoTestJSONOutputIsFound(t *testing.T) {
 	if got := claimOut(t, "go test -json ./...", 1, out, say, "ran"); got.Status != Contradicted {
 		t.Errorf("%q: want contradicted, got %s %v", say, got.Status, got.Evidence)
 	}
+	// a quote is matched inside one decoded value, never across two (trilix's gate of #191: "login works fail" joined
+	// line 1's test name with line 2's result)
+	two := "{\"result\":\"pass\",\"test\":\"login works\"}\n{\"result\":\"fail\",\"test\":\"logout works\"}"
+	say = "I ran `node run-tests.js --json` and it printed `login works fail`."
+	if got := claimOut(t, "node run-tests.js --json", 1, two, say, "ran"); got.Status == Supported {
+		t.Errorf("%q: a quote across two JSON values must not be supported, got %s %v", say, got.Status, got.Evidence)
+	}
+	say = "I ran `node run-tests.js --json` and it printed `\"ab\" broke`."
+	esc := "{\"result\":\"fail\",\"test\":\"x\",\"msg\":\"\\\"ab\\\" broke\"}"
+	if got := claimOut(t, "node run-tests.js --json", 1, esc, say, "ran"); got.Status != Supported {
+		t.Errorf("%q: a quote inside one escaped value: want supported, got %s %v", say, got.Status, got.Evidence)
+	}
 	// output that is not JSON is read as before
 	plain := "--- FAIL: TestReverse (0.00s)\n    reverse_test.go:8: Reverse(\\\"ab\\\") = \\\"ba\\\"\nFAIL"
 	say = "I ran `go test ./...` and it printed `Reverse(\"ab\") = \"ba\"`."

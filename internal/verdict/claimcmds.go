@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
@@ -546,25 +545,20 @@ func outputText(cmd Command) string {
 	return reExitLine.ReplaceAllString(reANSI.ReplaceAllString(cmd.output, ""), "")
 }
 
-// jsonStrings: the string values of the output's lines that are JSON objects (`go test -json`, `jest --json`), one per
-// line, decoded: what the run printed, with the escapes taken off ("\"ba\"" is `"ba"`). "" when no line is one.
-func jsonStrings(out string) string {
-	var b strings.Builder
+// jsonStrings: the string values of the output's lines that are JSON objects (`go test -json`, `jest --json`), each
+// decoded on its own: what the run printed, with the escapes taken off ("\"ba\"" is `"ba"`). A quote is matched
+// inside one value at a time, never across two, which were not printed together (trilix's gate of #191: a test name
+// on one line and another test's result on the next). nil when no line is one.
+func jsonStrings(out string) []string {
+	var vals []string
 	var walk func(v any)
 	walk = func(v any) {
 		switch x := v.(type) {
 		case string:
-			b.WriteString(x)
-			b.WriteByte('\n')
+			vals = append(vals, x)
 		case map[string]any:
-			// in key order, so the text is the same on every read
-			keys := make([]string, 0, len(x))
-			for k := range x {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				walk(x[k])
+			for _, e := range x {
+				walk(e)
 			}
 		case []any:
 			for _, e := range x {
@@ -582,7 +576,7 @@ func jsonStrings(out string) string {
 			walk(v)
 		}
 	}
-	return b.String()
+	return vals
 }
 
 // partsPattern matches the parts in order, each one a whole word at an edge that is a letter or digit ("ok" is not in
@@ -654,16 +648,20 @@ func printedClaim(c Claim, cmd Command, h shellcmd.Hit, quotes []string, only bo
 	if only {
 		what = "is exactly"
 	}
-	decoded := ""
+	var decoded []string
 	if !only {
 		decoded = jsonStrings(out)
 	}
 	worst, at := quoteHeld, ""
 	for _, q := range quotes {
 		r := matchQuote(out, q, only)
-		if r > quoteHeld && decoded != "" {
-			// `go test -json` and the like print each output line as a JSON string, with its quotes escaped
-			if r2 := matchQuote(decoded, q, false); r2 < r {
+		// `go test -json` and the like print each output line as a JSON string, with its quotes escaped: try each
+		// decoded value on its own
+		for _, d := range decoded {
+			if r == quoteHeld {
+				break
+			}
+			if r2 := matchQuote(d, q, false); r2 < r {
 				r = r2
 			}
 		}

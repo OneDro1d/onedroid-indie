@@ -573,14 +573,15 @@ and tests are under each point.
 - **"It printed ok" is a verdict.** "I ran X and it printed ok", "printed no errors" or "printed 0 errors" says the run
   went well, so a failed run contradicts it, as it contradicts "it passed". "It printed nothing" is about the output, not
   the outcome, and stays a plain ran-claim, since `git grep` exits 1 when nothing matches
-  (`internal/verdict/claimcmds.go:458`, `:463`). Tests: `TestPrintedOkAfterAFailedRunIsContradicted`,
+  (`internal/verdict/claimcmds.go:457`, `:462`). Tests: `TestPrintedOkAfterAFailedRunIsContradicted`,
   `TestPrintedOkAfterAGoodRunIsSupported`, `TestPrintedNothingIsAboutTheOutputNotTheOutcome`
   (`internal/verdict/round13_printed_test.go`).
 - **A quote inside JSON output is found (11 Dec).** `go test -json` prints each output line as a JSON string, so its
   quotes are escaped (`\"ba\"`), and a sentence quoting what the test printed (`Reverse("ab") = "ba"`) was 🔴 as "its
   recorded output does not hold" it. When the plain output does not hold a quote, the string values of the output's
-  lines that are JSON objects are searched too, decoded (`jsonStrings`, `internal/verdict/claimcmds.go:551`;
-  `printedClaim`, `:647`). A quote the run did not print stays 🔴, and output that is not JSON is read as before.
+  lines that are JSON objects are searched too, decoded, each value on its own: a quote never matches across two
+  values, which were not printed together (`jsonStrings`, `internal/verdict/claimcmds.go:552`; `printedClaim`,
+  `:641`). A quote the run did not print stays 🔴, and output that is not JSON is read as before.
   Tests: `TestAQuoteInsideGoTestJSONOutputIsFound` (`internal/verdict/jsonquote_test.go`).
 - **A run the sentence places elsewhere is unproven, not disproven (issue #94).** Take "CI ran `go install
   ./cmd/onedroid` on three systems" or "the WSL `go install` leg printed …". If no command of this session is the cited
@@ -600,8 +601,8 @@ and tests are under each point.
   "On my machine" and "on a machine" do not count, nor does "the test runner": they are this session's own as often as
   not. "This", "the", "my" and "current" session, and "this Claude Code session" or "my shell session", are this one.
   "Session" is also an app word, so "the Clerk session cookie" or "a fresh user session" does not count without a run
-  verb after it. The sentence's backtick spans are left out (`internal/verdict/claimcmds.go:767`, `:781`, `:788`,
-  `:789`, `:792`, `:799`). The claim
+  verb after it. The sentence's backtick spans are left out (`internal/verdict/claimcmds.go:765`, `:779`, `:786`,
+  `:787`, `:790`, `:797`). The claim
   still goes back to the agent, so it can cite the command that shows the outside run. A run of the same command in this
   session still decides, as before. Tests: `TestACommandRunPlacedElsewhereIsNeverContradicted`,
   `TestACommandRunPlacedElsewhereIsStillAClaimLeftUnproven`, `TestACommandRunHereThatDidNotHappenIsStillContradicted`,
@@ -745,8 +746,8 @@ and tests are under each point.
   "the record does not prove that the whole suite passed". When the sentence puts the failure on other code than the
   last run's ("on/against/with the old, previous, original, earlier, unfixed … code", "without/before the fix",
   "reverted", "on main") and the last run did not fail, it is checked against the latest run that failed; with no such
-  run it is unproven, never contradicted by the passing one (`reOtherCode`, `internal/verdict/claimcmds.go:261`;
-  `testsFailClaim`, `:170`). "The tests fail." after a pass is still checked against the last run. When the sentence
+  run it is unproven, never contradicted by the passing one (`reOtherCode`, `internal/verdict/claimcmds.go:260`;
+  `testsFailClaim`, `:169`). "The tests fail." after a pass is still checked against the last run. When the sentence
   names a part ("The new cli tests fail on the old code"), that failing run must be of the whole suite or one that
   selected that part: a failure in internal/docs proves nothing about cli, and the claim stays unproven
   (`failParts`, `runCovers`).
@@ -760,7 +761,7 @@ and tests are under each point.
   internal/cli.", "… and the diff is only in internal/cli") narrows nothing, and a pass clause about all the tests
   ("all tests", "every test", "the whole suite") is never narrowed (`reAllTests`). A run narrowed by its selection and by something else
   (`-skip`, `-run`) is then held back only for that something else, which the evidence names (`selectionSplit`,
-  `internal/verdict/selection.go:177`; `internal/verdict/claimcmds.go:112`).
+  `internal/verdict/selection.go:177`; `internal/verdict/claimcmds.go:111`).
 - **A lead phrase is not an adjective of the tests (11 Dec).** "With the fix the tests pass." was read as about some
   of the tests: the words between a determiner and "tests" were "fix the". Only the words after the last determiner
   in that span count ("After the refactor the tests" names no part; "After the refactor the auth tests" names
@@ -772,7 +773,7 @@ and tests are under each point.
   so a failing internal/cli/shapes is a failure under internal/cli), or else the part a narrowed run selected, must
   not be the place named, so "In internal/docs the tests pass." after internal/docs failed stays 🔴, and so does
   a sentence after a run that does not show where it failed (`placeMissesFailure`,
-  `internal/verdict/claimcmds.go:244`). It only takes that contradiction away and never makes a pass 🟢 (after a run of only cli it stays unproven, as without it). The sentence must name
+  `internal/verdict/claimcmds.go:243`). It only takes that contradiction away and never makes a pass 🟢 (after a run of only cli it stays unproven, as without it). The sentence must name
   exactly one place, nothing may widen it ("and everywhere else", "all other packages"), and no clause boundary
   ("and", "but", ";") may stand between a leading place and the pass verb: "In internal/cli I renamed one function,
   and all tests pass." and "All tests pass in the cli package and in internal/docs." keep the whole-suite reading.
