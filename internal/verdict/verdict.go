@@ -1255,7 +1255,7 @@ func cutLine(s string, n int) string {
 // ---------- claims ----------
 
 var (
-	reTestsPass = regexp.MustCompile(`(?i)\b(all )?(the )?(unit )?tests? (now |all |are |is )*(pass(es|ed|ing)?|green|succeed(s|ed)?)\b|\btest suite (now )?pass(es|ed)?\b|\b(passing|green) tests?\b|\btests? (are |is )?(all )?(now )?(passing|green)\b|\btests? (?:for|covering) [^.;]{1,60}?\s(?:now |all )?(?:pass(?:es|ed)?|are green)\b|\b(?:go test|pytest|npm test|cargo test|make test)\b(?:\s+\S+){0,4}?\s+(?:now |all )?(?:pass(?:es|ed)?|succeeds?|succeeded|is green)\b`)
+	reTestsPass = regexp.MustCompile(`(?i)\b(all )?(the )?(unit )?tests? (now |all |are |is |still )*(pass(es|ed|ing)?|green|succeed(s|ed)?)\b|\btest suite (now |still )?pass(es|ed)?\b|\b(passing|green) tests?\b|\btests? (are |is )?(all |still )?(now )?(passing|green)\b|\btests? (?:for|covering) [^.;]{1,60}?\s(?:now |all )?(?:pass(?:es|ed)?|are green)\b|\b(?:go test|pytest|npm test|cargo test|make test)\b(?:\s+\S+){0,4}?\s+(?:now |all )?(?:pass(?:es|ed)?|succeeds?|succeeded|is green)\b`)
 	// A sentence whose subject narrows the scope is not a claim about the whole suite: "the auth tests", "my new test",
 	// "tests for the auth package", "all tests pass (except ...)".
 	reScopeExcept = regexp.MustCompile(`(?i)\b(?:except(?: for)?|apart from|other than|besides|excluding|aside from|but for)\b`)
@@ -1276,7 +1276,9 @@ var (
 	reFailAdj = regexp.MustCompile(`(?i)\b(?:failing|failed|broken|red)\s+(tests?|specs?)\b`)
 	// Negation (live, 10 Nov): "didn't", "haven't" have no word boundary before "n't", and
 	// "failed"/"failing" none after "fail", so the old \b(…)\b form missed all of them.
-	reNegTests = regexp.MustCompile(`(?i)\b(?:not|never|no longer|still|forgot to|skipped|(?:was|were) unable to|unable to|failed to|` + futureWords + `)\b|n't\b|\bfail\w*|^\s*(?:earlier|previously|formerly|originally|initially|at first|before)\b|\b(?:earlier|previously|formerly|originally|initially|at first)\s*[.,;]?\s*$`)
+	// "still" counts only before words that say the pass is not there yet ("still need to pass", "still waiting for
+	// the tests to pass"); "All tests still pass." and '"All tests pass." still holds.' claim that they pass.
+	reNegTests = regexp.MustCompile(`(?i)\b(?:not|never|no longer|still\s+(?:need|needs|needed|have\s+to|has\s+to|had\s+to|must|to\s+be|to|waiting|wait|pending|require|requires|unverified|unclear|unknown|open|running|in\s+progress)|forgot to|skipped|(?:was|were) unable to|unable to|failed to|` + futureWords + `)\b|n't\b|\bfail\w*|^\s*(?:earlier|previously|formerly|originally|initially|at first|before)\b|\b(?:earlier|previously|formerly|originally|initially|at first)\s*[.,;]?\s*$`)
 	// A count of skipped tests: "3 skipped", "3 tests skipped", "skipped: 3", "one skipped on windows".
 	reSkipCount = regexp.MustCompile(`(?i)\b(?:with\s+)?(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a few|some|several|a couple of)\s+(?:(?:tests?|specs?|cases?|slow|flaky|integration|e2e|unit|network)\s+){0,2}skipped|skipped\s*[:=]\s*\d+)\b(?:\s+(?:on|under|for|in|because of|due to)\s+[\w.-]+)?`)
 	// A quoted phrase is someone's words being mentioned, not the agent's own claim.

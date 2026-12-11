@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **"Still" no longer hides a pass claim from the Stop check.** "All tests still pass." and '"All tests pass." on main
+  still holds up.' asserted a pass that nothing checked. "still" now holds a pass back only before words that say it is
+  not there yet ("still need to pass", "still waiting for the tests"), as "The tests still need to pass." is.
+
 - **A quoted test sentence followed by "after …", "on main" and a verb about it is a mention, not your claim.**
   '"All tests pass; …" after a run of only `./internal/cli/` now stays unproven' was 🔴 after a failing run: the quote
   was read as the writer saying all tests pass. A limit in a parenthesis ("The tests pass (only within
