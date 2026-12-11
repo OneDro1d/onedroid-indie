@@ -94,6 +94,8 @@ const (
 	claimNotHeld       = "its claim is not in this run"
 	// resentPageNotLoaded marks the earlier answer of a judgement sent again with --resend page-not-loaded
 	resentPageNotLoaded = "answered before: the witness could not load a page it cites, and this was sent again (--resend page-not-loaded)"
+	// resentUnreachable marks the earlier answer of a page check sent again with --resend unreachable
+	resentUnreachable = "answered before: the witness could not fetch this page, and it was sent again (--resend unreachable)"
 )
 
 // askedWhen says what an earlier answer was asked, as far as its line tells.
@@ -213,7 +215,7 @@ func (a *witnessSession) line(l witnessLine) *witnessLine {
 			}
 			l.Attempt++
 			a.prev[old.key()] = *old
-			a.resent[l.key()] = true
+			a.resent[l.key()] = old.Finding
 			return a.plan(&l, rest)
 		}
 		if old.kept() && a.recordSaved(old.RecordID) {
@@ -276,7 +278,7 @@ func (a *witnessSession) keepEarlier(l *witnessLine, p witnessLine, why string) 
 // settleJudge decides a judgement's line once the pages are observed, with now the fingerprint of what would be sent: the
 // plan was made from the observations the file held. It says whether the line changed.
 func (a *witnessSession) settleJudge(l *witnessLine, q witnessLine, now string) bool {
-	if a.resent[l.key()] && !l.answered() {
+	if a.resent[l.key()] != "" && !l.answered() {
 		// sent again on purpose: the earlier answer is not reused, and stays in prev until the new one comes
 		l.Evidence = now
 		return false

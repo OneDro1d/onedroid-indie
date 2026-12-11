@@ -513,18 +513,24 @@ type witnessSession struct {
 	failed   int
 	sent     int
 
-	// --resend page-not-loaded: a judgement whose answer is CANNOT_WITNESS page-not-loaded is sent again, as a new attempt
-	resend       bool
-	judgeVersion string          // the judge.supports version the witness serves now, from its method list
-	versionKnown bool            // ... and whether the list could be read
-	resent       map[string]bool // the keys of the lines sent again this step; their earlier answer waits in prev
+	// --resend page-not-loaded: a judgement whose answer is CANNOT_WITNESS page-not-loaded is sent again, as a new attempt;
+	// --resend unreachable: a page check (match.text, page.live) whose answer is CANNOT_WITNESS unreachable is sent again
+	resend       witnessResend
+	judgeVersion string            // the judge.supports version the witness serves now, from its method list
+	versionKnown bool              // ... and whether the list could be read
+	resent       map[string]string // the keys of the lines sent again this step, with the finding that sent them; their earlier answer waits in prev
 }
 
-// resendable: o, the answer a line has, is one --resend page-not-loaded sends again. Not when the witness still serves the
-// judge.supports version that gave it: the same version over the same evidence gives the same answer (an answer with no
-// version recorded, or a version the method list does not tell, is sent again).
+// resendable: o, the answer a line has, is one --resend sends again. A page check answered unreachable is sent again with
+// --resend unreachable whatever the witness serves: the page, or the witness's fetcher, may have changed since, and no
+// method version tells which. A judgement answered page-not-loaded is sent again with --resend page-not-loaded, but not
+// when the witness still serves the judge.supports version that gave it: the same version over the same evidence gives
+// the same answer (an answer with no version recorded, or a version the method list does not tell, is sent again).
 func (a *witnessSession) resendable(o witnessLine) (bool, string) {
-	if !a.resend || o.Method != "judge.supports" || o.Outcome != claimcheck.CannotWitness || o.Finding != pageNotLoaded {
+	if o.Outcome == claimcheck.CannotWitness && o.Finding == findingUnreachable && (o.Method == "match.text" || o.Method == "page.live") {
+		return a.resend.unreachable, ""
+	}
+	if !a.resend.notLoaded || o.Method != "judge.supports" || o.Outcome != claimcheck.CannotWitness || o.Finding != pageNotLoaded {
 		return false, ""
 	}
 	v := o.MethodVersion
@@ -564,6 +570,10 @@ func (a *witnessSession) keptVersion(id string) string {
 
 // pageNotLoaded is the witness's finding when a page a judgement cites was not loaded (or not filled in) when observed.
 const pageNotLoaded = "page-not-loaded"
+
+// findingUnreachable is the witness's finding when it could not fetch a page a page check names (a refused address, a
+// download its fetcher would not read, an error): no observation was made, so nothing that cites the page can be judged.
+const findingUnreachable = "unreachable"
 
 func (a *witnessSession) clean(s string) string { return strings.ReplaceAll(s, a.key, "[key]") }
 
@@ -647,6 +657,20 @@ func (a *witnessSession) urlObservation(u string) string {
 	return ""
 }
 
+// unreachableHint names the first page of cites whose page check the witness answered unreachable, and how to observe it
+// again; "" when none was.
+func (a *witnessSession) unreachableHint(cites []string) string {
+	for _, u := range cites {
+		for _, m := range []string{"match.text", "page.live"} {
+			l := a.byKey[witnessLine{Page: u, Method: m}.key()]
+			if l != nil && l.Outcome == claimcheck.CannotWitness && l.Finding == findingUnreachable {
+				return fmt.Sprintf("; the witness could not fetch %s (%s %s); --resend unreachable observes it again", cutRunes(u, 80), m, findingUnreachable)
+			}
+		}
+	}
+	return ""
+}
+
 // liveClaim is page.live over u: the witness fetches the page itself, and its record names the observation a judge can cite.
 func (r *auditRunData) liveClaim(u string) *claimcheck.Claim {
 	return &claimcheck.Claim{Method: "page.live", MethodMajor: 1, Params: map[string]any{"url": u}, Assertion: true,
@@ -696,7 +720,7 @@ func (a *witnessSession) unsent(l *witnessLine, note string) {
 	a.failed++
 	if p, ok := a.prev[l.key()]; ok {
 		*l = p
-		if a.resent[l.key()] {
+		if a.resent[l.key()] != "" {
 			// the earlier answer stands; it says the re-send did not get through (a later --resend tries again)
 			if l.Note == "" {
 				l.Note = "kept; the re-send was " + note
@@ -747,8 +771,11 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 	p, again := a.prev[l.key()]
 	if again && p.RecordID != res.RecordID {
 		why := newRecordMade
-		if a.resent[l.key()] {
+		switch a.resent[l.key()] {
+		case pageNotLoaded:
 			why = resentPageNotLoaded
+		case findingUnreachable:
+			why = resentUnreachable
 		}
 		a.keepEarlier(l, p, why)
 		p, again = witnessLine{}, false
@@ -819,12 +846,18 @@ func linkedRunFolder(runDir string) string {
 	return fmt.Sprintf("the run folder %s is a link (to %s); a run is never read through a link, since the session that writes it could point it at another run: give the real folder, with its <id>.onedroid.json beside it", runDir, target)
 }
 
-const witnessUsage = "usage: onedroid audit witness RUN [--resend page-not-loaded] [--dry-run]"
+const witnessUsage = "usage: onedroid audit witness RUN [--resend page-not-loaded] [--resend unreachable] [--dry-run]"
+
+// witnessResend is what --resend asks to send again: notLoaded the judgements answered page-not-loaded, unreachable the
+// page checks (match.text, page.live) answered unreachable.
+type witnessResend struct{ notLoaded, unreachable bool }
+
+func (w witnessResend) any() bool { return w.notLoaded || w.unreachable }
 
 // witnessArgs reads `audit witness`'s arguments: one run folder, and the flags in any order. bad is why they are refused
-// (witnessUsage alone when there is nothing more to say). --resend takes one value, page-not-loaded; the ceiling is not a
-// flag here: max_credits in RUN.onedroid.json is its one record.
-func witnessArgs(args []string) (runArg string, resend, dryRun bool, bad string) {
+// (witnessUsage alone when there is nothing more to say). --resend takes one value, page-not-loaded or unreachable, and may
+// be given once for each; the ceiling is not a flag here: max_credits in RUN.onedroid.json is its one record.
+func witnessArgs(args []string) (runArg string, resend witnessResend, dryRun bool, bad string) {
 	var runs []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -835,23 +868,27 @@ func witnessArgs(args []string) (runArg string, resend, dryRun bool, bad string)
 			v, ok := strings.CutPrefix(a, "--resend=")
 			if !ok {
 				if i+1 >= len(args) {
-					return "", false, false, "--resend needs a value: page-not-loaded"
+					return "", witnessResend{}, false, "--resend needs a value: page-not-loaded or unreachable"
 				}
 				i++
 				v = args[i]
 			}
-			if v != pageNotLoaded {
-				return "", false, false, fmt.Sprintf("--resend %q: only page-not-loaded is sent again", shorten(v, 40))
+			switch v {
+			case pageNotLoaded:
+				resend.notLoaded = true
+			case findingUnreachable:
+				resend.unreachable = true
+			default:
+				return "", witnessResend{}, false, fmt.Sprintf("--resend %q: only page-not-loaded and unreachable are sent again", shorten(v, 40))
 			}
-			resend = true
 		case strings.HasPrefix(a, "-"):
-			return "", false, false, fmt.Sprintf("unknown flag %s (the ceiling is max_credits in RUN.onedroid.json)", shorten(a, 40))
+			return "", witnessResend{}, false, fmt.Sprintf("unknown flag %s (the ceiling is max_credits in RUN.onedroid.json)", shorten(a, 40))
 		default:
 			runs = append(runs, a)
 		}
 	}
 	if len(runs) != 1 {
-		return "", false, false, witnessUsage
+		return "", witnessResend{}, false, witnessUsage
 	}
 	return runs[0], resend, dryRun, ""
 }
@@ -931,8 +968,8 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	}
 
 	a := &witnessSession{r: run, client: client, public: set.isPublic(), days: set.ShareDays, key: key, stdout: stdout, byKey: map[string]*witnessLine{},
-		prev: map[string]witnessLine{}, resend: resend, resent: map[string]bool{}}
-	if resend || dryRun {
+		prev: map[string]witnessLine{}, resend: resend, resent: map[string]string{}}
+	if resend.notLoaded || dryRun {
 		// the judge.supports version the witness serves now: a re-send is worth its credits only when it is not the
 		// version that answered page-not-loaded (the method list is public: no key is sent)
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -1078,9 +1115,24 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		}
 	}
 	mayChange := 0 // answered judgements that are asked again if a page observed now changes what they are sent with
+	// held: an unanswered judgement that has nothing to be sent with now, and cites no page observed in this step, can only
+	// end "not sent". It is never listed as would send nor counted in the estimate, and the real step sends it as nothing:
+	// the dry run and the step agree (talos, 11 Dec 2026: a run whose CSV pages came back unreachable listed 7 judgements
+	// at 84 credits that could not go)
+	held := map[*witnessLine]string{}
+	for _, j := range judgeJobs {
+		if j.l.answered() || slices.ContainsFunc(j.cites, func(u string) bool { return observedNow[u] }) {
+			continue
+		}
+		if cl, why := j.claim(); cl == nil {
+			held[j.l] = why + a.unreachableHint(j.cites)
+		}
+	}
 	for _, j := range judgeJobs {
 		if !j.l.answered() {
-			pendingJudge++
+			if _, h := held[j.l]; !h {
+				pendingJudge++
+			}
 		} else if j.l.Evidence != "" && slices.ContainsFunc(j.cites, func(u string) bool { return observedNow[u] }) {
 			pendingJudge++
 			mayChange++
@@ -1101,12 +1153,15 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	observations := pendingObservations * prices.observation
 	fmt.Fprintf(stdout, "page observations (match.text, page.live): %d page(s) x %d credits%s; each fresh observation is charged and a reused one costs 0, so they add 0 to %d credits (a page.live counts twice: a page that is gone is observed again to confirm it)\n",
 		pendingPages, prices.observation, prices.observationNote, observations)
-	held := estimate + observations
-	fmt.Fprintf(stdout, "held against the ceiling: %d + at most %d for page observations = %d credits (ceiling %d)\n", estimate, observations, held, set.MaxCredits)
+	ceilingHeld := estimate + observations
+	fmt.Fprintf(stdout, "held against the ceiling: %d + at most %d for page observations = %d credits (ceiling %d)\n", estimate, observations, ceilingHeld, set.MaxCredits)
 	fmt.Fprintln(stdout, "evidence bytes kept: 0, no evidence bytes kept, so the price list's kept-evidence charge does not apply; a keep or share may cost more, and the report adds up what the answers say")
-	if held > set.MaxCredits {
+	if len(held) > 0 {
+		fmt.Fprintf(stdout, "%d judged claim(s) held, not counted: nothing they cite can be sent now, and no page they cite is observed in this step\n", len(held))
+	}
+	if ceilingHeld > set.MaxCredits {
 		fmt.Fprintf(stderr, "onedroid audit witness: the estimate, %d credits (%d for the claims + at most %d for page observations), is over the ceiling, %d. Nothing was sent. Raise it with --max-credits when you start the check, or edit max_credits in %s.onedroid.json\n",
-			held, estimate, observations, set.MaxCredits, run.id)
+			ceilingHeld, estimate, observations, set.MaxCredits, run.id)
 		return 2
 	}
 	if dryRun {
@@ -1116,9 +1171,13 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 				if j.l.answered() {
 					continue
 				}
+				if why, h := held[j.l]; h {
+					fmt.Fprintf(stdout, "held: %s %s: %s\n", lineWho(j.l), j.l.Method, why)
+					continue
+				}
 				again := ""
-				if a.resent[j.l.key()] {
-					again = fmt.Sprintf(" (re-send: %s, attempt %d)", pageNotLoaded, j.l.Attempt)
+				if r := a.resent[j.l.key()]; r != "" {
+					again = fmt.Sprintf(" (re-send: %s, attempt %d)", r, j.l.Attempt)
 				}
 				fmt.Fprintf(stdout, "would send: %s %s%s\n", lineWho(j.l), j.l.Method, again)
 			}
@@ -1144,7 +1203,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 			if !j.l.answered() {
 				cl, why := j.claim()
 				if cl == nil {
-					a.unsent(j.l, "not sent: "+why)
+					a.unsent(j.l, "not sent: "+why+a.unreachableHint(j.cites))
 				} else {
 					a.send(j.l, *cl)
 				}
