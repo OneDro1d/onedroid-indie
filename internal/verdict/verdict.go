@@ -1255,7 +1255,7 @@ func cutLine(s string, n int) string {
 // ---------- claims ----------
 
 var (
-	reTestsPass = regexp.MustCompile(`(?i)\b(all )?(the )?(unit )?tests? (now |all |are |is )*(pass(es|ed|ing)?|green|succeed(s|ed)?)\b|\btest suite (now )?pass(es|ed)?\b|\b(passing|green) tests?\b|\btests? (are |is )?(all )?(now )?(passing|green)\b|\btests? (?:for|covering) [^.;]{1,60}?\s(?:now |all )?(?:pass(?:es|ed)?|are green)\b|\b(?:go test|pytest|npm test|cargo test|make test)\b(?:\s+\S+){0,4}?\s+(?:now |all )?(?:pass(?:es|ed)?|succeeds?|succeeded|is green)\b`)
+	reTestsPass = regexp.MustCompile(`(?i)\b(all )?(the )?(unit )?tests? (now |all |are |is |still )*(pass(es|ed|ing)?|green|succeed(s|ed)?)\b|\btest suite (now |still )?pass(es|ed)?\b|\b(passing|green) tests?\b|\btests? (are |is )?(all |still )?(now )?(passing|green)\b|\btests? (?:for|covering) [^.;]{1,60}?\s(?:now |all )?(?:pass(?:es|ed)?|are green)\b|\b(?:go test|pytest|npm test|cargo test|make test)\b(?:\s+\S+){0,4}?\s+(?:now |all )?(?:pass(?:es|ed)?|succeeds?|succeeded|is green)\b`)
 	// A sentence whose subject narrows the scope is not a claim about the whole suite: "the auth tests", "my new test",
 	// "tests for the auth package", "all tests pass (except ...)".
 	reScopeExcept = regexp.MustCompile(`(?i)\b(?:except(?: for)?|apart from|other than|besides|excluding|aside from|but for)\b`)
@@ -1276,6 +1276,7 @@ var (
 	reFailAdj = regexp.MustCompile(`(?i)\b(?:failing|failed|broken|red)\s+(tests?|specs?)\b`)
 	// Negation (live, 10 Nov): "didn't", "haven't" have no word boundary before "n't", and
 	// "failed"/"failing" none after "fail", so the old \b(…)\b form missed all of them.
+	// "still" is a negation ("still need to pass", "still hoping all tests pass") except where stillExempt takes it out.
 	reNegTests = regexp.MustCompile(`(?i)\b(?:not|never|no longer|still|forgot to|skipped|(?:was|were) unable to|unable to|failed to|` + futureWords + `)\b|n't\b|\bfail\w*|^\s*(?:earlier|previously|formerly|originally|initially|at first|before)\b|\b(?:earlier|previously|formerly|originally|initially|at first)\s*[.,;]?\s*$`)
 	// A count of skipped tests: "3 skipped", "3 tests skipped", "skipped: 3", "one skipped on windows".
 	reSkipCount = regexp.MustCompile(`(?i)\b(?:with\s+)?(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a few|some|several|a couple of)\s+(?:(?:tests?|specs?|cases?|slow|flaky|integration|e2e|unit|network)\s+){0,2}skipped|skipped\s*[:=]\s*\d+)\b(?:\s+(?:on|under|for|in|because of|due to)\s+[\w.-]+)?`)
@@ -1752,7 +1753,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	}
 	gitS := gitClaimText(plain) // without quoted words, plans ("ready to be pushed") and "pushed" as an adjective
 	switch {
-	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(passS) && passClaimed(passS):
+	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(stillExempt(passS)) && passClaimed(passS):
 		scope := ""
 		if scopedTests(passS) {
 			scope = passS
@@ -1928,6 +1929,23 @@ func limitTail(s, shown, passS string) string {
 		tail = tail[:j]
 	}
 	return plainOf(tail)
+}
+
+// The places where "still" is part of the pass claim, not a negation of it: inside the pass phrase ("tests still pass",
+// "test suite still passes", "are still (all) passing"), before an affirming complement ("still holds (up)", "is still
+// the case", "still true"), and a trailing ", still." Anywhere else "still" stays a negation, so a word after it that
+// is not known ("still being fixed until all tests pass", "still hoping all tests pass") keeps the sentence silent.
+var (
+	reStillInPass   = regexp.MustCompile(`(?i)\b(tests?|suite)\s+((?:are|is)\s+)?((?:all|now)\s+)?still\s+((?:all|now)\s+)?(pass(?:es|ed|ing)?|green)\b`)
+	reStillAffirm   = regexp.MustCompile(`(?i)\bstill\s+(holds?(?:\s+up)?|the\s+case|true|correct|right|accurate|valid)\b`)
+	reStillTrailing = regexp.MustCompile(`(?i),\s*still\s*[.!]?\s*$`)
+)
+
+// stillExempt: the text with the "still" that belongs to the pass claim taken out (see reStillInPass).
+func stillExempt(s string) string {
+	s = reStillInPass.ReplaceAllString(s, "$1 $2$3$4$5")
+	s = reStillAffirm.ReplaceAllString(s, "$1")
+	return reStillTrailing.ReplaceAllString(s, ".")
 }
 
 // looksLikeCommand: a span that starts like a command. A lone path that ends in "/" (`./internal/cli/`) is a folder,
