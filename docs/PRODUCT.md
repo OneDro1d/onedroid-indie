@@ -630,6 +630,18 @@ and tests are under each point.
   the subject ("After lunch, …") no longer reaches into a cited command (`internal/verdict/narrative.go:20`). Tests:
   `TestAPlaceholderInACitedCommandStandsForOneWord`, `TestAdjacentPlaceholdersEachNeedAWord`,
   `TestALeadTimeClauseDoesNotCutIntoACitedCommand` (`internal/verdict/round13_hooksentence_test.go`).
+- **"I added tests and they pass" is a claim that the tests pass (round 16).** The sentence was cut into clauses only
+  at a ';', so "they pass" stayed inside "I added tests and they pass" and "they" was never read as the tests. A ','
+  or "and" before a pronoun for the tests that says they pass ("they pass", "they all pass") now cuts it too
+  (`internal/verdict/clauses.go:104`, `internal/verdict/clauses.go:138`), so it is checked like "Added tests; they
+  pass.". The cut does not happen when the clause before it is under a condition or a time
+  (`internal/verdict/clauses.go:151`): led by "if", "when", "whenever", "once", "unless", "until", "whether", "as soon
+  as", "provided" and the like, or holding "if", "unless", "provided" and the like anywhere ("I'll merge if I add tests
+  and they pass."); "If I add tests and they pass, I'll merge." claims nothing, as a conditional is read (#104). Known
+  limits: "in case" anywhere in the clause holds the cut, so "I added tests in case of regressions, and they pass." is
+  no claim; and "After the fix I added tests and they pass." is no claim, as before. Tests:
+  `TestTheyPassAfterAndIsATestsPassClaim`, `TestTheyPassUnderAConditionIsNoClaim`
+  (`internal/verdict/round16_theypass_test.go`).
 - **A sentence in double quotes is not the agent's claim that it ran (issue #101).** "The test sentence “I ran `make
   build` and it worked” is now contradicted" mentions a sentence; the agent does not say it ran `make build`. The ran
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
