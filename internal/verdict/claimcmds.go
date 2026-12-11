@@ -75,7 +75,7 @@ func citedNarrowing(t Command, cited string) Command {
 			return t
 		}
 	}
-	t.TestCaveat, t.narrowSel = "", nil
+	t.TestCaveat, t.narrowSel, t.narrowPart, t.narrowRest = "", nil, nil, nil
 	return t
 }
 
@@ -107,6 +107,9 @@ func passOfRunKinds(c Claim, last Command, scope string, sentenceKinds []string)
 	case last.OK() && last.narrowSel != nil && scope != "" && namesSubset(scope, last.narrowSel):
 		c.Status = Supported
 		c.Evidence = []string{fmt.Sprintf("the last test run (%s) exited 0 and ran only %s, which the sentence names: %s", last.ToolUseID, strings.Join(last.narrowSel, " "), last.Command)}
+	case last.OK() && last.narrowPart != nil && scope != "" && namesSubset(scope, last.narrowPart):
+		// the sentence names the part the run selected; it is held back only for what else narrowed the run
+		return unprovenClaim(c, fmt.Sprintf("the last test run (%s) exited 0 and ran only %s, which the sentence names, but the record does not prove that all the tests there passed: %s", last.ToolUseID, strings.Join(last.narrowPart, " "), strings.Join(last.narrowRest, "; ")))
 	case last.OK() && last.narrowSel != nil && allSuiteWords(last.narrowSel) && len(sharedKinds(sentenceKinds, last.suiteKinds)) > 0:
 		c.Status = Supported
 		c.Evidence = []string{fmt.Sprintf("the last test run (%s) exited 0 and ran only the %s tests, which the sentence names: %s", last.ToolUseID, strings.Join(last.suiteKinds, "/"), last.Command)}
@@ -168,8 +171,73 @@ func testsFailClaim(s string, v Verdict) Claim {
 		c.Status, c.Evidence = NotCheckable, []string{noTestReason(v)}
 		return c
 	}
-	return failOfRun(c, v.Tests[len(v.Tests)-1])
+	last := v.Tests[len(v.Tests)-1]
+	if reOtherCode.MatchString(withoutWordQuotes(s)) && !runFailed(last) {
+		// "The new tests fail on the old code": a failure the sentence puts on other code than the last run's (which
+		// passed) is checked against the latest run that failed, never against the passing one. When the sentence names
+		// a part ("the new cli tests"), that run must be one of the whole suite or one that selected that part.
+		parts := failParts(withoutWordQuotes(s))
+		for i := len(v.Tests) - 2; i >= 0; i-- {
+			if runFailed(v.Tests[i]) && runCovers(v.Tests[i], parts) {
+				c = failOfRun(c, v.Tests[i])
+				c.Evidence = append([]string{fmt.Sprintf("the sentence puts the failure on other code than the last test run's (%s, which passed), so it is checked against the latest test run that failed (%s): %s", last.ToolUseID, v.Tests[i].ToolUseID, v.Tests[i].Command)}, c.Evidence...)
+				return c
+			}
+		}
+		if len(parts) > 0 {
+			return unprovenClaim(c, fmt.Sprintf("the sentence puts the failure on other code than the last test run's (%s), which passed, and no earlier failing test run is of the whole suite or of the part it names (%s)", last.ToolUseID, strings.Join(parts, " ")))
+		}
+		return unprovenClaim(c, fmt.Sprintf("the sentence puts the failure on other code than the last test run's (%s), which passed, and no earlier test run in the record failed", last.ToolUseID))
+	}
+	return failOfRun(c, last)
 }
+
+// failGeneric: words before "tests" that do not name a part of the suite ("the new tests", "my two failing tests").
+var failGeneric = map[string]bool{"new": true, "old": true, "added": true, "failing": true, "failed": true, "broken": true,
+	"red": true, "same": true, "these": true, "those": true, "both": true, "two": true, "three": true, "regression": true,
+	"previous": true, "original": true, "updated": true, "changed": true, "my": true, "our": true, "your": true, "own": true}
+
+// failParts: the words by which a sentence about failing tests names a part of the suite ("the new cli tests" -> cli,
+// "the tests for the parser" -> parser); nil when it names none.
+func failParts(s string) []string {
+	var parts []string
+	for _, m := range reScopeAdj.FindAllStringSubmatch(s, -1) {
+		for _, w := range strings.Fields(strings.ToLower(m[1])) {
+			if !wholeSuiteWords[w] && !failGeneric[w] {
+				parts = append(parts, w)
+			}
+		}
+	}
+	for _, m := range reFailFor.FindAllStringSubmatch(s, -1) {
+		if w := strings.ToLower(m[1]); !failGeneric[w] {
+			parts = append(parts, w)
+		}
+	}
+	return parts
+}
+
+// reFailFor: "tests for/of/in/under <part>".
+var reFailFor = regexp.MustCompile(`(?i)\btests?\s+(?:for|of|in|under|covering)\s+(?:the\s+)?([\w./-]{3,})`)
+
+// runCovers: a test run can show a failure of the named part: it ran the whole suite (nothing narrowed it), or it
+// selected a path, package or name the part's words name. With no part named, any run can.
+func runCovers(t Command, parts []string) bool {
+	if len(parts) == 0 || t.TestCaveat == "" {
+		return true
+	}
+	sel := t.narrowSel
+	if sel == nil {
+		sel = t.narrowPart
+	}
+	return sel != nil && namesSubset(strings.Join(parts, " "), sel)
+}
+
+// reOtherCode: words by which a sentence about failing tests says the failure is on code other than the current one:
+// the old or unfixed code, a revert, the base branch, before the change.
+var reOtherCode = regexp.MustCompile(`(?i)\b(?:on|against|with|under|at)\s+(?:the\s+)?(?:old|previous|original|earlier|prior|unfixed|unchanged|pre-fix|base)\b|\b(?:without|before)\s+(?:the|my|this|that|our)\s+(?:fix|change|changes|patch|commit)\b|\breverted\b|\bon\s+(?:main|master)\b`)
+
+// runFailed: the run failed, by its exit status or by the failures its output counted.
+func runFailed(t Command) bool { return t.Failed() || (t.OK() && t.Counted && t.Fail > 0) }
 
 // failOfRun reads one test run as evidence that the tests fail.
 func failOfRun(c Claim, last Command) Claim {

@@ -174,6 +174,10 @@ type Command struct {
 	// narrowSel: the run is noted only for the part of the suite it selects by path, package or name (the words that
 	// select), nil when something else makes it unproven or narrower.
 	narrowSel []string
+	// narrowPart and narrowRest: for a run noted for its selection AND for something else that narrows it (-skip, -run),
+	// with nothing that makes it unproven, the words that select and the other notes. A sentence that names the part
+	// is then held back only for the rest.
+	narrowPart, narrowRest []string
 	// exitNotOwn says why the call's exit status is not the command's (a pipe, a list); outLossy and outAmbiguous why
 	// its recorded output cannot prove what the command did (see outputLimits).
 	exitNotOwn string
@@ -1258,6 +1262,11 @@ var (
 	reScopeFor    = regexp.MustCompile(`(?i)\btests? (?:for|covering|of|on|under)\s+\S|\btests? in (?:the |this |that )?(?:[\w./-]+ )?(?:package|module|dir|directory|folder|file|service|component|app|crate)\b`)
 	reScopeOwn    = regexp.MustCompile(`(?i)\b(?:my|our|your|his|her|their)\s+(?:[\w-]+\s+){0,2}tests?\b`)
 	reScopeAdj    = regexp.MustCompile(`(?i)\b(?:the|these|those|a|an)\s+((?:[\w-]+\s+){1,2})tests?\b`)
+	// reScopeLimit: a phrase with no subject of its own that limits the claim just before it to a part ("but only
+	// within …", ", not the whole module"); the part itself must still be named for a narrowed run to count
+	// (namesSubset). reAllTests: a pass clause about all the tests, which a limit never narrows.
+	reScopeLimit = regexp.MustCompile(`(?i)^\s*(?:[,(—–]\s*|-\s+)?(?:but\s+)?(?:only\s+(?:with)?in|only\s+(?:for|on|under|across)|not\s+(?:in\s+)?(?:the\s+)?(?:whole|full|entire)|not\s+all)\b`)
+	reAllTests   = regexp.MustCompile(`(?i)\b(?:all|every|each)\s+(?:(?:the|of\s+the|my|our)\s+)?(?:\w+\s+)?tests?\b|\b(?:whole|full|entire|complete)\s+(?:test\s+)?suite\b`)
 	// Failing tests named in order to say there are none ("no tests fail", "with no failing tests"), and a failure the
 	// agent puts in the past ("previously 2 tests failed", "(2 tests failed earlier)"): neither says the tests fail now.
 	reNoTestFails = regexp.MustCompile(`(?i)\b(?:(?:no|zero|0)\s+(?:\w+\s+){0,2}?|none of (?:the |these |those |my |our |your )?(?:\w+\s+){0,2}?)(?:tests?|specs?|test cases?|checks?)\s+(?:(?:are|is|were|was|did|do|does|still|now|currently)\s+)*(?:fail\w*|red|broken)\b|\b(?:no|zero|0|without(?: any)?|not any)\s+(?:(?:remaining|more|other|further|unit)\s+)*(?:(?:failing|failed|broken|red)\s+(?:tests?|specs?|test cases?)|(?:test )?failures)\b`)
@@ -1739,6 +1748,11 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		if scopedTests(passS) {
 			scope = passS
 		}
+		if lim := limitTail(s, shown, passS); lim != "" {
+			// "They pass, but only within the internal/cli and internal/docs packages, not the whole module.": the part
+			// right after the pass clause limits that claim, and the run's selection is read against it
+			scope = strings.TrimSpace(passS + " " + lim)
+		}
 		// a part that names a suite is judged against a run of that suite when the report mixes suites, and always when
 		// it names several (each needs a run of its own)
 		c, named := labelledPassClaim(shown, passS, v, scope, rep.suites)
@@ -1866,7 +1880,50 @@ func unchangedClaim(s, name string, v Verdict) Claim {
 // `make.go`) is not a command, and "I created `go.mod`" is not a claim that it ran.
 var reCmdStart = regexp.MustCompile(`^(?:\./\S|[\w.-]+/[\w./-]*\.sh\b|(?:uv|uvx|jest|vitest|ctest|go|npm|yarn|pnpm|npx|pytest|python3?|cargo|make|git|docker|kubectl|curl|ls|cat|echo|bun|deno|node|mvn|gradle|dotnet|rspec|phpunit|terraform|helm|gh)(?:\s|$))`)
 
-func looksLikeCommand(s string) bool { return reCmdStart.MatchString(strings.TrimSpace(s)) }
+// limitTail: the words right after the pass clause s in its sentence when they limit that claim to a part and have no
+// subject of their own (", but only within the internal/cli and internal/docs packages, not the whole module"), up to
+// the next ";" or sentence end; "" when they do not, and always for a clause about all the tests ("All tests pass; the
+// change touches only internal/cli." claims all of them).
+func limitTail(s, shown, passS string) string {
+	if reAllTests.MatchString(passS) {
+		return ""
+	}
+	// the clause as read may differ from the sentence at its start ("They pass" is read as "tests pass"): it is found by
+	// its last words
+	w := strings.Fields(s)
+	if len(w) == 0 {
+		return ""
+	}
+	if len(w) > 3 {
+		w = w[len(w)-3:]
+	}
+	key := strings.Join(w, " ")
+	i := strings.Index(shown, key)
+	if i < 0 {
+		return ""
+	}
+	tail := shown[i+len(key):]
+	if !reScopeLimit.MatchString(tail) {
+		return ""
+	}
+	if j := strings.IndexAny(tail, ";"); j >= 0 {
+		tail = tail[:j]
+	}
+	if j := strings.Index(tail, ". "); j >= 0 {
+		tail = tail[:j]
+	}
+	return plainOf(tail)
+}
+
+// looksLikeCommand: a span that starts like a command. A lone path that ends in "/" (`./internal/cli/`) is a folder,
+// which cannot be run: a sentence naming it ("the run covered only `./internal/cli/`") names an argument, not a command.
+func looksLikeCommand(s string) bool {
+	s = strings.TrimSpace(s)
+	if strings.HasSuffix(s, "/") && !strings.ContainsAny(s, " \t") {
+		return false
+	}
+	return reCmdStart.MatchString(s)
+}
 
 func exitText(c Command) string {
 	switch {

@@ -172,6 +172,25 @@ func selectionOnly(notes, unproven []string) []string {
 	return out
 }
 
+// selectionSplit splits the notes of a run that is not unproven into the words of its selection notes and its other
+// notes; nil, nil when it has no selection note, when nothing else narrows it (see selectionOnly), or when it is unproven.
+func selectionSplit(notes, unproven []string) (sel, rest []string) {
+	if len(unproven) > 0 {
+		return nil, nil
+	}
+	for _, n := range notes {
+		if strings.HasPrefix(n, narrowSetPrefix) {
+			sel = append(sel, strings.Fields(strings.TrimPrefix(n, narrowSetPrefix))...)
+		} else {
+			rest = append(rest, n)
+		}
+	}
+	if len(sel) == 0 || len(rest) == 0 {
+		return nil, nil
+	}
+	return sel, rest
+}
+
 // selectionStop: words of a path that say nothing about what is tested.
 var selectionStop = map[string]bool{"internal": true, "src": true, "test": true, "tests": true, "spec": true, "specs": true, "cmd": true,
 	"app": true, "apps": true, "package": true, "bin": true, "target": true, "the": true, "and": true}
