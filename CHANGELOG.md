@@ -6,14 +6,18 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **"The suite passed." and "All the tests already pass." are claims.** A report with no command named gave no claim
   when its subject was the suite without "test" before it, or when "already" stood before the pass; it is now checked
-  against the last test run. "It passes now." is read as the suite passing when the sentence before names the suite
-  ("I reran the suite. It passes now."); an "it" after one test, after nothing, or with something after the verb ("it
-  passes the linter") stays unread. "The build passes now." is a claim about the build, left unproven as "The build
-  fails." is, since no command was cited. "When the updated suite passes, I'll open the PR." stays a plan: an
-  adjective ending in -ed was taken for a past pass.
-- **A quote after "e.g." is an example.** "Some sentences read as claims, e.g. "`npm test` passed."" was read as the
-  writer's claim; "e.g." (at the start, after a colon or a comma) now introduces a mention, as "For example" does,
-  and "e.g." and "i.e." no longer end the sentence. "E.g. `npm test` passed." with no quote stays a claim.
+  against the last test run. A suite with a word of its own ("the e2e suite", "our compliance suite") is a part of
+  the tests, as "the auth tests" are: a failed run of the whole suite leaves it unproven. "It passes now." is read as
+  the suite passing when the whole suite is the last thing named before it and no single test is named there ("I
+  reran the suite. It passes now.", "I reran the suite, and it passes now."); an "it" after a test ("The suite had one
+  flaky test. It passes now."), after something else, after nothing, or with something after the verb ("it passes
+  the linter") stays unread. "The build passes now." is a claim about the build, left unproven as "The build fails."
+  is, since no command was cited. "When the updated suite passes, I'll open the PR." stays a plan: an adjective
+  ending in -ed was taken for a past pass.
+- **A quote after "e.g." is an example.** "E.g. "`npm test` passed."" was read as the writer's claim; "e.g." at the
+  start of the sentence or after a colon now introduces a mention, as "For example" does, and "e.g." and "i.e." no
+  longer end the sentence. After a comma it does not ("We checked, e.g. "npm test" passes." is a claim, as with "for
+  example"), and "E.g. `npm test` passed." with no quote stays a claim.
 
 ## v0.6.29 (12 Dec 2026)
 

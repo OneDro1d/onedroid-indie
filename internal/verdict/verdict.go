@@ -2018,7 +2018,7 @@ var wholeSuiteWords = map[string]bool{"all": true, "unit": true, "whole": true, 
 // scopedTests says whether the sentence's tests are a part of the suite (the auth tests, my new test, tests for X, all
 // tests except Y).
 func scopedTests(s string) bool {
-	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) {
+	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) || scopedSuite(s) {
 		return true
 	}
 	for _, words := range scopeAdjWords(s) {
@@ -2121,4 +2121,4 @@ func quotesBalanced(s string) bool {
 // names the writer's own evidence ("All tests pass, for example "npm test" and "go test"." keeps both cites). "Case"
 // counts only after one, another, a typical, a real or a good: "The case is "…"" asserts (round 20b, trilix on
 // 99e0e3c).
-var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads))|,\s*e\.g\.)\s*[:,]?\s*$`)
+var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads)))\s*[:,]?\s*$`)
