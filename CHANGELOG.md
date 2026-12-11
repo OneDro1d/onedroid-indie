@@ -15,6 +15,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   and names where to re-point, when a locked text moved, so a drift is never locked in. The lock holds the cites as
   they are now; it proves they have not moved or changed since, not that each was right when first written. Nothing
   in the program changes.
+- **`onedroid audit witness RUN --resend unreachable` observes a page again.** A page check (`match.text`, `page.live`)
+  that the witness answered CANNOT_WITNESS `unreachable` was never sent again, even after the witness learned to fetch
+  the page (CSV files served as downloads, witness #72); `--resend page-not-loaded` sends judgements only. The new value
+  sends each such page check again, as a new attempt, and the judgements citing it go in the same step once the page is
+  observed. `--resend page-not-loaded` is unchanged, and the two values can be given together.
+- **The dry run and the step agree on judgements that cannot go.** A judgement with nothing it could be sent with (its
+  cited web pages have no observation by the witness) that cites no page observed in this step is held: `--dry-run` lists
+  it as `held: C-008 judge.supports: <why>` instead of `would send`, and the estimate leaves it out and says how many are
+  held. Before, a run whose two CSV pages came back unreachable listed 7 judgements at 84 credits that the step then
+  could not send. The reason names the unreachable page and says `--resend unreachable` observes it again.
 
 ## v0.6.22 (11 Dec 2026)
 

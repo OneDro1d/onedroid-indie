@@ -70,6 +70,7 @@ type awFake struct {
 	byEvidence  bool              // the record id of a judgement depends on its evidence bytes, as the witness's does
 	silent      map[string]bool   // statements its judge can't tell (CANNOT_WITNESS, judged-silent)
 	notLoaded   map[string]bool   // statements whose cited page its judge says is not loaded (CANNOT_WITNESS, page-not-loaded)
+	unreachable map[string]bool   // page addresses its fetcher cannot fetch: match.text and page.live answer CANNOT_WITNESS unreachable, no observation
 	version     string            // not "": the judge.supports version its records name (predicate.method), and its method list says
 	methodsBody string            // not "": the method list it serves; else one built from version
 	methodGets  int               // GETs of the method list
@@ -260,19 +261,21 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 	var evidence []any
 	statement := ""
 	switch c.Method {
-	case "match.text":
+	case "match.text", "page.live":
 		finding, statement = "match", "the saved copy matches the live page"
-		for _, e := range c.Evidence {
-			if e.Kind == "url" {
-				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{f.obs(e.URL)}})
-			}
+		if c.Method == "page.live" {
+			finding, statement = "live", "the page was live when observed"
 		}
-	case "page.live":
-		finding, statement = "live", "the page was live when observed"
 		for _, e := range c.Evidence {
-			if e.Kind == "url" {
-				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{f.obs(e.URL)}})
+			if e.Kind != "url" {
+				continue
 			}
+			if f.unreachable[e.URL] {
+				outcome, finding, statement = "CANNOT_WITNESS", "unreachable", "the witness could not fetch "+e.URL
+				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL})
+				continue
+			}
+			evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL, "observations": []any{f.obs(e.URL)}})
 		}
 	case "quote.in-source":
 		credits = 1
