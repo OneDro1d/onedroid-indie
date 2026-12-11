@@ -1396,7 +1396,7 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		s = withoutPlannedTimeClause(unwrapOwnQuote(s)) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
 		// a request ("Add tests that pass") or a promise ("I'll re-run the suite") asserts nothing: its own clause is taken
 		// out, and the rest of the sentence is read as usual (request.go)
-		if rest, ok := withoutRequests(s); ok {
+		if rest, ok := withoutRequests(s); ok && quotesBalanced(rest) {
 			if emptyOfWords(rest) {
 				continue
 			}
@@ -1554,7 +1554,7 @@ var (
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
 func quoteIsMention(t string, start, end int) bool {
 	before := t[:start]
-	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) {
+	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionExample.MatchString(before) {
 		return true
 	}
 	if after := t[end:]; !reFirstPerson.MatchString(after) {
@@ -2105,3 +2105,20 @@ func withoutPlannedTimeClause(s string) string {
 	}
 	return strings.TrimSpace(s[i+1:])
 }
+
+// quotesBalanced: every double quote in s is closed. A request or a promise inside a quote that is kept as a mention
+// ("One example is "…, I'll merge."") must not be taken out of the sentence: that would cut the quote open and leave
+// its words to be read as the writer's (round 20).
+func quotesBalanced(s string) bool {
+	return strings.Count(s, `"`)%2 == 0 && strings.Count(s, "“") == strings.Count(s, "”")
+}
+
+// reMentionExample: the words just before a quote introduce it as an example ("One example is", "Another example
+// was:", "For example,", "For instance"): the quote is a mention, as after "the sentence" (reMentionNoun). Seen live on
+// 11 Dec 2026 (round 20): "One example is "Once again `npm test` passes, I'll merge."" was read as a claim. A quote with
+// nothing before it stays the writer's own words (unwrapOwnQuote, #171).
+// The example phrase must open the sentence (after a list marker) or follow a colon: mid-sentence, "for example"
+// names the writer's own evidence ("All tests pass, for example "npm test" and "go test"." keeps both cites). "Case"
+// counts only after one, another, a typical, a real or a good: "The case is "…"" asserts (round 20b, trilix on
+// 99e0e3c).
+var reMentionExample = regexp.MustCompile(`(?i)(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads))\s*[:,]?\s*$`)
