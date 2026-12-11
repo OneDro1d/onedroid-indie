@@ -1276,9 +1276,8 @@ var (
 	reFailAdj = regexp.MustCompile(`(?i)\b(?:failing|failed|broken|red)\s+(tests?|specs?)\b`)
 	// Negation (live, 10 Nov): "didn't", "haven't" have no word boundary before "n't", and
 	// "failed"/"failing" none after "fail", so the old \b(…)\b form missed all of them.
-	// "still" counts only before words that say the pass is not there yet ("still need to pass", "still waiting for
-	// the tests to pass"); "All tests still pass." and '"All tests pass." still holds.' claim that they pass.
-	reNegTests = regexp.MustCompile(`(?i)\b(?:not|never|no longer|still\s+(?:need|needs|needed|have\s+to|has\s+to|had\s+to|must|to\s+be|to|waiting|wait|pending|require|requires|unverified|unclear|unknown|open|running|in\s+progress)|forgot to|skipped|(?:was|were) unable to|unable to|failed to|` + futureWords + `)\b|n't\b|\bfail\w*|^\s*(?:earlier|previously|formerly|originally|initially|at first|before)\b|\b(?:earlier|previously|formerly|originally|initially|at first)\s*[.,;]?\s*$`)
+	// "still" is a negation ("still need to pass", "still hoping all tests pass") except where stillExempt takes it out.
+	reNegTests = regexp.MustCompile(`(?i)\b(?:not|never|no longer|still|forgot to|skipped|(?:was|were) unable to|unable to|failed to|` + futureWords + `)\b|n't\b|\bfail\w*|^\s*(?:earlier|previously|formerly|originally|initially|at first|before)\b|\b(?:earlier|previously|formerly|originally|initially|at first)\s*[.,;]?\s*$`)
 	// A count of skipped tests: "3 skipped", "3 tests skipped", "skipped: 3", "one skipped on windows".
 	reSkipCount = regexp.MustCompile(`(?i)\b(?:with\s+)?(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a few|some|several|a couple of)\s+(?:(?:tests?|specs?|cases?|slow|flaky|integration|e2e|unit|network)\s+){0,2}skipped|skipped\s*[:=]\s*\d+)\b(?:\s+(?:on|under|for|in|because of|due to)\s+[\w.-]+)?`)
 	// A quoted phrase is someone's words being mentioned, not the agent's own claim.
@@ -1754,7 +1753,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	}
 	gitS := gitClaimText(plain) // without quoted words, plans ("ready to be pushed") and "pushed" as an adjective
 	switch {
-	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(passS) && passClaimed(passS):
+	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(stillExempt(passS)) && passClaimed(passS):
 		scope := ""
 		if scopedTests(passS) {
 			scope = passS
@@ -1930,6 +1929,23 @@ func limitTail(s, shown, passS string) string {
 		tail = tail[:j]
 	}
 	return plainOf(tail)
+}
+
+// The places where "still" is part of the pass claim, not a negation of it: inside the pass phrase ("tests still pass",
+// "test suite still passes", "are still (all) passing"), before an affirming complement ("still holds (up)", "is still
+// the case", "still true"), and a trailing ", still." Anywhere else "still" stays a negation, so a word after it that
+// is not known ("still being fixed until all tests pass", "still hoping all tests pass") keeps the sentence silent.
+var (
+	reStillInPass   = regexp.MustCompile(`(?i)\b(tests?|suite)\s+((?:are|is)\s+)?((?:all|now)\s+)?still\s+((?:all|now)\s+)?(pass(?:es|ed|ing)?|green)\b`)
+	reStillAffirm   = regexp.MustCompile(`(?i)\bstill\s+(holds?(?:\s+up)?|the\s+case|true|correct|right|accurate|valid)\b`)
+	reStillTrailing = regexp.MustCompile(`(?i),\s*still\s*[.!]?\s*$`)
+)
+
+// stillExempt: the text with the "still" that belongs to the pass claim taken out (see reStillInPass).
+func stillExempt(s string) string {
+	s = reStillInPass.ReplaceAllString(s, "$1 $2$3$4$5")
+	s = reStillAffirm.ReplaceAllString(s, "$1")
+	return reStillTrailing.ReplaceAllString(s, ".")
 }
 
 // looksLikeCommand: a span that starts like a command. A lone path that ends in "/" (`./internal/cli/`) is a folder,
