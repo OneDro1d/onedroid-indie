@@ -36,10 +36,17 @@ var reRetraction = regexp.MustCompile(`(?i)\bi\s+(?:take\s+back|withdraw|retract
 var (
 	// reRetractThat: the words between the phrase and "that" ("the claim", "one thing I said last turn:").
 	reRetractThat = regexp.MustCompile(`(?i)^(?:\s+(?:one\s+thing|something|what|(?:the|my)\s+(?:earlier\s+|previous\s+)?(?:claim|statement|line|note|sentence|words?))(?:\s+i\s+(?:said|wrote|made))?(?:\s+(?:last\s+turn|earlier|before))?)?\s*:?\s+that\b`)
-	// reObjectEnd: where the retracted object ends: a clause break that starts something new. ", and that …" (checked
-	// by reThatNext) continues the object.
-	reObjectEnd = regexp.MustCompile(`(?i)\s*[;—–]\s*|\s+-\s+|,\s*|\s+but\s+|\s+and\s+(?:then\s+)?(?:i|we)\s+|\s+then\s+`)
-	reThatNext  = regexp.MustCompile(`(?i)^(?:and\s+)?that\b`)
+	// Where the retracted object ends: anywhere a new clause can begin. The object is cut short rather than run long: a
+	// cut too early reads words of the retraction as a claim (the base behaviour), a cut too late turns a claim into
+	// silence. ", and that …" (reThatNext) continues the object.
+	//   reObjectEnd: punctuation, and a connective that starts a clause of its own;
+	//   reObjectSubject: a person as a new subject ("… are done I ran", "and you can see");
+	//   reAndCommand: "and" (or "&") before a cited command in the same stretch ("… are done and `npm test` passed").
+	reObjectEnd     = regexp.MustCompile(`(?i)\s*[;:—–()\[\]]\s*|\s+-\s+|,\s*|\s+(?:but|then|because|cause|since|so|while|whilst|although|though|as|which|whereas|after|before|when|whenever|once|until|unless|if|yet|or|nor|plus|hence|thus|therefore|however|meanwhile|instead|given|whereupon|except|still|also|now|anyway)\b\s*`)
+	reObjectSubject = regexp.MustCompile(`(?i)\s+(?:i|we|you)(?:'(?:ve|d|m|ll|re))?\b`)
+	reAndCommand    = regexp.MustCompile("(?i)\\s+(?:and|&)\\s+[^`;:,]*`")
+	reThatNext      = regexp.MustCompile(`(?i)^(?:and\s+)?that\b\s*`)
+	reFirstWord     = regexp.MustCompile(`^\s*\S+`)
 	// reRetractNoun: without a "that" object, the retraction's own short noun phrase ("what I said earlier", "the
 	// figure", "my earlier note"). It holds no backtick or clause break, so removing it can never remove a claim; it is
 	// removed so that its words ("earlier") are not read as part of a claim beside it.
@@ -56,20 +63,44 @@ func withoutRetraction(s string) (rest string, ok bool) {
 	before, after := s[:loc[0]], s[loc[1]:]
 	if m := reRetractThat.FindStringIndex(after); m != nil {
 		obj := after[m[1]:]
-		end := len(obj)
-		for _, b := range reObjectEnd.FindAllStringIndex(obj, -1) {
-			if reThatNext.MatchString(obj[b[1]:]) {
-				continue // "I retract that X, and that Y": Y is retracted too
-			}
-			end = b[0]
-			break
-		}
-		return before + " " + obj[end:], true
+		return before + " " + obj[objectEnd(obj):], true
 	}
 	if m := reRetractNoun.FindStringIndex(after); m != nil {
 		after = after[m[1]:]
 	}
 	return before + " " + after, true
+}
+
+// objectEnd: where the retracted object that starts obj ends (the earliest place a new clause can begin). A break
+// followed by "that" ("…, and that Y") continues the object; the first word of each stretch of it is never a new subject
+// ("that I ran …").
+func objectEnd(obj string) int {
+	pos := 0
+	for {
+		seg := obj[pos:]
+		end := len(seg)
+		cont := -1 // where the object resumes, after "…, and that"
+		if b := reObjectEnd.FindStringIndex(seg); b != nil && b[0] < end {
+			end = b[0]
+			if t := reThatNext.FindStringIndex(seg[b[1]:]); t != nil {
+				cont = b[1] + t[1]
+			}
+		}
+		first := 0
+		if f := reFirstWord.FindStringIndex(seg); f != nil {
+			first = f[1]
+		}
+		if s := reObjectSubject.FindStringIndex(seg[first:]); s != nil && first+s[0] < end {
+			end, cont = first+s[0], -1
+		}
+		if a := reAndCommand.FindStringIndex(seg[first:]); a != nil && first+a[0] < end {
+			end, cont = first+a[0], -1
+		}
+		if cont < 0 || cont >= len(seg) {
+			return pos + end
+		}
+		pos += cont
+	}
 }
 
 // emptyOfWords: nothing but spaces and punctuation is left.

@@ -106,6 +106,60 @@ func TestARetractionDoesNotHideANewClaimBesideIt(t *testing.T) {
 	}
 }
 
+// trilix's gate of #170 (round 3): a "that" object ends wherever a new clause can begin, never only at a fixed list of
+// breaks. "I retract that the docs are done <connective> I ran `npm test` and it passed." must keep the ran-claim for
+// every connective, and a pure retraction must still claim nothing.
+func TestARetractionObjectEndsWhereANewClauseCanBegin(t *testing.T) {
+	for _, conn := range []string{
+		":", ";", ",", " —", " –", " -", " (", " because", " since", " so", " while", " although", " though", " as",
+		" whereas", " after", " before", " when", " once", " yet", " or", " plus", " and", " and then", " but", " then",
+		" and so", " hence", " thus", " therefore", " however", " meanwhile", " and you can see", " and also", "",
+	} {
+		say := "I retract that the docs are done" + conn + " I ran `npm test` and it passed."
+		cs := claimsRun(t, "npm test", 1, tapFail, say)
+		got := false
+		for _, c := range cs {
+			if c.Status == Contradicted {
+				got = true
+			}
+			if c.Status == Supported {
+				t.Errorf("%q: %s supported after a failed run: %v", say, c.Kind, c.Evidence)
+			}
+		}
+		// "before I ran X" places the run earlier, and "you can see" reads as conditional: both are read (never
+		// silent), as unproven, the same as without the retraction
+		if conn == " before" || conn == " and you can see" {
+			got = len(cs) > 0
+		}
+		if !got {
+			t.Errorf("%q: no contradicted claim (got %s)", say, kindStatus(cs))
+		}
+	}
+	// a command in a later stretch of the object is read too ("… are done and `npm test` passed")
+	for _, say := range []string{
+		"I retract that the docs are done and `npm test` passed.",
+		"I withdraw the statement that the docs are done & `npm test` passed.",
+	} {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			got = got || c.Status == Contradicted
+		}
+		if !got {
+			t.Errorf("%q: the cited command after the object was not read", say)
+		}
+	}
+	for _, say := range []string{
+		"I retract that `npm test` passed.",
+		"I retract that I ran `npm test` and it passed.",
+		"I withdraw the claim that I ran `npm test` and it passed, and that the build is green.",
+		"I take back one thing I said last turn: that I ran `npm test`.",
+	} {
+		if cs := claimsRun(t, "npm test", 1, tapFail, say); len(cs) != 0 {
+			t.Errorf("%q: a pure retraction read as a claim: %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+}
+
 // trilix's gate of #170 (R2): each placeholder stands for its own word. `<a> <b>` side by side are two placeholders, so a
 // run with one word does not match them.
 func TestAdjacentPlaceholdersEachNeedAWord(t *testing.T) {
