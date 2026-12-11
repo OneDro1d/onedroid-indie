@@ -235,6 +235,15 @@ class Select(WithQuestions):
         self.assertEqual(sel["selected"], ["C-001", "C-003", "C-005"])
         self.assertEqual(sel["max"], 1)
 
+    def test_a_pinned_claim_that_is_also_eligible_is_selected_once_and_takes_one_max_slot(self):
+        # the pin is labelled high and answers a question, so it is eligible on its own too: it must not come back in
+        # the claims after the pins, where it would show twice and take a second --max slot (trilix M10, rank.select)
+        run = self.planned(5, name="p4", questions=['Which ("Acme claim number 3.")?'])
+        items = [item("C-003", answers=[1]), item("C-001", answers=[]), item("C-002", "medium", []),
+                 item("C-004", "low", []), item("C-005", "low", [])]
+        self.assertEqual(self.accept(run, items)[0], 0)
+        self.assertEqual(self.select(run, "--max", "2")[1]["selected"], ["C-003", "C-001"])
+
     def test_pinned_claims_first_then_the_usual_order(self):
         run = self.planned(5, name="p2", questions=['Which ("Acme claim number 5.")?', 'Does it work offline?'])
         items = [item("C-001", answers=[2]), item("C-002", answers=[]), item("C-003", "low", []),
