@@ -53,6 +53,48 @@ func TestAnImperativeRequestIsNotAClaim(t *testing.T) {
 	}
 }
 
+// Round 15d (trilix round 5 on 9b14b9e): "as soon as" after a comma is cut at both its "as" words; the second cut
+// completes the phrase and is not the reason word "as". And one test per mechanism no earlier test pinned: a lead
+// that reports an outcome is not part of the promise (reLeadOutcome), a request verb before a state word is not a
+// request (reNotObject), a request ends at a comma, and a promise goes on over a comma.
+func TestRequestAndPromiseEdges(t *testing.T) {
+	silent := []string{
+		// a time phrase after a comma, not a reason
+		"I'll merge, as soon as `npm test` passes.",
+		"I'll merge, as long as `npm test` passes.",
+		"I'll tag it, as well as merge it once `npm test` passes.",
+		"I'll merge, as far as I can tell once `npm test` passes.",
+		// a promise goes on over a comma, into a condition or a time
+		"I'll merge it later, once `npm test` passes.",
+		"We'll ship it tomorrow, when `npm test` passes on Windows.",
+	}
+	for _, say := range silent {
+		if cs := claimsRun(t, "npm test", 1, tapFail, say); len(cs) != 0 {
+			t.Errorf("%q: a promise read as a claim: %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+	claimed := []string{
+		// a lead that reports an outcome, with no comma, is not part of the promise
+		"Once `npm test` passed I'll push.",
+		"After the tests passed I'll merge.",
+		// a request verb before a state word is a noun, and the clause is a claim
+		"Review done and the tests pass.",
+		"Fix complete and all tests pass.",
+		// a request ends at a comma: what follows is read
+		"Rebase the branch, `npm test` passed.",
+		"Update the docs, the tests pass.",
+	}
+	for _, say := range claimed {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			got = got || c.Status == Contradicted
+		}
+		if !got {
+			t.Errorf("%q: want a contradicted claim after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
+		}
+	}
+}
+
 // Round 15c (trilix round 3 on 4fa1ce8): a promise keeps its conditions and times but ends at a reason or a concession,
 // which states a fact; a request or a promise ends at "and" before a report of what happened (a cited command or
 // I/we/you, then a past form). A present or future goal after "and" stays under the request or the promise.

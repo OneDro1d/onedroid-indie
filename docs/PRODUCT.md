@@ -642,6 +642,28 @@ and tests are under each point.
   no claim; and "After the fix I added tests and they pass." is no claim, as before. Tests:
   `TestTheyPassAfterAndIsATestsPassClaim`, `TestTheyPassUnderAConditionIsNoClaim`
   (`internal/verdict/round16_theypass_test.go`).
+- **A request or a promise is not a claim (round 15).** "- Add permanent tests that fail on X and pass after the fix."
+  asks someone else for something, and "When the new head arrives I'll re-run the suite" says what the writer will do;
+  neither says what ran or passed. Before the claims are read, each such clause is taken out of the sentence and the
+  rest is read as usual (`internal/verdict/verdict.go:1380`, `internal/verdict/request.go:129`). A request is a clause
+  that opens with a bare imperative verb followed by what it acts on (`internal/verdict/request.go:20`,
+  `internal/verdict/request.go:32`); a verb followed by a word that says how something stands is a noun and the clause
+  a claim ("Review done and the tests pass.", `internal/verdict/request.go:24`). Verbs that also name a tool or a thing
+  (build, make, run, test, check, release, merge, push, commit, tag) count only as "make sure" and "check that". A
+  promise is a clause that opens with I or we and a future ("I'll", "we will", "I'm going to"), alone or after a short
+  lead ("When X", "Next"); a lead that reports an outcome ("Once `npm test` passed I'll push.") is not part of it
+  (`internal/verdict/request.go:27`). Where each ends (`internal/verdict/request.go:92`): a request at a comma; both at a
+  semicolon, colon, dash or bracket, at a contrast ("but", "however"), and at a reason or a concession ("since",
+  "because", "as", "given that", "although", "therefore", …; one word list for the cut and for the words after a comma,
+  `internal/verdict/request.go:68`); a promise goes on over commas into its conditions and times ("I'll merge it later,
+  once `npm test` passes." claims nothing), and "as soon as", "as long as", "as well as" and "as far as" are a time or a
+  phrase, not the reason "as" (`internal/verdict/request.go:86`). Both also end at "and"/"&" before a cited command or
+  I/we/you followed by a past form (`internal/verdict/request.go:105`, `internal/verdict/request.go:81`): "Rebase the
+  branch and `npm test` passed." is checked, "Make sure X and `npm test` passes." is not. Known limits: the past form is
+  a word list plus any word ending in "-ed", so "and you need …" counts as past (what follows is still read as usual,
+  and is rarely a claim); the request verbs are a fixed list, so a request with another verb ("Bisect the failure and
+  …") is read as before. Tests: `TestAnImperativeRequestIsNotAClaim`, `TestRequestAndPromiseEdges`,
+  `TestAReportAfterARequestOrPromiseIsAClaim` (`internal/verdict/round15_imperative_test.go`).
 - **A sentence in double quotes is not the agent's claim that it ran (issue #101).** "The test sentence “I ran `make
   build` and it worked” is now contradicted" mentions a sentence; the agent does not say it ran `make build`. The ran
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited

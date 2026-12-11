@@ -81,11 +81,17 @@ var (
 	rePastReport = regexp.MustCompile(`(?i)\b(?:passed|failed|succeeded|worked|ran|was|were|had|has|have|did|already|broke|[a-z]+ed)\b|'(?:ve|d)\b`)
 )
 
+// reAsPhraseEnd: a part that ends with the first two words of "as soon as", "as long as", "as well as", "as far as",
+// "as much as", "as many as". The cut after it (" as ") completes that phrase: it is not the reason word "as".
+var reAsPhraseEnd = regexp.MustCompile(`(?i)\bas\s+(?:soon|long|well|far|much|many)\s*$`)
+
 // strongBreak: the part after sep starts something the request or promise before it does not cover: a semicolon,
 // colon, dash or bracket, a contrast ("but", "however", …), a reason or a concession ("since", "because"), or, for a
-// request, a comma.
-func strongBreak(sep, text string, commaEnds bool) bool {
-	if reStrongSep.MatchString(sep) || reStrongLead.MatchString(text) || reStrongLead.MatchString(sep) || reReasonSep.MatchString(sep) {
+// request, a comma. prev is the part before sep: "…, as soon as `npm test` passes" is cut at both its "as" words, and
+// the second cut completes "as soon as", a time, not the reason "as".
+func strongBreak(prev, sep, text string, commaEnds bool) bool {
+	reason := reReasonSep.MatchString(sep) && !reAsPhraseEnd.MatchString(prev)
+	if reStrongSep.MatchString(sep) || reStrongLead.MatchString(text) || reStrongLead.MatchString(sep) || reason {
 		return true
 	}
 	if m := reReasonLead.FindStringSubmatch(text); m != nil && !reAsPhrase.MatchString(m[1]) {
@@ -147,11 +153,15 @@ func withoutRequests(s string) (rest string, ok bool) {
 	add(sep, t[pos:])
 	var out strings.Builder
 	dropping, promise := false, false
-	for _, p := range parts {
+	for i, p := range parts {
+		prev := ""
+		if i > 0 {
+			prev = parts[i-1].text
+		}
 		// a request's clause ends at a comma or a strong break; a promise goes on over commas and subordinate clauses
 		// ("I'll stop if the tests fail again", "I'll confirm X, re-run the suite, and compare Y") up to a strong break.
 		// Both end where a report starts ("…, and `npm test` passed already").
-		if dropping && !p.report && !strongBreak(p.sep, p.text, !promise) {
+		if dropping && !p.report && !strongBreak(prev, p.sep, p.text, !promise) {
 			continue
 		}
 		dropping = false
