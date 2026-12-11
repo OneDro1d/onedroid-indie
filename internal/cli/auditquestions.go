@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -30,6 +31,32 @@ const (
 	reportQuestionNotSeen = "not shown on these pages"
 	reportPublisherChoice = "the publisher's choice"
 )
+
+// auditPinRE is a question that ends with the exact words it asks about, in brackets and straight ("…") or typographic
+// (“…”) double quotes, then optional spaces and a question mark. It is the plugin's pattern (plugins/argus-claims/toolkit/
+// lister.py, _PIN): the plugin lists and always checks those words; this side only counts them, for the cost shown first.
+var auditPinRE = regexp.MustCompile(`\((?:"([^"]+)"|\x{201c}([^\x{201d}]+)\x{201d})\)\s*\??\s*$`)
+
+// auditPinnedSpans is the distinct pinned spans of the questions, in order: two that differ only in whitespace are one,
+// as the plugin counts them (lister.pinned_questions).
+func auditPinnedSpans(questions []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, q := range questions {
+		m := auditPinRE.FindStringSubmatch(q)
+		if m == nil {
+			continue
+		}
+		span := strings.TrimSpace(m[1] + m[2])
+		key := strings.Join(strings.Fields(span), " ")
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, span)
+	}
+	return out
+}
 
 // readAuditQuestions is the questions in the file at path: one to a line, a blank line skipped, a line's padding and
 // a leading byte order mark dropped. An unreadable file, a file that is not UTF-8, no question and more than

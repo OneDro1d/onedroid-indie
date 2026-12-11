@@ -1224,6 +1224,12 @@ def list_next(run_arg):
                                               "--no-previous-run")
     if (run / "claims.jsonl").exists():
         raise Refusal("LISTED", "claims.jsonl exists: this run is listed")
+    import rank  # here, not at the top: rank imports this module
+    missing = lister.pins_not_on_a_page(rank.questions_of(run), pages(run))
+    if missing:  # the asker named these words: never lose one quietly (D52); nothing is written, the run stays unlisted
+        n, span = missing[0]
+        raise Refusal("PIN_NOT_ON_PAGE", f"question {n} pins words that are not word for word on any saved page: "
+                                         f"{span!r}" + (f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""))
     data, out = lister_plan(run)
     # (review 16 S4): once it goes ahead, after all its refusals, before plan.json is written
     remove_relay(run / "lister" / "proposals.json")
@@ -1475,8 +1481,9 @@ def list_accept(run_arg, proposals_path=None):
     previous, _high = previous_claims(plan.get("previous_run"))
     found = pages(run)
     merged = {key: [p for s in shards for p in value[s][key]] for key in ("new", "reworded")}
-    result = lister.assemble(previous, found, merged, high)
-    held = [(s, _held_texts(value[s]["new"] + value[s]["reworded"])) for s in shards]
+    import rank  # here, not at the top: rank imports this module
+    result = lister.assemble(previous, found, merged, high, pinned=lister.pinned_spans(rank.questions_of(run)))
+    held =[(s, _held_texts(value[s]["new"] + value[s]["reworded"])) for s in shards]
     rejects = [{"shard": next((s for s, texts in held if r["proposed_text"] in texts), None),
                 "proposed_text": r["proposed_text"], "reason": r["reason"]} for r in result["rejects"]]
     _write(run, run / "lister-rejects.jsonl",

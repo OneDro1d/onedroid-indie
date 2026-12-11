@@ -216,6 +216,33 @@ class Select(WithQuestions):
         sel = self.select(run, "--max", "3")[1]
         self.assertEqual(sel["selected"], ["C-004", "C-005", "C-001"])
 
+    def test_pinned_claims_come_first_whatever_their_label_and_max_at_the_pins_keeps_only_them(self):
+        # TS.make_run lists "Acme claim number {i}." for i = 1..n
+        questions = ['Which ("Acme claim number 4.")?', 'Does it work offline?', 'And ("Acme claim number 2.")?']
+        run = self.planned(5, questions=questions)
+        items = [item("C-001", answers=[2]), item("C-003", answers=[]), item("C-002", "low", []),
+                 item("C-005", "medium", []), item("C-004", "low", [])]
+        self.assertEqual(self.accept(run, items)[0], 0)
+        self.assertEqual(self.select(run, "--max", "2")[1]["selected"], ["C-002", "C-004"])
+
+    def test_a_max_below_the_number_of_pins_still_selects_every_pin(self):
+        run = self.planned(5, name="p3", questions=['A ("Acme claim number 5.")?', 'B ("Acme claim number 3.")?',
+                                                    'C ("Acme claim number 1.")?'])
+        items = [item("C-001", "low", []), item("C-002", answers=[]), item("C-003", "low", []),
+                 item("C-004", answers=[]), item("C-005", "low", [])]
+        self.assertEqual(self.accept(run, items)[0], 0)
+        sel = self.select(run, "--max", "1")[1]
+        self.assertEqual(sel["selected"], ["C-001", "C-003", "C-005"])
+        self.assertEqual(sel["max"], 1)
+
+    def test_pinned_claims_first_then_the_usual_order(self):
+        run = self.planned(5, name="p2", questions=['Which ("Acme claim number 5.")?', 'Does it work offline?'])
+        items = [item("C-001", answers=[2]), item("C-002", answers=[]), item("C-003", "low", []),
+                 item("C-004", "medium", []), item("C-005", "low", [])]
+        self.assertEqual(self.accept(run, items)[0], 0)
+        self.assertEqual(self.select(run, "--max", "25", "--importance", "high")[1]["selected"],
+                         ["C-005", "C-001", "C-002"])
+
     def test_without_questions_select_is_unchanged(self):
         run = self.ranked_plain()
         sel = self.select(run, "--max", "25", "--importance", "high")[1]

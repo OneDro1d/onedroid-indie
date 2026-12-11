@@ -236,7 +236,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	importance := fs.String("importance", auditDefaultImportance, "check only claims of this importance or higher: high, medium or low")
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
 	effort := fs.String("effort", auditDefaultEffort, "the Claude Code effort of the session and of every agent it launches: "+strings.Join(plugins.Efforts, ", "))
-	questionsFile := fs.String("questions", "", fmt.Sprintf("a text file of the questions you want answered, one to a line, at most %d: the claims that answer them come first", auditMaxQuestions))
+	questionsFile := fs.String("questions", "", fmt.Sprintf("a text file of the questions you want answered, one to a line, at most %d: the claims that answer them come first; a question ending (\"exact words\") pins those words: they must be on a page, and are always listed and checked first", auditMaxQuestions))
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -322,7 +322,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	}
 
 	cfg := recorder.LoadConfig(s)
-	cost := auditMaxCostOf(s, cfg, *maxClaims, *maxCredits, kinds, len(questions) > 0)
+	cost := auditMaxCostOf(s, cfg, *maxClaims, *maxCredits, kinds, len(questions) > 0, len(auditPinnedSpans(questions)))
 	confirmedBy, code := auditConsent(s, cfg, *public, *confirmPublic, cost, stdin, stdout, stderr)
 	if code != 0 {
 		return code

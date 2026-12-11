@@ -150,11 +150,17 @@ var auditReadPrices = func(s recorder.Store, cfg recorder.Config) (claimcheck.Pr
 // charged, with no free allowance (onedroid-witness #60), and only a reused observation costs 0. Evidence
 // bytes are never kept (no keep_evidence_days is sent), so the list's kept-evidence charge does not apply.
 func auditMaxCost(s recorder.Store, cfg recorder.Config, max, maxCredits int, kind string, questions bool) auditCost {
-	return auditMaxCostOf(s, cfg, max, maxCredits, []string{kind}, questions)
+	return auditMaxCostOf(s, cfg, max, maxCredits, []string{kind}, questions, 0)
 }
 
 // auditMaxCostOf is auditMaxCost for a run of several sources: one page observation for each source that is a page.
-func auditMaxCostOf(s recorder.Store, cfg recorder.Config, max, maxCredits int, kinds []string, questions bool) auditCost {
+// pins is the number of distinct pinned spans (auditPinnedSpans): every one is checked whatever --max says (the plugin's
+// select), so the claims priced are the larger of max and pins, and the text says why.
+func auditMaxCostOf(s recorder.Store, cfg recorder.Config, max, maxCredits int, kinds []string, questions bool, pins int) auditCost {
+	asked := max
+	if pins > max {
+		max = pins
+	}
 	p := auditPrices{judge: auditJudgeDefaultPrice, observation: auditObservationDefault}.fromList(auditReadPrices(s, cfg))
 	pages := 0
 	for _, kind := range kinds {
@@ -180,7 +186,11 @@ func auditMaxCostOf(s recorder.Store, cfg recorder.Config, max, maxCredits int, 
 		fmt.Fprintf(&b, ", %d if %s observed fresh", total+pages*p.observation, map[bool]string{true: "the page is", false: "the pages are"}[pages == 1])
 	}
 	b.WriteString("; a judged claim costs more when its models' reported cost passes the minimum. Evidence bytes kept: 0, no evidence bytes are kept. A keep or a share may cost more; the report adds up what each answer says. ")
-	if questions {
+	if pins > asked {
+		fmt.Fprintf(&b, "Your %d pinned spans are always checked, whatever --max says (%d), so %d claims are checked; ", pins, asked, max)
+	} else if pins > 0 {
+		fmt.Fprintf(&b, "Only the %d claims are checked: your %d pinned spans first (always checked, whatever --max says), then the answers to your other questions, then by importance (the maximum and the importance are your --max and --importance); ", max, pins)
+	} else if questions {
 		fmt.Fprintf(&b, "Only the %d claims are checked, ranked with the answers to your questions first, one per question in turn, then by importance (the maximum and the importance are your --max and --importance); ", max)
 	} else {
 		fmt.Fprintf(&b, "Only the %d most important claims are checked (importance and the maximum are your --importance and --max); ", max)

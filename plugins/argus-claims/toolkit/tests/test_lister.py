@@ -134,5 +134,88 @@ class Assemble(unittest.TestCase):
         self.assertEqual([r["reason"] for r in out["rejects"]], ["bad-kind", "bad-checkability"])
 
 
+class PinnedSpans(unittest.TestCase):
+    def test_the_quoted_words_at_the_end_of_a_question(self):
+        self.assertEqual(LI.pinned_spans([
+            'What does it say ("We test every build.")?', 'No pin here?', 'Spaces ( "x" )?', 'Twice ("A")?',
+            'Again ("A")', 'Mid ("not at the end") of it?', 7, None, 'Backticks ("run `x --y`.") ?']),
+            ["We test every build.", "A", "run `x --y`."])
+        self.assertEqual(LI.pinned_spans(None), [])
+
+    def test_numbered_pins_and_the_ones_on_no_page(self):
+        qs = ['No pin?', 'One ("We test every build.")?', 'Gone ("We test no build.")?', 'Dup ("We test every build.")?']
+        self.assertEqual(LI.pinned_questions(qs), [(2, "We test every build."), (3, "We test no build.")])
+        self.assertEqual(LI.pins_not_on_a_page(qs, sources()), [(3, "We test no build.")])
+        self.assertEqual(LI.pins_not_on_a_page(['No pin?'], sources()), [])
+
+    def test_typographic_quotes_pin_too_and_whitespace_variants_are_one_pin(self):  # talos, PR #162 R2 and nit
+        qs = ['Curly (“We test every build.”)?', 'Spaced ("We  test   every build.") ?', 'Open (“no close")?']
+        self.assertEqual(LI.pinned_questions(qs), [(1, "We test every build.")])
+        self.assertEqual(LI.pins_not_on_a_page(['Curly (“We test no build.”)?'], sources()),
+                         [(1, "We test no build.")])
+
+    def test_a_pin_equal_to_a_carried_claim_is_kept_once_with_no_reject(self):  # talos, PR #162 R3
+        out = LI.assemble(PREVIOUS, sources(), {}, 9, pinned=["We test every build.", "Runs are sealed before they start."])
+        by_text = {c["claim"]: c for c in out["claims"]}
+        self.assertEqual(by_text["We test every build."]["id"], "C-001")
+        self.assertEqual(by_text["We test every build."]["status"], "kept")
+        self.assertEqual(by_text["Runs are sealed before they start."]["status"], "new")
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_pin_equal_to_a_reworded_claim_writes_no_reject(self):  # talos, PR #162 R3
+        out = LI.assemble(PREVIOUS, sources(), {"reworded": [{"prev_id": "C-003", "text": "Our runner is MIT licensed."}]},
+                          9, pinned=["Our runner is MIT licensed."])
+        self.assertEqual([(c["id"], c["status"]) for c in out["claims"] if c["claim"] == "Our runner is MIT licensed."],
+                         [("C-003", "reworded")])
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_pin_the_lister_proposes_as_not_a_fact_is_listed_as_a_checked_fact(self):  # talos, PR #162 B1
+        out = LI.assemble([], sources(), {"new": [{"text": "We test every build.", "kind": "opinion",
+                                                   "checkability": "N"}]}, 0, pinned=["We test every build."])
+        self.assertEqual([(c["id"], c["kind"], c["checkability"], LI.not_a_fact(c)) for c in out["claims"]],
+                         [("C-001", LI.PIN_KIND, LI.PIN_CHECKABILITY, False)])
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_carried_not_a_fact_claim_holding_a_pin_becomes_a_checked_fact(self):  # talos, PR #162 B2
+        prev = [{"id": "C-001", "claim": "We test every build.", "sources": [], "kind": "goal", "checkability": "N",
+                 "status": "new"}]
+        out = LI.assemble(prev, sources(), {}, 1, pinned=["We test every build."])
+        self.assertEqual([(c["id"], c["status"], c["kind"], c["checkability"], LI.not_a_fact(c)) for c in out["claims"]],
+                         [("C-001", "kept", LI.PIN_KIND, LI.PIN_CHECKABILITY, False)])
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_pin_held_by_a_fact_kind_keeps_that_kind(self):  # talos, PR #162 B1: only a fact kind wins
+        out = LI.assemble(PREVIOUS, sources(), {}, 9, pinned=["We test every build."])
+        c = next(c for c in out["claims"] if c["claim"] == "We test every build.")
+        self.assertEqual((c["kind"], c["checkability"]), ("process", "B"))
+
+    def test_a_no_break_space_before_the_question_mark_is_not_a_pin_end(self):  # talos, PR #162 B3 (Go agrees)
+        self.assertEqual(LI.pinned_questions(['Q ("We test every build.") ?']), [])
+        self.assertEqual(LI.pinned_questions(['Q ("We test every build.") ?']), [(1, "We test every build.")])
+
+    def test_only_the_last_bracketed_quote_of_a_question_is_its_pin(self):  # talos, PR #162 doc
+        self.assertEqual(LI.pinned_spans(['Q ("We test every build.") and ("Runs are sealed before they start.")?']),
+                         ["Runs are sealed before they start."])
+
+    def test_the_added_kind_is_a_graded_fact_kind(self):
+        self.assertIn(LI.PIN_KIND, LI.FACT_KINDS)
+        self.assertTrue(LI._kind_fits(LI.PIN_KIND, LI.PIN_CHECKABILITY))
+        self.assertNotEqual(LI.PIN_CHECKABILITY, "N")
+
+    def test_a_pin_is_listed_as_its_own_claim_beside_a_longer_one_that_holds_it(self):
+        out = LI.assemble([], sources(), {"new": [
+            {"text": "Runs are sealed before they start.", "kind": "process", "checkability": "A"}]}, 0,
+            pinned=["sealed before they start", "We test every build.", "Runs are sealed before they start."])
+        texts = [c["claim"] for c in out["claims"]]
+        self.assertEqual(sorted(texts), sorted(["Runs are sealed before they start.", "sealed before they start",
+                                                "We test every build."]))
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_pin_not_on_any_page_is_rejected_never_listed(self):
+        out = LI.assemble([], sources(), {}, 0, pinned=["We test no build."])
+        self.assertEqual(out["claims"], [])
+        self.assertEqual(out["rejects"], [{"proposed_text": "We test no build.", "reason": "not-verbatim"}])
+
+
 if __name__ == "__main__":
     unittest.main()

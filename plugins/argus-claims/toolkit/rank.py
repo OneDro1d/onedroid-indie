@@ -21,6 +21,10 @@ then also says, for each claim, which questions it answers ("answers", a list of
 each item, none renamed), judged from the claim and the page alone, before any check exists. A claim that answers a
 question comes before every claim that answers none, taken in turns (the best claim of question 1, then of question 2, and
 so on, then again), so that a small --max still keeps a claim for each question; `select` keeps it whatever its label. With no questions nothing changes: no "answers" key is asked for or written.
+Pinned spans: a question that ends with ("<exact words>") pins those words (lister.pinned_spans). list next refuses a
+run whose pinned span is on no saved page (PIN_NOT_ON_PAGE), list accept lists each pinned span as a claim of its own,
+and `select` always selects every claim whose text is a pinned span, first, in rank order, whatever its label and
+whatever --max says; --max cuts only the claims after them. With --max at the number of pins, exactly the pins are checked.
 
 How the full list is kept, and why the gates still accept a selected run:
 - `select` copies claims.jsonl, byte for byte, to claims-all.jsonl (once), then rewrites claims.jsonl with the selected
@@ -46,6 +50,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jsonlimit as JL  # noqa: E402
+import lister  # noqa: E402
+import locate  # noqa: E402
 import session as S  # noqa: E402
 from lister import not_a_fact  # noqa: E402
 
@@ -395,9 +401,17 @@ def select(run_arg, max_n, importance):
     if sorted(r[0] for r in rows) != sorted(i["id"] for i in ranking) or len({i["id"] for i in ranking}) != len(ranking):
         raise S.Refusal("RANKING_INVALID", "ranking.json doesn't rank exactly the listed claims")
     floor = LABELS.index(importance)
+    # a claim whose text is one of the asker's pinned spans is always selected, first, in rank order, whatever its label
+    # and whatever --max says: they named those exact words (lister.pinned_spans; list accept lists each one). --max cuts
+    # only the claims after them, so --max at the number of pins checks only the pins, and a smaller --max drops none.
+    pins = {locate.norm_claim(s) for s in lister.pinned_spans(questions_of(run))}
+    text_of = {cid: row["claim"] for cid, _line, row in rows}
+    pinned = [i for i in ranking if pins and locate.norm_claim(text_of[i["id"]]) in pins]
+    pinned_ids = {i["id"] for i in pinned}
     # a claim that answers one of the asker's questions is kept whatever its label: they asked for it
-    eligible = [i for i in ranking if i.get("answers") or LABELS.index(i["importance"]) <= floor]
-    chosen = eligible[:max_n]
+    eligible = [i for i in ranking if i["id"] not in pinned_ids and (i.get("answers")
+                                                                     or LABELS.index(i["importance"]) <= floor)]
+    chosen = pinned + eligible[:max(0, max_n - len(pinned))]
     if not chosen:
         counts = {label: sum(1 for i in ranking if i["importance"] == label) for label in LABELS}
         raise S.Refusal("NOTHING_SELECTED", f"no claim is labelled {importance} or higher (high {counts['high']}, "
