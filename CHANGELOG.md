@@ -2,6 +2,18 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **"I'll check if the cache was cold and `npm test` passed." is not a claim.** A question the writer plans to answer
+  ("I'll check if …", "We need to verify whether …") or would like answered ("I'd like to know if …", "I wonder
+  whether …", "I'm not sure if …") is open, like one the reader is asked to answer, and so is "double check" spelled
+  with a space. It also holds after a lead clause and a comma ("When CI is done, I'll check if …"), and for a plan
+  with any subject ("The reviewer needs to confirm whether …"). The question ends at a word that states a given fact
+  or a contrast: "I wonder if the cache mattered because `npm test` passed twice." and "I want to know if it is stable
+  yet `npm test` passed twice." are checked. "Yet" as an adverb stays inside the question ("Let me know if CI is done
+  yet and `npm test` passed." claims nothing; "Tell me whether the build has finished yet and the tests passed." was
+  a claim before).
+
 ## v0.6.26 (11 Dec 2026)
 
 The end-of-turn claim check misreads fewer sentences: an adverb before "passed", a pass under a condition or inside a
