@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A lead phrase is no longer read as naming part of the tests.** "With the fix the tests pass." and "After the
+  refactor the tests are all passing." were held back as about some of the tests ("fix the" read as an adjective). Only
+  the words after the last determiner before "tests" name a part now; "the auth tests" still does.
+
 - **"Still" no longer hides a pass claim from the Stop check.** "All tests still pass." and '"All tests pass." on main
   still holds up.' asserted a pass that nothing checked. "still" now holds a pass back only before words that say it is
   not there yet ("still need to pass", "still waiting for the tests"), as "The tests still need to pass." is.

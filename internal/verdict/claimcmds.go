@@ -201,8 +201,8 @@ var failGeneric = map[string]bool{"new": true, "old": true, "added": true, "fail
 // "the tests for the parser" -> parser); nil when it names none.
 func failParts(s string) []string {
 	var parts []string
-	for _, m := range reScopeAdj.FindAllStringSubmatch(s, -1) {
-		for _, w := range strings.Fields(strings.ToLower(m[1])) {
+	for _, words := range scopeAdjWords(s) {
+		for _, w := range words {
 			if !wholeSuiteWords[w] && !failGeneric[w] {
 				parts = append(parts, w)
 			}

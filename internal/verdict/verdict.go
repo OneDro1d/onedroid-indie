@@ -1936,7 +1936,9 @@ func limitTail(s, shown, passS string) string {
 // the case", "still true"), and a trailing ", still." Anywhere else "still" stays a negation, so a word after it that
 // is not known ("still being fixed until all tests pass", "still hoping all tests pass") keeps the sentence silent.
 var (
-	reStillInPass   = regexp.MustCompile(`(?i)\b(tests?|suite)\s+((?:are|is)\s+)?((?:all|now)\s+)?still\s+((?:all|now)\s+)?(pass(?:es|ed|ing)?|green)\b`)
+	reStillInPass = regexp.MustCompile(`(?i)\b(tests?|suite)\s+((?:are|is)\s+)?((?:all|now)\s+)?still\s+((?:all|now)\s+)?(pass(?:es|ed|ing)?|green|succeed(?:s|ed)?)\b`)
+	// "Still, all tests pass.": a leading "Still," means "nevertheless"
+	reStillLead     = regexp.MustCompile(`(?i)^\s*still\s*,`)
 	reStillAffirm   = regexp.MustCompile(`(?i)\bstill\s+(holds?(?:\s+up)?|the\s+case|true|correct|right|accurate|valid)\b`)
 	reStillTrailing = regexp.MustCompile(`(?i),\s*still\s*[.!]?\s*$`)
 )
@@ -1945,6 +1947,7 @@ var (
 func stillExempt(s string) string {
 	s = reStillInPass.ReplaceAllString(s, "$1 $2$3$4$5")
 	s = reStillAffirm.ReplaceAllString(s, "$1")
+	s = reStillLead.ReplaceAllString(s, "")
 	return reStillTrailing.ReplaceAllString(s, ".")
 }
 
@@ -2009,12 +2012,34 @@ func scopedTests(s string) bool {
 	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) {
 		return true
 	}
-	for _, m := range reScopeAdj.FindAllStringSubmatch(s, -1) {
-		for _, w := range strings.Fields(strings.ToLower(m[1])) {
+	for _, words := range scopeAdjWords(s) {
+		for _, w := range words {
 			if !wholeSuiteWords[w] {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// scopeDeterminers: words that start a noun phrase of their own.
+var scopeDeterminers = map[string]bool{"the": true, "a": true, "an": true, "this": true, "that": true, "these": true,
+	"those": true, "my": true, "our": true, "your": true, "their": true, "its": true, "his": true, "her": true}
+
+// scopeAdjWords: the words between a determiner and "test(s)" for each reScopeAdj match, lower-cased. A match that runs
+// over a second determiner ("After the refactor the tests": "refactor the") keeps only the words after the last one,
+// which belong to the tests' own noun phrase: none there, so "the tests" names the whole suite.
+func scopeAdjWords(s string) [][]string {
+	var out [][]string
+	for _, m := range reScopeAdj.FindAllStringSubmatch(s, -1) {
+		words := strings.Fields(strings.ToLower(m[1]))
+		for i := len(words) - 1; i >= 0; i-- {
+			if scopeDeterminers[words[i]] {
+				words = words[i+1:]
+				break
+			}
+		}
+		out = append(out, words)
+	}
+	return out
 }

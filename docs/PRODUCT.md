@@ -708,9 +708,9 @@ and tests are under each point.
 - **"Still" does not take a pass claim away (11 Dec).** "still" was in the negation list for "the tests pass", so "All
   tests still pass.", "All tests pass is still the case." and '"All tests pass." on main still holds up.' claimed a
   pass that nothing checked. "still" stays a negation everywhere except where it is part of the pass claim: inside the
-  pass phrase ("tests still pass", "the test suite still passes", "are still (all) passing"), before an affirming
-  complement ("still holds (up)", "is still the case", "still true/correct/right/accurate/valid") and a trailing ",
-  still." (`stillExempt`, `reNegTests`, `reTestsPass`). A word after "still" that is not one of those keeps the
+  pass phrase ("tests still pass", "the test suite still passes", "are still (all) passing", "tests still succeed"),
+  before an affirming complement ("still holds (up)", "is still the case", "still true/correct/right/accurate/valid"),
+  a trailing ", still." and a leading "Still," ("nevertheless": "Still, all tests pass.") (`stillExempt`, `reNegTests`, `reTestsPass`). A word after "still" that is not one of those keeps the
   sentence silent: "The tests still need to pass.", "The tests are still being fixed until all tests pass." and
   "Still hoping all tests pass after the rebase." are no pass claim. Tests:
   `TestStillDoesNotTakeAPassClaimAway` (`internal/verdict/stillpass_test.go`).
@@ -753,9 +753,15 @@ and tests are under each point.
   ("all tests", "every test", "the whole suite") is never narrowed (`reAllTests`). A run narrowed by its selection and by something else
   (`-skip`, `-run`) is then held back only for that something else, which the evidence names (`selectionSplit`,
   `internal/verdict/selection.go:177`; `internal/verdict/claimcmds.go:110`).
+- **A lead phrase is not an adjective of the tests (11 Dec).** "With the fix the tests pass." was read as about some
+  of the tests: the words between a determiner and "tests" were "fix the". Only the words after the last determiner
+  in that span count ("After the refactor the tests" names no part; "After the refactor the auth tests" names
+  "auth"), for the pass check and for the part a failure names (`scopeAdjWords`). "The auth tests pass." and "The new
+  cli tests pass." stay about a part. A leading "After …" is still read as an earlier state, as before. Tests:
+  `TestALeadPhraseIsNotAScopeAdjective` (`internal/verdict/scopedet_test.go`).
 - **A folder in backticks is not a command.** "My run covered only `./internal/cli/`" named an argument, and was 🔴 as
   "no Bash command that runs ./internal/cli/ ran". A lone path ending in "/" is not read as a command
-  (`looksLikeCommand`, `internal/verdict/verdict.go:1953`). Tests for all three: `TestAFailureOnOtherCodeIsCheckedAgainstTheRunThatFailed`,
+  (`looksLikeCommand`, `internal/verdict/verdict.go:1956`). Tests for all three: `TestAFailureOnOtherCodeIsCheckedAgainstTheRunThatFailed`,
   `TestAFailureOnOtherCodeMustBeOfThePartTheSentenceNames`, `TestASentenceThatNamesTheRunsPartIsNotHeldBackForIt`,
   `TestALimitInAnotherClauseDoesNotNarrowThePassClaim`, `TestAFolderInBackticksIsNotACommand`
   (`internal/verdict/prosescope_test.go`).
