@@ -177,6 +177,7 @@ func withoutRequests(s string) (rest string, ok bool) {
 	add(sep, t[pos:], t[pos:])
 	var out strings.Builder
 	dropping, promise := false, false
+	lastIdx := -1 // the index of the last part written to out
 	for i, p := range parts {
 		prev := ""
 		if i > 0 {
@@ -194,8 +195,20 @@ func withoutRequests(s string) (rest string, ok bool) {
 		if isRequestClause(p.text) {
 			ok, dropping = true, true
 			promise = rePromise.MatchString(p.text)
+			// "When `npm test` passes, I'll open the PR.": a time clause in the present just before the request or the
+			// promise, after a comma, is its condition and is taken out with it (round 19). A past one ("When `npm
+			// test` passed, I'll push.") reports, and stays.
+			// The clause is read from the last comma, semicolon or colon kept: "As soon as" is cut at its "as" words.
+			if kept := out.String(); lastIdx == i-1 && strings.TrimSpace(p.sep) == "," {
+				cut := strings.LastIndexAny(kept, ",;:")
+				if seg := kept[cut+1:]; reTimeClause.MatchString(seg) && !rePastReport.MatchString(seg) {
+					out.Reset()
+					out.WriteString(kept[:max(cut, 0)])
+				}
+			}
 			continue
 		}
+		lastIdx = i
 		if out.Len() > 0 {
 			out.WriteString(p.sep)
 		}
@@ -206,3 +219,21 @@ func withoutRequests(s string) (rest string, ok bool) {
 	}
 	return out.String(), true
 }
+
+// The time clause of a plan (round 19): a word of time followed directly by the pass's subject and its verb, "When
+// `npm test` passes", "As soon as the updated suite passes". The word of time must govern the pass: one that opens a
+// phrase ("Once again `npm test` passes", "After rebasing …") or another clause ("When I reran it the tests pass")
+// does not, and the pass reports (round 19b, trilix on 88c9d0a). The subject is a cited command, "it", "they",
+// "everything", or tests, the suite, the build, CI or the checks, bare ("When tests pass") or after a determiner and
+// at most one word ("When all the unit tests pass"). A word with no determiner before it is not taken for an
+// adjective: in "Once again tests pass" it opens a phrase (round 19c, trilix on 2428db4).
+const (
+	timeWordSrc = `(?:when|whenever|once|as\s+soon\s+as|after|until|till|before)`
+	passSubjSrc = "(?:`[^`]+`|it|they|everything|(?:(?:the|all|all\\s+the|our|my|your)\\s+(?:[a-z][\\w-]*\\s+)?)?(?:tests?|suite|build|ci|checks?))"
+)
+
+// reTimeClause: a part that is such a time clause, before a request or a promise.
+var reTimeClause = regexp.MustCompile(`(?i)^\s*` + timeWordSrc + `\s+` + passSubjSrc + `\s+(?:pass(?:es)?|succeeds?)\b`)
+
+// reTimeLead: the words before a pass, in its part of the clause, that are the opening of such a time clause.
+var reTimeLead = regexp.MustCompile(`(?i)^\s*` + timeWordSrc + `\s+` + passSubjSrc + `\s*$`)

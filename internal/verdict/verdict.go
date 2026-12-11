@@ -1697,7 +1697,7 @@ func passClaimed(s string) bool {
 		if i := strings.LastIndexAny(lead, ",;:("); i >= 0 {
 			lead = lead[i+1:]
 		}
-		if !underCondition(lead) {
+		if !underCondition(lead) && !plannedAfterPass(lead, s[m[0]:m[1]], s[m[1]:]) {
 			return true
 		}
 	}
@@ -2075,4 +2075,19 @@ func scopeAdjWords(s string) [][]string {
 		out = append(out, words)
 	}
 	return out
+}
+
+var (
+	// rePresentPass: a pass verb in the present tense; a past one ("passed") reports.
+	rePresentPass = regexp.MustCompile(`(?i)^(?:pass(?:es)?|succeeds?)$`)
+	// rePlanMain: a main clause that starts with a plan or a would-be, right after the time clause's comma: "I'll", "we
+	// will", "I'd", "we're going to".
+	rePlanMain = regexp.MustCompile(`(?i)^[^,;:.!?]*,\s*(?:i|we)(?:'ll|'d|\s+will|\s+would|\s+shall|'m\s+going\s+to|'re\s+going\s+to|\s+am\s+going\s+to|\s+are\s+going\s+to)\b`)
+)
+
+// plannedAfterPass: a present-tense pass under a word of time whose main clause, after the comma, is a plan ("When
+// `npm test` passes, I'll open the PR.") says what will follow, not that it passed (round 19; "if" is round 18). A past
+// pass ("When `npm test` passed, I opened the PR.") reports.
+func plannedAfterPass(lead, verb, rest string) bool {
+	return reTimeLead.MatchString(lead) && rePresentPass.MatchString(verb) && rePlanMain.MatchString(rest)
 }
