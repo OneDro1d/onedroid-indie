@@ -30,6 +30,15 @@ func TestAPassUnderIfIsNoClaim(t *testing.T) {
 		"If ever `npm test` passed, I'd be surprised.",
 		"If the cache was cold and `npm test` passed, merge it.",
 		"If the cache was stale I cleared it and then the tests passed.",
+		// round 18d (trilix on b4b9560): a request to the reader keeps its whole question, "and" included
+		"Let me know if the cache was cold and `npm test` passed.",
+		"Let us know whether the cache was cold and the tests passed.",
+		"Can you check if the cache was cold and `npm test` passed?",
+		"Could someone confirm whether CI finished and `npm test` passed?",
+		"Please confirm whether the cache was cold and `npm test` passed.",
+		"Please let me know if the build was slow and the tests passed.",
+		"Check if the cache was cold and `npm test` passed.",
+		"Tell me if the cache was cold and `npm test` passed.",
 	} {
 		for _, rec := range []struct {
 			exit int
@@ -58,6 +67,23 @@ func TestAPassUnderIfIsNoClaim(t *testing.T) {
 		"I checked if the cache was stale and finally `npm test` passed.",
 		"I asked whether CI was done, and `npm test` passed.",
 		"In case you missed it `npm test` passed.",
+		// round 18d (trilix on b4b9560): an indirect question also ends at a subordinating word, and "in case
+		// <someone> missed it" is read by its shape, whoever the someone is
+		"I asked if it was done once `npm test` passed.",
+		"I asked whether it mattered because `npm test` passed.",
+		"I checked if the cache was warm since `npm test` passed.",
+		"I wondered whether it was flaky after `npm test` passed.",
+		"I asked if CI was green when `npm test` passed.",
+		"I checked whether the lock was held while `npm test` passed.",
+		"I asked if it was ready although `npm test` passed.",
+		"I asked whether it was needed now that `npm test` passed.",
+		"In case the team missed it `npm test` passed.",
+		"In case everyone missed it `npm test` passed.",
+		"In case folks were wondering `npm test` passed.",
+		"In case any of you wondered `npm test` passed.",
+		"In case someone is curious `npm test` passed.",
+		"In case people missed that `npm test` passed.",
+		"In case anybody cares `npm test` passed.",
 	} {
 		got := false
 		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {

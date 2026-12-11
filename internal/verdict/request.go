@@ -124,6 +124,11 @@ func splitAndReport(text string) (at [][2]int) {
 
 var reAndOnly = regexp.MustCompile(`(?i)^\s*(?:and|&)\s+`)
 
+// reRequestQuestion: a request whose object is a question ("Please confirm whether …", "Tell me if …", "Check if …"):
+// everything up to the clause's end is the question, so an "and" inside it starts no report ("Tell me if the cache
+// was cold and `npm test` passed." says nothing ran; round 18d, trilix on #177).
+var reRequestQuestion = regexp.MustCompile(`(?i)^\s*(?:(?:and|then|also|please|just|now|first)\s+)*(?:check|double-?check|confirm|verify|ask|see|find\s+out|look|tell\s+(?:me|us)|let\s+(?:me|us)\s+know)\s+(?:if|whether)\b`)
+
 // withoutRequests takes the request and promise clauses out of a sentence. ok: some clause was taken out; rest: what
 // is left, read as usual.
 func withoutRequests(s string) (rest string, ok bool) {
@@ -133,9 +138,17 @@ func withoutRequests(s string) (rest string, ok bool) {
 		report    bool // starts at an "and" that starts a report (splitAndReport)
 	}
 	var parts []part
+	inQuestion := reRequestQuestion.MatchString(t)
 	add := func(sep, text string) {
 		pos, report := 0, false
-		for _, a := range splitAndReport(text) {
+		cuts := splitAndReport(text)
+		if inQuestion && sep != "" && (strings.TrimSpace(sep) == "," || reStrongSep.MatchString(sep)) {
+			inQuestion = false // the question ends at a comma or a strong break
+		}
+		if inQuestion {
+			cuts = nil // the question is the reader's to answer, "and" included (round 18d)
+		}
+		for _, a := range cuts {
 			if a[0] == 0 {
 				report = true // the part itself opens with the "and" ("…, and `npm test` passed")
 				continue
