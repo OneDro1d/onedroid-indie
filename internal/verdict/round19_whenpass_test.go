@@ -27,6 +27,11 @@ func TestAPresentPassUnderWhenWithAPlanIsNoClaim(t *testing.T) {
 		"As soon as `npm test` passes, I'll tag v1.",
 		"Once `npm test` passes again, I'll open the PR.",
 		"When the updated suite passes, I'll open the PR.",
+		// round 19c: a bare noun, or a determiner and one word before it
+		"When tests pass, I'll merge.",
+		"Once CI passes, I'll merge.",
+		"When the integration tests pass, I'll merge.",
+		"When all the unit tests pass, I'll merge.",
 	} {
 		for _, rec := range []struct {
 			exit int
@@ -53,6 +58,9 @@ func TestAPresentPassUnderWhenWithAPlanIsNoClaim(t *testing.T) {
 		"After rebasing `npm test` passes, I'll merge.",
 		"When I reran it the tests pass, I'll merge.",
 		"When I reran it, the tests pass, I'll merge.",
+		// round 19c (trilix on 2428db4): the one free word before the noun comes only after a determiner
+		"Once again tests pass, I'll merge.",
+		"After rebasing tests pass, I'll merge.",
 	} {
 		got := false
 		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {

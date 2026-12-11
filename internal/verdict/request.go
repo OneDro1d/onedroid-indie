@@ -224,10 +224,12 @@ func withoutRequests(s string) (rest string, ok bool) {
 // `npm test` passes", "As soon as the updated suite passes". The word of time must govern the pass: one that opens a
 // phrase ("Once again `npm test` passes", "After rebasing …") or another clause ("When I reran it the tests pass")
 // does not, and the pass reports (round 19b, trilix on 88c9d0a). The subject is a cited command, "it", "they",
-// "everything", or tests, the suite, the build, CI or the checks with at most one word before them.
+// "everything", or tests, the suite, the build, CI or the checks, bare ("When tests pass") or after a determiner and
+// at most one word ("When all the unit tests pass"). A word with no determiner before it is not taken for an
+// adjective: in "Once again tests pass" it opens a phrase (round 19c, trilix on 2428db4).
 const (
 	timeWordSrc = `(?:when|whenever|once|as\s+soon\s+as|after|until|till|before)`
-	passSubjSrc = "(?:`[^`]+`|it|they|everything|(?:(?:the|all|all\\s+the|our|my|your)\\s+)?(?:[a-z][\\w-]*\\s+)?(?:tests?|suite|build|ci|checks?))"
+	passSubjSrc = "(?:`[^`]+`|it|they|everything|(?:(?:the|all|all\\s+the|our|my|your)\\s+(?:[a-z][\\w-]*\\s+)?)?(?:tests?|suite|build|ci|checks?))"
 )
 
 // reTimeClause: a part that is such a time clause, before a request or a promise.
