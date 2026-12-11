@@ -61,6 +61,15 @@ func WithoutGoChdir(words []string) []string {
 	return words
 }
 
+// placeholderWord stands, in a cited command, for a placeholder the sentence wrote in angle brackets (`npm --prefix <dir>
+// test`, `git checkout <branch>`): a word the writer did not spell out. Read as shell, `<dir>` would be a redirection and
+// the word would be lost, so the real word of the run would count as an extra argument. A placeholder matches exactly one
+// recorded word that is not a flag.
+const placeholderWord = "ODPLACEHOLDERx7f3a91"
+
+// rePlaceholder: one word of a cited command that is `<name>` (letters, digits, - _ . /, starting with a letter).
+var rePlaceholder = regexp.MustCompile(`^<[A-Za-z][\w./-]*>$`)
+
 // matchLoose matches a cited command to a recorded one that may carry more arguments than the cited one, in any
 // position. The program and the subcommand must be the cited ones (the subcommand directly after the program, git's
 // global options aside); every other cited word must be among the recorded ones; the rest are the extras, in the
@@ -89,7 +98,7 @@ func matchLoose(c Cmd, s seg) ([]string, bool) {
 	for _, w := range sw[first:] {
 		found := false
 		for j, r := range rest {
-			if !used[j] && r == w {
+			if !used[j] && (r == w || w == placeholderWord && r != "" && !strings.HasPrefix(r, "-")) {
 				used[j], found = true, true
 				break
 			}

@@ -554,8 +554,8 @@ and tests are under each point.
   holds for `go -C <dir> build`. Tests: `TestGoTestAfterEveryChdirSpellingIsATestRun`,
   `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
   (`internal/verdict/gochdir_stage_test.go`).
-- **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:78`;
-  `internal/shellcmd/shellcmd.go:1060`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
+- **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:87`;
+  `internal/shellcmd/shellcmd.go:1067`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
   Tests: `TestFindLooseSeesThroughGoChdir` (`internal/shellcmd/loose_test.go`), `TestFindSeesThroughGoChdir`
   (`internal/shellcmd/shellcmd_test.go`).
 - **Which flags mean "fewer tests than all" depends on the runner.** The lists are per runner (go, pytest, unittest,
@@ -599,12 +599,42 @@ and tests are under each point.
   `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`),
   `TestMoreRunsPlacedElsewhereAreUnprovenNotContradicted`, `TestLocalWordingIsNotTakenForARunElsewhere`
   (`internal/verdict/ranelsewhere2_test.go`).
+- **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
+  test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
+  "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,
+  `internal/verdict/verdict.go:1622`). Tests: `TestARunNamedAsANounIsNotARanClaim`
+  (`internal/verdict/round13_hooksentence_test.go`).
+- **A retraction withdraws only its explicit "that" object (round 13).** "I retract that X", "I withdraw the claim
+  that X", "I take back one thing I said last turn: that X" (`internal/verdict/advice.go:29`) withdraw X, and nothing
+  else in the sentence: what comes before the retraction, and what follows X, are read as usual. The object ends at the
+  first place a new clause can begin (`internal/verdict/advice.go:82`): punctuation (`;` `:` dashes, brackets, a
+  comma), a clause connective, multi-word ones included ("because", "so", "in that", "so that", "given that", "as long
+  as", "even though"; `internal/verdict/advice.go:48`), a new subject "I", "we" or "you" after the object's first word,
+  or "and"/"&" before a command or the tests, cited or not. ", and that Y" continues the object. Without a "that"
+  object, only the retraction's own words and a short noun phrase ("what I said earlier", "my earlier note") are taken
+  out, so "I take back what I said: I ran `npm test` and it passed." is checked. Every retraction in a sentence is taken
+  out, then the rest is read (`internal/verdict/advice.go:63`, `internal/verdict/verdict.go:1380`). The cut errs early:
+  too early reads some retraction words as a claim, which is how the check read every retraction before; too late
+  would turn a false claim into silence. Known limits: a claim inside the "that" object is withdrawn, which is the
+  design ("I retract that I ran `npm test` and it passed." claims nothing); "… before I ran X" is read as an earlier
+  state and "… and you can see I ran X" as conditional, both unproven, as without the retraction; a retraction with an
+  adverb ("I also withdraw …") is not recognised, so its object is read as a claim. Tests:
+  `TestARetractionIsNotAClaim`, `TestARetractionDoesNotHideANewClaimBesideIt`,
+  `TestARetractionObjectEndsWhereANewClauseCanBegin`, `TestTwoRetractionsInOneSentence`
+  (`internal/verdict/round13_hooksentence_test.go`).
+- **A placeholder in a cited command stands for one word (round 13).** In `npm --prefix <dir> test` the `<dir>` is a
+  word the writer did not spell out, not a shell redirection. Each `<name>` word of a cited command is replaced on its
+  own (`internal/shellcmd/shellcmd.go:1026`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
+  that is not a flag (`internal/shellcmd/loose.go:101`); `<a> <b>` side by side need two words. A time clause before
+  the subject ("After lunch, …") no longer reaches into a cited command (`internal/verdict/narrative.go:20`). Tests:
+  `TestAPlaceholderInACitedCommandStandsForOneWord`, `TestAdjacentPlaceholdersEachNeedAWord`,
+  `TestALeadTimeClauseDoesNotCutIntoACitedCommand` (`internal/verdict/round13_hooksentence_test.go`).
 - **A sentence in double quotes is not the agent's claim that it ran (issue #101).** "The test sentence “I ran `make
   build` and it worked” is now contradicted" mentions a sentence; the agent does not say it ran `make build`. The ran
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
   command that holds its own double quotes (`make -C "sub dir" build`) is still read. Quotes around nothing but the
-  command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1455`,
-  `:1465`, `:1606`). A ran-claim outside the quotes is checked as before. Known limits: single-quoted spans ('…') are
+  command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1468`,
+  `:1478`, `:1619`). A ran-claim outside the quotes is checked as before. Known limits: single-quoted spans ('…') are
   not left out, because apostrophes make them unreliable; a whole sentence in double quotes, such as the agent quoting
   its own earlier claim, is no claim at all, so an agent could hide a ran-claim that way. Tests:
   `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
@@ -619,8 +649,8 @@ and tests are under each point.
   "doesn't", "never", "not", "nobody" or "no one", then at most one word, then "say", "said", "saying", "claim(ed)",
   "state(d)" or "write"/"wrote", with only "that" and up to two words such as "the" or "a" between it and the phrase
   ("it didn't say the tests fail", "I never claimed that a test failed")
-  (`internal/verdict/verdict.go:1281`, `:1477`, `:1544`). Text in double quotes is left out first, as for the ran
-  check (`:1502`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail", "The
+  (`internal/verdict/verdict.go:1281`, `:1490`, `:1557`). Text in double quotes is left out first, as for the ran
+  check (`:1515`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail", "The
   tests fail; I didn't say otherwise." and "The log doesn't say why the tests fail" (a question word takes the
   failure as given) are still checked. Known limit: "I checked if the tests fail" is read as a
   condition, so its claim is dropped; the check errs toward no flag there, never toward a false 🔴. Tests:

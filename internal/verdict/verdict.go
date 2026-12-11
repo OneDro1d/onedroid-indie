@@ -1374,6 +1374,19 @@ func claims(text string, v Verdict, red Redact) []Claim {
 			continue // a question asserts nothing
 		}
 		shown := cutLine(s, 240) // the text was redacted whole above
+		// "I retract that X": X is withdrawn, not claimed. Only that explicit object is taken out (advice.go
+		// withoutRetraction); the rest of the sentence, before or after it, is read as usual, and the retraction's own
+		// words ("what I said earlier") are not read as part of it. A sentence that only retracts claims nothing.
+		if rest, ok := withoutRetraction(withoutWordQuotes(s)); ok {
+			for ok {
+				rest, ok = withoutRetraction(rest)
+			}
+			if emptyOfWords(rest) {
+				prevTests = mentionsTests(s)
+				continue
+			}
+			s = strings.TrimSpace(rest)
+		}
 		if why := conservativeWhy(s); why != "" {
 			// a story, several outcomes or a loose quantity: set aside whole, every claim unproven (shapes.go)
 			prevTests = mentionsTests(s)
@@ -1604,7 +1617,9 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	// ran-claim is read from own, the clause without its double-quoted spans (#101).
 	outcome := clauseOutcome(plain) || laterOutcome
 	own := withoutWordQuotes(s)
-	if reRanWord.MatchString(own) || (outcome && hasCommandSpan(own)) {
+	// "counts `X` as a test run": a run named as a noun is not a sentence saying X ran (backticked spans are kept as they
+	// are: only the prose outside them is read for the word)
+	if reRanWord.MatchString(reRunNoun.ReplaceAllString(reBacktick.ReplaceAllString(own, "``"), " ")) || (outcome && hasCommandSpan(own)) {
 		if isInstruction(own) {
 			return out // "Run `npm test` to verify.": advice to the reader, not a claim that it ran
 		}
