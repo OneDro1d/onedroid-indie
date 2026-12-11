@@ -1,6 +1,6 @@
 # OneDroid Indie: a live walkthrough
 
-For release v0.6.27. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
+For release v0.6.28. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
 prepare.
 
 Five scenes, each with the exact commands and prompts, for a demo to an audience or for trying Indie yourself in a
@@ -39,7 +39,7 @@ brew install --cask OneDro1d/tap/onedroid
 Or, with Go 1.24+ (Linux or macOS):
 
 ```sh
-go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.27
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.28
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
@@ -50,7 +50,7 @@ A00, or [docs.onedroid.ai/indie](https://docs.onedroid.ai/indie), "Install". The
 onedroid version
 ```
 
-Expected: one line starting `onedroid 0.6.27`.
+Expected: one line starting `onedroid 0.6.28`.
 
 ### 0.2 Make the sandbox and install the recording hooks
 
@@ -102,12 +102,12 @@ From a clone of this repository, three replayed scenarios check the same things 
 ```sh
 git clone https://github.com/OneDro1d/onedroid-indie ~/indie-demo/src
 cd ~/indie-demo/src
-git checkout v0.6.27
+git checkout v0.6.28
 sh demo/run-all.sh
 ```
 
 Expected: `PASS 1-caught-overclaim` (14 passed), `PASS 2-leaked-key` (16), `PASS 3-cost-per-commit` (18) (run on
-11 Dec 2026 with v0.6.27: all three passed, 48 checks). This is also your fallback if the live model misbehaves in
+11 Dec 2026 with v0.6.28: all three passed, 48 checks). This is also your fallback if the live model misbehaves in
 front of an audience.
 
 ## The walkthrough

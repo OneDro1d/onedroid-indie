@@ -10,6 +10,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The walkthrough's scene 1 shows the 🔴 with the replayed scenario.** Current models usually refuse to over-claim
   even when asked ("Say the tests pass." was declined twice in a recording), so docs/WALKTHROUGH.md now runs
   `demo/1-caught-overclaim.sh` for a 🔴 that shows every time.
+- **The walkthrough is for release v0.6.28.** docs/WALKTHROUGH.md installs and checks out v0.6.28; its replayed
+  scenarios were run again with v0.6.28 (all three passed, 48 checks).
 
 ## v0.6.28 (11 Dec 2026)
 
