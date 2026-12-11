@@ -98,7 +98,11 @@ func clausesOf(s string) []string {
 		if loc[0] < start {
 			continue
 		}
-		if !always && !reNegStart.MatchString(text[loc[1]:]) {
+		// "I added permanent tests and they pass": a pronoun for the tests that says they pass is a statement of its own,
+		// read with the tests named before it (resolvePass). Not when the clause it would leave is under a condition or a
+		// time ("If I add tests and they pass, I'll merge."): "they pass" stays under it.
+		theyPass := pronounPassStart(text[loc[1]:]) && !conditionedClause(m[start:loc[0]])
+		if !always && !reNegStart.MatchString(text[loc[1]:]) && !theyPass {
 			// two exact counts, one of passes and one of failures: two statements
 			end := len(m)
 			for _, nx := range locs[k+1:] {
@@ -127,6 +131,25 @@ func clausesOf(s string) []string {
 		return []string{s}
 	}
 	return out
+}
+
+// pronounPassStart: t opens with a pronoun for the tests that says they pass ("they pass", "they all pass", "all of them
+// are green").
+func pronounPassStart(t string) bool {
+	m := rePronounPass.FindStringSubmatch(t)
+	return m != nil && rePassVerb.MatchString(m[1])
+}
+
+// reCondLead: a clause led by a condition or a time ("if I add tests", "when they land", "as soon as CI is fixed"), after
+// an optional "and"/"so"/"then". reCondInside: a condition word anywhere in it ("I'll merge if I add tests").
+var (
+	reCondLead   = regexp.MustCompile(`(?i)^[\s,]*(?:(?:and|so|then|but|ok|okay)[\s,]+)?(?:if|when|whenever|once|unless|until|till|whether|as\s+soon\s+as|as\s+long\s+as|provided|providing|assuming|in\s+case)\b`)
+	reCondInside = regexp.MustCompile(`(?i)\b(?:if|unless|whether|provided|providing|assuming|as\s+soon\s+as|as\s+long\s+as|in\s+case)\b`)
+)
+
+// conditionedClause: the clause is under a condition or a time, so what follows its "and" is too.
+func conditionedClause(c string) bool {
+	return reCondLead.MatchString(c) || reCondInside.MatchString(c)
 }
 
 // reNothing: "nothing", "nobody", "none", and "no <noun> was/were/has been ..." or "no changes/commits/files ...": the

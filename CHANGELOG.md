@@ -12,6 +12,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   passive reporting phrase or an arrow before it ("is taken as", "->"), or words after it about it ('"…" is a
   fixture'). Any other quote is the writer's own claim and is checked, including a sentence that is only a quote (no
   claim at all before). A straight " after a digit (a 12" layout) is an inch mark only when no quote is open.
+- **"I added tests and they pass" is a claim that the tests pass.** It gave no claim at all: the sentence was cut into
+  clauses only at a ';', so "they" was never read as the tests. A ',' or "and" before "they pass" now cuts it too,
+  except under a condition or a time ("If I add tests and they pass, I'll merge." claims nothing).
 
 ## v0.6.25 (11 Dec 2026)
 
