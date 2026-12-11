@@ -34,6 +34,7 @@ var npmOptNotRunners = []string{
 	"npm --prefix web install",
 	"npm --help test",
 	"npm -h test",
+	"npm -v test",
 	"npm --version",
 	"yarn --cwd web build",
 }
