@@ -53,7 +53,9 @@ and a workflow runs them on every release. Then `onedroid version`.
 `sh demo/run-all.sh` runs three scenarios in throwaway folders: an agent that says the tests pass
 when they failed, a credential in a prompt and a tool call, and the token cost of two commits. Each
 check prints PASS or FAIL. No Claude Code login is needed and your own setup is not touched; see
-[demo/README.md](demo/README.md), which also shows how to try the same with a real session.
+[demo/README.md](demo/README.md), which also shows how to try the same with a real session. To show
+it to others in a real Claude Code session, scene by scene with the exact prompts:
+[docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
 
 ## Quick start: record your Claude Code sessions
 

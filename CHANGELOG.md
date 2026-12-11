@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A live walkthrough: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).** Five scenes in a real Claude Code session, with
+  the exact commands, prompts and what to say: an over-claim caught at the end of the turn, a leaked key refused, the
+  cost of a commit, the signed record, and the optional claim witness. It runs in a sandbox folder and leaves your
+  own setup alone; linked from the README and demo/README.md.
+
 ## v0.6.27 (11 Dec 2026)
 
 The end-of-turn claim check reads a question the writer plans to answer, or would like answered, as open, so a pass
