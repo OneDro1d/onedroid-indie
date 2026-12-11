@@ -833,9 +833,10 @@ and tests are under each point.
 - **A bare report with no command named is a claim (round 22).** "The suite passed." and "All the tests already pass."
   gave no claim: the suite was a subject only after "test", and "already" did not stand before the pass. Both now do
   (`internal/verdict/verdict.go:1258`), so the sentence is checked against the last test run. A suite with a word of
-  its own before it, other than "test" or a word of the whole suite ("the e2e suite", "our compliance suite"), is a
-  part of the tests, as "the auth tests" are (`internal/verdict/verdict.go:2021`, `internal/verdict/narrative.go:99`):
-  a failed run of the whole suite leaves it unproven, a passing one supports it. "It passes now." is read as the suite
+  its own after "the", "our" or another determiner, other than "test" or a word of the whole suite ("the e2e suite",
+  "our compliance suite"), is a part of the tests, as "the auth tests" are (`internal/verdict/verdict.go:2021`,
+  `internal/verdict/narrative.go:99`): a failed run of the whole suite leaves it unproven, a passing one supports it.
+  Known limit: with no determiner ("E2e suite passes now.") it is read as the whole suite, as "E2e tests pass now." is. "It passes now." is read as the suite
   passing when the whole suite is the last thing named before it, in the sentence before or earlier in the same one,
   and no single test is named there (`internal/verdict/verdict.go:1442`, `internal/verdict/narrative.go:61`,
   `internal/verdict/narrative.go:119`, `internal/verdict/narrative.go:65`); ", and it passes now" starts a clause of

@@ -6,8 +6,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **"The suite passed." and "All the tests already pass." are claims.** A report with no command named gave no claim
   when its subject was the suite without "test" before it, or when "already" stood before the pass; it is now checked
-  against the last test run. A suite with a word of its own ("the e2e suite", "our compliance suite") is a part of
-  the tests, as "the auth tests" are: a failed run of the whole suite leaves it unproven. "It passes now." is read as
+  against the last test run. A suite with a word of its own after "the", "our" or another determiner ("the e2e
+  suite", "our compliance suite") is a part of the tests, as "the auth tests" are: a failed run of the whole suite
+  leaves it unproven. With no determiner ("E2e suite passes now.") it is still read as the whole suite, as "E2e tests
+  pass now." is. "It passes now." is read as
   the suite passing when the whole suite is the last thing named before it and no single test is named there ("I
   reran the suite. It passes now.", "I reran the suite, and it passes now."); an "it" after a test ("The suite had one
   flaky test. It passes now."), after something else, after nothing, or with something after the verb ("it passes
