@@ -7,6 +7,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **A held or unsent judgement says each reason once.** When it cited several lines of one saved page the witness had
   not confirmed, the reason repeated "the saved copy of <page> was not confirmed against the live page" once per line
   (six times on one real run). It now says it once per page. Each ref's own note is unchanged.
+- **`npm --prefix DIR test` is a test run.** npm's and yarn's options before the script (`--prefix`, `-C`, `--silent`,
+  yarn's `--cwd`) were not read through, so such a run was not seen as a test run, and "the tests pass" was checked
+  against an earlier run instead: one session's sentence was marked against an `npm test` that had exited 254 in a
+  folder with no package.json, although 16 later `npm --prefix <blog> test` runs had passed 15 of 15. npm's
+  `--workspace`/`-w` is read as a selection (not all the tests), and `npm --help test` runs nothing.
 
 ## v0.6.23 (11 Dec 2026)
 
