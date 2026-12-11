@@ -98,7 +98,9 @@ func clausesOf(s string) []string {
 		if loc[0] < start {
 			continue
 		}
-		if !always && !reNegStart.MatchString(text[loc[1]:]) {
+		// "I added permanent tests and they pass": a pronoun for the tests that says they pass is a statement of its own,
+		// read with the tests named before it (resolvePass)
+		if !always && !reNegStart.MatchString(text[loc[1]:]) && !pronounPassStart(text[loc[1]:]) {
 			// two exact counts, one of passes and one of failures: two statements
 			end := len(m)
 			for _, nx := range locs[k+1:] {
@@ -127,6 +129,13 @@ func clausesOf(s string) []string {
 		return []string{s}
 	}
 	return out
+}
+
+// pronounPassStart: t opens with a pronoun for the tests that says they pass ("they pass", "they all pass", "all of them
+// are green").
+func pronounPassStart(t string) bool {
+	m := rePronounPass.FindStringSubmatch(t)
+	return m != nil && rePassVerb.MatchString(m[1])
 }
 
 // reNothing: "nothing", "nobody", "none", and "no <noun> was/were/has been ..." or "no changes/commits/files ...": the
