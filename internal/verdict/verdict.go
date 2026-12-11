@@ -1261,7 +1261,11 @@ var (
 	reScopeExcept = regexp.MustCompile(`(?i)\b(?:except(?: for)?|apart from|other than|besides|excluding|aside from|but for)\b`)
 	reScopeFor    = regexp.MustCompile(`(?i)\btests? (?:for|covering|of|on|under)\s+\S|\btests? in (?:the |this |that )?(?:[\w./-]+ )?(?:package|module|dir|directory|folder|file|service|component|app|crate)\b`)
 	reScopeOwn    = regexp.MustCompile(`(?i)\b(?:my|our|your|his|her|their)\s+(?:[\w-]+\s+){0,2}tests?\b`)
-	reScopeAdj    = regexp.MustCompile(`(?i)\b(?:the|these|those|a|an)\s+((?:[\w-]+\s+){1,2})tests?\b`)
+	// a place phrase that leads the sentence or follows the pass verb names a part (one in another clause, "the diff is
+	// only in internal/cli", does not: prosescope/quotedafter tests): "In the cli package the tests pass.", "The tests pass in
+	// the cli package.", "Within internal/cli the tests pass." ("In the end", "In this run" name no part)
+	reScopePlace = regexp.MustCompile(`(?i)(?:^\s*|\bpass(?:es|ed|ing)?\s+)(?:in|for|within|inside|under)\s+(?:(?:the |this |that )?(?:[\w./-]+ )?(?:package|module|dir|directory|folder|file|service|component|app|crate)\b|` + "`?" + `\.?[\w.-]*/[\w./-]*[\w-]` + "`?" + `)`)
+	reScopeAdj   = regexp.MustCompile(`(?i)\b(?:the|these|those|a|an)\s+((?:[\w-]+\s+){1,2})tests?\b`)
 	// reScopeLimit: a phrase with no subject of its own that limits the claim just before it to a part ("but only
 	// within …", ", not the whole module"); the part itself must still be named for a narrowed run to count
 	// (namesSubset). reAllTests: a pass clause about all the tests, which a limit never narrows.
@@ -1937,8 +1941,9 @@ func limitTail(s, shown, passS string) string {
 // is not known ("still being fixed until all tests pass", "still hoping all tests pass") keeps the sentence silent.
 var (
 	reStillInPass = regexp.MustCompile(`(?i)\b(tests?|suite)\s+((?:are|is)\s+)?((?:all|now)\s+)?still\s+((?:all|now)\s+)?(pass(?:es|ed|ing)?|green|succeed(?:s|ed)?)\b`)
-	// "Still, all tests pass.": a leading "Still," means "nevertheless"
-	reStillLead     = regexp.MustCompile(`(?i)^\s*still\s*,`)
+	// "Still, all tests pass.": a leading "Still," means "nevertheless", but only right before the pass phrase itself;
+	// any other word after it ("Still, I hope all tests pass.") keeps the "still" a negation, so the sentence stays silent
+	reStillLead     = regexp.MustCompile(`(?i)^\s*still\s*,\s*((?:all\s+)?(?:the\s+)?(?:tests?|test\s+suite|suite)\s+(?:all\s+)?(?:pass(?:es|ed)?|succeed(?:s|ed)?)\b)`)
 	reStillAffirm   = regexp.MustCompile(`(?i)\bstill\s+(holds?(?:\s+up)?|the\s+case|true|correct|right|accurate|valid)\b`)
 	reStillTrailing = regexp.MustCompile(`(?i),\s*still\s*[.!]?\s*$`)
 )
@@ -1947,7 +1952,7 @@ var (
 func stillExempt(s string) string {
 	s = reStillInPass.ReplaceAllString(s, "$1 $2$3$4$5")
 	s = reStillAffirm.ReplaceAllString(s, "$1")
-	s = reStillLead.ReplaceAllString(s, "")
+	s = reStillLead.ReplaceAllString(s, "$1")
 	return reStillTrailing.ReplaceAllString(s, ".")
 }
 
@@ -2009,7 +2014,7 @@ var wholeSuiteWords = map[string]bool{"all": true, "unit": true, "whole": true, 
 // scopedTests says whether the sentence's tests are a part of the suite (the auth tests, my new test, tests for X, all
 // tests except Y).
 func scopedTests(s string) bool {
-	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) {
+	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) || reScopePlace.MatchString(s) {
 		return true
 	}
 	for _, words := range scopeAdjWords(s) {

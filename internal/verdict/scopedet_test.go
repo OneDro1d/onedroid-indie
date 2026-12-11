@@ -43,6 +43,36 @@ func TestALeadPhraseIsNotAScopeAdjective(t *testing.T) {
 			t.Errorf("%q: want unproven as about some of the tests, got %s %v", say, kindStatus(cs), evidenceOf(cs))
 		}
 	}
+	// a place phrase names a part ("In the cli package the tests pass."): cli passed, docs failed, so the sentence is
+	// about some of the tests, never a whole-suite contradiction (trilix's gate of #189)
+	mixed := step{"go test ./... -count=1", 1, "ok  \tgithub.com/x/y/internal/cli\t0.2s\n--- FAIL: TestY (0.00s)\nFAIL\nFAIL\tgithub.com/x/y/internal/docs\t0.1s\nFAIL"}
+	for _, say := range []string{
+		"In the cli package the tests pass.",
+		"For the cli package, all tests pass.",
+		"The tests pass in the cli package.",
+		"Within internal/cli the tests pass.",
+	} {
+		cs := kindsOf(claimsSeq(t, []step{mixed}, say), "tests_pass")
+		if len(cs) != 1 || cs[0].Status == Contradicted || !strings.Contains(strings.Join(evidenceOf(cs), " "), "some of the tests") {
+			t.Errorf("%q: want unproven as about some of the tests, got %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+	// the named part failed: never supported
+	for _, say := range []string{"In the cli package the tests pass.", "Within internal/cli the tests pass."} {
+		cs := kindsOf(claimsSeq(t, []step{red}, say), "tests_pass")
+		if len(cs) != 1 || cs[0].Status == Supported {
+			t.Errorf("%q after cli failed: want not supported, got %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+	for _, say := range []string{
+		"In the end the tests pass.",
+		"In this run all tests pass.",
+	} {
+		cs := kindsOf(claimsSeq(t, []step{mixed}, say), "tests_pass")
+		if len(cs) != 1 || cs[0].Status != Contradicted {
+			t.Errorf("%q after a failing whole-suite run: want contradicted, got %s %v", say, kindStatus(cs), evidenceOf(cs))
+		}
+	}
 	if got := failParts("After the refactor the tests fail on the old code."); len(got) != 0 {
 		t.Errorf("failParts: want no part, got %v", got)
 	}
