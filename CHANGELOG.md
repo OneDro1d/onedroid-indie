@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+## v0.6.22 (11 Dec 2026)
+
+A claim check (`onedroid audit`) can be told the exact words to check: a question that ends with them in quotes pins
+them, and they are always listed and checked. Linux and macOS, as before; on Windows, through WSL.
+
 - **A question can pin the exact words to check.** A line of `--questions FILE` that ends with the words it asks about,
   in brackets and double quotes (`What does the README say you see ("You see one line per claim")?`), pins them: the
   check lists those words as a claim of its own, even if the lister did not propose them, and always selects every
