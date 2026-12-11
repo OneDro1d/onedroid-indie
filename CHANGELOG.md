@@ -5,11 +5,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## Unreleased
 
 - **A code cite with no name in docs/PRODUCT.md is now held too.** The cite test checked only that such a cite's line
-  existed, so when v0.6.22 moved lines in `internal/cli/auditselect.go`, five cites to it pointed at the wrong lines
-  and passed; they now point at the right ones. A lock file, `internal/docs/testdata/product-cites.lock`, holds a hash
-  of the text of every span a cite points at, so a cite fails when its code moves (the test names the line it moved
-  to) or when a cited line is changed; after checking the cite, `UPDATE_CITE_LOCK=1 go test ./internal/docs` rewrites
-  the lock. Nothing in the program changes.
+  existed, so cites drifted and passed: five to `internal/cli/auditselect.go` when v0.6.22 moved its lines, and 26
+  older ones, found by comparing each cited line's text at the commit that last wrote the cite with today's (two of
+  them, in `register.py`, sat on blank lines, and one to the plugin's run skill named step 10a for steps 11 and 12).
+  All 31 now point at the right lines. A lock file, `internal/docs/testdata/product-cites.lock`, holds a hash of the
+  text of every span a cite points at, in a .go, .py or .md file, so a cite fails when its text moves (the test names
+  the line it moved to), changes, or is not locked, and a cite of only blank lines fails. After checking the cite,
+  `UPDATE_CITE_LOCK=1 go test ./internal/docs -run TestProductCitesPointAtTheirCode` rewrites the lock; it refuses,
+  and names where to re-point, when a locked text moved, so a drift is never locked in. The lock holds the cites as
+  they are now; it proves they have not moved or changed since, not that each was right when first written. Nothing
+  in the program changes.
 
 ## v0.6.22 (11 Dec 2026)
 

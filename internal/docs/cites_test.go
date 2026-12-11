@@ -37,19 +37,103 @@ func spanHash(src []string, from, to int) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// windowsOf is every start line whose n lines hash to want.
+func windowsOf(src []string, n int, want string) []int {
+	var at []int
+	for start := 1; start+n-1 <= len(src); start++ {
+		if spanHash(src, start, start+n-1) == want {
+			at = append(at, start)
+		}
+	}
+	return at
+}
+
 // movedTo is where the text locked for a span of n lines now is: the one start line whose n lines hash to want, or 0
 // when no window or more than one does.
 func movedTo(src []string, n int, want string) int {
-	found := 0
-	for start := 1; start+n-1 <= len(src); start++ {
-		if spanHash(src, start, start+n-1) == want {
-			if found != 0 {
-				return 0
+	if at := windowsOf(src, n, want); len(at) == 1 {
+		return at[0]
+	}
+	return 0
+}
+
+// lockDiff is how the spans cited now differ from the lock: moved holds a span whose locked text now sits at exactly one
+// other line (the cite must be re-pointed there), changed one whose text is no longer anywhere as it was, missing one
+// the lock has no entry for, and stale a lock entry nothing cites.
+type lockDiff struct {
+	moved                   map[string]int
+	ambiguous               map[string][]int // the locked text now sits at several other lines: no one place to re-point to
+	changed, missing, stale []string
+}
+
+func compareLock(current, lock map[string]string, lines func(string) []string) lockDiff {
+	d := lockDiff{moved: map[string]int{}, ambiguous: map[string][]int{}}
+	keys := make([]string, 0, len(current))
+	for k := range current {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		want, ok := lock[key]
+		switch {
+		case !ok:
+			d.missing = append(d.missing, key)
+		case want != current[key]:
+			path, sp, _ := strings.Cut(key, ":")
+			from, to, _ := strings.Cut(sp, "-")
+			n := 1
+			if to != "" {
+				n = atoi(to) - atoi(from) + 1
 			}
-			found = start
+			switch at := windowsOf(lines(path), n, want); len(at) {
+			case 0:
+				d.changed = append(d.changed, key)
+			case 1:
+				d.moved[key] = at[0]
+			default:
+				d.ambiguous[key] = at
+			}
 		}
 	}
-	return found
+	for key := range lock {
+		if _, ok := current[key]; !ok {
+			d.stale = append(d.stale, key)
+		}
+	}
+	sort.Strings(d.stale)
+	return d
+}
+
+// rewriteCiteLock writes the lock for the spans cited now, unless a locked span's text moved: that cite points at the
+// wrong line now, and re-locking it would bless the drift, so it must be re-pointed first. Nothing is written then.
+// It returns the spans whose text changed in place (re-locked, for the log).
+func rewriteCiteLock(path string, current map[string]string, lines func(string) []string) ([]string, error) {
+	old, err := readCiteLock(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	d := compareLock(current, old, lines)
+	if len(d.moved)+len(d.ambiguous) > 0 {
+		var b strings.Builder
+		keys := make([]string, 0, len(d.moved))
+		for k := range d.moved {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "\n  re-point %s to :%d", k, d.moved[k])
+		}
+		keys = keys[:0]
+		for k := range d.ambiguous {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "\n  re-point %s: its text is now at %v", k, d.ambiguous[k])
+		}
+		return nil, fmt.Errorf("not rewriting the cite lock: %d cited span(s) moved:%s", len(d.moved)+len(d.ambiguous), b.String())
+	}
+	return d.changed, writeCiteLock(path, current)
 }
 
 func readCiteLock(path string) (map[string]string, error) {
@@ -217,6 +301,19 @@ func checkCite(c cite, src []string, path, ext string) []string {
 	for _, s := range c.spans {
 		if s.from < 1 || s.to < s.from || s.to > len(src) {
 			why = append(why, fmt.Sprintf("line is past the end of %s (%d lines)", path, len(src)))
+		}
+	}
+	if len(why) > 0 {
+		return why
+	}
+	// a span of blank lines cites nothing: register.py:295 and :336 had drifted onto blank lines and passed
+	for _, s := range c.spans {
+		blank := true
+		for n := s.from; n <= s.to && blank; n++ {
+			blank = strings.TrimSpace(src[n-1]) == ""
+		}
+		if blank {
+			why = append(why, fmt.Sprintf("%s cites only blank lines", spanKey(path, s)))
 		}
 	}
 	if len(why) > 0 || len(c.syms) == 0 {
@@ -400,8 +497,11 @@ func TestProductCitesPointAtTheirCode(t *testing.T) {
 			fail(c, "continuation with no earlier file")
 			continue
 		}
+		// every cite into a file type the repository holds is resolved and locked (.go, .py, and the .md skills it
+		// cites); the name check reads only the code part of a .go or .py line. "127.0.0.1:8794" and the like are not
+		// file cites: their "extension" is no file type.
 		ext := strings.ToLower(filepath.Ext(c.file))
-		if ext != ".go" && ext != ".py" {
+		if !fileExts[strings.TrimPrefix(ext, ".")] {
 			continue
 		}
 		var hits []string
@@ -436,8 +536,12 @@ func TestProductCitesPointAtTheirCode(t *testing.T) {
 		if bad > 0 {
 			t.Fatalf("not writing the cite lock: %d bad cites", bad)
 		}
-		if err := writeCiteLock(lockFile, current); err != nil {
+		changed, err := rewriteCiteLock(lockFile, current, lines)
+		if err != nil {
 			t.Fatal(err)
+		}
+		for _, k := range changed {
+			t.Logf("re-locked, its text changed in place: %s", k)
 		}
 		t.Logf("wrote %s: %d spans", citeLockPath, len(current))
 		return
@@ -446,36 +550,22 @@ func TestProductCitesPointAtTheirCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cite lock: %v", err)
 	}
-	keys := make([]string, 0, len(current))
-	for k := range current {
-		keys = append(keys, k)
+	d := compareLock(current, lock, lines)
+	for _, key := range d.missing {
+		fail(citeOf[key], key+" is not in the cite lock: check the cite points at its code, then UPDATE_CITE_LOCK=1")
 	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		c := citeOf[key]
-		want, ok := lock[key]
-		switch {
-		case !ok:
-			fail(c, key+" is not in the cite lock: check the cite points at its code, then UPDATE_CITE_LOCK=1")
-		case want != current[key]:
-			path, sp, _ := strings.Cut(key, ":")
-			from, to, _ := strings.Cut(sp, "-")
-			n := 1
-			if to != "" {
-				n = atoi(to) - atoi(from) + 1
-			}
-			if at := movedTo(lines(path), n, want); at != 0 {
-				fail(c, fmt.Sprintf("%s: the cited text moved to :%d", key, at))
-			} else {
-				fail(c, key+": the cited text changed since the cite lock was written")
-			}
-		}
+	for key, at := range d.moved {
+		fail(citeOf[key], fmt.Sprintf("%s: the cited text moved to :%d", key, at))
 	}
-	for key := range lock {
-		if _, ok := current[key]; !ok {
-			bad++
-			t.Errorf("cite lock: %s is cited nowhere in PRODUCT.md any more: rewrite the lock", key)
-		}
+	for key, at := range d.ambiguous {
+		fail(citeOf[key], fmt.Sprintf("%s: the cited text moved; it is now at %v", key, at))
+	}
+	for _, key := range d.changed {
+		fail(citeOf[key], key+": the cited text changed since the cite lock was written")
+	}
+	for _, key := range d.stale {
+		bad++
+		t.Errorf("cite lock: %s is cited nowhere in PRODUCT.md any more: rewrite the lock", key)
 	}
 	if bad > 0 {
 		t.Errorf("%d bad cites out of %d checked", bad, checked)
@@ -526,6 +616,45 @@ func TestCiteLockFindsWhereABareCitesTextMoved(t *testing.T) {
 	}
 	if at := movedTo(moved, 2, spanHash(src, 3, 4)); at != 5 {
 		t.Fatalf("a two-line span moved: movedTo = %d, want 5", at)
+	}
+}
+
+// Rewriting the lock must not bless a drift: when a locked bare cite's text moved, the rewrite refuses, names where to
+// re-point it, and leaves the lock as it was. Text changed in place may be re-locked, and is listed.
+func TestCiteLockRewriteRefusesAMovedBareCite(t *testing.T) {
+	src := []string{"package x", "", "func a() {", "\treturn 1", "}"}
+	lockFile := filepath.Join(t.TempDir(), "product-cites.lock")
+	key := spanKey("x.go", span{4, 4})
+	if err := writeCiteLock(lockFile, map[string]string{key: spanHash(src, 4, 4)}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(lockFile)
+
+	moved := append([]string{"package x", "", "// new"}, src[2:]...) // "\treturn 1" is now line 5
+	current := map[string]string{key: spanHash(moved, 4, 4)}
+	_, err := rewriteCiteLock(lockFile, current, func(string) []string { return moved })
+	if err == nil || !strings.Contains(err.Error(), "re-point x.go:4 to :5") {
+		t.Fatalf("rewrite with a moved bare cite: err = %v, want a refusal naming re-point x.go:4 to :5", err)
+	}
+	if after, _ := os.ReadFile(lockFile); string(after) != string(before) {
+		t.Fatal("the refused rewrite changed the lock")
+	}
+
+	twice := []string{"package x", "", "// new", "func a() {", "}", "func b() {", "\treturn 1", "\treturn 1", "}"}
+	current = map[string]string{key: spanHash(twice, 4, 4)}
+	_, err = rewriteCiteLock(lockFile, current, func(string) []string { return twice })
+	if err == nil || !strings.Contains(err.Error(), "its text is now at [7 8]") {
+		t.Fatalf("rewrite with the moved text at two lines: err = %v, want a refusal naming both", err)
+	}
+	if after, _ := os.ReadFile(lockFile); string(after) != string(before) {
+		t.Fatal("the refused rewrite changed the lock")
+	}
+
+	edited := []string{"package x", "", "func a() {", "\treturn 2", "}"} // changed in place, found nowhere else
+	current = map[string]string{key: spanHash(edited, 4, 4)}
+	changed, err := rewriteCiteLock(lockFile, current, func(string) []string { return edited })
+	if err != nil || len(changed) != 1 || changed[0] != key {
+		t.Fatalf("rewrite with text changed in place: changed = %v, err = %v; want [%s], nil", changed, err, key)
 	}
 }
 
