@@ -331,3 +331,44 @@ func TestAuditWitnessResendUnreachableLeavesOtherFindingsAlone(t *testing.T) {
 		t.Fatalf("--resend unreachable sent %d call(s) for timeout findings: %v", n, methods(f.checksOf("")[before:]))
 	}
 }
+
+// a held judgement that cites two lines of one unconfirmed page says why once for that page, not once per line (the real
+// run's C-035 repeated the same sentence six times), and still says every other reason: a third ref, to an unsaved page
+// whose page.live came back unreachable, keeps its own reason (trilix's M1, keep only the first reason, fails here)
+func TestAuditWitnessHeldReasonNamesAnUnconfirmedPageOnce(t *testing.T) {
+	f := &awFake{unreachable: map[string]bool{awIndex: true, awPricing: true, awLive: true}}
+	e := awStart(t, f, true, true)
+	awCitesOnlyOtherPages(t, e)
+	if err := os.WriteFile(filepath.Join(e.run, "prove.jsonl"), []byte(`{"id":"C-001","evidence":"artefact","refs":[{"ref":"sources/example.com-pricing.html#L4","quote":"The team plan costs 10 dollars a month."},{"ref":"sources/example.com-pricing.html#L5","quote":"There is a free trial for 14 days."},{"ref":"`+awLive+`#200","quote":"x"}],"note":"n"}
+{"id":"C-002","evidence":"restated","refs":[],"note":"Only the page itself says so."}
+{"id":"C-003","evidence":"none","refs":[],"note":"Nothing backs it."}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.witness(t) // the pages and the page.live of the changelog come back unreachable; nothing is judged
+	if n := len(f.checksOf("judge.supports")); n != 0 {
+		t.Fatalf("first step sent %d judgement(s)", n)
+	}
+	if code := e.witnessWith(t, "--dry-run"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
+	}
+	var held string
+	for _, line := range strings.Split(e.stdout.String(), "\n") {
+		if strings.HasPrefix(line, "held: C-001 judge.supports:") {
+			held = line
+		}
+	}
+	const why = "the saved copy of " + awPricing + " was not confirmed against the live page"
+	const whyLive = "the witness has no observation of " + awLive
+	if n := strings.Count(held, why); n != 1 {
+		t.Fatalf("the held reason names the unconfirmed page %d time(s), want once:\n%s", n, held)
+	}
+	if n := strings.Count(held, whyLive); n != 1 {
+		t.Fatalf("the held reason names the unobserved changelog %d time(s), want once:\n%s", n, held)
+	}
+	// the step itself writes the same reasons on the line
+	e.witness(t)
+	if jl := judgeLines(e.lines(t), "C-001"); len(jl) != 1 || strings.Count(jl[0].Note, why) != 1 || strings.Count(jl[0].Note, whyLive) != 1 {
+		t.Fatalf("C-001 lines %+v", jl)
+	}
+}

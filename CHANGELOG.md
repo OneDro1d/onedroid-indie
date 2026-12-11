@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A held or unsent judgement says each reason once.** When it cited several lines of one saved page the witness had
+  not confirmed, the reason repeated "the saved copy of <page> was not confirmed against the live page" once per line
+  (six times on one real run). It now says it once per page. Each ref's own note is unchanged.
+
 ## v0.6.23 (11 Dec 2026)
 
 A claim check's witness step can observe again a page it could not fetch (`--resend unreachable`), and the dry run no

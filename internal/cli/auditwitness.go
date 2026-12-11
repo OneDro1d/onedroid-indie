@@ -1468,7 +1468,11 @@ func (r *auditRunData) judgeClaimNoting(a *witnessSession, c auditClaim, asserti
 		}
 		sent := func() { note("sent as " + asked[len(asked)-1]) }
 		whyNot := func(s string) {
-			why = append(why, s)
+			// one reason per cause: two refs to lines of one unconfirmed page give the same sentence, said once (each ref's
+			// own note still says it)
+			if !slices.Contains(why, s) {
+				why = append(why, s)
+			}
 			note("not sent: " + s)
 		}
 		if len(items) == auditMaxItems {
