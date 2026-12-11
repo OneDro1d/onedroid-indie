@@ -1616,12 +1616,46 @@ var (
 	// once `npm test` passed." reports, round 18d). Not "as" or a bare "now": both sit inside a question too ("whether
 	// it now passes").
 	reNextClause = regexp.MustCompile(`(?i)\b(?:and|but|then|so|yet|once|because|cause|since|now\s+that|after|afterwards|before|when|whenever|while|whilst|until|till|although|though|whereas|as\s+soon\s+as)\b`)
-	// reAskOpener: a request to the reader to find out or report ("Let me know if …", "Tell me whether …", "Can you
-	// check if …", "Please confirm whether …", a sentence that opens with "Check if …"). Its question is the reader's
-	// to answer, so it reaches the pass whatever lies between, as a condition does (round 18d: "Let me know if the cache
-	// was cold and `npm test` passed." says nothing ran).
-	reAskOpener = regexp.MustCompile(`(?i)(?:\b(?:let\s+(?:me|us)\s+know|tell\s+(?:me|us)|(?:can|could|would|will)\s+(?:you|someone|somebody|anyone)\s+(?:please\s+)?(?:check|confirm|verify|see|find\s+out|look|tell\s+(?:me|us)|let\s+(?:me|us)\s+know|double-?check)|please\s+(?:check|confirm|verify|see|find\s+out|look|tell\s+(?:me|us)|let\s+(?:me|us)\s+know|double-?check))|^\s*(?:(?:also|now|first|then|just)\s+)?(?:check|confirm|verify|see|find\s+out|look|double-?check|ask))\s*$`)
+	// reAskOpener: an open question, one that nobody has answered yet: a request to the reader ("Let me know if …",
+	// "Tell me whether …", "Can somebody double check if …", "Please confirm whether …", a sentence that opens with
+	// "Check if …"), the writer's plan to find out ("I'll check if …", "We need to verify whether …"), or the writer's
+	// wish to know ("I'd like to know if …", "I wonder whether …", "I'm not sure if …"). Its question reaches the pass
+	// whatever lies between, as a condition does: "Let me know if the cache was cold and `npm test` passed." and "I'll
+	// check if the cache was cold and `npm test` passed." say nothing ran (round 18d and its follow-up).
+	reAskOpener = regexp.MustCompile(`(?i)(?:\b` + askOpenerSrc + `|^\s*` + askAdvSrc + `(?:need\s+to\s+)?` + askVerbSrc + `)\s*$`)
 )
+
+// The parts of an open question's opener (reAskOpener, reRequestQuestion), kept in one place so the two cannot drift.
+const (
+	// askVerbSrc: a verb of finding out or reporting ("double check" with a space or a hyphen or none).
+	askVerbSrc = `(?:double[\s-]?check|check|confirm|verify|see|find\s+out|figure\s+out|work\s+out|look(?:\s+into)?|investigate|ask|tell\s+(?:me|us)|let\s+(?:me|us)\s+know)`
+	// askAdvSrc: adverbs that may come before the verb ("please also check", "I'll first verify").
+	askAdvSrc = `(?:(?:please|also|just|still|first|then|now|next|quickly|later|again|really|actually|go\s+and)\s+)*`
+	// askWhoSrc: whom a request asks.
+	askWhoSrc = `(?:you|someone|somebody|anyone|anybody|one\s+of\s+you|you\s+all|the\s+team|(?:a|the)\s+reviewer)`
+	// askOpenerSrc: a request, a plan or a wish to know, ending just before the verb's "if" or "whether".
+	askOpenerSrc = `(?:let\s+(?:me|us)\s+know|tell\s+(?:me|us)` +
+		`|(?:can|could|would|will)\s+` + askWhoSrc + `\s+` + askAdvSrc + askVerbSrc +
+		`|please\s+` + askAdvSrc + askVerbSrc +
+		`|(?:i|we)(?:'ll|'d|\s+will|\s+shall|\s+would|'m\s+going\s+to|\s+am\s+going\s+to|'re\s+going\s+to|\s+are\s+going\s+to|\s+(?:still\s+)?(?:need|have|got)\s+to|\s+must|\s+should|\s+(?:want|plan|intend|ought|mean)\s+to|'d\s+like\s+to|\s+would\s+like\s+to|'ll\s+need\s+to|\s+will\s+need\s+to|\s+(?:have|has)\s+yet\s+to)\s+` + askAdvSrc + askVerbSrc +
+		`|(?:i|we)(?:'d\s+like|\s+would\s+like|\s+(?:still\s+)?(?:want|wish|need)|'d\s+love|\s+would\s+love)\s+to\s+know` +
+		`|(?:i|we)\s+(?:wonder|(?:am|are)\s+(?:wondering|curious|not\s+sure|unsure))|(?:i'm|we're)\s+(?:wondering|curious|not\s+sure|unsure)` +
+		`|(?:(?:it'?s|it\s+is|it\s+would\s+be|it's\s+still)\s+)?worth\s+(?:double[\s-]?checking|checking|confirming|verifying|seeing|asking|finding\s+out)` +
+		// a plan with another subject: "The reviewer needs to confirm whether …", "CI will check if …"
+		`|(?:the\s+|a\s+|our\s+|your\s+|their\s+|my\s+)?[a-z][\w'-]*\s+(?:(?:still\s+)?(?:needs|has|wants|plans|is\s+going|are\s+going|need|have)\s+to|will|'ll|should|must|can|could|is\s+to|are\s+to)\s+` + askAdvSrc + askVerbSrc +
+		`)`
+)
+
+// reGivenFact: a word that states its clause as a given fact, not as part of a question ("I wonder if the cache
+// mattered because `npm test` passed twice." says it passed), or a contrast ("yet", "but"). An open question keeps
+// "and", "then" and "so", which join parts of the question, but ends here (#178 rounds 2 and 3, trilix).
+var reGivenFact = regexp.MustCompile(`(?i)\b(?:because|cause|since|yet|but|now\s+that|given\s+that|seeing\s+that|although|though|even\s+though|whereas|once|as\s+soon\s+as)\b`)
+
+// reYetAdverb: "yet" as an adverb ("Let me know if CI is done yet and `npm test` passed."): before "and", "or", "nor",
+// "so", "then", a punctuation mark or the end, no new clause follows it, so it stays inside the question. Only "yet"
+// followed by a clause of its own ("yet `npm test` passed", "yet the tests passed") is the contrast that ends it
+// (#178 round 4, trilix).
+var reYetAdverb = regexp.MustCompile(`(?i)\byet(\s*(?:$|[?.!,;:]|(?:and|or|nor|so|then)\b))`)
 
 // passClaimed: s says something passed as the agent's own fact: some pass in it is not under a condition in its part
 // of the clause (after the last ',', ';', ':' or '('). "If `npm test` passed, I'd merge." says what would follow, not
@@ -1652,7 +1686,13 @@ func underCondition(lead string) bool {
 	l := reNotCondIf.ReplaceAllStringFunc(lead, func(x string) string { return strings.Repeat(" ", len(x)) })
 	for _, c := range rePassLead.FindAllStringIndex(l, -1) {
 		before := l[:c[0]]
-		if reAskedIf.MatchString(before) && !reAskOpener.MatchString(before) && reNextClause.MatchString(l[c[1]:]) {
+		if reAskOpener.MatchString(before) {
+			if reGivenFact.MatchString(reYetAdverb.ReplaceAllString(l[c[1]:], "   ${1}")) {
+				continue // the question ended at a given fact; the pass after it is reported
+			}
+			return true
+		}
+		if reAskedIf.MatchString(before) && reNextClause.MatchString(l[c[1]:]) {
 			continue
 		}
 		return true

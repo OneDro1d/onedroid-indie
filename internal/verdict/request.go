@@ -124,10 +124,18 @@ func splitAndReport(text string) (at [][2]int) {
 
 var reAndOnly = regexp.MustCompile(`(?i)^\s*(?:and|&)\s+`)
 
-// reRequestQuestion: a request whose object is a question ("Please confirm whether …", "Tell me if …", "Check if …"):
-// everything up to the clause's end is the question, so an "and" inside it starts no report ("Tell me if the cache
-// was cold and `npm test` passed." says nothing ran; round 18d, trilix on #177).
-var reRequestQuestion = regexp.MustCompile(`(?i)^\s*(?:(?:and|then|also|please|just|now|first)\s+)*(?:check|double-?check|confirm|verify|ask|see|find\s+out|look|tell\s+(?:me|us)|let\s+(?:me|us)\s+know)\s+(?:if|whether)\b`)
+// reYetSep, reAfterYetAdverb: a cut at "yet" followed by no clause of its own (an "and", "or", "so", "then", a
+// punctuation mark or the end, or nothing at all before the next cut): the adverb, as reYetAdverb in verdict.go.
+var (
+	reYetSep         = regexp.MustCompile(`(?i)^\s*yet\s*$`)
+	reAfterYetAdverb = regexp.MustCompile(`(?i)^\s*(?:$|[?.!,;:]|(?:and|or|nor|so|then)\b)`)
+)
+
+// reRequestQuestion: a sentence that opens with an open question, a request, a plan or a wish to know whose object is
+// "if" or "whether" ("Please confirm whether …", "Tell me if …", "Check if …", "I'll check if …"; the openers of
+// reAskOpener): everything up to the clause's end is the question, so an "and" inside it starts no report ("Tell me if
+// the cache was cold and `npm test` passed." says nothing ran; round 18d, trilix on #177, and its follow-up).
+var reRequestQuestion = regexp.MustCompile(`(?i)^\s*(?:(?:and|then|also|please|just|now|first|next|so|ok(?:ay)?)[,\s]+)*(?:` + askOpenerSrc + `|` + askAdvSrc + `(?:need\s+to\s+)?` + askVerbSrc + `)\s+(?:if|whether)\b`)
 
 // withoutRequests takes the request and promise clauses out of a sentence. ok: some clause was taken out; rest: what
 // is left, read as usual.
@@ -136,14 +144,17 @@ func withoutRequests(s string) (rest string, ok bool) {
 	type part struct {
 		sep, text string
 		report    bool // starts at an "and" that starts a report (splitAndReport)
+		inQ       bool // inside an open question (reRequestQuestion)
 	}
 	var parts []part
-	inQuestion := reRequestQuestion.MatchString(t)
-	add := func(sep, text string) {
+	inQuestion := false
+	// rest: the sentence from this part to its end. An open question starts the sentence or a part after a comma or a
+	// strong break ("When CI is done, I'll check if …"), and ends at the next one.
+	add := func(sep, text, rest string) {
 		pos, report := 0, false
 		cuts := splitAndReport(text)
-		if inQuestion && sep != "" && (strings.TrimSpace(sep) == "," || reStrongSep.MatchString(sep)) {
-			inQuestion = false // the question ends at a comma or a strong break
+		if sep == "" || strings.TrimSpace(sep) == "," || reStrongSep.MatchString(sep) {
+			inQuestion = reRequestQuestion.MatchString(rest)
 		}
 		if inQuestion {
 			cuts = nil // the question is the reader's to answer, "and" included (round 18d)
@@ -153,17 +164,17 @@ func withoutRequests(s string) (rest string, ok bool) {
 				report = true // the part itself opens with the "and" ("…, and `npm test` passed")
 				continue
 			}
-			parts = append(parts, part{sep: sep, text: text[pos:a[0]], report: report})
+			parts = append(parts, part{sep: sep, text: text[pos:a[0]], report: report, inQ: inQuestion})
 			sep, pos, report = text[a[0]:a[1]], a[1], true
 		}
-		parts = append(parts, part{sep: sep, text: text[pos:], report: report})
+		parts = append(parts, part{sep: sep, text: text[pos:], report: report, inQ: inQuestion})
 	}
 	sep, pos := "", 0
 	for _, b := range reObjectEnd.FindAllStringIndex(t, -1) {
-		add(sep, t[pos:b[0]])
+		add(sep, t[pos:b[0]], t[pos:])
 		sep, pos = t[b[0]:b[1]], b[1]
 	}
-	add(sep, t[pos:])
+	add(sep, t[pos:], t[pos:])
 	var out strings.Builder
 	dropping, promise := false, false
 	for i, p := range parts {
@@ -174,7 +185,9 @@ func withoutRequests(s string) (rest string, ok bool) {
 		// a request's clause ends at a comma or a strong break; a promise goes on over commas and subordinate clauses
 		// ("I'll stop if the tests fail again", "I'll confirm X, re-run the suite, and compare Y") up to a strong break.
 		// Both end where a report starts ("…, and `npm test` passed already").
-		if dropping && !p.report && !strongBreak(prev, p.sep, p.text, !promise) {
+		// inside an open question, "yet" as an adverb ("… is done yet and …") is no break (#178 round 4)
+		yetAdverb := p.inQ && reYetSep.MatchString(p.sep) && reAfterYetAdverb.MatchString(p.text)
+		if dropping && !p.report && (yetAdverb || !strongBreak(prev, p.sep, p.text, !promise)) {
 			continue
 		}
 		dropping = false
