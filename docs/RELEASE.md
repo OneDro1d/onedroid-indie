@@ -75,6 +75,27 @@ credentials in 233 commits. Run it again for any commits added since.
    and the SBOMs, then publishes the release and pushes the cask and the manifest. Tag only a
    commit on `main`: the workflow refuses any other.
 
+## If a step fails before publish
+
+If a step fails before "Publish the release" (GoReleaser, or the attestation when Sigstore's
+transparency log answers an error, as for v0.6.27), nothing is public: the release is still a draft,
+the tap is untouched and no install check was started. The tag push also starts its own install
+check, which retries against the unpublished release; let it run. Keep the tag. Delete the draft
+first, then re-run the failed job:
+
+```sh
+gh release delete <tag> --repo OneDro1d/onedroid-indie --yes
+gh run rerun <release run id> --repo OneDro1d/onedroid-indie --failed
+```
+
+Without `--cleanup-tag`, `gh release delete` removes only the draft. Delete it first: the re-run
+builds again, and with `.goreleaser.yaml` as it is (no `use_existing_draft`) GoReleaser can make a
+new draft beside the old one; "Publish the release" picks a release by its tag, so it could then
+publish the old draft's unattested files. Each failed attempt leaves its own draft, so
+delete it before every re-run. An attestation error is usually a Sigstore incident: check
+https://status.sigstore.dev/, wait and re-run (v0.6.27 went through on the third attempt); never
+publish without it.
+
 ## If a step fails after publish
 
 If the release is published but pushing the cask or the manifest fails (a missing package
