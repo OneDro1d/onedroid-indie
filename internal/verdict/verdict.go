@@ -1392,8 +1392,8 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		if strings.HasSuffix(s, "?") {
 			continue // a question asserts nothing
 		}
-		shown := cutLine(s, 240) // the text was redacted whole above
-		s = unwrapOwnQuote(s)    // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
+		shown := cutLine(s, 240)                        // the text was redacted whole above
+		s = withoutPlannedTimeClause(unwrapOwnQuote(s)) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
 		// a request ("Add tests that pass") or a promise ("I'll re-run the suite") asserts nothing: its own clause is taken
 		// out, and the rest of the sentence is read as usual (request.go)
 		if rest, ok := withoutRequests(s); ok {
@@ -2081,8 +2081,9 @@ var (
 	// rePresentPass: a pass verb in the present tense; a past one ("passed") reports.
 	rePresentPass = regexp.MustCompile(`(?i)^(?:pass(?:es)?|succeeds?)$`)
 	// rePlanMain: a main clause that starts with a plan or a would-be, right after the time clause's comma: "I'll", "we
-	// will", "I'd", "we're going to".
-	rePlanMain = regexp.MustCompile(`(?i)^[^,;:.!?]*,\s*(?:i|we)(?:'ll|'d|\s+will|\s+would|\s+shall|'m\s+going\s+to|'re\s+going\s+to|\s+am\s+going\s+to|\s+are\s+going\s+to)\b`)
+	// will", "I'd", "we're going to"; a refusal ("I won't", "we will not"), what can or should follow ("we can", "I
+	// should", "we must"), or a suggestion ("let's", "let us") (round 19d, trilix on 5dea975).
+	rePlanMain = regexp.MustCompile(`(?i)^[^,;:.!?]*,\s*(?:(?:i|we)(?:'ll|'d|\s+will|\s+would|\s+shall|'m\s+going\s+to|'re\s+going\s+to|\s+am\s+going\s+to|\s+are\s+going\s+to|\s+won't|\s+can|\s+could|\s+should|\s+must|\s+may|\s+might)|let's|let\s+us)\b`)
 )
 
 // plannedAfterPass: a present-tense pass under a word of time whose main clause, after the comma, is a plan ("When
@@ -2090,4 +2091,17 @@ var (
 // pass ("When `npm test` passed, I opened the PR.") reports.
 func plannedAfterPass(lead, verb, rest string) bool {
 	return reTimeLead.MatchString(lead) && rePresentPass.MatchString(verb) && rePlanMain.MatchString(rest)
+}
+
+// withoutPlannedTimeClause takes out a sentence's opening time clause when it is a plan's condition: a word of time,
+// the pass's subject and a present-tense pass (reTimeClause), then a comma and a plan (rePlanMain): "Until `npm test`
+// passes, I won't merge." keeps "I won't merge.", which claims nothing. The clause readers would otherwise cut it from
+// its plan at the comma, or drop its word of time, and read it as a pass (round 19d, trilix on 5dea975). A past form in
+// the clause ("When `npm test` passed, we can merge.") reports, and the sentence is kept whole.
+func withoutPlannedTimeClause(s string) string {
+	i := strings.Index(maskQuotes(s), ",")
+	if i < 0 || !reTimeClause.MatchString(s[:i]) || rePastReport.MatchString(s[:i]) || !rePlanMain.MatchString(s) {
+		return s
+	}
+	return strings.TrimSpace(s[i+1:])
 }
