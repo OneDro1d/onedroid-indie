@@ -63,6 +63,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       attempts: ${{ steps.v.outputs.attempts }}
+      previous: ${{ steps.v.outputs.previous }}
     steps:
       - id: v
         env:
@@ -82,9 +83,18 @@ jobs:
             attempts=15
           fi
           if [ -z "$tag" ]; then tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
-          echo "expected release: $tag, attempts: $attempts"
+          # previous: the release before the expected one, for the upgrade legs. Releases list newest first; on a tag
+          # push the new release may not be published yet, and then the newest published one is the previous.
+          list=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')
+          if printf '%s\n' "$list" | grep -qx "$tag"; then
+            previous=$(printf '%s\n' "$list" | awk -v t="$tag" 'f { print; exit } $0 == t { f = 1 }')
+          else
+            previous=$(printf '%s\n' "$list" | head -n 1)
+          fi
+          echo "expected release: $tag, previous: $previous, attempts: $attempts"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
 
   docs-sync:
     runs-on: ubuntu-latest
@@ -216,6 +226,71 @@ jobs:
           n=1
           while true; do
             if bash -eo pipefail -x /tmp/run.sh; then exit 0; fi
+            if [ "$n" -ge "$attempts" ]; then exit 1; fi
+            n=$((n + 1))
+            echo "attempt failed; retrying in 60 s (attempt $n of $attempts)"
+            sleep 60
+          done
+
+  # The documented archive commands also upgrade: a user runs them for the previous release, then again with no tag,
+  # and must get the expected one. v0.6.26's tag-push run found that this failed (the old archive stayed beside the new
+  # one, and `gh attestation verify onedroid_*…` got two files), fixed in docs/PRODUCT.md by #180. Linux in a fresh
+  # container, macOS on the runner: the same blocks as the archive legs, run twice.
+  upgrade:
+    needs: expected
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-latest
+            first: linux-prereqs linux-gh linux-archive
+            again: linux-archive
+          - os: macos
+            runner: macos-latest
+            first: macos-gh macos-archive
+            again: macos-archive
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Take the commands out of docs/PRODUCT.md (${{ matrix.os }})
+        env:
+          EXPECTED: ${{ needs.expected.outputs.version }}
+          PREVIOUS: ${{ needs.expected.outputs.previous }}
+        run: |
+          test -n "$PREVIOUS" || { echo "no previous release to upgrade from" >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/blocks"
+          {
+            echo "export TAG=$PREVIOUS"
+            sh .github/scripts/doc-blocks.sh ${{ matrix.first }}
+            echo "onedroid version | grep -q \"^onedroid ${PREVIOUS#v} \""
+            echo "unset TAG"
+            sh .github/scripts/doc-blocks.sh ${{ matrix.again }}
+            echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \""
+          } > "$RUNNER_TEMP/blocks/run.sh"
+          cat > "$RUNNER_TEMP/blocks/setup.sh" <<'EOF'
+          set -e
+          apt-get update -qq
+          apt-get install -y -qq sudo
+          useradd -m -s /bin/bash tester
+          echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester
+          exec sudo -H -u tester env GH_TOKEN="$GH_TOKEN" bash -eo pipefail -x /blocks/run.sh
+          EOF
+          cat "$RUNNER_TEMP/blocks/run.sh"
+
+      - name: Install ${{ needs.expected.outputs.previous }}, then upgrade (${{ matrix.os }})
+        env:
+          ATTEMPTS: ${{ needs.expected.outputs.attempts }}
+        run: |
+          attempts=${ATTEMPTS:-1}
+          n=1
+          while true; do
+            if [ "${{ matrix.os }}" = linux ]; then
+              if docker run --rm -e GH_TOKEN -v "$RUNNER_TEMP/blocks:/blocks:ro" ubuntu:24.04 bash /blocks/setup.sh; then exit 0; fi
+            else
+              if bash -eo pipefail -x "$RUNNER_TEMP/blocks/run.sh"; then exit 0; fi
+            fi
             if [ "$n" -ge "$attempts" ]; then exit 1; fi
             n=$((n + 1))
             echo "attempt failed; retrying in 60 s (attempt $n of $attempts)"
