@@ -9,7 +9,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the words after the last determiner before "tests" name a part now; "the auth tests" still does.
 
 - **A place phrase names part of the tests.** "In the cli package the tests pass." after a run where cli passed and
-  internal/docs failed was 🔴 as a whole-suite claim; it is unproven now. "All tests still succeed." and "Still, all
+  internal/docs failed was 🔴 as a whole-suite claim; it is unproven now. A place phrase never makes a pass 🟢: two
+  places, a place in another clause, or a widened place keep the whole-suite reading. "All tests still succeed." and "Still, all
   tests pass." are checked as pass claims; "Still, I hope all tests pass." stays silent.
 
 - **"Still" no longer hides a pass claim from the Stop check.** "All tests still pass." and '"All tests pass." on main

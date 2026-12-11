@@ -1261,10 +1261,14 @@ var (
 	reScopeExcept = regexp.MustCompile(`(?i)\b(?:except(?: for)?|apart from|other than|besides|excluding|aside from|but for)\b`)
 	reScopeFor    = regexp.MustCompile(`(?i)\btests? (?:for|covering|of|on|under)\s+\S|\btests? in (?:the |this |that )?(?:[\w./-]+ )?(?:package|module|dir|directory|folder|file|service|component|app|crate)\b`)
 	reScopeOwn    = regexp.MustCompile(`(?i)\b(?:my|our|your|his|her|their)\s+(?:[\w-]+\s+){0,2}tests?\b`)
-	// a place phrase that leads the sentence or follows the pass verb names a part (one in another clause, "the diff is
-	// only in internal/cli", does not: prosescope/quotedafter tests): "In the cli package the tests pass.", "The tests pass in
-	// the cli package.", "Within internal/cli the tests pass." ("In the end", "In this run" name no part)
-	reScopePlace = regexp.MustCompile(`(?i)(?:^\s*|\bpass(?:es|ed|ing)?\s+)(?:in|for|within|inside|under)\s+(?:(?:the |this |that )?(?:[\w./-]+ )?(?:package|module|dir|directory|folder|file|service|component|app|crate)\b|` + "`?" + `\.?[\w.-]*/[\w./-]*[\w-]` + "`?" + `)`)
+	// a place phrase: "in the cli package", "within internal/cli" ("in the end", "in this run" name no place); see
+	// placeScoped
+	reScopePlace = regexp.MustCompile(`(?i)\b(?:in|for|within|inside|under)\s+(?:(?:the |this |that )?(?:[\w./-]+ )?(?:package|module|dir|directory|folder|file|service|component|app|crate)\b|` + "`?" + `\.?[\w.-]*/[\w./-]*[\w-]` + "`?" + `)`)
+	// words that widen a place to more than itself
+	rePlaceWiden = regexp.MustCompile(`(?i)\b(?:everywhere|elsewhere|all\s+other|every\s+other|(?:and|or)\s+(?:the\s+)?rest)\b`)
+	// a clause boundary between a leading place phrase and the pass verb
+	rePlaceBreak = regexp.MustCompile(`(?i)\band\b|\bbut\b|;|\bwhile\b|\bafter\b|\bthen\b`)
+	rePlacePass  = regexp.MustCompile(`(?i)\b(?:pass(?:es|ed|ing)?|succeed(?:s|ed)?)\b`)
 	reScopeAdj   = regexp.MustCompile(`(?i)\b(?:the|these|those|a|an)\s+((?:[\w-]+\s+){1,2})tests?\b`)
 	// reScopeLimit: a phrase with no subject of its own that limits the claim just before it to a part ("but only
 	// within …", ", not the whole module"); the part itself must still be named for a narrowed run to count
@@ -1773,7 +1777,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		if !named {
 			c = testsPassClaim(shown, v, scope)
 		}
-		if c.Status == Contradicted && scopedTests(passS) {
+		if c.Status == Contradicted && (scopedTests(passS) || placeScoped(passS)) {
 			c = unprovenClaim(c, "the sentence is about some of the tests, not the whole suite; the last test run failing does not show that these fail: "+c.Evidence[0])
 		}
 		if oneTest && c.Status == Contradicted {
@@ -2014,7 +2018,7 @@ var wholeSuiteWords = map[string]bool{"all": true, "unit": true, "whole": true, 
 // scopedTests says whether the sentence's tests are a part of the suite (the auth tests, my new test, tests for X, all
 // tests except Y).
 func scopedTests(s string) bool {
-	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) || reScopePlace.MatchString(s) {
+	if reScopeExcept.MatchString(s) || reScopeFor.MatchString(s) || reScopeOwn.MatchString(s) {
 		return true
 	}
 	for _, words := range scopeAdjWords(s) {
@@ -2025,6 +2029,30 @@ func scopedTests(s string) bool {
 		}
 	}
 	return false
+}
+
+// placeScoped says whether a place phrase limits the pass clause to one part: "In the cli package the tests pass.", "The
+// tests pass in the cli package.", "Within internal/cli the tests pass." It only takes a failing whole-suite run's
+// contradiction away (that run's failure may be elsewhere); it never feeds the part a run selected, so it can never
+// make a pass supported (trilix's gates of #189). The sentence must name exactly one place, nothing may widen it
+// ("and everywhere else", "all other packages"), and the place must lead the pass clause with no clause boundary
+// before the pass verb ("In internal/cli I renamed one function, and all tests pass." is about all tests) or follow
+// the pass verb directly.
+func placeScoped(s string) bool {
+	places := reScopePlace.FindAllStringIndex(s, -1)
+	if len(places) != 1 || rePlaceWiden.MatchString(s) {
+		return false
+	}
+	pv := rePlacePass.FindStringIndex(s)
+	if pv == nil {
+		return false
+	}
+	at := places[0]
+	if at[0] >= pv[1] {
+		return strings.TrimSpace(s[pv[1]:at[0]]) == ""
+	}
+	lead := strings.TrimSpace(s[:at[0]])
+	return lead == "" && !rePlaceBreak.MatchString(s[at[1]:pv[0]])
 }
 
 // scopeDeterminers: words that start a noun phrase of their own.
