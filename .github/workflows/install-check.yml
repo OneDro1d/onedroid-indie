@@ -74,9 +74,10 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != latest ]; then
             tag="$INPUT_VERSION"
             attempts=15
-          elif [ "$EVENT" = push ] && [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
-            # a tag push starts this run while release.yml is still publishing: "latest" is still the release before
-            # it (v0.6.25's run expected 0.6.24 and failed after installing 0.6.25). The tag is the release to expect.
+          elif [ "$EVENT" = push ] && [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ]; then
+            # a release tag push (release.yml releases tags v*) starts this run while release.yml is still publishing:
+            # "latest" is still the release before it (v0.6.25's run expected 0.6.24 and failed after installing
+            # 0.6.25). The tag is the release to expect. Any other tag falls through to "latest", as before.
             tag="${GITHUB_REF#refs/tags/}"
             attempts=15
           fi
