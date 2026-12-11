@@ -1357,7 +1357,9 @@ Limits of 3a:
      report names the claims that answer them as not checked.
    - **Pinned words.** A question that ends with the exact words it asks about, in brackets and double quotes
      (`What does the README say you see ("You see one line per claim")?`), pins those words. Typographic quotes
-     (`“…”`) pin as well, and two spans that differ only in whitespace are one pin.
+     (`“…”`) pin as well, and two spans that differ only in whitespace are one pin. The question must END with the pin:
+     in `Q ("A") and ("B")?` only `B` is pinned. Only ASCII whitespace may stand between the closing bracket, the `?` and
+     the end (a no-break space there is no pin end), the same on the Go side and in the plugin.
      - The cost shown before the run prices the larger of `--max` and the number of pins, and says the pins are always
        checked (`internal/cli/auditquestions.go`, `auditPinnedSpans`; `auditselect.go`, `auditMaxCostOf`).
      - Before the lister runs, `list next` refuses the run when a pinned span is not word for word on any saved page:
@@ -1366,6 +1368,9 @@ Limits of 3a:
        kept or reworded claim is that claim, with no lister reject. A span it adds gets kind `process`
        and checkability `A`: `A` because the words are on the publisher's own saved pages and are checked against them;
        a fact kind because only fact kinds are ranked, graded and sent to the witness (never `N` or `not-for`).
+       **A pinned span is always a checked fact:** whatever row holds a pin's words (new, kept or reworded), a kind that
+       is not a fact kind (an opinion, goal, forecast or `not-for`) or checkability `N` becomes `process` / `A`. Only a
+       fact kind the lister proposed, or the last run carried, is kept as it is.
      - `select` always selects every pinned claim, first, in rank order, whatever its label and whatever `--max` says:
        `--max` cuts only the claims after them, so a pinned span is never dropped by `--max`, and with `--max` at the
        number of pins exactly the pinned spans are checked.

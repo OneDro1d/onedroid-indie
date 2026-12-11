@@ -37,6 +37,21 @@ func TestAuditPinnedSpansCountsThePluginsPins(t *testing.T) {
 	}
 }
 
+// A no-break space before the "?" is not a pin end, on this side as in the plugin (lister._PIN is re.ASCII, RE2's \s is
+// ASCII): both count 0 pins for it and 1 for a plain space (talos, PR #162 B3). Only the last bracketed quote pins.
+func TestAuditPinnedSpansAgreesWithThePluginOnNoBreakSpaceAndTheLastQuote(t *testing.T) {
+	if got := auditPinnedSpans([]string{"Q (\"We test every build.\") ?"}); len(got) != 0 {
+		t.Fatalf("no-break space: pins %q, want none", got)
+	}
+	if got := auditPinnedSpans([]string{`Q ("We test every build.") ?`}); !reflect.DeepEqual(got, []string{"We test every build."}) {
+		t.Fatalf("plain space: pins %q", got)
+	}
+	got := auditPinnedSpans([]string{`Q ("A") and ("B")?`})
+	if !reflect.DeepEqual(got, []string{"B"}) {
+		t.Fatalf("two quotes: pins %q, want [B]", got)
+	}
+}
+
 // --max 1 with 3 pins: the plugin checks all 3 (rank.select keeps every pin whatever --max says), so the least cost
 // shown before the run is for 3 claims, and the text says the pins are always checked (talos, PR #162 R1).
 func TestAuditCostCountsEveryPinWhenPinsPassMax(t *testing.T) {

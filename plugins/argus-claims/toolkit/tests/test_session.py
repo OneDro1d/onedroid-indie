@@ -1533,6 +1533,29 @@ class PinnedSpans(ListBase):
         self.assertEqual([(c["claim"], c["kind"]) for c in claims], [("With Go 1.24 or newer:", "status")])
         self.assertEqual(json.loads(out)["rejects"], 0)
 
+    def test_a_pin_the_lister_calls_an_opinion_is_ranked_and_selected_with_max_1(self):  # talos, PR #162 B1
+        run = self.pinned_run(['Go ("With Go 1.24 or newer:")?', 'A question with no pin?'])
+        code, _out, err = self.accept_list(run, {"s001": {"new": [
+            {"text": "With Go 1.24 or newer:", "kind": "opinion", "checkability": "N"},
+            {"text": "Indie checks each claim against the session record", "kind": "process", "checkability": "A"}],
+            "reworded": []}})
+        self.assertEqual(code, 0, err)
+        claims = {c["claim"]: c for c in
+                  (json.loads(x) for x in (run / "claims.jsonl").read_text(encoding="utf-8").splitlines())}
+        pin = claims["With Go 1.24 or newer:"]
+        self.assertEqual((pin["kind"], pin["checkability"]), ("process", "A"))
+        other = claims["Indie checks each claim against the session record"]
+        self.assertEqual(run_cli(["rank", "next", run, "--header-only"])[0], 0)
+        (run / "rank").mkdir(exist_ok=True)
+        write_json(run / "rank" / "answers.json", {"r001": {"ranking": [
+            {"id": other["id"], "importance": "high", "why": "A reader would act on it.", "answers": []},
+            {"id": pin["id"], "importance": "low", "why": "A reader would act on it.", "answers": []}]}})
+        code, _out, err = run_cli(["rank", "accept", run, run / "rank" / "answers.json"])
+        self.assertEqual(code, 0, err)
+        code, out, err = run_cli(["select", run, "--max", "1"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["selected"], [pin["id"]])
+
     def test_a_pin_on_no_saved_page_refuses_list_next_and_writes_nothing(self):
         run = self.listed_run(previous="none", pages=[("https://acme.example/", "home.md", self.long_page())])
         write_json(self.root / f"{run.name}.onedroid.json", {"public": False, "max": 4, "importance": "medium",

@@ -42,8 +42,11 @@ CHECKABILITY = ("A", "B", "C", "N")
 # a check). "process" is the most neutral fact kind: the graders read the claim's words, not its kind.
 PIN_KIND, PIN_CHECKABILITY = "process", "A"
 # straight double quotes or typographic ones (“…”, as an editor or a doc types them): either pins; the Go side
-# (internal/cli/auditquestions.go, auditPinnedSpans) counts pins with the same pattern for the cost shown before a run
-_PIN = re.compile(r'\((?:"(?P<straight>[^"]+)"|“(?P<curly>[^”]+)”)\)\s*\??\s*$')
+# (internal/cli/auditquestions.go, auditPinnedSpans) counts pins with the same pattern for the cost shown before a run.
+# re.ASCII: \s is ASCII whitespace only, as Go RE2's \s is, so both sides count the same pins (a no-break space before
+# the "?" is not a pin end on either side); [^"] and [^”] still take any character. Only the LAST bracketed quote of a
+# question is its pin: in 'Q ("A") and ("B")?' only "B" is pinned (the question must END with the pin).
+_PIN = re.compile(r'\((?:"(?P<straight>[^"]+)"|“(?P<curly>[^”]+)”)\)\s*\??\s*$', re.ASCII)
 
 
 def pinned_questions(questions):
@@ -216,4 +219,16 @@ def assemble(previous_claims, sources, proposals, id_high_water, pinned=()):
     rewritten = {c["id"] for c in reworded}
     absent = sorted((pid for pid in missing if pid not in rewritten), key=_num)
     claims = sorted(kept + reworded + new_rows, key=lambda c: _num(c["id"]))
+    # a pinned span is always a checked fact: whatever row holds a pin's words (new, kept or reworded), a kind that is not
+    # a fact kind, or checkability N, becomes PIN_KIND / PIN_CHECKABILITY, so rank never drops the asker's words as
+    # not-a-fact. Only a fact kind proposed by the lister (or carried from the last run) is kept as it is.
+    pin_norms = {locate.norm_claim(s) for s in pinned}
+    if pin_norms:
+        fixed = []
+        for c in claims:
+            if (locate.norm_claim(c["claim"]) in pin_norms
+                    and (c.get("kind") not in FACT_KINDS or c.get("checkability") == "N")):
+                c = dict(c, kind=PIN_KIND, checkability=PIN_CHECKABILITY)
+            fixed.append(c)
+        claims = fixed
     return {"claims": claims, "rejects": rejects, "absent": absent, "id_high_water": high}

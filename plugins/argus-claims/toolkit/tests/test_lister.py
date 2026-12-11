@@ -169,6 +169,34 @@ class PinnedSpans(unittest.TestCase):
                          [("C-003", "reworded")])
         self.assertEqual(out["rejects"], [])
 
+    def test_a_pin_the_lister_proposes_as_not_a_fact_is_listed_as_a_checked_fact(self):  # talos, PR #162 B1
+        out = LI.assemble([], sources(), {"new": [{"text": "We test every build.", "kind": "opinion",
+                                                   "checkability": "N"}]}, 0, pinned=["We test every build."])
+        self.assertEqual([(c["id"], c["kind"], c["checkability"], LI.not_a_fact(c)) for c in out["claims"]],
+                         [("C-001", LI.PIN_KIND, LI.PIN_CHECKABILITY, False)])
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_carried_not_a_fact_claim_holding_a_pin_becomes_a_checked_fact(self):  # talos, PR #162 B2
+        prev = [{"id": "C-001", "claim": "We test every build.", "sources": [], "kind": "goal", "checkability": "N",
+                 "status": "new"}]
+        out = LI.assemble(prev, sources(), {}, 1, pinned=["We test every build."])
+        self.assertEqual([(c["id"], c["status"], c["kind"], c["checkability"], LI.not_a_fact(c)) for c in out["claims"]],
+                         [("C-001", "kept", LI.PIN_KIND, LI.PIN_CHECKABILITY, False)])
+        self.assertEqual(out["rejects"], [])
+
+    def test_a_pin_held_by_a_fact_kind_keeps_that_kind(self):  # talos, PR #162 B1: only a fact kind wins
+        out = LI.assemble(PREVIOUS, sources(), {}, 9, pinned=["We test every build."])
+        c = next(c for c in out["claims"] if c["claim"] == "We test every build.")
+        self.assertEqual((c["kind"], c["checkability"]), ("process", "B"))
+
+    def test_a_no_break_space_before_the_question_mark_is_not_a_pin_end(self):  # talos, PR #162 B3 (Go agrees)
+        self.assertEqual(LI.pinned_questions(['Q ("We test every build.") ?']), [])
+        self.assertEqual(LI.pinned_questions(['Q ("We test every build.") ?']), [(1, "We test every build.")])
+
+    def test_only_the_last_bracketed_quote_of_a_question_is_its_pin(self):  # talos, PR #162 doc
+        self.assertEqual(LI.pinned_spans(['Q ("We test every build.") and ("Runs are sealed before they start.")?']),
+                         ["Runs are sealed before they start."])
+
     def test_the_added_kind_is_a_graded_fact_kind(self):
         self.assertIn(LI.PIN_KIND, LI.FACT_KINDS)
         self.assertTrue(LI._kind_fits(LI.PIN_KIND, LI.PIN_CHECKABILITY))
