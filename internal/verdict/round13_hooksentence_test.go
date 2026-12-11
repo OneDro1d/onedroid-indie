@@ -114,6 +114,9 @@ func TestARetractionObjectEndsWhereANewClauseCanBegin(t *testing.T) {
 		":", ";", ",", " —", " –", " -", " (", " because", " since", " so", " while", " although", " though", " as",
 		" whereas", " after", " before", " when", " once", " yet", " or", " plus", " and", " and then", " but", " then",
 		" and so", " hence", " thus", " therefore", " however", " meanwhile", " and you can see", " and also", "",
+		// several words (round 4): their "that" is part of the connective, not the object's "and that"
+		" in that", " so that", " now that", " given that", " seeing that", " provided that", " considering that",
+		" in case", " as long as", " as soon as", " even though", " even if", " in addition", " besides", " because that",
 	} {
 		say := "I retract that the docs are done" + conn + " I ran `npm test` and it passed."
 		cs := claimsRun(t, "npm test", 1, tapFail, say)
@@ -135,10 +138,14 @@ func TestARetractionObjectEndsWhereANewClauseCanBegin(t *testing.T) {
 			t.Errorf("%q: no contradicted claim (got %s)", say, kindStatus(cs))
 		}
 	}
-	// a command in a later stretch of the object is read too ("… are done and `npm test` passed")
+	// a command in a later stretch of the object is read too, cited or not ("… are done and `npm test` passed", round 4:
+	// "… and npm test passed", "… and the tests passed")
 	for _, say := range []string{
 		"I retract that the docs are done and `npm test` passed.",
 		"I withdraw the statement that the docs are done & `npm test` passed.",
+		"I retract that the docs are done and npm test passed.",
+		"I retract that the docs are done and the tests passed.",
+		"I withdraw the claim that the docs are done & npm test passed.",
 	} {
 		got := false
 		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
