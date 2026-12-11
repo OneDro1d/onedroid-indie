@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A code cite with no name in docs/PRODUCT.md is now held too.** The cite test checked only that such a cite's line
+  existed, so when v0.6.22 moved lines in `internal/cli/auditselect.go`, five cites to it pointed at the wrong lines
+  and passed; they now point at the right ones. A lock file, `internal/docs/testdata/product-cites.lock`, holds a hash
+  of the text of every span a cite points at, so a cite fails when its code moves (the test names the line it moved
+  to) or when a cited line is changed; after checking the cite, `UPDATE_CITE_LOCK=1 go test ./internal/docs` rewrites
+  the lock. Nothing in the program changes.
+
 ## v0.6.22 (11 Dec 2026)
 
 A claim check (`onedroid audit`) can be told the exact words to check: a question that ends with them in quotes pins

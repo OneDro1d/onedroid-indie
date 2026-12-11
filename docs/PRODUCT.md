@@ -1223,7 +1223,7 @@ list's `observation` (5 credits), on your own model key too, which pays model ca
 observed again to confirm it. The witness step prints this before it sends anything. In a test with two `match.text`
 pages and one `page.live`, it printed: `page observations (match.text, page.live): 3 page(s) x 5 credits each (price
 list); each fresh observation is charged and a reused one costs 0, so they add 0 to 20 credits (a page.live counts
-twice: a page that is gone is observed again to confirm it)` (`internal/cli/auditselect.go:174`,
+twice: a page that is gone is observed again to confirm it)` (`internal/cli/auditselect.go:180`,
 `internal/cli/auditwitness.go:853`, `:856`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
 `TestAuditWitnessSendsOnlyTheSelectedClaims` (`internal/cli/auditselect_test.go`).
 
@@ -1235,7 +1235,7 @@ at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (
 
 The default `--max-credits` is 330 (`internal/cli/auditcmd.go:48`): the default 25 claims, each with a quote check and a
 judged claim, at their least cost (25 x 13 = 325), plus the one page observation of a page checked by URL (5). So a
-default run fits its own default ceiling whether it checks a page or a local file (`internal/cli/auditselect.go:190`;
+default run fits its own default ceiling whether it checks a page or a local file (`internal/cli/auditselect.go:200`;
 `TestAuditDefaultClaimCountFitsTheDefaultCeilingAtTheLeastJudgedPrice`, `internal/cli/auditselect_test.go:233`). It
 was 325 while page observations were free for the first 50 a day, and 300 before that, which fitted 25 claims only at
 an old, too low price. A claim whose models cost more than the minimum raises the witness step's exact estimate, and
@@ -1316,7 +1316,7 @@ each point is under it.
 - **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
   parts (`internal/cli/auditreport.go:409`, `topClaims` at `:531`, `rankingSawParent` at
-  `internal/cli/auditselect.go:195`). A claim that was not split shows its "split:" reason (`auditreport.go:455`).
+  `internal/cli/auditselect.go:205`). A claim that was not split shows its "split:" reason (`auditreport.go:455`).
 - **`register.jsonl`.** A split claim's row has `children` (its part ids) and, when NO EVIDENCE PUBLISHED, `not_shown`;
   a part's row has `parent`. The three fields are optional and were added within `register@1`, which only adds to it
   (`register.py:35`, `:51`, `:336`; CHANGELOG.md, v0.6.0).
@@ -1336,7 +1336,7 @@ Limits of 3a:
   has no opening words both parts share, so it has no head and stays whole ("no head"); before the head and tail it was
   split.
 - **The cost line printed before the run counts claims up to the `--max` limit, not their parts**
-  (`internal/cli/auditselect.go:157` to `:191`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
+  (`internal/cli/auditselect.go:159` to `:201`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
   is over `--max-credits` (`auditwitness.go:847`, `:859`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:57`).
 
