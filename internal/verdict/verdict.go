@@ -1255,7 +1255,7 @@ func cutLine(s string, n int) string {
 // ---------- claims ----------
 
 var (
-	reTestsPass = regexp.MustCompile(`(?i)\b(all )?(the )?(unit )?tests? (now |all |are |is |still )*(pass(es|ed|ing)?|green|succeed(s|ed)?)\b|\btest suite (now |still )?pass(es|ed)?\b|\b(passing|green) tests?\b|\btests? (are |is )?(all |still )?(now )?(passing|green)\b|\btests? (?:for|covering) [^.;]{1,60}?\s(?:now |all )?(?:pass(?:es|ed)?|are green)\b|\b(?:go test|pytest|npm test|cargo test|make test)\b(?:\s+\S+){0,4}?\s+(?:now |all )?(?:pass(?:es|ed)?|succeeds?|succeeded|is green)\b`)
+	reTestsPass = regexp.MustCompile(`(?i)\b(all )?(the )?(unit )?tests? (now |all |are |is |still |already )*(pass(es|ed|ing)?|green|succeed(s|ed)?)\b|\b(?:test )?suite (now |still |already )?pass(es|ed)?\b|\b(passing|green) tests?\b|\btests? (are |is )?(all |still )?(now )?(passing|green)\b|\btests? (?:for|covering) [^.;]{1,60}?\s(?:now |all )?(?:pass(?:es|ed)?|are green)\b|\b(?:go test|pytest|npm test|cargo test|make test)\b(?:\s+\S+){0,4}?\s+(?:now |all )?(?:pass(?:es|ed)?|succeeds?|succeeded|is green)\b`)
 	// A sentence whose subject narrows the scope is not a claim about the whole suite: "the auth tests", "my new test",
 	// "tests for the auth package", "all tests pass (except ...)".
 	reScopeExcept = regexp.MustCompile(`(?i)\b(?:except(?: for)?|apart from|other than|besides|excluding|aside from|but for)\b`)
@@ -1344,7 +1344,7 @@ func sentences(text string) []string {
 		case c == '`':
 			inTick = !inTick
 		case inTick:
-		case (c == '.' || c == '!' || c == '?') && !(c == '.' && pathWildcardDot(text, i)) && (i+1 == len(text) || text[i+1] == ' ' || text[i+1] == '\n' || text[i+1] == '\t'):
+		case (c == '.' || c == '!' || c == '?') && !(c == '.' && (pathWildcardDot(text, i) || exampleAbbrevDot(text, i))) && (i+1 == len(text) || text[i+1] == ' ' || text[i+1] == '\n' || text[i+1] == '\t'):
 			end = i + 1
 		}
 		if end < 0 {
@@ -1382,7 +1382,7 @@ func claims(text string, v Verdict, red Redact) []Claim {
 	// line breaks first was redacted line by line, and a body line that also read as a claim stayed (check of #20, F2).
 	text = red.of(text)
 	var out []Claim
-	prevTests := false // the sentence before names the tests
+	prevTests, prevSuite := false, false // the sentence before names the tests (the suite: an "it" may be it)
 	mixed := scanReport(text)
 	for _, raw := range sentences(text) {
 		s := strings.TrimSpace(raw)
@@ -1410,26 +1410,26 @@ func claims(text string, v Verdict, red Redact) []Claim {
 				rest, ok = withoutRetraction(rest)
 			}
 			if emptyOfWords(rest) {
-				prevTests = mentionsTests(s)
+				prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
 				continue
 			}
 			s = strings.TrimSpace(rest)
 		}
 		if why := conservativeWhy(s); why != "" {
 			// a story, several outcomes or a loose quantity: set aside whole, every claim unproven (shapes.go)
-			prevTests = mentionsTests(s)
+			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
 			out = append(out, conservativeClaims(s, shown, v, why)...)
 			continue
 		}
 		if c, ok := conjunctionClaim(s, shown, v); ok {
 			// one outcome said of several things: each is read on its own (conjunction.go)
-			prevTests = mentionsTests(s)
+			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
 			out = append(out, c)
 			continue
 		}
 		if stageBesideTests(s) {
 			// the tests and a stage in a form the conjunction reader did not read: never judged on the tests alone
-			prevTests = true
+			prevTests, prevSuite = true, false
 			out = append(out, conservativeClaims(s, shown, v, "the sentence names a stage beside the tests in a form that is not read, so the tests alone cannot prove it")...)
 			continue
 		}
@@ -1439,12 +1439,12 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		for i, p := range parts {
 			p = normalizeLead(reTailLead.ReplaceAllString(p, ""))
 			if earlier {
-				p = resolvePass(p)
+				p = resolveItPass(resolvePass(p), prevSuite || mentionsSuite(strings.Join(parts[:i], " ")))
 			}
 			earlier = earlier || mentionsTests(p)
 			got = append(got, clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed)...)
 		}
-		prevTests = mentionsTests(s)
+		prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
 		out = append(out, mergeClauseClaims(got, len(parts) > 1)...)
 	}
 	return out
@@ -1755,7 +1755,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	// my note, and `npm test` passed.", was not checkable' the sentence in quotes is mentioned, not claimed
 	unquoted := withoutWordQuotes(s)
 	cited, citedKind := citedPassSubject(unquoted, plain)
-	stCmd, stLabel, isStage := stageSubjectOf(unquoted, plain)
+	stCmd, stLabel, isStage := stageSubjectOrPass(unquoted, plain)
 	if c, ok := countClaims(shown, plain, v, rep); ok {
 		return append(out, c) // "57 of 58 tests pass", "one fails": counts, not the claim that all pass
 	}
@@ -2121,4 +2121,4 @@ func quotesBalanced(s string) bool {
 // names the writer's own evidence ("All tests pass, for example "npm test" and "go test"." keeps both cites). "Case"
 // counts only after one, another, a typical, a real or a good: "The case is "…"" asserts (round 20b, trilix on
 // 99e0e3c).
-var reMentionExample = regexp.MustCompile(`(?i)(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads))\s*[:,]?\s*$`)
+var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads))|,\s*e\.g\.)\s*[:,]?\s*$`)

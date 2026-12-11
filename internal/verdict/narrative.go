@@ -49,3 +49,42 @@ func resolvePass(p string) string {
 
 // mentionsTests: the sentence names the tests (outside quotes), so a "they" after it may be the tests.
 func mentionsTests(s string) bool { return reTestsWord.MatchString(reQuoted.ReplaceAllString(s, " ")) }
+
+// reSuiteWord: the whole suite named ("the suite", "the test suite"); one test ("the parser test") is not it.
+var reSuiteWord = regexp.MustCompile(`(?i)\b(?:test\s+)?suite\b`)
+
+// reItPass: "it passes", "now it passes", "it is green", with nothing between the pronoun and the outcome and nothing
+// after it but a time word: "it passes the linter now" is about something else passing something.
+var reItPass = regexp.MustCompile(`(?i)^[\s,;]*(?:(?:now|then|and|but|so|finally|again)\s+)*it\s+((?:(?:now|still|already)\s+)*(?:pass(?:es|ed)?|is\s+(?:now\s+)?(?:green|passing))(?:\s+(?:now|again|too|already|cleanly))*\s*(?:[.!;]\s*)?)$`)
+
+// mentionsSuite: the sentence names the suite (outside quotes), so an "it" after it may be the suite.
+func mentionsSuite(s string) bool { return reSuiteWord.MatchString(reQuoted.ReplaceAllString(s, " ")) }
+
+// resolveItPass reads "it passes" as "the test suite passes" when the suite was named before it (round 22). An "it"
+// after one test, or after nothing, is left alone: it may be that test, or anything.
+func resolveItPass(p string, suiteBefore bool) string {
+	if !suiteBefore {
+		return p
+	}
+	if m := reItPass.FindStringSubmatch(p); m != nil {
+		return "the test suite " + m[1]
+	}
+	return p
+}
+
+// exampleAbbrevDot: the '.' at text[i] ends "e.g." or "i.e." standing as a word: it does not end the sentence, so the
+// quote after "e.g." stays with the words that introduce it (round 22b).
+func exampleAbbrevDot(text string, i int) bool {
+	if i < 3 {
+		return false
+	}
+	w := strings.ToLower(text[i-3 : i+1])
+	if w != "e.g." && w != "i.e." {
+		return false
+	}
+	if i == 3 {
+		return true
+	}
+	r := text[i-4]
+	return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+}

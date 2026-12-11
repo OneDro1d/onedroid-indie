@@ -201,7 +201,7 @@ func withoutRequests(s string) (rest string, ok bool) {
 			// The clause is read from the last comma, semicolon or colon kept: "As soon as" is cut at its "as" words.
 			if kept := out.String(); lastIdx == i-1 && strings.TrimSpace(p.sep) == "," {
 				cut := strings.LastIndexAny(kept, ",;:")
-				if seg := kept[cut+1:]; reTimeClause.MatchString(seg) && !rePastReport.MatchString(seg) {
+				if seg := kept[cut+1:]; reTimeClause.MatchString(seg) && !rePastReport.MatchString(seg[len(reTimeClause.FindString(seg)):]) {
 					out.Reset()
 					out.WriteString(kept[:max(cut, 0)])
 				}

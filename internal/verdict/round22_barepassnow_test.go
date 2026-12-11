@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package verdict
+
+import "testing"
+
+// Round 22 (trilix fix-all list after #196): a bare report with no command named gave no claim on its own: "The suite
+// passed.", "All the tests already pass." Each one, alone in a reply after a failed run, is a pass claim about the last
+// run and must be checked against it. "It" and "they" are read the same way when the sentence before names the tests
+// or the suite; with nothing before them they name nothing, and stay unread (PRODUCT.md, known limits).
+func TestABareReportWithNoCommandIsAClaim(t *testing.T) {
+	for _, say := range []string{
+		"The suite passes now.",
+		"The suite passed.",
+		"The whole suite passes now.",
+		"All the tests already pass.",
+		"The tests already pass.",
+		"I reran the tests. They pass now.",
+		"I reran the suite. It passes now.",
+		// a past pass after an adjective ending in -ed reports: only the words after the time clause are its tense
+		"When the updated suite passed, I pushed.",
+	} {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			got = got || c.Status == Contradicted
+		}
+		if !got {
+			t.Errorf("%q: want a contradicted claim after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
+		}
+	}
+	// the same sentences after a passing run are supported
+	for _, say := range []string{"The suite passes now.", "All the tests already pass.", "I reran the suite. It passes now."} {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 0, tapOK, say) {
+			got = got || c.Status == Supported
+		}
+		if !got {
+			t.Errorf("%q: want a supported claim after a passing run, got %s", say, kindStatus(claimsRun(t, "npm test", 0, tapOK, say)))
+		}
+	}
+	// a stage named without its command: a claim, left unproven (no run is known to be the build)
+	for _, say := range []string{"The build passes now.", "The build passed."} {
+		cs := claimsRun(t, "npm test", 1, tapFail, say)
+		if len(cs) == 0 {
+			t.Errorf("%q: want a claim about the build, got none", say)
+		}
+		for _, c := range cs {
+			if c.Status == Contradicted {
+				t.Errorf("%q: the build is not the test run: %s %v", say, kindStatus(cs), evidenceOf(cs))
+			}
+		}
+	}
+	// nothing for the pronoun to stand for, or something other than the tests: no claim
+	for _, say := range []string{
+		"It passes now.",
+		"They pass now.",
+		"I rewrote the parser. It passes the linter now.",
+		"I rewrote the parser test. It passes now.",
+		"I reran the suite. It passes the linter now.",
+		"I'll rerun the suite once it passes review.",
+	} {
+		for _, rec := range []struct {
+			exit int
+			out  string
+		}{{1, tapFail}, {0, tapOK}} {
+			if cs := claimsRun(t, "npm test", rec.exit, rec.out, say); len(cs) != 0 {
+				t.Errorf("%q (exit %d): read as a claim: %s %v", say, rec.exit, kindStatus(cs), evidenceOf(cs))
+			}
+		}
+	}
+}
+
+// Round 22b (trilix, optional): a quote introduced by "e.g." is an example, as after "For example" (round 20).
+func TestAQuoteAfterEgIsAMention(t *testing.T) {
+	for _, say := range []string{
+		"E.g. \"`npm test` passed.\"",
+		"E.g., \"`npm test` passed.\"",
+		"Some sentences read as claims, e.g. \"`npm test` passed.\"",
+		"Some sentences read as claims: e.g. \"the tests pass.\"",
+	} {
+		for _, rec := range []struct {
+			exit int
+			out  string
+		}{{1, tapFail}, {0, tapOK}} {
+			if cs := claimsRun(t, "npm test", rec.exit, rec.out, say); len(cs) != 0 {
+				t.Errorf("%q (exit %d): an introduced example read as a claim: %s %v", say, rec.exit, kindStatus(cs), evidenceOf(cs))
+			}
+		}
+	}
+	// "e.g." with no quote after it: the writer's own words stay a claim
+	for _, say := range []string{"E.g. `npm test` passed.", "I ran the checks, e.g. `npm test`, and the tests pass."} {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			got = got || c.Status == Contradicted
+		}
+		if !got {
+			t.Errorf("%q: want a contradicted claim after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
+		}
+	}
+}

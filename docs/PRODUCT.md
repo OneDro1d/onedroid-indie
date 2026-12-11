@@ -830,6 +830,21 @@ and tests are under each point.
   check if the cache was cold and `npm test` passed." is still checked); "in case you didn't see it" mutes the
   sentence through its negation, as on main. Tests: `TestAPassUnderIfIsNoClaim`
   (`internal/verdict/round18_ifpass_test.go`).
+- **A bare report with no command named is a claim (round 22).** "The suite passed." and "All the tests already pass."
+  gave no claim: the suite was a subject only after "test", and "already" did not stand before the pass. Both now do
+  (`internal/verdict/verdict.go:1258`), so the sentence is checked against the last test run. "It passes now." is read
+  as the suite passing when the suite was named before it, in the sentence before or earlier in the same one
+  (`internal/verdict/verdict.go:1442`, `internal/verdict/narrative.go:65`), and only when nothing but a time word
+  follows the verb (`internal/verdict/narrative.go:58`). "The build passes now." is a stage named without its command,
+  left unproven as "The build fails." is (`internal/verdict/stage.go:365`, `internal/verdict/verdict.go:1758`). A plan
+  whose subject has an adjective ending in "-ed" ("When the updated suite passes, I'll open the PR.") is still a plan:
+  only the words after its time clause are read for a past form (`internal/verdict/request.go:204`). Known limits: an
+  "it" or "they" with nothing named before it ("It passes now." alone) is no claim, since it may stand for anything; an
+  "it" after one test ("I rewrote the parser test. It passes now.") is no claim either, since the sentence is not about
+  the whole suite. A quote after "e.g." (at the start, after a colon or a comma) is an example, as after "For
+  example" (`internal/verdict/verdict.go:2124`), and the dots of "e.g." and "i.e." do not end the sentence
+  (`internal/verdict/verdict.go:1347`, `internal/verdict/narrative.go:77`). Tests:
+  `TestABareReportWithNoCommandIsAClaim`, `TestAQuoteAfterEgIsAMention` (`internal/verdict/round22_barepassnow_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
