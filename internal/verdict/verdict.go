@@ -1374,6 +1374,7 @@ func claims(text string, v Verdict, red Redact) []Claim {
 			continue // a question asserts nothing
 		}
 		shown := cutLine(s, 240) // the text was redacted whole above
+		s = unwrapOwnQuote(s)    // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
 		// "I retract that X": X is withdrawn, not claimed. Only that explicit object is taken out (advice.go
 		// withoutRetraction); the rest of the sentence, before or after it, is read as usual, and the retraction's own
 		// words ("what I said earlier") are not read as part of it. A sentence that only retracts claims nothing.
@@ -1474,6 +1475,93 @@ func withoutWordQuotes(s string) string {
 	})
 }
 
+// unwrapOwnQuote, applied to each sentence first (#171): a double-quoted span is the writer's own words unless the text
+// around it marks it as a mention, and the quote marks of the writer's own words are taken off, so that every check
+// reads them (Result: "`npm test` passed.", "`npm test` passed," I can confirm., a sentence that is only a quote). A
+// mention keeps its quotes and the checks leave it out (withoutWordQuotes). An unmarked mention is read as a claim,
+// which is how the check read every quote before: a false claim must never go silent. A straight " right after a digit
+// is an inch or seconds mark (a 12" layout) only when no straight quote is open; when one is open, it closes it ("exit
+// 0").
+func unwrapOwnQuote(s string) string {
+	t := markInches(s)
+	locs := reQuoted.FindAllStringIndex(t, -1)
+	if len(locs) == 0 {
+		return t
+	}
+	var b strings.Builder
+	last := 0
+	for _, l := range locs {
+		q := t[l[0]:l[1]]
+		if strings.HasPrefix(q, "`") || onlyACommandInside(q) || quoteIsMention(t, l[0], l[1]) {
+			continue
+		}
+		b.WriteString(t[last:l[0]])
+		b.WriteString(" " + strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(q, `"`), "“"), `"`), "”") + " ")
+		last = l[1]
+	}
+	b.WriteString(t[last:])
+	return b.String()
+}
+
+var (
+	// reMentionBefore: the words just before a quote say someone else's words follow: a reference noun ("the sentence",
+	// "the fixture row:"), a reporting verb ("Talos wrote", "the hook gives", "is read as"), or an arrow.
+	// A reference noun marks a mention only inside a noun phrase that names someone else's text, with a determiner or a
+	// possessive ("the sentence", "this reply", "the hook's answer", "its message"); a bare leading label ("Output:",
+	// "Final answer:", "My result:") is the writer's own and marks nothing.
+	reMentionNoun = regexp.MustCompile(`(?i)\b(?:the|this|that|these|those|its|their|his|her|a|an|one|another|[\w-]+'s|with|in|of|as)\s+(?:[\w-]+\s+){0,2}(?:sentences?|cases?|lines?|rows?|examples?|fixtures?|phrases?|messages?|claims?|holdouts?|texts?|strings?|bullets?|quotes?|wording|titles?|headings?|labels?|outputs?|replies|reply|answers?|inputs?)\s*[:,]?\s*$`)
+	// reFirstPerson: the writer speaking ("is my result", "I can confirm"): words after a quote that hold one say the
+	// quote is the writer's own, not someone else's.
+	reFirstPerson = regexp.MustCompile(`(?i)\b(?:i|me|my|mine|we|us|our|ours)\b`)
+	reMentionVerb = regexp.MustCompile(`(?i)\b([\w'-]+)\s+(?:wrote|writes|said|says|gives|gave|reads|read|returns|returned|flagged|flags|shows|showed|prints|printed|answered|replied|asked|claims|claimed|reported|reports|marked|called|named|quoted|found|finds|logged|logs|saw|sees|recorded|records|produced|produces|caught|catches|emitted|emits|posted|posts|sent|sends|typed|types)\s*(?:as\s*)?[:,]?\s*$`)
+	reMentionPass = regexp.MustCompile(`(?i)\b(?:is|was|are|were|gets|got)\s+(?:read|taken|marked|flagged|checked|counted|treated)\s+as\s*[:,]?\s*$|(?:->|→|=>)\s*$`)
+	// reMentionAfter: the words just after a quote say something about it ('"…", was only "not checkable"', '"…" is a
+	// fixture', '"…" -> contradicted').
+	reMentionAfter = regexp.MustCompile(`(?i)^\s*,?\s*(?:(?:was|is|were|are|gets|got|became|becomes|stays|stayed|reads|gives|gave|returns|returned|came\s+back|comes\s+back|left|marked|flagged)\b|(?:->|→|=>))`)
+)
+
+// quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
+func quoteIsMention(t string, start, end int) bool {
+	before := t[:start]
+	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) {
+		return true
+	}
+	if after := t[end:]; reMentionAfter.MatchString(after) && !reFirstPerson.MatchString(after) {
+		return true // '"…" is a fixture', not '"…" is my result'
+	}
+	if m := reMentionVerb.FindStringSubmatch(before); m != nil {
+		switch strings.ToLower(m[1]) {
+		case "i", "we", "i've", "we've", "i'd", "we'd":
+			return false // "I wrote "…"": the writer's own words
+		}
+		return true
+	}
+	return false
+}
+
+// markInches turns a straight " right after a digit into ″ when no straight quote is open, outside backtick spans.
+func markInches(s string) string {
+	var b strings.Builder
+	open, tick := false, false
+	var prev rune
+	for _, r := range s {
+		switch {
+		case r == '`':
+			tick = !tick
+		case r == '"' && !tick:
+			if !open && unicode.IsDigit(prev) {
+				b.WriteRune('″')
+				prev = r
+				continue
+			}
+			open = !open
+		}
+		b.WriteRune(r)
+		prev = r
+	}
+	return b.String()
+}
+
 // onlyACommandInside: the double-quoted span q holds a backtick span and, outside its backtick spans, no letter or digit.
 func onlyACommandInside(q string) bool {
 	inner := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(q, `"`), "“"), `"`), "”")
@@ -1524,8 +1612,11 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	tFail, nf2 := stripNoFailure(failS)
 	passS := reFailAdj.ReplaceAllString(tPlain, "$1")
 	oneTest := passS != tPlain // "the failing test now passes": about one test that had been failing
-	cited, citedKind := citedPassSubject(s, plain)
-	stCmd, stLabel, isStage := stageSubjectOf(s, plain)
+	// a cited command is read outside double-quoted words only, as for the ran-claim (#101): in 'One of them, "I withdraw
+	// my note, and `npm test` passed.", was not checkable' the sentence in quotes is mentioned, not claimed
+	unquoted := withoutWordQuotes(s)
+	cited, citedKind := citedPassSubject(unquoted, plain)
+	stCmd, stLabel, isStage := stageSubjectOf(unquoted, plain)
 	if c, ok := countClaims(shown, plain, v, rep); ok {
 		return append(out, c) // "57 of 58 tests pass", "one fails": counts, not the claim that all pass
 	}
