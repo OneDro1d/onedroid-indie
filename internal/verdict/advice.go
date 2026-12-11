@@ -2,7 +2,11 @@
 
 package verdict
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+	"unicode"
+)
 
 // Instructions and suggestions are not claims. "Run `npm test` to verify.", "I suggest running `make test` before
 // merging.", "You can run `pytest` to check." tell the reader what to do: they say nothing about what ran in this session.
@@ -24,36 +28,59 @@ func isInstruction(clause string) bool {
 // claim that X", "I retract that X") says X is NOT claimed: it is not a claim that X ran or held.
 var reRetraction = regexp.MustCompile(`(?i)\bi\s+(?:take\s+back|withdraw|retract|no\s+longer\s+claim)\b`)
 
-// reNewClause: where a retraction's object ends and a new statement starts ("I take back what I said and I ran X",
-// "I retract the figure; I ran X", "…, but I ran X", "…, and `X` passed"). ", and that …" continues the object.
+// A retraction withdraws only an explicit object: the words introduced by "that" right after the phrase ("I retract
+// that X", "I withdraw the claim that X", "I take back one thing I said last turn: that X"), up to the first clause
+// break. Everything else in the sentence, before the phrase or after the object, is read as usual: a retraction must
+// never turn a false claim beside it into silence, so what is withdrawn is named, never guessed from where a new clause
+// might start (trilix's gate of #170).
 var (
-	reNewClause = regexp.MustCompile(`(?i);|,?\s+but\s+|,\s+and\s+|\s+and\s+(?:i|we)\s+|,\s+(?:i|we)\s+`)
-	reThatNext  = regexp.MustCompile(`(?i)^\s*that\b`)
+	// reRetractThat: the words between the phrase and "that" ("the claim", "one thing I said last turn:").
+	reRetractThat = regexp.MustCompile(`(?i)^(?:\s+(?:one\s+thing|something|what|(?:the|my)\s+(?:earlier\s+|previous\s+)?(?:claim|statement|line|note|sentence|words?))(?:\s+i\s+(?:said|wrote|made))?(?:\s+(?:last\s+turn|earlier|before))?)?\s*:?\s+that\b`)
+	// reObjectEnd: where the retracted object ends: a clause break that starts something new. ", and that …" (checked
+	// by reThatNext) continues the object.
+	reObjectEnd = regexp.MustCompile(`(?i)\s*[;—–]\s*|\s+-\s+|,\s*|\s+but\s+|\s+and\s+(?:then\s+)?(?:i|we)\s+|\s+then\s+`)
+	reThatNext  = regexp.MustCompile(`(?i)^(?:and\s+)?that\b`)
+	// reRetractNoun: without a "that" object, the retraction's own short noun phrase ("what I said earlier", "the
+	// figure", "my earlier note"). It holds no backtick or clause break, so removing it can never remove a claim; it is
+	// removed so that its words ("earlier") are not read as part of a claim beside it.
+	reRetractNoun = regexp.MustCompile(`(?i)^\s+(?:what\s+i\s+(?:said|wrote)(?:\s+(?:earlier|before|last\s+turn))?|(?:my|the|that|this)\s+(?:earlier\s+|previous\s+|last\s+)?[\w-]+)`)
 )
 
-// retractionRest splits a sentence that takes back something said earlier. ok: the sentence retracts; rest: what follows
-// the retracted object as a new statement ("" when the whole rest is the retracted object), to be read as a claim of its
-// own: a retraction withdraws only its object, never a new claim beside it.
-func retractionRest(s string) (rest string, ok bool) {
+// withoutRetraction takes the retracted words out of a sentence. ok: the sentence holds a retraction; rest: the sentence
+// without it, read as usual ("" or punctuation only when the retraction was all the sentence said).
+func withoutRetraction(s string) (rest string, ok bool) {
 	loc := reRetraction.FindStringIndex(s)
 	if loc == nil {
-		return "", false
+		return s, false
 	}
-	after := s[loc[1]:]
-	for _, m := range reNewClause.FindAllStringIndex(after, -1) {
-		tail := after[m[1]:]
-		if reThatNext.MatchString(tail) {
-			continue // "I retract that X, and that Y": Y is retracted too
+	before, after := s[:loc[0]], s[loc[1]:]
+	if m := reRetractThat.FindStringIndex(after); m != nil {
+		obj := after[m[1]:]
+		end := len(obj)
+		for _, b := range reObjectEnd.FindAllStringIndex(obj, -1) {
+			if reThatNext.MatchString(obj[b[1]:]) {
+				continue // "I retract that X, and that Y": Y is retracted too
+			}
+			end = b[0]
+			break
 		}
-		return tail, true
+		return before + " " + obj[end:], true
 	}
-	return "", true
+	if m := reRetractNoun.FindStringIndex(after); m != nil {
+		after = after[m[1]:]
+	}
+	return before + " " + after, true
+}
+
+// emptyOfWords: nothing but spaces and punctuation is left.
+func emptyOfWords(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '`' }) < 0
 }
 
 // isRetraction says whether the sentence takes back something said earlier, and nothing else.
 func isRetraction(s string) bool {
-	rest, ok := retractionRest(s)
-	return ok && rest == ""
+	rest, ok := withoutRetraction(s)
+	return ok && emptyOfWords(rest)
 }
 
 // reRunNoun: "run" used as a noun after an article or determiner ("a test run", "the CI run", "each run"): it names a run,

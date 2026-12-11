@@ -62,8 +62,10 @@ func TestAPlaceholderInACitedCommandStandsForOneWord(t *testing.T) {
 	}
 }
 
-// trilix's gate of #170 (R1): a retraction withdraws its object only. A new claim beside it in the same sentence (after
-// "and I", ";", ", but", ", and") is still read, and its "earlier" belongs to the retracted words, not to it.
+// trilix's gate of #170 (R1, two rounds): a retraction withdraws only an explicit "that" object. A claim anywhere else in
+// the sentence, before the retraction or after it, in any phrasing, is still read; the retraction's own words ("what I
+// said earlier") are not part of it. Every sentence below must give a contradicted claim: silence is the one outcome a
+// false claim must never get.
 func TestARetractionDoesNotHideANewClaimBesideIt(t *testing.T) {
 	for _, say := range []string{
 		"I take back what I said earlier and I ran `npm test` and it passed.",
@@ -72,18 +74,28 @@ func TestARetractionDoesNotHideANewClaimBesideIt(t *testing.T) {
 		"I take back the earlier number; I ran `npm test` and it passed.",
 		"I no longer claim the docs are done, but I ran `npm test` and it passed.",
 		"I withdraw my earlier note, and `npm test` passed.",
+		"I ran `npm test` and it passed, and I take back what I said about the docs.",
+		"`npm test` passed and I no longer claim the docs are done.",
+		"I take back what I said — I ran `npm test` and it passed.",
+		"I take back what I said and then I ran `npm test` and it passed.",
+		"I take back what I said, then ran `npm test` and it passed.",
+		"I take back what I said and ran `npm test` and it passed.",
+		"I take back what I said: I ran `npm test` and it passed.",
+		"I retract that the docs are done; I ran `npm test` and it passed.",
+		"I ran `npm test` and it passed, and I retract that the docs are done.",
 	} {
+		cs := claimsRun(t, "npm test", 1, tapFail, say)
 		got := false
-		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
-			if c.Kind == "ran" || c.Kind == "tests_pass" {
+		for _, c := range cs {
+			if c.Status == Contradicted {
 				got = true
-				if c.Status != Contradicted {
-					t.Errorf("%q: %s claim about a failed run is %s, want contradicted: %v", say, c.Kind, c.Status, c.Evidence)
-				}
+			}
+			if c.Status == Supported {
+				t.Errorf("%q: %s supported after a failed run: %v", say, c.Kind, c.Evidence)
 			}
 		}
 		if !got {
-			t.Errorf("%q: the claim beside the retraction was not read", say)
+			t.Errorf("%q: no contradicted claim (got %s)", say, kindStatus(cs))
 		}
 	}
 	// ", and that …" continues the retracted object

@@ -1374,10 +1374,14 @@ func claims(text string, v Verdict, red Redact) []Claim {
 			continue // a question asserts nothing
 		}
 		shown := cutLine(s, 240) // the text was redacted whole above
-		// "I take back what I said earlier and I ran X": the retracted words claim nothing, and their "earlier" is not
-		// about the new claim beside them, which is read on its own (an object-only retraction claims nothing at all)
-		if rest, ok := retractionRest(withoutWordQuotes(s)); ok {
-			if strings.TrimSpace(rest) == "" {
+		// "I retract that X": X is withdrawn, not claimed. Only that explicit object is taken out (advice.go
+		// withoutRetraction); the rest of the sentence, before or after it, is read as usual, and the retraction's own
+		// words ("what I said earlier") are not read as part of it. A sentence that only retracts claims nothing.
+		if rest, ok := withoutRetraction(withoutWordQuotes(s)); ok {
+			for ok {
+				rest, ok = withoutRetraction(rest)
+			}
+			if emptyOfWords(rest) {
 				prevTests = mentionsTests(s)
 				continue
 			}
@@ -1505,15 +1509,6 @@ func plainOf(s string) string {
 // a later clause of the sentence says the command went well.
 func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) []Claim {
 	var out []Claim
-	// "I take back … that X": X is withdrawn, not claimed. The retraction withdraws its object only: what follows it as a
-	// new statement ("I take back what I said and I ran X", "I withdraw my earlier note, and `X` passed") is read as a
-	// claim of its own, without the retracted words (their "earlier" is not about the new claim).
-	if rest, ok := retractionRest(withoutWordQuotes(s)); ok {
-		if rest == "" {
-			return out
-		}
-		return clauseClaims(rest, shown, v, laterOutcome, rep)
-	}
 	// "3 skipped" counts tests the run left out: it is not a negation of what the sentence claims ("I skipped the tests" is)
 	plain := reSkipCount.ReplaceAllString(reQuoted.ReplaceAllString(s, " "), " ")
 	// a double-quoted "the tests fail" is someone's words being mentioned, as for the ran-claim (#101, #104)
