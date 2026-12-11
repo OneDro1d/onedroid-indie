@@ -79,8 +79,10 @@ credentials in 233 commits. Run it again for any commits added since.
 
 If a step fails before "Publish the release" (GoReleaser, or the attestation when Sigstore's
 transparency log answers an error, as for v0.6.27), nothing is public: the release is still a draft,
-the tap is untouched and no install check was started. The tag push also starts its own install
-check, which retries against the unpublished release; let it run. Keep the tag. Delete the draft
+the tap is untouched and the release's own install check (the dispatch) was not started. The tag
+push also starts an install check, which retries against the unpublished release (15 tries, about
+15 minutes); let it run. If the release is published only after it gives up, that run fails, and
+the dispatched run is the one that counts. Keep the tag. Delete the draft
 first, then re-run the failed job:
 
 ```sh
