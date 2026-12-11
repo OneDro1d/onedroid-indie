@@ -602,7 +602,7 @@ and tests are under each point.
 - **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
   test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
   "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,
-  `internal/verdict/verdict.go:1704`). Tests: `TestARunNamedAsANounIsNotARanClaim`
+  `internal/verdict/verdict.go:1713`). Tests: `TestARunNamedAsANounIsNotARanClaim`
   (`internal/verdict/round13_hooksentence_test.go`).
 - **A retraction withdraws only its explicit "that" object (round 13).** "I retract that X", "I withdraw the claim
   that X", "I take back one thing I said last turn: that X" (`internal/verdict/advice.go:29`) withdraw X, and nothing
@@ -635,16 +635,18 @@ and tests are under each point.
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
   command that holds its own double quotes (`make -C "sub dir" build`) is still read. Quotes around nothing but the
   command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1469`,
-  `:1557`, `:1701`). A ran-claim outside the quotes is checked as before. The cited-command pass and stage checks leave
+  `:1566`, `:1710`). A ran-claim outside the quotes is checked as before. The cited-command pass and stage checks leave
   double-quoted words out the same way. Quoted words are someone else's only when the text around them marks them so
-  (`internal/verdict/verdict.go:1518`): a reference noun just before the quote ("the sentence", "the fixture row:"), a
-  reporting verb whose subject is not "I" or "we" ("Talos wrote", "the hook gives", "a probe found", "is read as", an
-  arrow), or words just after it that say something about it ('"…", was only "not checkable"', '"…" is a fixture').
+  (`internal/verdict/verdict.go:1524`): a reference noun just before the quote, in a noun phrase that names someone
+  else's text ("the sentence", "the hook's answer", "with message"; a bare label such as "Output:" or "Final answer:" is
+  the agent's own), a reporting verb whose subject is not "I" or "we" ("Talos wrote", "the hook gives", "a probe found",
+  "is read as", an arrow), or words just after it that say something about it ('"…", was only "not checkable"', '"…" is
+  a fixture'), unless those words are the agent's own ('"…" is my result').
   Every other quote is the agent's own words and is read with its quote marks taken off (`:1485`), so Result:
   "`npm test` passed.", "`npm test` passed," I can confirm., and a sentence that is only a quote are checked. An unmarked
   mention is therefore read as a claim, which is how every quote was read before: a false claim never goes silent. A
   straight `"` right after a digit is an inch mark (a 12" layout) only when no straight quote is open; when one is open
-  it closes it ("exit 0") (`:1534`). Known limit: single-quoted spans ('…') are not left out, because apostrophes make them
+  it closes it ("exit 0") (`:1543`). Known limit: single-quoted spans ('…') are not left out, because apostrophes make them
   unreliable. Tests: `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
   `TestADoubleQuoteInsideTheCitedCommandBelongsToTheCommand` (`internal/verdict/quotedran_test.go`),
   `TestAQuotedSentenceIsAMentionNotAClaim` (`internal/verdict/round14_quotedmention_test.go`).
@@ -658,8 +660,8 @@ and tests are under each point.
   "doesn't", "never", "not", "nobody" or "no one", then at most one word, then "say", "said", "saying", "claim(ed)",
   "state(d)" or "write"/"wrote", with only "that" and up to two words such as "the" or "a" between it and the phrase
   ("it didn't say the tests fail", "I never claimed that a test failed")
-  (`internal/verdict/verdict.go:1281`, `:1569`, `:1639`). Text in double quotes is left out first, as for the ran
-  check (`:1594`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail", "The
+  (`internal/verdict/verdict.go:1281`, `:1578`, `:1648`). Text in double quotes is left out first, as for the ran
+  check (`:1603`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail", "The
   tests fail; I didn't say otherwise." and "The log doesn't say why the tests fail" (a question word takes the
   failure as given) are still checked. Known limit: "I checked if the tests fail" is read as a
   condition, so its claim is dropped; the check errs toward no flag there, never toward a false 🔴. Tests:

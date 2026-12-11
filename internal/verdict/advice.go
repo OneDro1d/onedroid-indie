@@ -50,8 +50,8 @@ var (
 	reAndCommand    = regexp.MustCompile("(?i)\\s+(?:and|&)\\s+[^;:,]*?(?:`|\\b(?:tests?|specs?|suites?|builds?|lint|ci|checks?|npm|npx|yarn|pnpm|bun|go|pytest|tox|nox|cargo|make|mvn|gradle|jest|vitest|mocha|rspec|rake|phpunit|dotnet|swift|deno|bazel|ctest)\\b)")
 	// reThatBreak: the breaks after which "that …" continues the object (", and that Y", "; that Y").
 	reThatBreak = regexp.MustCompile(`^\s*[,;]\s*$`)
-	reThatNext      = regexp.MustCompile(`(?i)^(?:and\s+)?that\b\s*`)
-	reFirstWord     = regexp.MustCompile(`^\s*\S+`)
+	reThatNext  = regexp.MustCompile(`(?i)^(?:and\s+)?that\b\s*`)
+	reFirstWord = regexp.MustCompile(`^\s*\S+`)
 	// reRetractNoun: without a "that" object, the retraction's own short noun phrase ("what I said earlier", "the
 	// figure", "my earlier note"). It holds no backtick or clause break, so removing it can never remove a claim; it is
 	// removed so that its words ("earlier") are not read as part of a claim beside it.

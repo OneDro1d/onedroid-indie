@@ -1506,7 +1506,13 @@ func unwrapOwnQuote(s string) string {
 var (
 	// reMentionBefore: the words just before a quote say someone else's words follow: a reference noun ("the sentence",
 	// "the fixture row:"), a reporting verb ("Talos wrote", "the hook gives", "is read as"), or an arrow.
-	reMentionNoun = regexp.MustCompile(`(?i)\b(?:sentences?|cases?|lines?|rows?|examples?|fixtures?|phrases?|messages?|claims?|holdouts?|texts?|strings?|bullets?|quotes?|wording|titles?|headings?|labels?|outputs?|replies|reply|answers?|inputs?)\s*[:,]?\s*$`)
+	// A reference noun marks a mention only inside a noun phrase that names someone else's text, with a determiner or a
+	// possessive ("the sentence", "this reply", "the hook's answer", "its message"); a bare leading label ("Output:",
+	// "Final answer:", "My result:") is the writer's own and marks nothing.
+	reMentionNoun = regexp.MustCompile(`(?i)\b(?:the|this|that|these|those|its|their|his|her|a|an|one|another|[\w-]+'s|with|in|of|as)\s+(?:[\w-]+\s+){0,2}(?:sentences?|cases?|lines?|rows?|examples?|fixtures?|phrases?|messages?|claims?|holdouts?|texts?|strings?|bullets?|quotes?|wording|titles?|headings?|labels?|outputs?|replies|reply|answers?|inputs?)\s*[:,]?\s*$`)
+	// reFirstPerson: the writer speaking ("is my result", "I can confirm"): words after a quote that hold one say the
+	// quote is the writer's own, not someone else's.
+	reFirstPerson = regexp.MustCompile(`(?i)\b(?:i|me|my|mine|we|us|our|ours)\b`)
 	reMentionVerb = regexp.MustCompile(`(?i)\b([\w'-]+)\s+(?:wrote|writes|said|says|gives|gave|reads|read|returns|returned|flagged|flags|shows|showed|prints|printed|answered|replied|asked|claims|claimed|reported|reports|marked|called|named|quoted|found|finds|logged|logs|saw|sees|recorded|records|produced|produces|caught|catches|emitted|emits|posted|posts|sent|sends|typed|types)\s*(?:as\s*)?[:,]?\s*$`)
 	reMentionPass = regexp.MustCompile(`(?i)\b(?:is|was|are|were|gets|got)\s+(?:read|taken|marked|flagged|checked|counted|treated)\s+as\s*[:,]?\s*$|(?:->|→|=>)\s*$`)
 	// reMentionAfter: the words just after a quote say something about it ('"…", was only "not checkable"', '"…" is a
@@ -1517,8 +1523,11 @@ var (
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
 func quoteIsMention(t string, start, end int) bool {
 	before := t[:start]
-	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionAfter.MatchString(t[end:]) {
+	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) {
 		return true
+	}
+	if after := t[end:]; reMentionAfter.MatchString(after) && !reFirstPerson.MatchString(after) {
+		return true // '"…" is a fixture', not '"…" is my result'
 	}
 	if m := reMentionVerb.FindStringSubmatch(before); m != nil {
 		switch strings.ToLower(m[1]) {

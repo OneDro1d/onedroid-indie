@@ -19,6 +19,8 @@ func TestAQuotedSentenceIsAMentionNotAClaim(t *testing.T) {
 		"The sentence \"`npm test` passed.\" is a fixture.",
 		"The hook gives \"`npm test` passed\" -> contradicted.",
 		"The case \"`npm test` passed.\" was not checkable on main.",
+		"The hook's answer \"`npm test` passed\" came back unproven.",
+		"Its output \"`npm test` passed\" is a fixture.",
 	} {
 		if cs := claimsRun(t, "go build ./...", 0, tapOK, say); len(cs) != 0 {
 			t.Errorf("%q: a quoted sentence read as a claim: %s %v", say, kindStatus(cs), evidenceOf(cs))
@@ -45,6 +47,12 @@ func TestAQuotedSentenceIsAMentionNotAClaim(t *testing.T) {
 		"The log says \"exit 0\" and `npm test` passed, as the \"spec\" asked.",
 		"Timeout set to \"30\" and `npm test` passed, as \"agreed\".",
 		"I wrote \"`npm test` passed.\"",
+		// round 4: a noun as the writer's own label, and words after the quote that are the writer's own
+		"Output: \"`npm test` passed.\"",
+		"Final answer: \"I ran `npm test` and it passed.\"",
+		"My reply: \"`npm test` passed.\"",
+		"\"`npm test` passed\" is my result.",
+		"\"`npm test` passed\" was what we saw.",
 	} {
 		cs := claimsRun(t, "npm test", 1, tapFail, say)
 		got := false
