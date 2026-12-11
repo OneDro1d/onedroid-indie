@@ -22,6 +22,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   "For example" or "For instance", the quoted sentence is someone's words being shown, not the writer's claim; a
   promise inside it ("…, I'll merge.") no longer cuts the quote open. A sentence that is only a quote, with nothing
   introducing it, is still read as the writer's own.
+- **A report after a promise and ", and" is checked.** "I won't merge, and the tests pass now." claimed nothing: the
+  promise took the rest of the sentence with it, and "I won't" was not read as a plan at all. A part after "and" about
+  the tests, a cited command, it or they, with a past form or "now" / "already", is now read on its own; one that only
+  goes on with the plan ("…, and the tests will pass") still is not.
 
 ## v0.6.28 (11 Dec 2026)
 
