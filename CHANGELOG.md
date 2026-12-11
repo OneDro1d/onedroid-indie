@@ -2,7 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.29 (12 Dec 2026)
+
+The end-of-turn claim check reads plans and examples more closely: a pass under "when", "once" or "until" before a
+plan, a quoted sentence introduced as an example, and a report joined to a promise by ", and" are each read as the
+writer meant them; a quote of `go test -json` output is found. The walkthrough is for v0.6.28 and shows the 🔴 with
+the replayed scenario. Linux and macOS, as before; on Windows, through WSL.
 
 - **A quote of what a test printed is found in `go test -json` output.** There each output line is a JSON string with
   its quotes escaped, so a true sentence quoting `Reverse("ab") = "ba"` was 🔴 ("its recorded output does not hold").
@@ -15,17 +20,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"When the suite passes, I'll open the PR." is a plan, not a claim.** A word of time ("when", "once", "as soon
   as", "after", "until", "before") followed directly by what passes and a present-tense pass, just before a promise, a
   request, a refusal, a suggestion or what can follow ("I'll", "I won't", "let's", "we can") after a comma, says what
-  will follow, as "if" does; it was read as a claim that the tests passed. A past
-  pass ("When `npm test` passed, I'll push.") still reports, and so does one whose word of time opens a phrase or
-  another clause ("Once again `npm test` passes, …", "When I reran it the tests pass, …").
+  will follow, as "if" does; it was read as a claim that the tests passed. A past pass ("When `npm test` passed, I'll
+  push.") still reports, and so does one whose word of time opens a phrase or another clause ("Once again `npm test`
+  passes, …", "When I reran it the tests pass, …").
 - **A quoted sentence introduced as an example is a mention.** After "One example is", "Another example was",
   "For example" or "For instance", the quoted sentence is someone's words being shown, not the writer's claim; a
   promise inside it ("…, I'll merge.") no longer cuts the quote open. A sentence that is only a quote, with nothing
   introducing it, is still read as the writer's own.
 - **A report after a promise and ", and" is checked.** "I won't merge, and the tests pass now." claimed nothing: the
-  promise took the rest of the sentence with it, and "I won't" was not read as a plan at all. A part after "and" about
-  the tests, a cited command, it or they, with a past form or "now" / "already", is now read on its own; one that only
-  goes on with the plan ("…, and the tests will pass") still is not.
+  promise took the rest of the sentence with it, and "I won't" was not read as a plan at all. A part after "and" is
+  now read on its own, as the same words alone would be: "…, and the tests pass now." and "…, and `npm test` passed."
+  are checked; one that only goes on with the plan ("…, and the tests will pass") still is not. Words that give no
+  claim in a sentence of their own give none here either ("it passes now", "they pass now", "the tests already pass",
+  "the suite passes now").
 
 ## v0.6.28 (11 Dec 2026)
 
