@@ -19,8 +19,8 @@ const (
 
 func TestClaimStandsAloneOnTheWitnessGuide(t *testing.T) {
 	for _, tc := range []struct{ claim, want string }{
-		{guideL55, `ends a clause with "it"`},
-		{guideL55 + ": a mechanical check over files costs 1 credit", `ends a clause with "it"`},
+		{guideL55, `ends a one-clause claim with "it"`},
+		{guideL55 + ": a mechanical check over files costs 1 credit", `ends a one-clause claim with "it"`},
 		{guideL61, `"that price list", "this page"`},
 		{guideL61 + ":", `"that price list", "this page"`},
 		// Limit: "the price list" names its referent with a definite noun phrase, which words alone cannot tell from one
@@ -43,11 +43,32 @@ func TestClaimStandsAloneShapes(t *testing.T) {
 		{"Note: this costs 12 credits.", `starts with "this"`},
 		{"Here you can see each claim's record.", `starts with "Here"`},
 		{"Such checks are free.", `starts with "Such"`},
-		// R2: a clause that ends on a bare pronoun
-		{"The price endpoint lists them.", `ends a clause with "them"`},
-		{"Support answers within one business day [...] and we mean it", `ends a clause with "it"`},
+		// R2: a claim of one clause that ends on a bare pronoun
+		{"The price endpoint lists them.", `ends a one-clause claim with "them"`},
+		{"Support answers within one business day [...] We mean it", `ends a one-clause claim with "it"`},
+		{"Pricing: the endpoint (no key needed) lists those.", `ends a one-clause claim with "those"`},
+		// R2 limit: more than one clause before the pronoun, so its referent can be in the claim; not flagged
+		{"An engineer who knows the system chose the two releases, wrote the checks and ran them; the results are kept.", ""},
+		{"The final run is made against a pinned artefact, and the control plane adjudicates it.", ""},
+		{"The most important one was a fault in the OLD release: the new one fixes it.", ""},
+		{"Checks read your database in read-only transactions; OneDroid Argus writes to it only if you ask, and then only with the credential you give it.", ""},
+		{"The witness signs each record and keeps it.", ""},
+		{"The page that lists the prices updates it.", ""},
+		{"Support answers within one business day [...] and we mean it", ""},
+		{"Records are signed. The witness keeps them.", ""},
 		// R3 and R4: a place in a document
 		{"The models in this list are ranked by price.", `"this list"`},
+		{"The prices are read from that list.", `"that list"`},
+		{"Each check in that list, in order, is run.", `"that list"`},
+		{"These steps run in order.", `starts with "These", "These steps"`},
+		{"Read that page before you start.", `"that page"`},
+		// R3 limit: "that" before a word that is also a verb is a relative pronoun unless a stop follows
+		{"GET /api/v1/strategies is a public, unauthenticated endpoint on optima.financial that lists all portfolios with live prices.", ""},
+		{"Indie ships tools that post to Bluesky.", ""},
+		{"The witness has routes that list your private records.", ""},
+		{"Models that screen each claim run first.", ""},
+		{"The verifier is a script that steps through each check.", ""},
+		{"Each tool has a form that links to its docs.", ""},
 		{"The limits in the above table apply to every plan.", `"the above"`},
 		{"Each record is kept for 30 days, see below.", `"see below"`},
 		// self-contained claims: nothing
@@ -105,7 +126,7 @@ func TestAuditWitnessDoesNotJudgeAClaimThatDoesNotStandAlone(t *testing.T) {
 		t.Fatalf("judged: %s; want C-001 true", got)
 	}
 	l := lineFor(e.lines(t), "C-003", "judge.supports", 0)
-	want := `not sent: the claim's words do not stand alone (ends a clause with "it")`
+	want := `not sent: the claim's words do not stand alone (ends a one-clause claim with "it")`
 	if l == nil || l.Outcome != "" || !strings.HasPrefix(l.Note, want) {
 		t.Fatalf("C-003's judge line: %+v; want %q", l, want)
 	}

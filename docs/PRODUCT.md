@@ -1573,15 +1573,24 @@ Limits of 3a:
   `not sent: the claim's words do not stand alone (…)`, naming the words; its words are still looked for in the page
   (`quote.in-source`), and the estimate does not count it (`claimQuestions`, `internal/cli/auditanswers.go:56`;
   `judgeClaim` holds it too, `internal/cli/auditwitness.go:1441`). The words that point outside, read without meaning
-  (`claimStandsAlone`, `internal/cli/auditstandalone.go:43`):
+  (`claimStandsAlone`, `internal/cli/auditstandalone.go:55`):
   - it, its, this, that, these, those, they, their, here or such as the first word (after a label such as "Note:");
-  - a clause that ends on a bare it, them, this, that, these or those ("… lists it.");
-  - this, that, these or those before a place in a document ("this page", "that price list", "these steps");
+  - a claim of one clause that ends on a bare it, them, this, that, these or those ("… lists it."). One clause: before
+    the pronoun there is no comma, semicolon, colon followed by a space, spaced dash, "and", "but", "which", "who" or
+    "that", and no earlier sentence. The only noun before the pronoun is then the clause's subject, which the pronoun
+    cannot name;
+  - this, these or those before a place in a document ("this page", "these steps"); "that" before one too ("that price
+    list"), except before a word that is also a verb (list, post, link, form, screen, tab, step, line, doc and their
+    plurals), which counts only when a stop follows it ("read from that list."): in "tools that post to Bluesky",
+    "that" starts a relative clause;
   - "the above", "the following", "the preceding", "see above", "see below", "as above".
-  - **Limits.** It reads words, not meaning. A clause that ends on "it" whose referent is in the same claim ("The witness
-    signs each record and keeps it.") is held back too, though a judge could settle it. A definite noun phrase whose
-    referent is elsewhere ("the price list's seal line says what sealing costs today") is not caught, and goes to the
-    judge as before. The claim's text is never rewritten: a claim is the page's words, verbatim.
+  - **Limits.** It reads words, not meaning. A pronoun that ends a claim of more than one clause is not caught, even
+    when what it names is outside the claim ("The page loads fast and lists it."): its referent can be in the claim
+    ("The witness signs each record and keeps it."), so the claim goes to the judge as before. "that" before a word
+    that is also a verb, with no stop after it, is not caught even when it points ("read that list before you
+    start"). A definite noun phrase whose referent is elsewhere ("the price list's seal line says what sealing costs
+    today") is not caught, and goes to the judge as before. The claim's text is never rewritten: a claim is the page's
+    words, verbatim.
 
 **What the reports say besides the verdicts** (the argus `report.md` and `audit-report.md`/`.html`; a test per section in
 `auditreport_limits_test.go` and `test_report_limits.py`):
