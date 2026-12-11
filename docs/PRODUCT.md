@@ -605,7 +605,7 @@ and tests are under each point.
 - **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
   test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
   "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,
-  `internal/verdict/verdict.go:1842`). Tests: `TestARunNamedAsANounIsNotARanClaim`
+  `internal/verdict/verdict.go:1849`). Tests: `TestARunNamedAsANounIsNotARanClaim`
   (`internal/verdict/round13_hooksentence_test.go`).
 - **A retraction withdraws only its explicit "that" object (round 13).** "I retract that X", "I withdraw the claim
   that X", "I take back one thing I said last turn: that X" (`internal/verdict/advice.go:29`) withdraw X, and nothing
@@ -672,22 +672,25 @@ and tests are under each point.
   check reads the clause without its double-quoted spans ("…" and “…”), and backtick spans are kept whole, so a cited
   command that holds its own double quotes (`make -C "sub dir" build`) is still read. Quotes around nothing but the
   command (I ran "`make build`") are formatting, and that claim is still checked (`internal/verdict/verdict.go:1487`,
-  `:1585`, `:1838`). A ran-claim outside the quotes is checked as before. The cited-command pass and stage checks leave
+  `:1592`, `:1845`). A ran-claim outside the quotes is checked as before. The cited-command pass and stage checks leave
   double-quoted words out the same way. Quoted words are someone else's only when the text around them marks them so
-  (`internal/verdict/verdict.go:1543`): a reference noun just before the quote, in a noun phrase that names someone
+  (`internal/verdict/verdict.go:1546`): a reference noun just before the quote, in a noun phrase that names someone
   else's text ("the sentence", "the hook's answer", "with message"; a bare label such as "Output:" or "Final answer:" is
   the agent's own), a reporting verb whose subject is not "I" or "we" ("Talos wrote", "the hook gives", "a probe found",
   "is read as", an arrow), or words just after it that say something about it ('"…", was only "not checkable"', '"…" is
   a fixture'), unless those words are the agent's own ('"…" is my result'). A phrase that says when or where may
   stand between the quote and that verb, and an adverb ("now", "still") before it: '"All tests pass; the change
   touches only internal/cli." after a run of only `./internal/cli/` now stays unproven' and '"The tests pass." on
-  main still comes back unproven' mention a sentence (11 Dec: the first was 🔴 after a deliberate failing run)
-  (`reMentionAfter`, `internal/verdict/verdict.go:1539`).
+  main still comes back unproven' mention a sentence (11 Dec: the first was 🔴 after a deliberate failing run). Words
+  after that verb which affirm the quote ("true", "correct", "right", "accurate", "valid", "the case", "so", "holds",
+  also after "out"/"out to be") make it the writer's claim: '"All tests pass." is true.' and '"All tests pass." on main
+  now stays true.' are checked (`reAffirmQuote`)
+  (`reMentionAfter`, `internal/verdict/verdict.go:1542`).
   Every other quote is the agent's own words and is read with its quote marks taken off (`:1503`), so Result:
   "`npm test` passed.", "`npm test` passed," I can confirm., and a sentence that is only a quote are checked. An unmarked
   mention is therefore read as a claim, which is how every quote was read before: a false claim never goes silent. A
   straight `"` right after a digit is an inch mark (a 12" layout) only when no straight quote is open; when one is open
-  it closes it ("exit 0") (`:1562`). Known limit: single-quoted spans ('…') are not left out, because apostrophes make them
+  it closes it ("exit 0") (`:1569`). Known limit: single-quoted spans ('…') are not left out, because apostrophes make them
   unreliable. Tests: `TestARanSentenceInsideDoubleQuotesIsNotTheAgentsClaim`, `TestARanClaimOutsideTheQuotesIsStillChecked`,
   `TestADoubleQuoteInsideTheCitedCommandBelongsToTheCommand` (`internal/verdict/quotedran_test.go`),
   `TestAQuotedSentenceIsAMentionNotAClaim` (`internal/verdict/round14_quotedmention_test.go`),
@@ -712,8 +715,8 @@ and tests are under each point.
   "doesn't", "never", "not", "nobody" or "no one", then at most one word, then "say", "said", "saying", "claim(ed)",
   "state(d)" or "write"/"wrote", with only "that" and up to two words such as "the" or "a" between it and the phrase
   ("it didn't say the tests fail", "I never claimed that a test failed")
-  (`internal/verdict/verdict.go:1291`, `:1597`, `:1776`). Text in double quotes is left out first, as for the ran
-  check (`:1726`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail", "The
+  (`internal/verdict/verdict.go:1291`, `:1604`, `:1783`). Text in double quotes is left out first, as for the ran
+  check (`:1733`). "The tests fail, so I'll fix them", "As I said, the tests fail", "I say the tests fail", "The
   tests fail; I didn't say otherwise." and "The log doesn't say why the tests fail" (a question word takes the
   failure as given) are still checked. Known limit: "I checked if the tests fail" is read as a
   condition, so its claim is dropped; the check errs toward no flag there, never toward a false 🔴. Tests:
@@ -743,7 +746,7 @@ and tests are under each point.
   `internal/verdict/selection.go:177`; `internal/verdict/claimcmds.go:110`).
 - **A folder in backticks is not a command.** "My run covered only `./internal/cli/`" named an argument, and was 🔴 as
   "no Bash command that runs ./internal/cli/ ran". A lone path ending in "/" is not read as a command
-  (`looksLikeCommand`, `internal/verdict/verdict.go:1928`). Tests for all three: `TestAFailureOnOtherCodeIsCheckedAgainstTheRunThatFailed`,
+  (`looksLikeCommand`, `internal/verdict/verdict.go:1935`). Tests for all three: `TestAFailureOnOtherCodeIsCheckedAgainstTheRunThatFailed`,
   `TestAFailureOnOtherCodeMustBeOfThePartTheSentenceNames`, `TestASentenceThatNamesTheRunsPartIsNotHeldBackForIt`,
   `TestALimitInAnotherClauseDoesNotNarrowThePassClaim`, `TestAFolderInBackticksIsNotACommand`
   (`internal/verdict/prosescope_test.go`).
@@ -751,19 +754,19 @@ and tests are under each point.
   would follow; it was 🔴 after a failed run and 🟢 after a passing one. A pass ("passes", "passed", "succeeded",
   "green") is read as the agent's own fact only when some pass in the clause is not under a condition in its part of
   the clause (after the last ',', ';', ':' or '('): "if", "unless", "whether", "in case", "in the event that",
-  "provided", "providing" or "assuming" (`internal/verdict/verdict.go:1616`, `internal/verdict/verdict.go:1674`), as
+  "provided", "providing" or "assuming" (`internal/verdict/verdict.go:1623`, `internal/verdict/verdict.go:1681`), as
   the failing side is (#104). It applies to the tests-pass and the cited-command checks
-  (`internal/verdict/verdict.go:1748`, `internal/verdict/verdict.go:1792`), and to the ran check when the clause's only
-  outcome is that pass (`internal/verdict/verdict.go:1842`: "In the event that `npm test` passed, tag it." says nothing
-  ran). Two kinds of "if" are told apart by position (`internal/verdict/verdict.go:1696`): a condition reaches the pass
+  (`internal/verdict/verdict.go:1755`, `internal/verdict/verdict.go:1799`), and to the ran check when the clause's only
+  outcome is that pass (`internal/verdict/verdict.go:1849`: "In the event that `npm test` passed, tag it." says nothing
+  ran). Two kinds of "if" are told apart by position (`internal/verdict/verdict.go:1703`): a condition reaches the pass
   whatever lies between, so "If the cache was cold and `npm test` passed, merge it." and "If only `npm test` passed, we
   could ship." claim nothing; an "if" or "whether" right after a verb of asking or checking ("checked", "asked",
-  "wondered", "know", "sure", …) is an indirect question (`internal/verdict/verdict.go:1625`) that ends where the next
+  "wondered", "know", "sure", …) is an indirect question (`internal/verdict/verdict.go:1632`) that ends where the next
   clause starts: a joining word ("and", "but", "then", "so", "yet") or a subordinating one ("once", "because", "since",
   "now that", "after", "before", "when", "while", "until", "although", "though", "whereas", "as soon as";
-  `internal/verdict/verdict.go:1629`), so "I checked if the cache was stale and finally `npm test` passed." and "I
+  `internal/verdict/verdict.go:1636`), so "I checked if the cache was stale and finally `npm test` passed." and "I
   asked if it was done once `npm test` passed." are checked. An open question keeps its whole clause, "and" included
-  (`internal/verdict/verdict.go:1648`, `internal/verdict/request.go:138`): one the reader is asked to answer ("Let me
+  (`internal/verdict/verdict.go:1655`, `internal/verdict/request.go:138`): one the reader is asked to answer ("Let me
   know if …", "Tell me whether …", "Can somebody double check if …", "Please confirm whether …", "Check if …"), one
   the writer plans to answer ("I'll check if …", "We need to verify whether …", "I'm going to find out if …"), and one
   the writer would like answered ("I'd like to know if …", "I wonder whether …", "I'm not sure if …", "It's worth
@@ -771,14 +774,14 @@ and tests are under each point.
   cold and `npm test` passed." claim nothing, while "I checked if …" and "I double checked whether …" are answered
   questions and are read as above. A plan may have any subject ("The reviewer needs to confirm whether …", "CI will
   check if …"). An open question keeps "and", "then" and "so", which join parts of it, but ends at a word that states
-  its clause as a given fact (`internal/verdict/verdict.go:1663`: "because", "since", "now that", "given that",
+  its clause as a given fact (`internal/verdict/verdict.go:1670`: "because", "since", "now that", "given that",
   "although", "though", "even though", "whereas", "once", "as soon as") or a contrast ("yet", "but"), so "I wonder if
   the cache mattered because `npm test` passed twice." and "I want to know if it is stable yet `npm test` passed
   twice." are checked. "Yet" is a contrast only when a clause of its own follows it; before "and", "or", "so",
   "then", a punctuation mark or the end it is the adverb and stays inside the question
-  (`internal/verdict/verdict.go:1669`, `internal/verdict/request.go:130`): "Let me know if CI is done yet and `npm
+  (`internal/verdict/verdict.go:1676`, `internal/verdict/request.go:130`): "Let me know if CI is done yet and `npm
   test` passed." claims nothing. Idioms set no condition
-  (`internal/verdict/verdict.go:1622`): "as if", "if at all", "in case <someone> missed it" read by its shape (one to
+  (`internal/verdict/verdict.go:1629`): "as if", "if at all", "in case <someone> missed it" read by its shape (one to
   three words, then a verb of missing, wondering, being curious or caring: "in case the team missed it", "in case
   folks were wondering"), and "if anything" before a comma or a new subject. "`npm test` passed, so I'd merge now.", "If CI is slow, fine:
   `npm test` passed." and "Once `npm test` passed I pushed the branch." are still checked: "once", "when" and "as long

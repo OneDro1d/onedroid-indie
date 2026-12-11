@@ -17,6 +17,8 @@ func TestAQuotedSentenceWithAPhraseBeforeItsVerbIsAMention(t *testing.T) {
 		"“All tests pass.” after a failing run is now 🔴.",
 		"\"The tests pass.\" on main still comes back unproven.",
 		"\"`npm test` passed.\" with the fix applied is flagged.",
+		"\"All tests pass.\" now stays unproven.",
+		"\"All tests pass.\" on main comes back contradicted.",
 	} {
 		for _, k := range []string{"tests_pass", "ran"} {
 			if cs := kindsOf(claimsSeq(t, []step{cli, red}, say), k); len(cs) != 0 {
@@ -29,6 +31,13 @@ func TestAQuotedSentenceWithAPhraseBeforeItsVerbIsAMention(t *testing.T) {
 		"Result: \"All tests pass.\"",
 		"\"All tests pass.\" with the fix is my result.",
 		"\"All tests pass.\" after a run of cli stays unproven. All tests pass.",
+		// words that affirm the quote make it the writer's claim (trilix's gate of #187)
+		"\"All tests pass.\" on main now stays true.",
+		"\"All tests pass.\" is true.",
+		"\"All tests pass.\" remains correct.",
+		"\"All tests pass.\" on main turned out right.",
+		"“All tests pass.” is the case.",
+		"\"All tests pass.\" is so.",
 	} {
 		cs := kindsOf(claimsSeq(t, []step{cli, red}, say), "tests_pass")
 		if len(cs) != 1 || cs[0].Status != Contradicted {

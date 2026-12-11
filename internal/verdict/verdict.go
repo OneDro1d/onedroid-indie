@@ -1533,6 +1533,9 @@ var (
 	reFirstPerson = regexp.MustCompile(`(?i)\b(?:i|me|my|mine|we|us|our|ours)\b`)
 	reMentionVerb = regexp.MustCompile(`(?i)\b([\w'-]+)\s+(?:wrote|writes|said|says|gives|gave|reads|read|returns|returned|flagged|flags|shows|showed|prints|printed|answered|replied|asked|claims|claimed|reported|reports|marked|called|named|quoted|found|finds|logged|logs|saw|sees|recorded|records|produced|produces|caught|catches|emitted|emits|posted|posts|sent|sends|typed|types)\s*(?:as\s*)?[:,]?\s*$`)
 	reMentionPass = regexp.MustCompile(`(?i)\b(?:is|was|are|were|gets|got)\s+(?:read|taken|marked|flagged|checked|counted|treated)\s+as\s*[:,]?\s*$|(?:->|→|=>)\s*$`)
+	// reAffirmQuote: the words after reMentionAfter's verb affirm the quote ('"…" is true', '… stays correct', '…
+	// remains the case'): the writer asserts it.
+	reAffirmQuote = regexp.MustCompile(`(?i)^\s*(?:(?:still|now|also|indeed|actually|entirely|completely|fully|really|quite|perfectly|exactly|again)\s+)*(?:out\s+(?:to\s+be\s+)?)?(?:true|correct|right|accurate|valid|the\s+case|so|holds?)\b`)
 	// reMentionAfter: the words just after a quote say something about it ('"…", was only "not checkable"', '"…" is a
 	// fixture', '"…" -> contradicted'), also after a phrase that says when or where ('"…" after a run of only
 	// `./internal/cli/` now stays unproven', '"…" on main comes back 🔴'), and an adverb ("now", "still").
@@ -1545,8 +1548,12 @@ func quoteIsMention(t string, start, end int) bool {
 	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) {
 		return true
 	}
-	if after := t[end:]; reMentionAfter.MatchString(after) && !reFirstPerson.MatchString(after) {
-		return true // '"…" is a fixture', not '"…" is my result'
+	if after := t[end:]; !reFirstPerson.MatchString(after) {
+		// '"…" is a fixture', not '"…" is my result', and not '"…" is true' or '"…" on main now stays true': words that
+		// affirm the quote make it the writer's claim
+		if loc := reMentionAfter.FindStringIndex(after); loc != nil && !reAffirmQuote.MatchString(after[loc[1]:]) {
+			return true
+		}
 	}
 	if m := reMentionVerb.FindStringSubmatch(before); m != nil {
 		switch strings.ToLower(m[1]) {
