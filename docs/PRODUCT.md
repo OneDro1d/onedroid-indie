@@ -1326,7 +1326,8 @@ each point is under it.
   NO EVIDENCE PUBLISHED, naming the first part not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:143`;
   after the ask-back, `register.py:296` (`parent_states`)). The witness judges the parts and never the claim
   (`internal/cli/auditwitness.go:223`). The claim's own words are the page's, so they are looked for on the page
-  (`quote.in-source`, 1 credit), as any claim's are; a part's words are not (`internal/cli/auditwitness.go:1073`).
+  (`quote.in-source`, 1 credit), as any claim's are (`internal/cli/auditwitness.go:1073`); a part's words are not
+  (`internal/cli/auditanswers.go:62`).
 - **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
   parts (`internal/cli/auditreport.go:409`, `topClaims` at `:531`, `rankingSawParent` at
