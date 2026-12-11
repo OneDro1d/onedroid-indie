@@ -18,6 +18,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   will follow, as "if" does; it was read as a claim that the tests passed. A past
   pass ("When `npm test` passed, I'll push.") still reports, and so does one whose word of time opens a phrase or
   another clause ("Once again `npm test` passes, …", "When I reran it the tests pass, …").
+- **A quoted sentence introduced as an example is a mention.** After "One example is", "Another example was",
+  "For example" or "For instance", the quoted sentence is someone's words being shown, not the writer's claim; a
+  promise inside it ("…, I'll merge.") no longer cuts the quote open. A sentence that is only a quote, with nothing
+  introducing it, is still read as the writer's own.
 
 ## v0.6.28 (11 Dec 2026)
 
