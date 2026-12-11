@@ -75,6 +75,9 @@ Then, in Claude Code:
    `git log -1` shows the `Valor:` line; `onedroid report --by commit` and the Costs page of
    `onedroid ui` show the cost.
 
+For a full walkthrough to show others, scene by scene with the exact prompts, what to say, the
+dashboard, the tamper check and the optional claim witness: [docs/WALKTHROUGH.md](../docs/WALKTHROUGH.md).
+
 Clean up in the same terminal: `onedroid ui stop` if you opened the dashboard, then
 `onedroid uninstall --claude` (removes the recording hooks from the test folder's settings), then
 `rm -rf ~/indie-try` (the record, the test repository and its git hooks
