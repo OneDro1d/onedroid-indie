@@ -2,8 +2,23 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.27 (11 Dec 2026)
 
+The end-of-turn claim check reads a question the writer plans to answer, or would like answered, as open, so a pass
+inside it is not a claim; and the documented archive install commands now also upgrade an earlier install. Linux and
+macOS, as before; on Windows, through WSL.
+
+- **The archive install commands upgrade an earlier install.** Run again for a newer release, the Linux and macOS
+  archive commands in `docs/PRODUCT.md` found the previous run's archive beside the new one, and `gh attestation verify
+  onedroid_*…` got two files and stopped ("too many arguments"). They now start with `rm -f
+  onedroid_*_${OS}_${ARCH}.tar.gz`, so the checks see only the new archive. A fresh install is unchanged.
+- **The release install check retries a Homebrew install as a new user would.** On macOS every try runs on the same
+  runner, and `brew install --cask` neither reinstalls a cask that is there nor refreshes the tap it cloned: v0.6.26's
+  tag-push run cloned the tap a minute before the new cask reached it and kept 0.6.25 for all 15 tries. Before a retry
+  it now uninstalls the cask and removes the tap.
+- **The release install check also upgrades.** A new `upgrade` job, on a clean Linux container and on macOS, runs the
+  documented archive commands for the release before the expected one, then again with no tag, and checks `onedroid
+  version` after each. On a tag push, before the new release is published, the previous one is the newest published.
 - **"I'll check if the cache was cold and `npm test` passed." is not a claim.** A question the writer plans to answer
   ("I'll check if …", "We need to verify whether …") or would like answered ("I'd like to know if …", "I wonder
   whether …", "I'm not sure if …") is open, like one the reader is asked to answer, and so is "double check" spelled
