@@ -30,7 +30,7 @@ var (
 
 // isRequestClause says whether one clause asks someone to do something, or promises to, rather than saying what happened.
 func isRequestClause(c string) bool {
-	if p := rePromise.FindStringSubmatch(c); p != nil && !reLeadOutcome.MatchString(p[1]) {
+	if p := rePromise.FindStringSubmatch(c); p != nil && (!reLeadOutcome.MatchString(p[1]) || presentTimeLead(p[1])) {
 		return true
 	}
 	m := reRequest.FindStringSubmatch(c)
@@ -279,4 +279,15 @@ func andReportPart(sep, text, rest string) bool {
 		tail = rest[:i[0]]
 	}
 	return rePastReport.MatchString(body) || reportsNow(tail)
+}
+
+// reLeadRest: what may follow a time clause's pass in a promise's lead: an adverb of repetition, nothing else.
+var reLeadRest = regexp.MustCompile(`(?i)^\s*(?:(?:again|too|now)\s*)?$`)
+
+// presentTimeLead: a promise's lead is exactly a time clause in the present ("When the tests pass I'll open the PR.",
+// "Once `npm test` passes we'll merge."): the plan's condition, with or without a comma before the promise (round 23,
+// trilix on #198 item 6). A past pass ("When the tests passed I pushed") or more words after it are not.
+func presentTimeLead(lead string) bool {
+	m := reTimeClause.FindString(lead)
+	return m != "" && reLeadRest.MatchString(lead[len(m):])
 }

@@ -1783,7 +1783,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		if oneTest && c.Status == Contradicted {
 			c = unprovenClaim(c, "the sentence is about one test that had been failing; the last test run failing does not show that this one still fails")
 		}
-		out = append(out, c)
+		out = append(append(out, c), gitClaimsBesidePass(shown, gitS, v)...)
 		return out
 	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !failClaimed(tFail):
 		// "no tests fail": the same as saying the tests pass, and checked as that
@@ -2122,3 +2122,28 @@ func quotesBalanced(s string) bool {
 // counts only after one, another, a typical, a real or a good: "The case is "…"" asserts (round 20b, trilix on
 // 99e0e3c).
 var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads)))\s*[:,]?\s*$`)
+
+// gitClaimsBesidePass: the commit and push claims of a clause that also says the tests pass (round 23, trilix on #198
+// item 3): "The suite passed, and I pushed." and "When the tests passed, I pushed." claim the push too, and it is
+// checked on its own, as in a clause of its own. The same reading as the commit/push case of clauseClaims; a negated
+// clause gives none here (its pass is not read either).
+func gitClaimsBesidePass(shown, gitS string, v Verdict) []Claim {
+	if negatedText(gitS) {
+		return nil
+	}
+	var got []Claim
+	if reCommitted.MatchString(gitS) {
+		got = append(got, commandClaim(shown, "committed", v, gitCommand("committed")))
+	}
+	if rePushed.MatchString(gitS) {
+		got = append(got, commandClaim(shown, "pushed", v, gitCommand("pushed")))
+	}
+	for i, c := range got {
+		if gitAlreadyState(gitS) {
+			got[i] = unprovenClaim(c, "the sentence says it was already so (before this session's work); the record of this session does not show how things stood then")
+		} else if c.Status == Contradicted && gitPast(gitS) {
+			got[i] = unprovenClaim(c, "the sentence is about an earlier time than this session; the record of this session does not show whether it happened then")
+		}
+	}
+	return got
+}

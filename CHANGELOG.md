@@ -4,12 +4,17 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A pass sentence keeps its other claims, and a plan needs no comma.** "The suite passed, and I pushed.", "When the
+  tests passed, I pushed." and "I pushed, and the tests passed." checked only the tests: the push is now checked too.
+  "When the tests pass I'll open the PR." and "Once `npm test` passes we'll merge." are plans, as they were with a
+  comma before "I'll". "I reran the suite today. It passes now." reads "it" as the suite, as "I reran the suite. It
+  passes now." does.
 - **"The suite passed." and "All the tests already pass." are claims.** A report with no command named gave no claim
   when its subject was the suite without "test" before it, or when "already" stood before the pass; it is now checked
   against the last test run. A suite with a word of its own after "the", "our" or another determiner ("the e2e
   suite", "our compliance suite") is a part of the tests, as "the auth tests" are: a failed run of the whole suite
-  leaves it unproven. With no determiner ("E2e suite passes now.") it is still read as the whole suite, as "E2e tests
-  pass now." is. "It passes now." is read as
+  leaves it unproven. So is one with no determiner that opens the clause ("Security tests passed.", "E2e suite
+  passes now."); "Tests pass now." and "All tests pass." are still the whole suite. "It passes now." is read as
   the suite passing when the whole suite is the last thing named before it and no single test is named there ("I
   reran the suite. It passes now.", "I reran the suite, and it passes now."); an "it" after a test ("The suite had one
   flaky test. It passes now."), after something else, after nothing, or with something after the verb ("it passes

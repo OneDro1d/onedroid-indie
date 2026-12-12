@@ -836,10 +836,11 @@ and tests are under each point.
   its own after "the", "our" or another determiner, other than "test" or a word of the whole suite ("the e2e suite",
   "our compliance suite"), is a part of the tests, as "the auth tests" are (`internal/verdict/verdict.go:2021`,
   `internal/verdict/narrative.go:99`): a failed run of the whole suite leaves it unproven, a passing one supports it.
-  Known limit: with no determiner ("E2e suite passes now.") it is read as the whole suite, as "E2e tests pass now." is. "It passes now." is read as the suite
+  With no determiner, a word that opens the clause right before "tests" or "suite" names a part too ("Security tests
+  passed.", round 23 below). "It passes now." is read as the suite
   passing when the whole suite is the last thing named before it, in the sentence before or earlier in the same one,
   and no single test is named there (`internal/verdict/verdict.go:1442`, `internal/verdict/narrative.go:61`,
-  `internal/verdict/narrative.go:119`, `internal/verdict/narrative.go:65`); ", and it passes now" starts a clause of
+  `internal/verdict/narrative.go:122`, `internal/verdict/narrative.go:65`); ", and it passes now" starts a clause of
   its own, as ", and they pass" does (`internal/verdict/clauses.go:104`); and only a pass verb with nothing but a time
   word after it is read (`internal/verdict/narrative.go:58`). "The build passes now." is a stage named without its
   command, left unproven as "The build fails." is (`internal/verdict/stage.go:365`, `internal/verdict/verdict.go:1758`).
@@ -854,6 +855,19 @@ and tests are under each point.
   (`internal/verdict/verdict.go:1347`, `internal/verdict/narrative.go:77`). Tests:
   `TestABareReportWithNoCommandIsAClaim`, `TestAQuoteAfterEgIsAMention`, `TestANarrowedSuiteAndAnItAfterOneTest`
   (`internal/verdict/round22_barepassnow_test.go`).
+- **A pass sentence keeps its other claims, and a plan needs no comma (round 23).** A clause that says the tests pass
+  also gives its commit and push claims, each checked on its own: "The suite passed, and I pushed.", "When the tests
+  passed, I pushed." and "I pushed, and the tests passed." claimed only the pass (`internal/verdict/verdict.go:1786`,
+  `internal/verdict/verdict.go:2130`). A promise led by a time clause in the present is a plan with or without a comma
+  before "I'll": "When the tests pass I'll open the PR." and "Once `npm test` passes we'll merge." claim nothing; the
+  lead must be exactly the time clause, with at most "again", "too" or "now" after its pass
+  (`internal/verdict/request.go:33`, `internal/verdict/request.go:290`). A word that opens the clause right before
+  "tests" or "suite", with no determiner, names a part ("Security tests passed.", "Integration suite passes now.":
+  unproven after a failed whole-suite run), unless it is a joining or time word, a pronoun, a word of the whole suite,
+  a runner before "test" ("npm test passed") or a word for a test that had been failing (`internal/verdict/narrative.go:100`,
+  `internal/verdict/narrative.go:149`). An "it" may follow the suite after a time word such as "today" or "just now"
+  ("I reran the suite today. It passes now.", `internal/verdict/narrative.go:114`). Tests:
+  `TestRound23PlansScopeAndClauses` (`internal/verdict/round23_plansscope_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
