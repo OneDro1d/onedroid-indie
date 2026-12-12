@@ -939,7 +939,8 @@ and tests are under each point.
   reporting is that party's claim, not the writer's, when its subject is a reviewer, agent or person word, or the
   clause names that party's own run ("trilix reports 3 failing tests in its holdout", "The reviewer says two tests
   fail"); only that clause is dropped, so "…, but all tests pass here." is still checked, and a run tool as the
-  subject ("Vitest reports 3 failing tests.", "Gradle says all tests pass.") is the writer's own run
+  subject ("Vitest reports 3 failing tests.", "Gradle says all tests pass.") is the writer's own run, and so is the run
+  itself ("CI reports all tests pass on its side.")
   (`internal/verdict/verdict.go:2419`); a test named by its function and followed by a verb, in a clause that says it
   fails ("TestParse is still failing.", quoted or not), is the test that fails, while a named test's pass is left
   unread, since a run where another test failed does not disprove it (`internal/verdict/verdict.go:2442`); and the
