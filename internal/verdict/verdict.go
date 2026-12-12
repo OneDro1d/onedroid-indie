@@ -1564,7 +1564,7 @@ func quoteIsMention(t string, start, end int) bool {
 			return true
 		}
 	}
-	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !runReportsOutput(m[1], m[2]) {
+	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !(runReportsOutput(m[1], m[2]) && !reConditionLead.MatchString(before)) {
 		switch strings.ToLower(m[1]) {
 		case "i", "we", "i've", "we've", "i'd", "we'd":
 			return false // "I wrote "…"": the writer's own words
@@ -2257,6 +2257,11 @@ var (
 func runReportsOutput(subject, verb string) bool {
 	return runSubjects[strings.ToLower(subject)] && runOutputVerbs[strings.ToLower(verb)]
 }
+
+// reConditionLead: the quote's clause opens with a time or condition word ("When CI reports "…" I'll deploy", "Once the
+// suite prints "…", we'll merge"): it is a plan's condition, and the quote stays as before round 27 (round 27b, trilix
+// on #203). A clause after a comma ("When I reran it, the suite printed "…"") is a report.
+var reConditionLead = regexp.MustCompile(`(?i)(?:^|[,;:]\s*)\s*(?:when|whenever|once|as\s+soon\s+as|after|until|till|if|unless|before)\b[^,;:.!?]*$`)
 
 // afterDet: words[i] comes right after a determiner, so an edit participle there is an adjective ("the corrected").
 func afterDet(words []string, i int) bool {

@@ -23,6 +23,28 @@ func TestARunThatPrintedAQuoteIsAClaim(t *testing.T) {
 			}
 		}
 	}
+	// round 27b (trilix on #203): a run-report quote inside a time or condition clause is the plan's condition.
+	// Not here: "Once the suite prints "…", we'll merge." is a claim on main too ("once" is in reGivenFact).
+	for _, say := range []string{
+		"When CI reports \"all tests pass\" I'll deploy.",
+		"When CI reports \"all tests pass\", I'll deploy.",
+		"As soon as the run shows \"all tests pass\" I'll tag it.",
+		"After the build logs \"all tests pass\", please release it.",
+	} {
+		for _, rec := range []struct {
+			exit int
+			out  string
+		}{{1, tapFail}, {0, tapOK}} {
+			if cs := kindsOf(claimsRun(t, "npm test", rec.exit, rec.out, say), "tests_pass"); len(cs) != 0 {
+				t.Errorf("%q (exit %d): a plan read as a claim: %s", say, rec.exit, kindStatus(cs))
+			}
+		}
+	}
+	// a time clause before it does not make a report a plan
+	say := "When I reran it, the suite printed \"all tests pass\"."
+	if cs := kindsOf(claimsRun(t, "npm test", 0, tapOK, say), "tests_pass"); len(cs) == 0 {
+		t.Errorf("%q: want a tests_pass claim, got %s", say, kindStatus(claimsRun(t, "npm test", 0, tapOK, say)))
+	}
 	// a person, agent or tool as the subject: someone else's words
 	for _, say := range []string{
 		"Talos wrote \"all tests pass\".",

@@ -6,7 +6,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **A run that printed a quote is a claim.** "The suite printed "all tests pass" lines." and "CI logged "…"" were read
   as someone else's words and went unchecked; with the run or its output as the subject of a print/show/log verb the
-  quote is now checked. "Talos wrote "…"" and "the hook gives "…"" still quote someone else.
+  quote is now checked. "Talos wrote "…"" and "the hook gives "…"" still quote someone else, and "When CI reports
+  "all tests pass" I'll deploy." is still a plan.
 - **An edit participle as an adjective is not a withdrawal.** "The run printed the corrected "all tests pass" line."
   said nothing (the participle was read as the edit verb); it is checked now. "I removed the corrected "…" line."
   still withdraws the words.
