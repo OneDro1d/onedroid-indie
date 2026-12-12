@@ -2258,10 +2258,10 @@ func runReportsOutput(subject, verb string) bool {
 	return runSubjects[strings.ToLower(subject)] && runOutputVerbs[strings.ToLower(verb)]
 }
 
-// reConditionLead: the quote's clause opens with a time or condition word ("When CI reports "…" I'll deploy", "Once the
-// suite prints "…", we'll merge"): it is a plan's condition, and the quote stays as before round 27 (round 27b, trilix
-// on #203). A clause after a comma ("When I reran it, the suite printed "…"") is a report.
-var reConditionLead = regexp.MustCompile(`(?i)(?:^|[,;:]\s*)\s*(?:when|whenever|once|as\s+soon\s+as|after|until|till|if|unless|before)\b[^,;:.!?]*$`)
+// reConditionLead: a time or condition word stands in the quote's clause before it ("When CI reports "…" I'll deploy",
+// "We merge only if the build shows "…""): it is a plan's condition, and the quote stays as before round 27 (rounds
+// 27b-c, trilix on #203). A clause after a comma ("When I reran it, the suite printed "…"") is a report.
+var reConditionLead = regexp.MustCompile(`(?i)\b(?:when|whenever|once|as\s+soon\s+as|after|until|till|if|unless|before)\b[^,;:.!?]*$`)
 
 // afterDet: words[i] comes right after a determiner, so an edit participle there is an adjective ("the corrected").
 func afterDet(words []string, i int) bool {

@@ -30,12 +30,17 @@ func TestARunThatPrintedAQuoteIsAClaim(t *testing.T) {
 		"When CI reports \"all tests pass\", I'll deploy.",
 		"As soon as the run shows \"all tests pass\" I'll tag it.",
 		"After the build logs \"all tests pass\", please release it.",
+		// round 27c (trilix on #203 at 3870bdf): a condition word in the middle of the clause
+		"We merge only if the build shows \"tests pass\".",
+		"I'll ship it if the run prints \"all tests pass\".",
+		"We deploy when CI reports \"all tests pass\".",
 	} {
 		for _, rec := range []struct {
 			exit int
 			out  string
 		}{{1, tapFail}, {0, tapOK}} {
-			if cs := kindsOf(claimsRun(t, "npm test", rec.exit, rec.out, say), "tests_pass"); len(cs) != 0 {
+			// a plan claims nothing of any kind (trilix's row came back as loose_quantity)
+			if cs := claimsRun(t, "npm test", rec.exit, rec.out, say); len(cs) != 0 {
 				t.Errorf("%q (exit %d): a plan read as a claim: %s", say, rec.exit, kindStatus(cs))
 			}
 		}
