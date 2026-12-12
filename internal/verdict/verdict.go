@@ -2425,7 +2425,7 @@ func relayedReport(s string) int {
 	if loc := reRelayClauseEnd.FindStringIndex(s); loc != nil {
 		end = loc[0]
 	}
-	if otherPartySubjects[strings.ToLower(m[1])] || reOtherPartyRun.MatchString(s[:end]) {
+	if subj := strings.ToLower(m[1]); otherPartySubjects[subj] || (!runSubjects[subj] && reOtherPartyRun.MatchString(s[:end])) { // round 34: "CI … on its side" is CI's own
 		return end
 	}
 	return -1
@@ -2433,7 +2433,7 @@ func relayedReport(s string) int {
 
 var (
 	reRelayRestLead = regexp.MustCompile(`(?i)^\s*(?:,\s*(?:and|but)|;)\s*`)
-	reFailWordAhead = regexp.MustCompile(`(?i)^[^,;]*?\b(?:fail|fails|failed|failing|broken|red)\b`)
+	reFailWordAhead = regexp.MustCompile(`(?i)^[^,;]*?\b(?:fail|fails|failing|broken|red)\b`) // round 34: not a past "failed before my fix"
 )
 
 // namedFailingTest: a test named by its function and followed by a verb reads as "the test" when its clause says it

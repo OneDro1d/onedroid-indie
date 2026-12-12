@@ -34,6 +34,13 @@ func TestRound32PresentPromisesMethodWordsRelaysAndNamedTests(t *testing.T) {
 	if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, "TestParse passes now."), "tests_pass"); strings.Contains(kindStatus(cs), "contradicted") {
 		t.Errorf("one named test's pass contradicted by a failed run: %s", kindStatus(cs))
 	}
+	// round 34: a named test that failed before a fix is not failing now
+	for _, rec := range runs {
+		say := "TestParse failed before my fix and passes now."
+		if cs := kindsOf(claimsRun(t, "npm test", rec.exit, rec.out, say), "tests_fail"); len(cs) != 0 {
+			t.Errorf("%q (exit %d): read as a claim that the tests fail: %s", say, rec.exit, kindStatus(cs))
+		}
+	}
 	// (b) a later fail word with no subject of its own stays part of the method
 	say := "I started with a failing test, saw it fail, then made it pass."
 	for _, rec := range runs {
@@ -55,6 +62,8 @@ func TestRound32PresentPromisesMethodWordsRelaysAndNamedTests(t *testing.T) {
 		{"Talos says the docs build is fine, and all tests pass now.", "tests_pass"},
 		// only the relayed clause is dropped
 		{"trilix reports 3 failing tests in its holdout, but all tests pass here.", "tests_pass"},
+		// round 34: "its" after the run as the subject is the run's own side
+		{"CI reports all tests pass on its side.", "tests_pass"},
 		// an adverb after the auxiliary
 		{"We started with a failing test, and it is still failing.", "tests_fail"},
 	} {
