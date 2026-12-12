@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **More ways to withdraw a named quote.** "I deleted the old "all tests pass" line.", "I struck out the "…" line.",
+  "I removed both "…" lines." and "I took the "…" claim back." withdraw the words; a passing run read them as a true
+  claim (a false green). An edit word on something earlier in the sentence still does not count.
 - **Two examples in a row are both mentions.** In "One example is "All tests pass."; another example is "The tests
   pass."." (or the same as two sentences) only the first quote was read as an example: the second was the writer's
   claim. An example phrase after an earlier clause, sentence or quote now introduces its quote too; the writer's own

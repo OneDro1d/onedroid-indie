@@ -2161,12 +2161,82 @@ var (
 )
 
 // namedQuoteIsOwnClaim: a quote that a noun for words follows ('the "…" sentence', '"…" line') is a mention only when
-// an editing or withdrawal word governs it, before the quote or just after the noun; otherwise it is read as the
+// an editing or withdrawal word governs it, right before the quote or just after the noun; otherwise it is read as the
 // writer's own words, as before round 24c (round 24e, trilix on #200 at 9757b26: "I saw the "…" line in the output.").
 // named is the matched text after the quote, rest what follows it.
 func namedQuoteIsOwnClaim(before, named, rest string) bool {
 	if !reNamingNoun.MatchString(named) {
 		return false
 	}
-	return !reEditBefore.MatchString(before) && !reEditAfter.MatchString(rest)
+	return !reEditBefore.MatchString(before) && !reEditAfter.MatchString(rest) && !editTakesQuote(before, rest)
 }
+
+var (
+	// reEditVerb: one word that edits or withdraws words ("deleted", "withdrew", "struck").
+	reEditVerb = regexp.MustCompile(`(?i)^(?:withdr[ae]w\w*|retract\w*|str(?:uck|ike|ikes|iking|icken)|drop(?:s|ped|ping)?|delet\w*|remov\w*|rephras\w*|reword\w*|replac\w*|correct(?:ed|s|ing)|edit(?:s|ed|ing)?|rewr(?:ote|ite|ites|itten|iting)|cut(?:s|ting)?|scrap\w*|discard\w*)$`)
+	// reTakeVerb, reCrossVerb: verbs that edit only with a particle ("took out", "took … back", "crossed out").
+	reTakeVerb  = regexp.MustCompile(`(?i)^(?:take|takes|took|taken|taking)$`)
+	reCrossVerb = regexp.MustCompile(`(?i)^(?:cross|crosses|crossed|crossing)$`)
+	editDets    = map[string]bool{"the": true, "my": true, "our": true, "your": true, "their": true, "his": true, "her": true,
+		"its": true, "that": true, "this": true, "these": true, "those": true, "a": true, "an": true, "both": true, "all": true,
+		"every": true, "each": true, "two": true, "three": true, "four": true, "some": true, "several": true}
+	editParticles = map[string]bool{"out": true, "off": true, "away": true, "back": true, "down": true}
+	// editStops: words that end a noun phrase, so they cannot be an adjective before the quote.
+	editStops = map[string]bool{"and": true, "or": true, "but": true, "so": true, "then": true, "it": true, "which": true,
+		"who": true, "is": true, "was": true, "are": true, "were": true, "to": true, "of": true, "in": true, "on": true,
+		"for": true, "with": true, "as": true, "also": true, "i": true, "we": true, "you": true, "they": true, "he": true,
+		"she": true, "not": true, "saw": true, "see": true, "has": true, "had": true, "have": true}
+)
+
+// editTakesQuote: the words right before a named quote are an edit verb, an optional particle, determiners or a
+// quantifier, and at most two adjectives ("deleted the old", "struck out the", "removed both", "withdrew my
+// earlier"), or a take verb whose "back" follows the noun ("took the "…" claim back") (round 25, trilix's follow-up
+// list on #200). A comma or other mark between them ends the phrase, so an edit word on something earlier does not
+// count ("I removed the flaky test, and the log has the usual "…" line").
+func editTakesQuote(before, rest string) bool {
+	words := strings.Fields(before)
+	i := len(words) - 1
+	word := func() string { return strings.ToLower(strings.TrimRight(words[i], ",")) }
+	// adjectives: up to two, a comma between them allowed ("the stale, wrong")
+	adjs := 0
+	for ; adjs < 2 && i >= 0 && !editDets[word()] && !editStops[word()] && !reEditVerb.MatchString(word()) && !editParticles[word()]; adjs++ {
+		if strings.ContainsAny(words[i], ".;:!?") {
+			return false
+		}
+		i--
+	}
+	dets := 0
+	for i >= 0 && editDets[word()] && dets < 3 {
+		if strings.ContainsAny(words[i], ",.;:!?") {
+			return false
+		}
+		i--
+		dets++
+	}
+	particle := ""
+	if i >= 0 && editParticles[word()] && !strings.ContainsAny(words[i], ",.;:!?") {
+		particle = word()
+		i--
+	}
+	if i < 0 || strings.ContainsAny(words[i], ",.;:!?") {
+		return false
+	}
+	// adjectives need a determiner or particle before them: without one, the "verb" is a participle describing the
+	// subject ("The rewritten tests print "…" lines") (round 25b, trilix on #201)
+	if adjs > 0 && dets == 0 && particle == "" {
+		return false
+	}
+	verb := word()
+	switch {
+	case reEditVerb.MatchString(verb):
+		return true
+	case reTakeVerb.MatchString(verb):
+		return particle == "out" || particle == "back" || (particle == "" && dets > 0 && reBackAfter.MatchString(rest))
+	case reCrossVerb.MatchString(verb):
+		return particle == "out" || particle == "off"
+	}
+	return false
+}
+
+// reBackAfter: "back" right after the noun ("took the "…" claim back").
+var reBackAfter = regexp.MustCompile(`(?i)^\s*back\b`)
