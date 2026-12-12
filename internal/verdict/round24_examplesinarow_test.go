@@ -105,6 +105,10 @@ func TestAPrintedLineOrATrueClaimStaysAClaim(t *testing.T) {
 		"The \"all tests pass\" claim is true.",
 		"The output showed the \"all tests pass\" line.",
 		"The \"tests pass\" claim still holds.",
+		// round 24e (trilix on #200 at 9757b26): any other way of saying the output had the line
+		"I saw the \"all tests pass\" line in the output.",
+		"The \"all tests pass\" line is in the log.",
+		"Its output had the \"all tests pass\" line.",
 	} {
 		if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "tests_pass"); len(cs) == 0 || cs[0].Status != Contradicted {
 			t.Errorf("%q: want tests_pass contradicted after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
@@ -131,8 +135,35 @@ func TestOvernightAndALongerPlacePhrase(t *testing.T) {
 			t.Errorf("%q: want a contradicted claim after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
 		}
 	}
-	say := "When the tests pass on both Linux and macOS I'll tag it."
-	if cs := claimsRun(t, "npm test", 1, tapFail, say); len(cs) != 0 {
-		t.Errorf("%q: a plan read as a claim: %s", say, kindStatus(cs))
+	// known limit (PRODUCT.md): a comma list of places ("on Linux, macOS and Windows") splits the plan into clauses
+	for _, say := range []string{
+		"When the tests pass on both Linux and macOS I'll tag it.",
+	} {
+		if cs := claimsRun(t, "npm test", 1, tapFail, say); len(cs) != 0 {
+			t.Errorf("%q: a plan read as a claim: %s", say, kindStatus(cs))
+		}
+	}
+	// a report with a place list stays a claim
+	say := "Now the tests pass on Linux, macOS and Windows."
+	if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "tests_pass"); len(cs) == 0 || cs[0].Status != Contradicted {
+		t.Errorf("%q: want tests_pass contradicted after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
+	}
+}
+
+// Round 24e (trilix on #200 at 9757b26): a quote that a noun for words follows is a mention only when an editing or
+// withdrawal word governs it; these say what happened to the words.
+func TestANamedQuoteIsAMentionOnlyWhenEdited(t *testing.T) {
+	for _, say := range []string{
+		"I took back the \"all tests pass\" claim.",
+		"I retracted the \"all tests pass\" line.",
+		"Strike the \"all tests pass\" line.",
+		"I dropped the \"all tests pass\" bullet.",
+		"I reworded the \"all tests pass\" sentence.",
+		"I deleted the \"all tests pass\" row.",
+		"The \"all tests pass\" sentence was removed.",
+	} {
+		if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "tests_pass"); len(cs) != 0 {
+			t.Errorf("%q: an edited sentence read as a claim: %s", say, kindStatus(cs))
+		}
 	}
 }

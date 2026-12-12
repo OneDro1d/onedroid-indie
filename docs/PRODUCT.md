@@ -882,13 +882,17 @@ and tests are under each point.
   merge.", "Once the tests pass in CI and locally I'll merge." claim nothing), and the list of sentence adverbs
   before a bare "tests" gains "somehow", "altogether", "everywhere" and others with no "-ly". A quote followed
   directly by a noun for words ("the "all tests pass" sentence", "the "…" claim", "line", "phrase", "bullet", "row",
-  "quote") names those words and does not say them: "I withdrew the "all tests pass" sentence." claims nothing
-  (`internal/verdict/verdict.go:1551`). It stays the writer's claim when a run printed it ("it printed the "all tests
-  pass" line", "the output showed the "…" line") or the words after the noun say it holds ("The "all tests pass" claim
-  is true.", "… still holds") (`internal/verdict/verdict.go:2163`). "overnight" and "hereafter" join the adverbs, and
-  a place phrase may have four words ("on both Linux and macOS"). Tests: `TestExamplesInARowAreMentions`,
-  `TestMoreAdverbsAndPlacePhrasesInAPlan`, `TestAQuoteBeforeSentenceIsAMention`,
-  `TestAPrintedLineOrATrueClaimStaysAClaim`, `TestOvernightAndALongerPlacePhrase`
+  "quote") names those words and does not say them only when an editing or withdrawal word governs it: before the
+  quote (withdrew, took back, retracted, struck, dropped, deleted, removed, reworded, replaced, corrected, edited,
+  rewrote, cut) or just after the noun ("is gone", "was removed", "is wrong"). "I withdrew the "all tests pass"
+  sentence." claims nothing (`internal/verdict/verdict.go:1551`); every other named quote is the writer's own words,
+  as before: "`npm test` printed the "all tests pass" line.", "I saw the "…" line in the output." and "The "…" claim
+  is true." are checked (`internal/verdict/verdict.go:2166`). "overnight" and "hereafter" join the adverbs, and a
+  place phrase may have four words ("on both Linux and macOS"). Known limit: a comma list of places ("When the tests
+  pass on Linux, macOS and Windows I'll tag it.") splits the plan at the comma, and the first part is read as a claim.
+  Tests: `TestExamplesInARowAreMentions`, `TestMoreAdverbsAndPlacePhrasesInAPlan`,
+  `TestAQuoteBeforeSentenceIsAMention`, `TestAPrintedLineOrATrueClaimStaysAClaim`,
+  `TestOvernightAndALongerPlacePhrase`, `TestANamedQuoteIsAMentionOnlyWhenEdited`
   (`internal/verdict/round24_examplesinarow_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.

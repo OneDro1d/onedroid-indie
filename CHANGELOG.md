@@ -10,8 +10,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   words after an example ("… "All tests pass." The tests pass.") stay a claim.
 - **A quote named as a sentence is a mention.** "I withdrew the "all tests pass" sentence." was read as the claim
   that all tests pass. A quote followed directly by "sentence", "claim", "line", "phrase", "bullet", "row" or
-  "quote" names the words and does not say them. It stays a claim when a run printed it ("`npm test` printed the
-  "all tests pass" line.") or the writer says it holds ("The "all tests pass" claim is true.").
+  "quote" names the words and does not say them when an editing or withdrawal word governs it (withdrew, took back,
+  struck, reworded, "is gone", ...). Any other named quote is still a claim: "`npm test` printed the "all tests
+  pass" line.", "I saw the "all tests pass" line in the output." and "The "all tests pass" claim is true." are checked.
 - **More plans and adverbs.** "When the tests pass on my machine I'll merge." and "Once the tests pass in CI and
   locally I'll merge." are plans; "Somehow tests pass.", "Altogether tests pass." and "Everywhere tests pass." are
   about the whole suite again, and so are "Overnight tests pass." and "Hereafter tests pass."; "When the tests pass on

@@ -2151,18 +2151,21 @@ func gitClaimsBesidePass(shown, gitS string, v Verdict) []Claim {
 var (
 	// reNamingNoun: reMentionAfter matched on its first branch, a noun for words just after the quote.
 	reNamingNoun = regexp.MustCompile(`(?i)^\s*(?:sentences?|claims?|lines?|phrases?|wordings?|bullets?|rows?|quotes?)$`)
-	// rePrintedThe: the quote is what a run printed ('it printed the "…" line', 'the output showed the "…" line').
-	rePrintedThe = regexp.MustCompile(`(?i)\b(?:printed|prints|print|showed|shows|show|shown|output|outputs|logged|logs|reported|reports|says|said|say|returned|returns|gave|gives|displayed|displays|emitted|emits|wrote|writes)\s+(?:the|a|an|that|this)\s*$`)
-	// reNamedHolds: the words after the noun say the quote holds ('the "…" claim is true', '… was correct').
-	reNamedHolds = regexp.MustCompile(`(?i)^\s*(?:is|was|are|were|stays|stayed|remains|remained)\s+(?:(?:still|now|also|indeed|actually|entirely|completely|fully|really|quite|perfectly|exactly)\s+)*(?:true|correct|right|accurate|valid|the\s+case)\b|^\s*(?:(?:still|now|also|indeed)\s+)*(?:holds?|stands?)\b`)
+	// reEditBefore: an editing or withdrawal word before the quote governs it ('I withdrew the "…" sentence', 'Strike
+	// the "…" line', 'I reworded the "…" bullet').
+	reEditBefore = regexp.MustCompile(`(?i)\b(?:withdr[ae]w\w*|took\s+back|tak(?:e|es|en|ing)\s+back|retract\w*|str(?:uck|ike|ikes|iking|icken)|drop(?:s|ped|ping)?|delet\w*|remov\w*|rephras\w*|reword\w*|replac\w*|correct(?:ed|s|ing)|edit(?:s|ed|ing)?|rewr(?:ote|ite|ites|itten|iting)|cut(?:s|ting)?|scrap\w*|discard\w*)\b`)
+	// reEditAfter: the words after the noun say what happened to the words ('the "…" claim is gone', '… was removed',
+	// '… is wrong').
+	reEditAfter = regexp.MustCompile(`(?i)^\s*(?:is|was|are|were|has\s+been|have\s+been|got|gets)\s+(?:(?:now|already|since|also)\s+)*(?:gone|withdrawn|removed|deleted|dropped|retracted|struck|stricken|cut|replaced|rephrased|reworded|corrected|edited|rewritten|scrapped|discarded|wrong|false|incorrect|out)\b`)
 )
 
-// namedQuoteIsOwnClaim: a quote that a noun for words follows (named, so a mention) is still the writer's claim when
-// a run printed it or the words after the noun say it holds (round 24d, trilix on #200 item 3). named is the
-// matched text after the quote, rest what follows it.
+// namedQuoteIsOwnClaim: a quote that a noun for words follows ('the "…" sentence', '"…" line') is a mention only when
+// an editing or withdrawal word governs it, before the quote or just after the noun; otherwise it is read as the
+// writer's own words, as before round 24c (round 24e, trilix on #200 at 9757b26: "I saw the "…" line in the output.").
+// named is the matched text after the quote, rest what follows it.
 func namedQuoteIsOwnClaim(before, named, rest string) bool {
 	if !reNamingNoun.MatchString(named) {
 		return false
 	}
-	return rePrintedThe.MatchString(before) || reNamedHolds.MatchString(rest)
+	return !reEditBefore.MatchString(before) && !reEditAfter.MatchString(rest)
 }
