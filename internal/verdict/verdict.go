@@ -1392,8 +1392,8 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		if strings.HasSuffix(s, "?") {
 			continue // a question asserts nothing
 		}
-		shown := cutLine(s, 240)                        // the text was redacted whole above
-		s = withoutPlannedTimeClause(unwrapOwnQuote(s)) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
+		shown := cutLine(s, 240)                                     // the text was redacted whole above
+		s = prepRound32(withoutPlannedTimeClause(unwrapOwnQuote(s))) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
 		// a request ("Add tests that pass") or a promise ("I'll re-run the suite") asserts nothing: its own clause is taken
 		// out, and the rest of the sentence is read as usual (request.go)
 		if rest, ok := withoutRequests(s); ok && quotesBalanced(rest) {
@@ -2308,7 +2308,7 @@ func conditionGoverns(before, verb, after string) bool {
 	if pastReportVerb(verb) {
 		return false // round 31: a past report reports, whatever promise follows ("…, so I'll merge.")
 	}
-	if rePromiseAfter.MatchString(after) {
+	if promiseAfter(after) {
 		return true
 	}
 	locs := reCondWord.FindAllStringIndex(before, -1)
@@ -2332,7 +2332,7 @@ var (
 	// reMethodFail: reOldFail's method wording ("started with failing tests", "with a failing test first").
 	reMethodFail = regexp.MustCompile(`(?i)^(?:start|starts|started|starting|begin|begins|began|beginning|with)\b`)
 	// reFailAfter: a fail word later in the clause ("…, and it still fails").
-	reFailAfter = regexp.MustCompile(`(?i)\b(?:fail|fails|failed|failing|broken|breaks|red)\b`)
+	reFailAfter = regexp.MustCompile(`(?i)\b(?:it|they|tests?|suite|build|ci|run)\s+(?:(?:still|now|also|again)\s+)*(?:fails|failed|is\s+failing|are\s+failing|is\s+broken|are\s+broken|is\s+red|are\s+red|breaks)\b|\b(?:tests|they)\s+(?:(?:still|now|also|again)\s+)*fail\b`)
 	// reNamePredicate: a pass or fail verb right after a naming noun makes the noun the subject ('The "npm test" checks
 	// pass now.'), not a name (round 30).
 	reNamePredicate = regexp.MustCompile(`(?i)^\s*(?:false\s+\w+|\w+)\s+(?:(?:now|all|still|also)\s+)*(?:pass|passes|passed|fail|fails|failed|are|is|were|was)\b`)
@@ -2365,4 +2365,52 @@ func stripOldFail(s string) string {
 	}
 	b.WriteString(s[last:])
 	return b.String()
+}
+
+var (
+	// rePresentPromise: a plain present-tense promise after a comma ("…, we tag it.", "…, I merge.") (round 32, trilix's
+	// follow-up (a) on #204).
+	rePresentPromise = regexp.MustCompile(`(?i),\s*(?:then\s+)?(?:i|we)\s+([a-z]+)\b`)
+	// reNamedTestSubject: a test named by its function, bare or double-quoted, maybe after "the test", right before a
+	// verb ('"TestParse" is still failing', 'The test "test_parse" fails') (round 32).
+	reNamedTestSubject = regexp.MustCompile(`(?:(?i:\bthe\s+test)\s+)?(?:["“]\s*)?\b(?:Test[A-Z_0-9]\w*|test_\w+)\b(?:\s*["”])?(\s+(?i:is|was|are|still|now|fails|failed|passes|passed|keeps)\b)`)
+	// reRelayLead: a clause that opens with a subject and a reporting verb ("trilix reports …", "The reviewer says …").
+	reRelayLead = regexp.MustCompile(`(?i)^\s*(?:the\s+)?([a-z][\w-]*)\s+(?:reports|reported|says|said|claims|claimed|finds|found|sees|saw|counts|counted|lists|listed)\b`)
+	// ownRunSubjects: subjects whose report is the run's own or the writer's ("CI reports 3 failing tests").
+	ownRunSubjects = map[string]bool{"i": true, "we": true, "ci": true, "it": true, "suite": true, "run": true,
+		"build": true, "runner": true, "job": true, "log": true, "output": true, "test": true, "tests": true,
+		"pipeline": true, "workflow": true, "go": true, "npm": true, "pytest": true, "jest": true, "cargo": true,
+		// not a subject that reports: a determiner taken for one ("The claims session …") or a negative ("Nobody said …")
+		"the": true, "a": true, "an": true, "this": true, "that": true, "nobody": true, "no": true, "none": true}
+	// pastLikeVerbs: verbs after "I"/"we" that report rather than promise.
+	pastLikeVerbs = map[string]bool{"was": true, "were": true, "did": true, "had": true, "saw": true, "ran": true,
+		"got": true, "made": true, "wrote": true, "found": true, "knew": true, "thought": true, "am": true, "are": true}
+)
+
+// promiseAfter: a promise or a request after the quote, including a plain present-tense one after a comma
+// ("…, we tag it.").
+func promiseAfter(after string) bool {
+	if rePromiseAfter.MatchString(after) {
+		return true
+	}
+	m := rePresentPromise.FindStringSubmatch(after)
+	return m != nil && !strings.HasSuffix(strings.ToLower(m[1]), "ed") && !pastLikeVerbs[strings.ToLower(m[1])]
+}
+
+// prepRound32, applied to each sentence after unwrapOwnQuote: a sentence that opens with someone else's report is that
+// agent's claim and is read as empty (relayedReport), and a test named by its function and followed by a verb reads as
+// "the test" ('"TestParse" is still failing.'). Round 32 also asks a later fail word in stripOldFail for a subject of
+// its own (reFailAfter: "it still fails", not "saw it fail").
+func prepRound32(s string) string {
+	if relayedReport(s) {
+		return " "
+	}
+	return reNamedTestSubject.ReplaceAllString(s, "the test$1")
+}
+
+// relayedReport: a clause whose subject is someone else reporting ("trilix reports 3 failing tests in its holdout.",
+// "The reviewer says two tests fail on its machine.") gives that agent's report, not the writer's claim (round 32).
+func relayedReport(clause string) bool {
+	m := reRelayLead.FindStringSubmatch(clause)
+	return m != nil && !ownRunSubjects[strings.ToLower(m[1])]
 }

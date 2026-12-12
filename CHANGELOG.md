@@ -2,6 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Relayed reports, named tests, present-tense promises and method words.** "trilix reports 3 failing tests in its
+  holdout." and "The reviewer says two tests fail on its machine." were read as the writer's fail claim; they are
+  that agent's report now ("CI reports …" is still checked). "TestParse is still failing." and '"TestParse" is still
+  failing.' said nothing; they are a fail claim now. "Once lint is clean so the runner logs "…", we tag it." claimed a
+  pass; it is a plan. "I started with a failing test, saw it fail, then made it pass." claimed a failure; it does not.
+
 ## v0.6.30 (12 Dec 2026)
 
 The end-of-turn claim check raises fewer false alarms and misses fewer claims: plans with "once", habits, quotes that
