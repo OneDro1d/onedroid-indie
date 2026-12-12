@@ -1548,7 +1548,7 @@ var (
 	// reMentionAfter: the words just after a quote say something about it ('"…", was only "not checkable"', '"…" is a
 	// fixture', '"…" -> contradicted'), also after a phrase that says when or where ('"…" after a run of only
 	// `./internal/cli/` now stays unproven', '"…" on main comes back 🔴'), and an adverb ("now", "still").
-	reMentionAfter = regexp.MustCompile(`(?i)^\s*,?\s*(?:(?:after|before|with|without|on|in|under|against|from|when|once|following|for)\b(?:[^".;:!?“”]|\.\S){0,100}?\s+)?(?:(?:now|still|again|also|then|correctly|rightly|already|no\s+longer)\s+)?(?:(?:was|is|were|are|gets|got|became|becomes|stays|stayed|stay|remains|remained|turns|turned|reads|gives|gave|returns|returned|came\s+back|comes\s+back|left|marked|flagged)\b|(?:->|→|=>))`)
+	reMentionAfter = regexp.MustCompile(`(?i)^\s*(?:sentences?|claims?|lines?|phrases?|wordings?|bullets?|rows?|quotes?)\b|^\s*,?\s*(?:(?:after|before|with|without|on|in|under|against|from|when|once|following|for)\b(?:[^".;:!?“”]|\.\S){0,100}?\s+)?(?:(?:now|still|again|also|then|correctly|rightly|already|no\s+longer)\s+)?(?:(?:was|is|were|are|gets|got|became|becomes|stays|stayed|stay|remains|remained|turns|turned|reads|gives|gave|returns|returned|came\s+back|comes\s+back|left|marked|flagged)\b|(?:->|→|=>))`)
 )
 
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.

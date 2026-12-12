@@ -880,8 +880,11 @@ and tests are under each point.
   an example are read as before ("One example is "All tests pass." The tests pass." is a claim). A plan's lead may
   end in short place phrases after its pass, joined by "and" or a comma ("When the tests pass on my machine I'll
   merge.", "Once the tests pass in CI and locally I'll merge." claim nothing), and the list of sentence adverbs
-  before a bare "tests" gains "somehow", "altogether", "everywhere" and others with no "-ly". Tests:
-  `TestExamplesInARowAreMentions`, `TestMoreAdverbsAndPlacePhrasesInAPlan`
+  before a bare "tests" gains "somehow", "altogether", "everywhere" and others with no "-ly". A quote followed
+  directly by a noun for words ("the "all tests pass" sentence", "the "…" claim", "line", "phrase", "bullet", "row",
+  "quote") names those words and does not say them: "I withdrew the "all tests pass" sentence." claims nothing
+  (`internal/verdict/verdict.go:1551`). Tests: `TestExamplesInARowAreMentions`,
+  `TestMoreAdverbsAndPlacePhrasesInAPlan`, `TestAQuoteBeforeSentenceIsAMention`
   (`internal/verdict/round24_examplesinarow_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.

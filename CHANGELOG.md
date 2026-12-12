@@ -8,6 +8,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   pass."." (or the same as two sentences) only the first quote was read as an example: the second was the writer's
   claim. An example phrase after an earlier clause, sentence or quote now introduces its quote too; the writer's own
   words after an example ("… "All tests pass." The tests pass.") stay a claim.
+- **A quote named as a sentence is a mention.** "I withdrew the "all tests pass" sentence." was read as the claim
+  that all tests pass. A quote followed directly by "sentence", "claim", "line", "phrase", "bullet", "row" or
+  "quote" names the words and does not say them.
 - **More plans and adverbs.** "When the tests pass on my machine I'll merge." and "Once the tests pass in CI and
   locally I'll merge." are plans; "Somehow tests pass.", "Altogether tests pass." and "Everywhere tests pass." are
   about the whole suite again.
