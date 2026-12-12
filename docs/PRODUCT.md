@@ -904,8 +904,16 @@ and tests are under each point.
   tests pass" lines." is checked. Test: `TestMoreEditShapesAreMentions`
   (`internal/verdict/round25_editshapes_test.go`). Round 26: an edit participle right after a determiner is an
   adjective, not the edit verb: "The run printed the corrected "all tests pass" line." is checked, while "I removed
-  the corrected "…" line." still withdraws it (`internal/verdict/verdict.go:2252`). Test:
-  `TestAnEditParticipleAsAnAdjective` (`internal/verdict/round26_participle_test.go`).
+  the corrected "…" line." still withdraws it (`internal/verdict/verdict.go:2274`). Test:
+  `TestAnEditParticipleAsAnAdjective` (`internal/verdict/round26_participle_test.go`). Round 27: a reporting verb
+  whose subject is the run or its output reports what the run printed, so the quote is the writer's claim and is
+  checked: subjects run, suite, test(s), output, log(s), CI, build, job, runner (and their plurals) with prints,
+  shows, logs, emits, gives, returns, produces, reports or records, in any tense ("The suite printed "all tests
+  pass" lines.", "CI logged "…""). A person, agent or tool as the subject ("Talos wrote "…"", "the hook gives "…"",
+  "Claude printed "…"") still quotes someone else's words (`internal/verdict/verdict.go:2257`). Inside a time or
+  condition clause the quote is a plan's condition and claims nothing ("When CI reports "all tests pass" I'll
+  deploy.") (`internal/verdict/verdict.go:2264`); a report after a time clause and a comma is still checked. Test:
+  `TestARunThatPrintedAQuoteIsAClaim` (`internal/verdict/round27_reportverb_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
