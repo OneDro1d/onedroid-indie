@@ -1560,7 +1560,7 @@ func quoteIsMention(t string, start, end int) bool {
 	if after := t[end:]; !reFirstPerson.MatchString(after) {
 		// '"…" is a fixture', not '"…" is my result', and not '"…" is true' or '"…" on main now stays true': words that
 		// affirm the quote make it the writer's claim
-		if loc := reMentionAfter.FindStringIndex(after); loc != nil && !reAffirmQuote.MatchString(after[loc[1]:]) {
+		if loc := reMentionAfter.FindStringIndex(after); loc != nil && !reAffirmQuote.MatchString(after[loc[1]:]) && !namedQuoteIsOwnClaim(before, after[:loc[1]], after[loc[1]:]) {
 			return true
 		}
 	}
@@ -2146,4 +2146,23 @@ func gitClaimsBesidePass(shown, gitS string, v Verdict) []Claim {
 		}
 	}
 	return got
+}
+
+var (
+	// reNamingNoun: reMentionAfter matched on its first branch, a noun for words just after the quote.
+	reNamingNoun = regexp.MustCompile(`(?i)^\s*(?:sentences?|claims?|lines?|phrases?|wordings?|bullets?|rows?|quotes?)$`)
+	// rePrintedThe: the quote is what a run printed ('it printed the "…" line', 'the output showed the "…" line').
+	rePrintedThe = regexp.MustCompile(`(?i)\b(?:printed|prints|print|showed|shows|show|shown|output|outputs|logged|logs|reported|reports|says|said|say|returned|returns|gave|gives|displayed|displays|emitted|emits|wrote|writes)\s+(?:the|a|an|that|this)\s*$`)
+	// reNamedHolds: the words after the noun say the quote holds ('the "…" claim is true', '… was correct').
+	reNamedHolds = regexp.MustCompile(`(?i)^\s*(?:is|was|are|were|stays|stayed|remains|remained)\s+(?:(?:still|now|also|indeed|actually|entirely|completely|fully|really|quite|perfectly|exactly)\s+)*(?:true|correct|right|accurate|valid|the\s+case)\b|^\s*(?:(?:still|now|also|indeed)\s+)*(?:holds?|stands?)\b`)
+)
+
+// namedQuoteIsOwnClaim: a quote that a noun for words follows (named, so a mention) is still the writer's claim when
+// a run printed it or the words after the noun say it holds (round 24d, trilix on #200 item 3). named is the
+// matched text after the quote, rest what follows it.
+func namedQuoteIsOwnClaim(before, named, rest string) bool {
+	if !reNamingNoun.MatchString(named) {
+		return false
+	}
+	return rePrintedThe.MatchString(before) || reNamedHolds.MatchString(rest)
 }

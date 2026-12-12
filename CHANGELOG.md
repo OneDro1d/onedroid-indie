@@ -10,10 +10,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   words after an example ("… "All tests pass." The tests pass.") stay a claim.
 - **A quote named as a sentence is a mention.** "I withdrew the "all tests pass" sentence." was read as the claim
   that all tests pass. A quote followed directly by "sentence", "claim", "line", "phrase", "bullet", "row" or
-  "quote" names the words and does not say them.
+  "quote" names the words and does not say them. It stays a claim when a run printed it ("`npm test` printed the
+  "all tests pass" line.") or the writer says it holds ("The "all tests pass" claim is true.").
 - **More plans and adverbs.** "When the tests pass on my machine I'll merge." and "Once the tests pass in CI and
   locally I'll merge." are plans; "Somehow tests pass.", "Altogether tests pass." and "Everywhere tests pass." are
-  about the whole suite again.
+  about the whole suite again, and so are "Overnight tests pass." and "Hereafter tests pass."; "When the tests pass on
+  both Linux and macOS I'll tag it." is a plan.
 - **A pass sentence keeps its other claims, and a plan needs no comma.** "The suite passed, and I pushed.", "When the
   tests passed, I pushed." and "I pushed, and the tests passed." checked only the tests: the push is now checked too.
   "When the tests pass I'll open the PR.", "Once `npm test` passes we'll merge." and "As soon as the tests pass I'll

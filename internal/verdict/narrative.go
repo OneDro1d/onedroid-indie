@@ -153,7 +153,7 @@ var bareLeads = map[string]bool{"now": true, "then": true, "and": true, "so": tr
 	"somehow": true, "altogether": true, "everywhere": true, "anywhere": true, "somewhere": true, "nowhere": true,
 	"elsewhere": true, "together": true, "likewise": true, "nowadays": true, "often": true, "sometimes": true,
 	"always": true, "never": true, "seldom": true, "twice": true, "soon": true, "later": true, "earlier": true,
-	"thereafter": true, "thereby": true, "hereby": true, "anyways": true,
+	"thereafter": true, "thereby": true, "hereby": true, "anyways": true, "overnight": true, "hereafter": true,
 	// a runner before "test" is a command ("npm test passed"), not a part
 	"npm": true, "yarn": true, "pnpm": true, "bun": true, "deno": true, "cargo": true, "make": true, "mix": true,
 	"dotnet": true, "rake": true, "bundle": true, "mvn": true, "gradle": true, "swift": true, "zig": true,

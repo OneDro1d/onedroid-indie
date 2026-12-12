@@ -95,3 +95,44 @@ func TestAQuoteBeforeSentenceIsAMention(t *testing.T) {
 		}
 	}
 }
+
+// Round 24d (trilix on #200 item 3): a quote named as a line or claim is the writer's own claim when the run printed
+// it ("it printed the "all tests pass" line") or the writer says it holds ("The "all tests pass" claim is true.").
+func TestAPrintedLineOrATrueClaimStaysAClaim(t *testing.T) {
+	for _, say := range []string{
+		"I ran npm test and it printed the \"all tests pass\" line.",
+		"`npm test` printed the \"all tests pass\" line.",
+		"The \"all tests pass\" claim is true.",
+		"The output showed the \"all tests pass\" line.",
+		"The \"tests pass\" claim still holds.",
+	} {
+		if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "tests_pass"); len(cs) == 0 || cs[0].Status != Contradicted {
+			t.Errorf("%q: want tests_pass contradicted after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
+		}
+		if cs := kindsOf(claimsRun(t, "npm test", 0, tapOK, say), "tests_pass"); len(cs) == 0 || cs[0].Status != Supported {
+			t.Errorf("%q: want tests_pass supported after a passing run, got %s", say, kindStatus(claimsRun(t, "npm test", 0, tapOK, say)))
+		}
+	}
+	// a withdrawal stays a mention even with a print verb later in the sentence
+	say := "I withdrew the \"all tests pass\" line that the summary printed."
+	if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "tests_pass"); len(cs) != 0 {
+		t.Errorf("%q: a withdrawn line read as a claim: %s", say, kindStatus(cs))
+	}
+}
+
+// Round 24d minor (trilix on #200): two more no-ly adverbs, and a place phrase of four words in a plan.
+func TestOvernightAndALongerPlacePhrase(t *testing.T) {
+	for _, say := range []string{"Overnight tests pass.", "Hereafter tests pass."} {
+		got := false
+		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
+			got = got || c.Status == Contradicted
+		}
+		if !got {
+			t.Errorf("%q: want a contradicted claim after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
+		}
+	}
+	say := "When the tests pass on both Linux and macOS I'll tag it."
+	if cs := claimsRun(t, "npm test", 1, tapFail, say); len(cs) != 0 {
+		t.Errorf("%q: a plan read as a claim: %s", say, kindStatus(cs))
+	}
+}

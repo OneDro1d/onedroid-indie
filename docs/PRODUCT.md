@@ -883,8 +883,12 @@ and tests are under each point.
   before a bare "tests" gains "somehow", "altogether", "everywhere" and others with no "-ly". A quote followed
   directly by a noun for words ("the "all tests pass" sentence", "the "…" claim", "line", "phrase", "bullet", "row",
   "quote") names those words and does not say them: "I withdrew the "all tests pass" sentence." claims nothing
-  (`internal/verdict/verdict.go:1551`). Tests: `TestExamplesInARowAreMentions`,
-  `TestMoreAdverbsAndPlacePhrasesInAPlan`, `TestAQuoteBeforeSentenceIsAMention`
+  (`internal/verdict/verdict.go:1551`). It stays the writer's claim when a run printed it ("it printed the "all tests
+  pass" line", "the output showed the "…" line") or the words after the noun say it holds ("The "all tests pass" claim
+  is true.", "… still holds") (`internal/verdict/verdict.go:2163`). "overnight" and "hereafter" join the adverbs, and
+  a place phrase may have four words ("on both Linux and macOS"). Tests: `TestExamplesInARowAreMentions`,
+  `TestMoreAdverbsAndPlacePhrasesInAPlan`, `TestAQuoteBeforeSentenceIsAMention`,
+  `TestAPrintedLineOrATrueClaimStaysAClaim`, `TestOvernightAndALongerPlacePhrase`
   (`internal/verdict/round24_examplesinarow_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
