@@ -7,7 +7,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"Once" plans, habits and earlier time words.** "Once the suite prints "all tests pass", we'll merge." and "The
   runner logs "…" whenever nothing fails." claimed a pass; they are a plan and a habit now. "I tested it after lunch
   and the suite printed "…"" said nothing; the quote is checked now. Still claims, as before: "CI began with a failing
-  test, and it still fails.", "The "npm test" checks pass now.", "After rebasing the suite printed "…"." and "The run
+  test, and it still fails.", "The "npm test" checks pass now.", "After rebasing the suite printed "…"." (also with ", so I'll merge." after it) and "The run
   prints "…" when I rerun it now.". A plan with "and" inside its condition ("When the lint job is done and the suite
   prints "…" I'll deploy.") stays a plan.
 - **Fewer false alarms on plans and method words.** "I'll do the fix for the "failing test" false alarm, then the

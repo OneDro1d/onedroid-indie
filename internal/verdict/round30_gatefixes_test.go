@@ -15,6 +15,9 @@ func TestRound30LostClaimsAndAndInsideACondition(t *testing.T) {
 		{"The \"npm test\" checks pass now.", "tests_pass"},
 		{"After rebasing the suite printed \"all tests pass\".", "tests_pass"},
 		{"The run prints \"tests fail\" when I rerun it now.", "tests_fail"},
+		// round 31: a past report verb reports whatever promise follows ("…, so I'll merge.")
+		{"After rebasing the suite printed \"all tests pass\", so I'll merge.", "tests_pass"},
+		{"After the rebase CI showed \"all tests pass\" and I'll tag it next.", "tests_pass"},
 	} {
 		for _, rec := range runs {
 			if cs := kindsOf(claimsRun(t, "npm test", rec.exit, rec.out, c.say), c.kind); len(cs) == 0 {

@@ -2298,18 +2298,18 @@ var (
 // word and the quote, so the quote is that clause's condition (round 29, trilix after #203: "I tested it after lunch
 // and the suite printed "…"" reports).
 //
-// Round 30 (trilix's holdout on #204): a promise after the quote ("… I'll deploy.") keeps the condition whatever "and",
-// "then" or "so" stands inside it, and a past report verb with no promise after the quote ("After rebasing the suite
-// printed "…".") reports.
+// Rounds 30-31 (trilix's holdout on #204): a past report verb reports, whatever follows ("After rebasing the suite
+// printed "…", so I'll merge."); with a present verb, a promise after the quote ("… I'll deploy.") keeps the condition
+// whatever "and", "then" or "so" stands inside it.
 func conditionGoverns(before, verb, after string) bool {
 	if !reConditionLead.MatchString(before) {
 		return false
 	}
+	if pastReportVerb(verb) {
+		return false // round 31: a past report reports, whatever promise follows ("…, so I'll merge.")
+	}
 	if rePromiseAfter.MatchString(after) {
 		return true
-	}
-	if pastReportVerb(verb) {
-		return false
 	}
 	locs := reCondWord.FindAllStringIndex(before, -1)
 	return len(locs) > 0 && !reClauseJoin.MatchString(before[locs[len(locs)-1][1]:])
