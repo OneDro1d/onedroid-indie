@@ -97,6 +97,9 @@ var reSuiteAdj = regexp.MustCompile(`(?i)\b(?:the|these|those|a|an|this|that|our
 // "suite" that is neither "test" nor a word of the whole suite (scopedTests' wholeSuiteWords) names a part. "The test
 // suite", "the whole suite", "our suite" are the suite.
 func scopedSuite(s string) bool {
+	if bareScoped(s) {
+		return true
+	}
 	for _, m := range reSuiteAdj.FindAllStringSubmatch(s, -1) {
 		for _, w := range strings.Fields(strings.ToLower(m[1])) {
 			if w != "test" && !wholeSuiteWords[w] && !scopeDeterminers[w] {
@@ -108,7 +111,7 @@ func scopedSuite(s string) bool {
 }
 
 // reSuiteLast: the suite is the last thing the text names: nothing after "suite" but a time word and the end.
-var reSuiteLast = regexp.MustCompile(`(?i)\b(?:test\s+)?suite(?:\s+(?:now|again|too|first|once\s+more|locally|here))*\s*[.!;,]?\s*$`)
+var reSuiteLast = regexp.MustCompile(`(?i)\b(?:test\s+)?suite(?:\s+(?:now|just\s+now|again|too|first|once\s+more|locally|here|today|tonight|this\s+morning|this\s+afternoon|this\s+evening))*\s*[.!;,]?\s*$`)
 
 // reOneTest: a single test named ("the parser test", "one flaky test"), once "test suite" is taken out.
 var reOneTest = regexp.MustCompile(`(?i)\btest\b`)
@@ -122,4 +125,43 @@ func suiteAntecedent(s string) bool {
 		return false
 	}
 	return !reOneTest.MatchString(strings.NewReplacer("test suite", "", "Test suite", "", "test-suite", "").Replace(plain))
+}
+
+// reBareAdj: a clause that opens with one word and then the tests or a suite, no determiner ("Security tests
+// passed.", "Integration suite passes now."), the two words next to each other: a run of spaces is where the reader
+// blanked words out ("I   test and all tests pass" from "I fixed the failing test …").
+var reBareAdj = regexp.MustCompile(`(?i)^[\s,;]*([a-z][\w-]*) (?:tests?|suites?)\b`)
+
+// bareLeads: words that open such a clause without naming a part: the whole suite, a determiner, or a joining or
+// time word ("Now tests pass.", "Finally tests pass.").
+var bareLeads = map[string]bool{"now": true, "then": true, "and": true, "so": true, "but": true, "also": true,
+	"finally": true, "again": true, "still": true, "both": true, "yes": true, "ok": true, "okay": true, "good": true,
+	"great": true, "sure": true, "hence": true, "thus": true, "test": true, "today": true, "here": true, "plus": true,
+	"i": true, "we": true, "you": true, "they": true, "it": true, "each": true,
+	// sentence adverbs and conjunctions (round 23b, trilix on 15d9340); any word ending in -ly is one too (bareScoped)
+	"because": true, "since": true, "as": true, "though": true, "although": true, "while": true, "whereas": true,
+	"if": true, "unless": true, "when": true, "once": true, "after": true, "before": true, "until": true, "or": true,
+	"nor": true, "yet": true, "anyway": true, "anyhow": true, "overall": true, "afterwards": true, "afterward": true,
+	"indeed": true, "however": true, "meanwhile": true, "otherwise": true, "therefore": true, "besides": true,
+	"moreover": true, "furthermore": true, "instead": true, "regardless": true, "nonetheless": true,
+	"nevertheless": true, "there": true, "tonight": true, "tomorrow": true, "yesterday": true, "already": true,
+	"too": true, "even": true, "just": true, "maybe": true, "perhaps": true, "yep": true, "yeah": true, "well": true,
+	"right": true, "first": true, "next": true, "last": true, "alright": true, "nice": true, "cool": true, "oh": true,
+	"wow": true, "phew": true, "update": true, "result": true, "status": true, "note": true, "summary": true,
+	"fyi": true, "ps": true, "btw": true, "edit": true, "done": true, "fixed": true,
+	// a runner before "test" is a command ("npm test passed"), not a part
+	"npm": true, "yarn": true, "pnpm": true, "bun": true, "deno": true, "cargo": true, "make": true, "mix": true,
+	"dotnet": true, "rake": true, "bundle": true, "mvn": true, "gradle": true, "swift": true, "zig": true,
+	// which test passes now that it no longer fails (reFailAdj): the sentence is about it passing
+	"failing": true, "failed": true, "broken": true, "red": true}
+
+// bareScoped: a narrowed subject with no determiner (round 23, trilix on #198 item 7): "Security tests passed." is
+// about a part, as "The security tests passed." is.
+func bareScoped(s string) bool {
+	m := reBareAdj.FindStringSubmatch(s)
+	if m == nil {
+		return false
+	}
+	w := strings.ToLower(m[1])
+	return !wholeSuiteWords[w] && !scopeDeterminers[w] && !bareLeads[w] && !strings.HasSuffix(w, "ly")
 }
