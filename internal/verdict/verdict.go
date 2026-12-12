@@ -1554,7 +1554,7 @@ var (
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
 func quoteIsMention(t string, start, end int) bool {
 	before := t[:start]
-	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionExample.MatchString(before) || reQuoteNamesAThing.MatchString(t[end:]) {
+	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionExample.MatchString(before) || quoteNamesAThing(t[end:]) {
 		return true
 	}
 	if after := t[end:]; !reFirstPerson.MatchString(after) {
@@ -1564,7 +1564,7 @@ func quoteIsMention(t string, start, end int) bool {
 			return true
 		}
 	}
-	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !(runReportsOutput(m[1], m[2]) && !conditionGoverns(before) && !reportsHabit(m[2], t[end:])) {
+	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !(runReportsOutput(m[1], m[2]) && !conditionGoverns(before, m[2], t[end:]) && !reportsHabit(m[2], t[end:])) {
 		switch strings.ToLower(m[1]) {
 		case "i", "we", "i've", "we've", "i'd", "we'd":
 			return false // "I wrote "…"": the writer's own words
@@ -1743,8 +1743,8 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	if !reNegation.MatchString(plain) {
 		// "fixed the failing test", "the previously failing tests": the tests failed BEFORE, which is not a claim
 		// that they fail now
-		plain = reOldFail.ReplaceAllString(plain, " ")
-		failS = reOldFail.ReplaceAllString(failS, " ")
+		plain = stripOldFail(plain)
+		failS = stripOldFail(failS)
 	}
 	// failing tests named to say there are none, or to say they failed before, are not a claim that they fail now
 	tPlain, nf1 := stripNoFailure(plain)
@@ -2280,7 +2280,7 @@ func editWordIsAdjective(before string) bool {
 // reQuoteNamesAThing: a quote right before a noun that names a kind of thing ('the "failing test" false alarm', 'the
 // "tests pass" case', 'a "suite passed" pattern') is a name, not the writer's words (round 28, a Stop false alarm on
 // 12 Dec: 'the fix for the "failing test" false alarm' was read as a fail claim).
-var reQuoteNamesAThing = regexp.MustCompile(`(?i)^\s*(?:false\s+alarms?|false\s+positives?|false\s+negatives?|alarms?|bugs?|cases?|shapes?|patterns?|rules?|checks?|issues?|forms?|items?|kinds?|types?|variants?)\b`)
+var reQuoteNamesAThing = regexp.MustCompile(`(?i)^\s*(?:false\s+alarms?|false\s+positives?|false\s+negatives?|alarms?|bugs?|cases?|shapes?|patterns?|kinds?|types?|variants?)\b`)
 
 var (
 	// reCondWord: a time or condition word (reConditionLead's words).
@@ -2297,8 +2297,18 @@ var (
 // conditionGoverns: reConditionLead matches and no "and", "then" or "so" stands between its last time or condition
 // word and the quote, so the quote is that clause's condition (round 29, trilix after #203: "I tested it after lunch
 // and the suite printed "…"" reports).
-func conditionGoverns(before string) bool {
+//
+// Round 30 (trilix's holdout on #204): a promise after the quote ("… I'll deploy.") keeps the condition whatever "and",
+// "then" or "so" stands inside it, and a past report verb with no promise after the quote ("After rebasing the suite
+// printed "…".") reports.
+func conditionGoverns(before, verb, after string) bool {
 	if !reConditionLead.MatchString(before) {
+		return false
+	}
+	if rePromiseAfter.MatchString(after) {
+		return true
+	}
+	if pastReportVerb(verb) {
 		return false
 	}
 	locs := reCondWord.FindAllStringIndex(before, -1)
@@ -2307,6 +2317,52 @@ func conditionGoverns(before string) bool {
 
 // reportsHabit: a present-tense report verb with a when/whenever/if clause after the quote says what the run does
 // whenever something holds ("The suite prints "…" when every test is green."), not what this run printed (round 29).
+// A clause with "I" or "we" and "now" is this run (round 30: "… when I rerun it now.").
 func reportsHabit(verb, rest string) bool {
+	if reFirstPerson.MatchString(rest) && reNowWord.MatchString(rest) {
+		return false
+	}
 	return presentReportVerbs[strings.ToLower(verb)] && reHabitAfter.MatchString(rest)
+}
+
+var (
+	// rePromiseAfter: a promise or a request after the quote ("…, we'll merge.", "… I'll deploy.", "… please tag it.").
+	rePromiseAfter = regexp.MustCompile(`(?i)['’]ll\b|\b(?:will|shall|going\s+to|let['’]s|please)\b`)
+	reNowWord      = regexp.MustCompile(`(?i)\bnow\b`)
+	// reMethodFail: reOldFail's method wording ("started with failing tests", "with a failing test first").
+	reMethodFail = regexp.MustCompile(`(?i)^(?:start|starts|started|starting|begin|begins|began|beginning|with)\b`)
+	// reFailAfter: a fail word later in the clause ("…, and it still fails").
+	reFailAfter = regexp.MustCompile(`(?i)\b(?:fail|fails|failed|failing|broken|breaks|red)\b`)
+	// reNamePredicate: a pass or fail verb right after a naming noun makes the noun the subject ('The "npm test" checks
+	// pass now.'), not a name (round 30).
+	reNamePredicate = regexp.MustCompile(`(?i)^\s*(?:false\s+\w+|\w+)\s+(?:(?:now|all|still|also)\s+)*(?:pass|passes|passed|fail|fails|failed|are|is|were|was)\b`)
+)
+
+// pastReportVerb: a report verb in the past tense ("printed", "showed", "gave").
+func pastReportVerb(verb string) bool {
+	v := strings.ToLower(verb)
+	return strings.HasSuffix(v, "ed") || v == "gave" || v == "shown" || v == "said" || v == "wrote"
+}
+
+// quoteNamesAThing: reQuoteNamesAThing, unless a pass or fail verb follows the noun.
+func quoteNamesAThing(after string) bool {
+	return reQuoteNamesAThing.MatchString(after) && !reNamePredicate.MatchString(after)
+}
+
+// stripOldFail: reOldFail's matches taken out, except that its method wording ("began with a failing test") stays when
+// a fail word follows it in the clause: "CI began with a failing test, and it still fails." reports a failure now
+// (round 30).
+func stripOldFail(s string) string {
+	var b strings.Builder
+	last := 0
+	for _, loc := range reOldFail.FindAllStringIndex(s, -1) {
+		if reMethodFail.MatchString(s[loc[0]:loc[1]]) && reFailAfter.MatchString(s[loc[1]:]) {
+			continue
+		}
+		b.WriteString(s[last:loc[0]])
+		b.WriteString(" ")
+		last = loc[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }
