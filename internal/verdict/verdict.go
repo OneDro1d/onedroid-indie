@@ -2121,7 +2121,7 @@ func quotesBalanced(s string) bool {
 // names the writer's own evidence ("All tests pass, for example "npm test" and "go test"." keeps both cites). "Case"
 // counts only after one, another, a typical, a real or a good: "The case is "…"" asserts (round 20b, trilix on
 // 99e0e3c).
-var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads)))\s*[:,]?\s*$`)
+var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:|[;.!?]["”]?\s|["”][.;,]?\s)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads)))\s*[:,]?\s*$`)
 
 // gitClaimsBesidePass: the commit and push claims of a clause that also says the tests pass (round 23, trilix on #198
 // item 3): "The suite passed, and I pushed." and "When the tests passed, I pushed." claim the push too, and it is

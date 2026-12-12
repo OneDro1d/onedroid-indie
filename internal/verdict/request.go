@@ -281,9 +281,10 @@ func andReportPart(sep, text, rest string) bool {
 	return rePastReport.MatchString(body) || reportsNow(tail)
 }
 
-// reLeadRest: what may follow a time clause's pass in a promise's lead: an adverb of repetition or of place ("again",
-// "locally", "on CI", "here"), nothing else.
-var reLeadRest = regexp.MustCompile(`(?i)^\s*(?:(?:again|too|now|locally|cleanly|here|everywhere|(?:on|in)\s+(?:ci|main|the\s+branch|the\s+pr|github))\s*)*$`)
+// reLeadRest: what may follow a time clause's pass in a promise's lead: adverbs of repetition or place ("again",
+// "locally", "here") and short place phrases ("on CI", "on my machine", "in CI and locally"), joined by "and" or a
+// comma, nothing else (round 24b, trilix on #199's merge).
+var reLeadRest = regexp.MustCompile(`(?i)^\s*(?:(?:(?:and|,)\s*)?(?:again|too|now|locally|cleanly|here|there|everywhere|(?:on|in|at|under|across)\s+(?:[\w-]+\s+){0,2}[\w-]+)\s*)*$`)
 
 // presentTimeLead: a promise's lead is exactly a time clause in the present ("When the tests pass I'll open the PR.",
 // "Once `npm test` passes we'll merge."): the plan's condition, with or without a comma before the promise (round 23,

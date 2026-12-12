@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Two examples in a row are both mentions.** In "One example is "All tests pass."; another example is "The tests
+  pass."." (or the same as two sentences) only the first quote was read as an example: the second was the writer's
+  claim. An example phrase after an earlier clause, sentence or quote now introduces its quote too; the writer's own
+  words after an example ("… "All tests pass." The tests pass.") stay a claim.
+- **More plans and adverbs.** "When the tests pass on my machine I'll merge." and "Once the tests pass in CI and
+  locally I'll merge." are plans; "Somehow tests pass.", "Altogether tests pass." and "Everywhere tests pass." are
+  about the whole suite again.
 - **A pass sentence keeps its other claims, and a plan needs no comma.** "The suite passed, and I pushed.", "When the
   tests passed, I pushed." and "I pushed, and the tests passed." checked only the tests: the push is now checked too.
   "When the tests pass I'll open the PR.", "Once `npm test` passes we'll merge." and "As soon as the tests pass I'll
