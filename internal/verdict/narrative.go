@@ -49,3 +49,77 @@ func resolvePass(p string) string {
 
 // mentionsTests: the sentence names the tests (outside quotes), so a "they" after it may be the tests.
 func mentionsTests(s string) bool { return reTestsWord.MatchString(reQuoted.ReplaceAllString(s, " ")) }
+
+// reSuiteWord: the whole suite named ("the suite", "the test suite"); one test ("the parser test") is not it.
+var reSuiteWord = regexp.MustCompile(`(?i)\b(?:test\s+)?suite\b`)
+
+// reItPass: "it passes", "now it passes", "it passed", with nothing between the pronoun and the outcome and nothing
+// after it but a time word: "it passes the linter now" is about something else passing something.
+var reItPass = regexp.MustCompile(`(?i)^[\s,;]*(?:(?:now|then|and|but|so|finally|again)\s+)*it\s+((?:(?:now|still|already)\s+)*pass(?:es|ed)?(?:\s+(?:now|again|too|already|cleanly))*\s*(?:[.!;]\s*)?)$`)
+
+// mentionsSuite: an "it" after the sentence may be the suite (suiteAntecedent; reSuiteWord is its first filter).
+func mentionsSuite(s string) bool { return reSuiteWord.MatchString(s) && suiteAntecedent(s) }
+
+// resolveItPass reads "it passes" as "the test suite passes" when the suite was named before it (round 22). An "it"
+// after one test, or after nothing, is left alone: it may be that test, or anything.
+func resolveItPass(p string, suiteBefore bool) string {
+	if !suiteBefore {
+		return p
+	}
+	if m := reItPass.FindStringSubmatch(p); m != nil {
+		return "the test suite " + m[1]
+	}
+	return p
+}
+
+// exampleAbbrevDot: the '.' at text[i] ends "e.g." or "i.e." standing as a word: it does not end the sentence, so the
+// quote after "e.g." stays with the words that introduce it (round 22b).
+func exampleAbbrevDot(text string, i int) bool {
+	if i < 3 {
+		return false
+	}
+	w := strings.ToLower(text[i-3 : i+1])
+	if w != "e.g." && w != "i.e." {
+		return false
+	}
+	if i == 3 {
+		return true
+	}
+	r := text[i-4]
+	return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+}
+
+// reSuiteAdj: a suite with up to two words of its own before it, after a determiner or an owner ("the e2e suite", "our
+// compliance suite", "the whole suite", "the test suite").
+var reSuiteAdj = regexp.MustCompile(`(?i)\b(?:the|these|those|a|an|this|that|our|my|your|their|his|her)\s+((?:[\w-]+\s+){1,2})suites?\b`)
+
+// scopedSuite: the suite of the sentence is a part of the tests, as "the auth tests" are (round 22c): a word before
+// "suite" that is neither "test" nor a word of the whole suite (scopedTests' wholeSuiteWords) names a part. "The test
+// suite", "the whole suite", "our suite" are the suite.
+func scopedSuite(s string) bool {
+	for _, m := range reSuiteAdj.FindAllStringSubmatch(s, -1) {
+		for _, w := range strings.Fields(strings.ToLower(m[1])) {
+			if w != "test" && !wholeSuiteWords[w] && !scopeDeterminers[w] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reSuiteLast: the suite is the last thing the text names: nothing after "suite" but a time word and the end.
+var reSuiteLast = regexp.MustCompile(`(?i)\b(?:test\s+)?suite(?:\s+(?:now|again|too|first|once\s+more|locally|here))*\s*[.!;,]?\s*$`)
+
+// reOneTest: a single test named ("the parser test", "one flaky test"), once "test suite" is taken out.
+var reOneTest = regexp.MustCompile(`(?i)\btest\b`)
+
+// suiteAntecedent: an "it" after s may be the suite (round 22c): s names the whole suite (not a part of it) as the last
+// thing it names, and no single test. "I reran the suite." is; "I moved the parser test out of the suite.", "The suite
+// is slow, so I fixed the parser." and "I reran the e2e suite." are not.
+func suiteAntecedent(s string) bool {
+	plain := reQuoted.ReplaceAllString(s, " ")
+	if !reSuiteLast.MatchString(plain) || scopedSuite(plain) {
+		return false
+	}
+	return !reOneTest.MatchString(strings.NewReplacer("test suite", "", "Test suite", "", "test-suite", "").Replace(plain))
+}

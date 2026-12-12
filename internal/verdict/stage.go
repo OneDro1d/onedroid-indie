@@ -355,3 +355,23 @@ func afterTestsThatPassed(cmd Command, h shellcmd.Hit, un []string) bool {
 	}
 	return before > 0
 }
+
+// reStagePassVerb: a stage said to pass ("the build passes now", "lint passed", "the type check is green").
+var reStagePassVerb = regexp.MustCompile(`(?i)(?:\b(?:still|also|now|then|both|already)\s+)*\b(?:pass(?:es|ed)?|succeed(?:s|ed)?|(?:is|are|was|were)\s+(?:now\s+)?green)\b`)
+
+// stageSubjectOrPass is stageSubjectOf, and also a stage named without its command that is said to pass (round 22):
+// "The build passes now." claims as much as "The build fails." and is set aside the same way, unproven, since no run is
+// known to be the build. With a command cited the sentence is read as before (a ran claim on that command).
+func stageSubjectOrPass(s, plain string) (string, []string, bool) {
+	if cmd, label, ok := stageSubjectOf(s, plain); ok {
+		return cmd, label, ok
+	}
+	if reBacktick.MatchString(s) {
+		return "", nil, false
+	}
+	loc := reStagePassVerb.FindStringIndex(plain)
+	if loc == nil {
+		return "", nil, false
+	}
+	return stageSubjectOf(s, plain[:loc[0]]+" fails")
+}

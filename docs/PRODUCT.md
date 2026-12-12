@@ -830,6 +830,30 @@ and tests are under each point.
   check if the cache was cold and `npm test` passed." is still checked); "in case you didn't see it" mutes the
   sentence through its negation, as on main. Tests: `TestAPassUnderIfIsNoClaim`
   (`internal/verdict/round18_ifpass_test.go`).
+- **A bare report with no command named is a claim (round 22).** "The suite passed." and "All the tests already pass."
+  gave no claim: the suite was a subject only after "test", and "already" did not stand before the pass. Both now do
+  (`internal/verdict/verdict.go:1258`), so the sentence is checked against the last test run. A suite with a word of
+  its own after "the", "our" or another determiner, other than "test" or a word of the whole suite ("the e2e suite",
+  "our compliance suite"), is a part of the tests, as "the auth tests" are (`internal/verdict/verdict.go:2021`,
+  `internal/verdict/narrative.go:99`): a failed run of the whole suite leaves it unproven, a passing one supports it.
+  Known limit: with no determiner ("E2e suite passes now.") it is read as the whole suite, as "E2e tests pass now." is. "It passes now." is read as the suite
+  passing when the whole suite is the last thing named before it, in the sentence before or earlier in the same one,
+  and no single test is named there (`internal/verdict/verdict.go:1442`, `internal/verdict/narrative.go:61`,
+  `internal/verdict/narrative.go:119`, `internal/verdict/narrative.go:65`); ", and it passes now" starts a clause of
+  its own, as ", and they pass" does (`internal/verdict/clauses.go:104`); and only a pass verb with nothing but a time
+  word after it is read (`internal/verdict/narrative.go:58`). "The build passes now." is a stage named without its
+  command, left unproven as "The build fails." is (`internal/verdict/stage.go:365`, `internal/verdict/verdict.go:1758`).
+  A plan whose subject has an adjective ending in "-ed" ("When the updated suite passes, I'll open the PR.") is still
+  a plan: only the words after its time clause are read for a past form (`internal/verdict/request.go:204`). Known
+  limits: an "it" or "they" with nothing named before it ("It passes now." alone) is no claim, since it may stand for
+  anything; an "it" after a single test ("The suite had one flaky test. It passes now.") or after something named
+  after the suite ("The suite is slow, so I fixed the parser. It passes now.") is no claim either; "it is green" is not
+  read. A quote after "e.g." at the start of the sentence or after a colon is an example, as after "For example"
+  (`internal/verdict/verdict.go:2124`); after a comma it is not, as "for example" is not there ("We checked, e.g.
+  "npm test" passes." is a claim). The dots of "e.g." and "i.e." do not end the sentence
+  (`internal/verdict/verdict.go:1347`, `internal/verdict/narrative.go:77`). Tests:
+  `TestABareReportWithNoCommandIsAClaim`, `TestAQuoteAfterEgIsAMention`, `TestANarrowedSuiteAndAnItAfterOneTest`
+  (`internal/verdict/round22_barepassnow_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 

@@ -101,7 +101,7 @@ func clausesOf(s string) []string {
 		// "I added permanent tests and they pass": a pronoun for the tests that says they pass is a statement of its own,
 		// read with the tests named before it (resolvePass). Not when the clause it would leave is under a condition or a
 		// time ("If I add tests and they pass, I'll merge."): "they pass" stays under it.
-		theyPass := pronounPassStart(text[loc[1]:]) && !conditionedClause(m[start:loc[0]])
+		theyPass := (pronounPassStart(text[loc[1]:]) || reItPass.MatchString(text[loc[1]:])) && !conditionedClause(m[start:loc[0]])
 		if !always && !reNegStart.MatchString(text[loc[1]:]) && !theyPass {
 			// two exact counts, one of passes and one of failures: two statements
 			end := len(m)
