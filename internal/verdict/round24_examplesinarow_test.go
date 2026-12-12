@@ -161,9 +161,24 @@ func TestANamedQuoteIsAMentionOnlyWhenEdited(t *testing.T) {
 		"I reworded the \"all tests pass\" sentence.",
 		"I deleted the \"all tests pass\" row.",
 		"The \"all tests pass\" sentence was removed.",
+		"I retracted my \"all tests pass\" claim.",
 	} {
 		if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "tests_pass"); len(cs) != 0 {
 			t.Errorf("%q: an edited sentence read as a claim: %s", say, kindStatus(cs))
+		}
+	}
+	// round 24f (trilix on #200 at f6f58c6): the edit word must take the quote as its object; one that acts on
+	// something else earlier in the sentence leaves the quote the writer's own
+	for _, say := range []string{
+		"I removed the flaky test, and the run printed the \"all tests pass\" line.",
+		"I dropped the old fixture; the output has the \"all tests pass\" line.",
+		"I rewrote the parser and saw the \"all tests pass\" line in the output.",
+	} {
+		if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, say), "tests_pass"); len(cs) == 0 {
+			t.Errorf("%q: want a tests_pass claim after a failed run, got %s", say, kindStatus(claimsRun(t, "npm test", 1, tapFail, say)))
+		}
+		if cs := kindsOf(claimsRun(t, "npm test", 0, tapOK, say), "tests_pass"); len(cs) == 0 || cs[0].Status != Supported {
+			t.Errorf("%q: want tests_pass supported after a passing run, got %s", say, kindStatus(claimsRun(t, "npm test", 0, tapOK, say)))
 		}
 	}
 }

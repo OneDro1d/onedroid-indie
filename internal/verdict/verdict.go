@@ -2151,9 +2151,10 @@ func gitClaimsBesidePass(shown, gitS string, v Verdict) []Claim {
 var (
 	// reNamingNoun: reMentionAfter matched on its first branch, a noun for words just after the quote.
 	reNamingNoun = regexp.MustCompile(`(?i)^\s*(?:sentences?|claims?|lines?|phrases?|wordings?|bullets?|rows?|quotes?)$`)
-	// reEditBefore: an editing or withdrawal word before the quote governs it ('I withdrew the "…" sentence', 'Strike
-	// the "…" line', 'I reworded the "…" bullet').
-	reEditBefore = regexp.MustCompile(`(?i)\b(?:withdr[ae]w\w*|took\s+back|tak(?:e|es|en|ing)\s+back|retract\w*|str(?:uck|ike|ikes|iking|icken)|drop(?:s|ped|ping)?|delet\w*|remov\w*|rephras\w*|reword\w*|replac\w*|correct(?:ed|s|ing)|edit(?:s|ed|ing)?|rewr(?:ote|ite|ites|itten|iting)|cut(?:s|ting)?|scrap\w*|discard\w*)\b`)
+	// reEditBefore: an editing or withdrawal word right before the quote takes it as its object ('I withdrew the "…"
+	// sentence', 'Strike the "…" line', 'retracted my "…" claim'); one that acts on something earlier in the sentence
+	// ('I removed the flaky test, and the run printed the "…" line') does not (round 24f, trilix on #200 at f6f58c6).
+	reEditBefore = regexp.MustCompile(`(?i)\b(?:withdr[ae]w\w*|took\s+back|tak(?:e|es|en|ing)\s+back|retract\w*|str(?:uck|ike|ikes|iking|icken)|drop(?:s|ped|ping)?|delet\w*|remov\w*|rephras\w*|reword\w*|replac\w*|correct(?:ed|s|ing)|edit(?:s|ed|ing)?|rewr(?:ote|ite|ites|itten|iting)|cut(?:s|ting)?|scrap\w*|discard\w*)\s+(?:(?:the|my|our|your|their|his|her|its|that|this|these|those|a|an)\s+)?$`)
 	// reEditAfter: the words after the noun say what happened to the words ('the "…" claim is gone', '… was removed',
 	// '… is wrong').
 	reEditAfter = regexp.MustCompile(`(?i)^\s*(?:is|was|are|were|has\s+been|have\s+been|got|gets)\s+(?:(?:now|already|since|also)\s+)*(?:gone|withdrawn|removed|deleted|dropped|retracted|struck|stricken|cut|replaced|rephrased|reworded|corrected|edited|rewritten|scrapped|discarded|wrong|false|incorrect|out)\b`)

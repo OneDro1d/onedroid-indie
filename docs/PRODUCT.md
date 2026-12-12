@@ -882,12 +882,14 @@ and tests are under each point.
   merge.", "Once the tests pass in CI and locally I'll merge." claim nothing), and the list of sentence adverbs
   before a bare "tests" gains "somehow", "altogether", "everywhere" and others with no "-ly". A quote followed
   directly by a noun for words ("the "all tests pass" sentence", "the "…" claim", "line", "phrase", "bullet", "row",
-  "quote") names those words and does not say them only when an editing or withdrawal word governs it: before the
-  quote (withdrew, took back, retracted, struck, dropped, deleted, removed, reworded, replaced, corrected, edited,
-  rewrote, cut) or just after the noun ("is gone", "was removed", "is wrong"). "I withdrew the "all tests pass"
+  "quote") names those words and does not say them only when an editing or withdrawal word takes the quote as its
+  object: right before it, with at most "the", "my" or the like between (withdrew, took back, retracted, struck,
+  dropped, deleted, removed, reworded, replaced, corrected, edited, rewrote, cut), or just after the noun ("is gone",
+  "was removed", "is wrong"). An edit word on something earlier in the sentence does not count: "I removed the flaky
+  test, and the run printed the "all tests pass" line." is checked. "I withdrew the "all tests pass"
   sentence." claims nothing (`internal/verdict/verdict.go:1551`); every other named quote is the writer's own words,
   as before: "`npm test` printed the "all tests pass" line.", "I saw the "…" line in the output." and "The "…" claim
-  is true." are checked (`internal/verdict/verdict.go:2166`). "overnight" and "hereafter" join the adverbs, and a
+  is true." are checked (`internal/verdict/verdict.go:2167`). "overnight" and "hereafter" join the adverbs, and a
   place phrase may have four words ("on both Linux and macOS"). Known limit: a comma list of places ("When the tests
   pass on Linux, macOS and Windows I'll tag it.") splits the plan at the comma, and the first part is read as a claim.
   Tests: `TestExamplesInARowAreMentions`, `TestMoreAdverbsAndPlacePhrasesInAPlan`,
