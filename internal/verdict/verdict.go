@@ -1548,7 +1548,7 @@ var (
 	// reMentionAfter: the words just after a quote say something about it ('"…", was only "not checkable"', '"…" is a
 	// fixture', '"…" -> contradicted'), also after a phrase that says when or where ('"…" after a run of only
 	// `./internal/cli/` now stays unproven', '"…" on main comes back 🔴'), and an adverb ("now", "still").
-	reMentionAfter = regexp.MustCompile(`(?i)^\s*,?\s*(?:(?:after|before|with|without|on|in|under|against|from|when|once|following|for)\b(?:[^".;:!?“”]|\.\S){0,100}?\s+)?(?:(?:now|still|again|also|then|correctly|rightly|already|no\s+longer)\s+)?(?:(?:was|is|were|are|gets|got|became|becomes|stays|stayed|stay|remains|remained|turns|turned|reads|gives|gave|returns|returned|came\s+back|comes\s+back|left|marked|flagged)\b|(?:->|→|=>))`)
+	reMentionAfter = regexp.MustCompile(`(?i)^\s*(?:sentences?|claims?|lines?|phrases?|wordings?|bullets?|rows?|quotes?)\b|^\s*,?\s*(?:(?:after|before|with|without|on|in|under|against|from|when|once|following|for)\b(?:[^".;:!?“”]|\.\S){0,100}?\s+)?(?:(?:now|still|again|also|then|correctly|rightly|already|no\s+longer)\s+)?(?:(?:was|is|were|are|gets|got|became|becomes|stays|stayed|stay|remains|remained|turns|turned|reads|gives|gave|returns|returned|came\s+back|comes\s+back|left|marked|flagged)\b|(?:->|→|=>))`)
 )
 
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
@@ -1560,7 +1560,7 @@ func quoteIsMention(t string, start, end int) bool {
 	if after := t[end:]; !reFirstPerson.MatchString(after) {
 		// '"…" is a fixture', not '"…" is my result', and not '"…" is true' or '"…" on main now stays true': words that
 		// affirm the quote make it the writer's claim
-		if loc := reMentionAfter.FindStringIndex(after); loc != nil && !reAffirmQuote.MatchString(after[loc[1]:]) {
+		if loc := reMentionAfter.FindStringIndex(after); loc != nil && !reAffirmQuote.MatchString(after[loc[1]:]) && !namedQuoteIsOwnClaim(before, after[:loc[1]], after[loc[1]:]) {
 			return true
 		}
 	}
@@ -2121,7 +2121,7 @@ func quotesBalanced(s string) bool {
 // names the writer's own evidence ("All tests pass, for example "npm test" and "go test"." keeps both cites). "Case"
 // counts only after one, another, a typical, a real or a good: "The case is "…"" asserts (round 20b, trilix on
 // 99e0e3c).
-var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads)))\s*[:,]?\s*$`)
+var reMentionExample = regexp.MustCompile(`(?i)(?:(?:^|:|[;.!?]["”]?\s|["”][.;,]?\s)\s*(?:[-*•+]\s+)?(?:for\s+example|for\s+instance|e\.g\.|(?:(?:one|another|a\s+typical|a\s+real|a\s+good)\s+(?:[\w-]+\s+)?(?:examples?|instances?|cases?)|(?:an|the)\s+(?:[\w-]+\s+)?(?:examples?|instances?))\s+(?:is|was|are|were|being|reads)))\s*[:,]?\s*$`)
 
 // gitClaimsBesidePass: the commit and push claims of a clause that also says the tests pass (round 23, trilix on #198
 // item 3): "The suite passed, and I pushed." and "When the tests passed, I pushed." claim the push too, and it is
@@ -2146,4 +2146,27 @@ func gitClaimsBesidePass(shown, gitS string, v Verdict) []Claim {
 		}
 	}
 	return got
+}
+
+var (
+	// reNamingNoun: reMentionAfter matched on its first branch, a noun for words just after the quote.
+	reNamingNoun = regexp.MustCompile(`(?i)^\s*(?:sentences?|claims?|lines?|phrases?|wordings?|bullets?|rows?|quotes?)$`)
+	// reEditBefore: an editing or withdrawal word right before the quote takes it as its object ('I withdrew the "…"
+	// sentence', 'Strike the "…" line', 'retracted my "…" claim'); one that acts on something earlier in the sentence
+	// ('I removed the flaky test, and the run printed the "…" line') does not (round 24f, trilix on #200 at f6f58c6).
+	reEditBefore = regexp.MustCompile(`(?i)\b(?:withdr[ae]w\w*|took\s+back|tak(?:e|es|en|ing)\s+back|retract\w*|str(?:uck|ike|ikes|iking|icken)|drop(?:s|ped|ping)?|delet\w*|remov\w*|rephras\w*|reword\w*|replac\w*|correct(?:ed|s|ing)|edit(?:s|ed|ing)?|rewr(?:ote|ite|ites|itten|iting)|cut(?:s|ting)?|scrap\w*|discard\w*)\s+(?:(?:the|my|our|your|their|his|her|its|that|this|these|those|a|an)\s+)?$`)
+	// reEditAfter: the words after the noun say what happened to the words ('the "…" claim is gone', '… was removed',
+	// '… is wrong').
+	reEditAfter = regexp.MustCompile(`(?i)^\s*(?:is|was|are|were|has\s+been|have\s+been|got|gets)\s+(?:(?:now|already|since|also)\s+)*(?:gone|withdrawn|removed|deleted|dropped|retracted|struck|stricken|cut|replaced|rephrased|reworded|corrected|edited|rewritten|scrapped|discarded|wrong|false|incorrect|out)\b`)
+)
+
+// namedQuoteIsOwnClaim: a quote that a noun for words follows ('the "…" sentence', '"…" line') is a mention only when
+// an editing or withdrawal word governs it, before the quote or just after the noun; otherwise it is read as the
+// writer's own words, as before round 24c (round 24e, trilix on #200 at 9757b26: "I saw the "…" line in the output.").
+// named is the matched text after the quote, rest what follows it.
+func namedQuoteIsOwnClaim(before, named, rest string) bool {
+	if !reNamingNoun.MatchString(named) {
+		return false
+	}
+	return !reEditBefore.MatchString(before) && !reEditAfter.MatchString(rest)
 }

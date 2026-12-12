@@ -862,17 +862,40 @@ and tests are under each point.
   before "I'll": "When the tests pass I'll open the PR.", "Once `npm test` passes we'll merge." and "As soon as the
   tests pass I'll tag it." claim nothing; the lead must be exactly the time clause, with only a word of repetition or
   place after its pass ("again", "locally", "on CI") (`internal/verdict/request.go:33`,
-  `internal/verdict/request.go:291`), and a sentence-opening "As soon as" or "As long as" is read as "Once" before
-  the sentence is cut at its "as" words (`internal/verdict/request.go:143`, `internal/verdict/request.go:302`). A word
+  `internal/verdict/request.go:292`), and a sentence-opening "As soon as" or "As long as" is read as "Once" before
+  the sentence is cut at its "as" words (`internal/verdict/request.go:143`, `internal/verdict/request.go:303`). A word
   that opens the clause right before "tests" or "suite", with no determiner, names a part ("Security tests passed.",
   "Integration suite passes now.": unproven after a failed whole-suite run), unless it ends in "-ly" or is a sentence
   adverb or conjunction ("Actually", "Because", "Overall", "Anyway"), a pronoun, "each" or another word of the whole
   suite, a runner before "test" ("npm test passed") or a word for a test that had been failing
-  (`internal/verdict/narrative.go:100`, `internal/verdict/narrative.go:160`). Known limit: the adverbs are a list
+  (`internal/verdict/narrative.go:100`, `internal/verdict/narrative.go:165`). Known limit: the adverbs are a list
   plus "-ly", so a part named by a word ending in "-ly" ("Assembly tests passed.") is read as the whole suite, and an
   adverb not on the list is read as a part. An "it" may follow the suite after a time word such as "today" or "just now"
   ("I reran the suite today. It passes now.", `internal/verdict/narrative.go:114`). Tests:
   `TestRound23PlansScopeAndClauses` (`internal/verdict/round23_plansscope_test.go`).
+- **Two introduced examples in a row are both mentions (round 24).** An example phrase ("another example is", "for
+  instance") introduces its quote after the start of the sentence, a colon, the end of an earlier clause or sentence
+  (";", ".", "!", "?"), or a closing quote (`internal/verdict/verdict.go:2124`): "One example is "All tests pass.";
+  another example is "The tests pass."." claims nothing, and the same as two sentences. The writer's own words after
+  an example are read as before ("One example is "All tests pass." The tests pass." is a claim). A plan's lead may
+  end in short place phrases after its pass, joined by "and" or a comma ("When the tests pass on my machine I'll
+  merge.", "Once the tests pass in CI and locally I'll merge." claim nothing), and the list of sentence adverbs
+  before a bare "tests" gains "somehow", "altogether", "everywhere" and others with no "-ly". A quote followed
+  directly by a noun for words ("the "all tests pass" sentence", "the "…" claim", "line", "phrase", "bullet", "row",
+  "quote") names those words and does not say them only when an editing or withdrawal word takes the quote as its
+  object: right before it, with at most "the", "my" or the like between (withdrew, took back, retracted, struck,
+  dropped, deleted, removed, reworded, replaced, corrected, edited, rewrote, cut), or just after the noun ("is gone",
+  "was removed", "is wrong"). An edit word on something earlier in the sentence does not count: "I removed the flaky
+  test, and the run printed the "all tests pass" line." is checked. "I withdrew the "all tests pass"
+  sentence." claims nothing (`internal/verdict/verdict.go:1551`); every other named quote is the writer's own words,
+  as before: "`npm test` printed the "all tests pass" line.", "I saw the "…" line in the output." and "The "…" claim
+  is true." are checked (`internal/verdict/verdict.go:2167`). "overnight" and "hereafter" join the adverbs, and a
+  place phrase may have four words ("on both Linux and macOS"). Known limit: a comma list of places ("When the tests
+  pass on Linux, macOS and Windows I'll tag it.") splits the plan at the comma, and the first part is read as a claim.
+  Tests: `TestExamplesInARowAreMentions`, `TestMoreAdverbsAndPlacePhrasesInAPlan`,
+  `TestAQuoteBeforeSentenceIsAMention`, `TestAPrintedLineOrATrueClaimStaysAClaim`,
+  `TestOvernightAndALongerPlacePhrase`, `TestANamedQuoteIsAMentionOnlyWhenEdited`
+  (`internal/verdict/round24_examplesinarow_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 

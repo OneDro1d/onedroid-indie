@@ -149,6 +149,11 @@ var bareLeads = map[string]bool{"now": true, "then": true, "and": true, "so": tr
 	"right": true, "first": true, "next": true, "last": true, "alright": true, "nice": true, "cool": true, "oh": true,
 	"wow": true, "phew": true, "update": true, "result": true, "status": true, "note": true, "summary": true,
 	"fyi": true, "ps": true, "btw": true, "edit": true, "done": true, "fixed": true,
+	// more adverbs with no -ly (round 24b, trilix on #199's merge)
+	"somehow": true, "altogether": true, "everywhere": true, "anywhere": true, "somewhere": true, "nowhere": true,
+	"elsewhere": true, "together": true, "likewise": true, "nowadays": true, "often": true, "sometimes": true,
+	"always": true, "never": true, "seldom": true, "twice": true, "soon": true, "later": true, "earlier": true,
+	"thereafter": true, "thereby": true, "hereby": true, "anyways": true, "overnight": true, "hereafter": true,
 	// a runner before "test" is a command ("npm test passed"), not a part
 	"npm": true, "yarn": true, "pnpm": true, "bun": true, "deno": true, "cargo": true, "make": true, "mix": true,
 	"dotnet": true, "rake": true, "bundle": true, "mvn": true, "gradle": true, "swift": true, "zig": true,
