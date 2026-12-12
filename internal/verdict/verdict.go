@@ -1540,7 +1540,7 @@ var (
 	// reFirstPerson: the writer speaking ("is my result", "I can confirm"): words after a quote that hold one say the
 	// quote is the writer's own, not someone else's.
 	reFirstPerson = regexp.MustCompile(`(?i)\b(?:i|me|my|mine|we|us|our|ours)\b`)
-	reMentionVerb = regexp.MustCompile(`(?i)\b([\w'-]+)\s+(?:wrote|writes|said|says|gives|gave|reads|read|returns|returned|flagged|flags|shows|showed|prints|printed|answered|replied|asked|claims|claimed|reported|reports|marked|called|named|quoted|found|finds|logged|logs|saw|sees|recorded|records|produced|produces|caught|catches|emitted|emits|posted|posts|sent|sends|typed|types)\s*(?:as\s*)?[:,]?\s*$`)
+	reMentionVerb = regexp.MustCompile(`(?i)\b([\w'-]+)\s+(wrote|writes|said|says|gives|gave|reads|read|returns|returned|flagged|flags|shows|showed|prints|printed|answered|replied|asked|claims|claimed|reported|reports|marked|called|named|quoted|found|finds|logged|logs|saw|sees|recorded|records|produced|produces|caught|catches|emitted|emits|posted|posts|sent|sends|typed|types)\s*(?:as\s*)?[:,]?\s*$`)
 	reMentionPass = regexp.MustCompile(`(?i)\b(?:is|was|are|were|gets|got)\s+(?:read|taken|marked|flagged|checked|counted|treated)\s+as\s*[:,]?\s*$|(?:->|→|=>)\s*$`)
 	// reAffirmQuote: the words after reMentionAfter's verb affirm the quote ('"…" is true', '… stays correct', '…
 	// remains the case'): the writer asserts it.
@@ -1564,7 +1564,7 @@ func quoteIsMention(t string, start, end int) bool {
 			return true
 		}
 	}
-	if m := reMentionVerb.FindStringSubmatch(before); m != nil {
+	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !runReportsOutput(m[1], m[2]) {
 		switch strings.ToLower(m[1]) {
 		case "i", "we", "i've", "we've", "i'd", "we'd":
 			return false // "I wrote "…"": the writer's own words
@@ -2240,6 +2240,23 @@ func editTakesQuote(before, rest string) bool {
 
 // reBackAfter: "back" right after the noun ("took the "…" claim back").
 var reBackAfter = regexp.MustCompile(`(?i)^\s*back\b`)
+
+var (
+	// runSubjects: a subject that is the run or its output, not a person, agent or tool (round 27, trilix on #201 (b)).
+	runSubjects = map[string]bool{"run": true, "runs": true, "suite": true, "suites": true, "test": true, "tests": true,
+		"output": true, "outputs": true, "log": true, "logs": true, "ci": true, "build": true, "builds": true, "job": true,
+		"jobs": true, "runner": true, "runners": true}
+	// runOutputVerbs: verbs that say what a run printed.
+	runOutputVerbs = map[string]bool{"prints": true, "printed": true, "shows": true, "showed": true, "logs": true,
+		"logged": true, "emits": true, "emitted": true, "gives": true, "gave": true, "returns": true, "returned": true,
+		"produces": true, "produced": true, "reports": true, "reported": true, "records": true, "recorded": true}
+)
+
+// runReportsOutput: reMentionVerb's subject and verb say the run printed the quote ("The suite printed "…"", "CI
+// logged "…""): the writer reports the output, a claim that is checked, not someone else's words.
+func runReportsOutput(subject, verb string) bool {
+	return runSubjects[strings.ToLower(subject)] && runOutputVerbs[strings.ToLower(verb)]
+}
 
 // afterDet: words[i] comes right after a determiner, so an edit participle there is an adjective ("the corrected").
 func afterDet(words []string, i int) bool {
