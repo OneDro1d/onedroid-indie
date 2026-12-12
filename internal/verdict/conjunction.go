@@ -229,7 +229,7 @@ var reStageWord = regexp.MustCompile(`(?i)\b(?:build|builds|compile|compiles|lin
 // did not read it (a lead-in such as "Verified:", a tail such as "on my machine", a stage outside its table), so the
 // clause reader would judge the tests alone and miss the stage: the sentence is set aside instead.
 func stageBesideTests(s string) bool {
-	t := strings.ToLower(reBacktick.ReplaceAllStringFunc(s, func(m string) string { return " " + m[1:len(m)-1] + " " }))
+	t := strings.ToLower(reBacktick.ReplaceAllStringFunc(withoutWordQuotes(s), func(m string) string { return " " + m[1:len(m)-1] + " " }))
 	if !mentionsTests(t) || !reStageWord.MatchString(t) {
 		return false
 	}

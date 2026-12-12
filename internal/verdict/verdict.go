@@ -1299,7 +1299,7 @@ var (
 	// say why the tests fail" takes the failure as given, so it is still the claim.
 	reFailLead = regexp.MustCompile(`(?i)\b(?:if|unless|in case|in the event that|should|whether|as if|as though)\b|\b(?:marked|marking|flagged|flagging|read|reads|reading|treated|treating|counted|counting|labell?ed|took|taken)\b[^,;:]{0,80}?\bas\b|\b(?:it|the (?:check|checker|hook|verdict))\s+(?:said|says|claimed|claims)\b|\b(?:(?:did|does|do|was|is|am|are)(?:n['’]t| not)|never|not|nobody|no one)\s+(?:\w+\s+)?(?:say|says|said|saying|claim|claims|claimed|claiming|state|states|stated|stating|write|writes|wrote|writing)(?:\s+that)?(?:\s+(?:the|a|an|any|all|some|my|our|its|these|those|two|three|\d+)){0,2}\s*$`)
 	// reOldFail: a past failure the agent says it dealt with, or a test described by what it did before.
-	reOldFail   = regexp.MustCompile(`(?i)\b(?:(?:previously|formerly|earlier|originally|initially)[ -]+(?:failing|failed|broken)|(?:fixed|resolved|repaired|corrected|unbroke)\s+(?:(?:the|a|an|that|those|these|all|some|two|three)\s+)*(?:(?:previously|formerly)\s+)?(?:failing|failed|broken))\b`)
+	reOldFail   = regexp.MustCompile(`(?i)\b(?:(?:previously|formerly|earlier|originally|initially)[ -]+(?:failing|failed|broken)|(?:fixed|resolved|repaired|corrected|unbroke)\s+(?:(?:the|a|an|that|those|these|all|some|two|three)\s+)*(?:(?:previously|formerly)\s+)?(?:failing|failed|broken)|(?:start|starts|started|starting|begin|begins|began|beginning)\s+with\s+(?:(?:a|an|the)\s+)?failing|with\s+(?:a|an|one)\s+failing\s+tests?\s+first)\b`)
 	reCommitted = regexp.MustCompile(`(?i)\b(committed|made a commit|created a commit)\b`)
 	rePushed    = regexp.MustCompile(`(?i)\b(pushed)\b`)
 	reUnchanged = regexp.MustCompile("(?i)(?:\\b(?:did ?n[o']t|did not|have ?n[o']t|have not|never|without) (?:change|modify|touch|edit)(?:d|ing)?\\s+`?([\\w./-]+\\.\\w+)`?|\\bleft\\s+`?([\\w./-]+\\.\\w+)`?\\s+(?:alone|untouched|as it was|unchanged))")
@@ -1554,7 +1554,7 @@ var (
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
 func quoteIsMention(t string, start, end int) bool {
 	before := t[:start]
-	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionExample.MatchString(before) {
+	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionExample.MatchString(before) || reQuoteNamesAThing.MatchString(t[end:]) {
 		return true
 	}
 	if after := t[end:]; !reFirstPerson.MatchString(after) {
@@ -2276,3 +2276,8 @@ func editWordIsAdjective(before string) bool {
 	n := len(words) - 1
 	return n >= 1 && reEditVerb.MatchString(strings.ToLower(words[n])) && afterDet(words, n)
 }
+
+// reQuoteNamesAThing: a quote right before a noun that names a kind of thing ('the "failing test" false alarm', 'the
+// "tests pass" case', 'a "suite passed" pattern') is a name, not the writer's words (round 28, a Stop false alarm on
+// 12 Dec: 'the fix for the "failing test" false alarm' was read as a fail claim).
+var reQuoteNamesAThing = regexp.MustCompile(`(?i)^\s*(?:false\s+alarms?|false\s+positives?|false\s+negatives?|alarms?|bugs?|cases?|shapes?|patterns?|rules?|checks?|issues?|forms?|items?|kinds?|types?|variants?)\b`)

@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Fewer false alarms on plans and method words.** "I'll do the fix for the "failing test" false alarm, then the
+  next release.", "The next PR covers the "failing test" false alarm and the release notes.", "each with a failing
+  test first" and "I started with failing tests" were read as a claim that the tests fail. A quote that names a kind of
+  thing, quoted words beside a stage, and a fail word naming a step of the method are no longer read that way.
 - **A run that printed a quote is a claim.** "The suite printed "all tests pass" lines." and "CI logged "…"" were read
   as someone else's words and went unchecked; with the run or its output as the subject of a print/show/log verb the
   quote is now checked. "Talos wrote "…"" and "the hook gives "…"" still quote someone else, and "When CI reports

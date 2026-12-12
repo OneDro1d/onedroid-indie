@@ -913,7 +913,13 @@ and tests are under each point.
   "Claude printed "…"") still quotes someone else's words (`internal/verdict/verdict.go:2257`). Inside a time or
   condition clause the quote is a plan's condition and claims nothing ("When CI reports "all tests pass" I'll
   deploy.") (`internal/verdict/verdict.go:2264`); a report after a time clause and a comma is still checked. Test:
-  `TestARunThatPrintedAQuoteIsAClaim` (`internal/verdict/round27_reportverb_test.go`).
+  `TestARunThatPrintedAQuoteIsAClaim` (`internal/verdict/round27_reportverb_test.go`). Round 28, from false alarms
+  on real replies: a quote right before a noun that names a kind of thing ("the "failing test" false alarm", "the
+  "tests pass" case") is a name, not the writer's words (`internal/verdict/verdict.go:2283`); the check for a stage
+  named beside the tests leaves quoted words out (`internal/verdict/conjunction.go:231`); and a fail word that names
+  a step of the method ("each with a failing test first", "I started with failing tests") is not a claim that the
+  tests fail now. "The build finished with failing tests." still is. Test: `TestStopFalseAlarmsOnPlansAndNounPhrases`
+  (`internal/verdict/round28_stopfalsealarms_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
