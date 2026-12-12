@@ -1,6 +1,9 @@
 package verdict
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Round 32: the follow-ups after v0.6.30 (trilix's (a) and (b) on #204, and two shapes pre-existing on main).
 func TestRound32PresentPromisesMethodWordsRelaysAndNamedTests(t *testing.T) {
@@ -24,6 +27,13 @@ func TestRound32PresentPromisesMethodWordsRelaysAndNamedTests(t *testing.T) {
 			}
 		}
 	}
+	// round 33: the relayed clause's failure is not mine, and one named test passing is not disproved by a failed run
+	if cs := kindsOf(claimsRun(t, "npm test", 0, tapOK, "trilix reports 3 failing tests in its holdout, but all tests pass here."), "tests_fail"); len(cs) != 0 {
+		t.Errorf("relayed clause read as my fail claim: %s", kindStatus(cs))
+	}
+	if cs := kindsOf(claimsRun(t, "npm test", 1, tapFail, "TestParse passes now."), "tests_pass"); strings.Contains(kindStatus(cs), "contradicted") {
+		t.Errorf("one named test's pass contradicted by a failed run: %s", kindStatus(cs))
+	}
 	// (b) a later fail word with no subject of its own stays part of the method
 	say := "I started with a failing test, saw it fail, then made it pass."
 	for _, rec := range runs {
@@ -39,6 +49,14 @@ func TestRound32PresentPromisesMethodWordsRelaysAndNamedTests(t *testing.T) {
 		{"\"TestParse\" is still failing.", "tests_fail"},
 		{"The test \"TestParse\" is still failing.", "tests_fail"},
 		{"TestParse is still failing.", "tests_fail"},
+		// round 33 (trilix on 582f697): a run tool or a named party with no other-party marker is the writer's own run
+		{"Vitest reports 3 failing tests.", "tests_fail"},
+		{"Gradle says all tests pass.", "tests_pass"},
+		{"Talos says the docs build is fine, and all tests pass now.", "tests_pass"},
+		// only the relayed clause is dropped
+		{"trilix reports 3 failing tests in its holdout, but all tests pass here.", "tests_pass"},
+		// an adverb after the auxiliary
+		{"We started with a failing test, and it is still failing.", "tests_fail"},
 	} {
 		for _, rec := range runs {
 			if cs := kindsOf(claimsRun(t, "npm test", rec.exit, rec.out, c.say), c.kind); len(cs) == 0 {

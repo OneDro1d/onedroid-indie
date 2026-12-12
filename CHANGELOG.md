@@ -6,9 +6,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **Relayed reports, named tests, present-tense promises and method words.** "trilix reports 3 failing tests in its
   holdout." and "The reviewer says two tests fail on its machine." were read as the writer's fail claim; they are
-  that agent's report now ("CI reports …" is still checked). "TestParse is still failing." and '"TestParse" is still
-  failing.' said nothing; they are a fail claim now. "Once lint is clean so the runner logs "…", we tag it." claimed a
-  pass; it is a plan. "I started with a failing test, saw it fail, then made it pass." claimed a failure; it does not.
+  that party's report now, and only that clause is dropped ("…, but all tests pass here." is checked). A run tool as
+  the subject ("Vitest reports …", "Gradle says …", "CI reports …") is still the writer's own run. "TestParse is still
+  failing." and '"TestParse" is still failing.' said nothing; they are a fail claim now ("TestParse passes now." is
+  still not read). "Once lint is clean so the runner logs "…", we tag it." claimed a pass; it is a plan. "I started
+  with a failing test, saw it fail, then made it pass." claimed a failure; it is read as a mixed outcome (unproven)
+  now. "We started with a failing test, and it is still failing." is still a fail claim.
 
 ## v0.6.30 (12 Dec 2026)
 
