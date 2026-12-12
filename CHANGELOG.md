@@ -2,14 +2,19 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.30 (12 Dec 2026)
+
+The end-of-turn claim check raises fewer false alarms and misses fewer claims: plans with "once", habits, quotes that
+name a kind of thing and method words such as "with a failing test first" are no longer read as outcomes, while a
+run that printed a quote, withdrawals of a named quote, two examples in a row and bare reports such as "The suite
+passed." are each read as the writer meant them. Linux and macOS, as before; on Windows, through WSL.
 
 - **"Once" plans, habits and earlier time words.** "Once the suite prints "all tests pass", we'll merge." and "The
   runner logs "…" whenever nothing fails." claimed a pass; they are a plan and a habit now. "I tested it after lunch
   and the suite printed "…"" said nothing; the quote is checked now. Still claims, as before: "CI began with a failing
-  test, and it still fails.", "The "npm test" checks pass now.", "After rebasing the suite printed "…"." (also with ", so I'll merge." after it) and "The run
-  prints "…" when I rerun it now.". A plan with "and" inside its condition ("When the lint job is done and the suite
-  prints "…" I'll deploy.") stays a plan.
+  test, and it still fails.", "The "npm test" checks pass now.", "After rebasing the suite printed "…"." (also with
+  ", so I'll merge." after it) and "The run prints "…" when I rerun it now.". A plan with "and" inside its condition
+  ("When the lint job is done and the suite prints "…" I'll deploy.") stays a plan.
 - **Fewer false alarms on plans and method words.** "I'll do the fix for the "failing test" false alarm, then the
   next release.", "The next PR covers the "failing test" false alarm and the release notes.", "each with a failing
   test first" and "I started with failing tests" were read as a claim that the tests fail. A quote that names a kind of
@@ -40,8 +45,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **A pass sentence keeps its other claims, and a plan needs no comma.** "The suite passed, and I pushed.", "When the
   tests passed, I pushed." and "I pushed, and the tests passed." checked only the tests: the push is now checked too.
   "When the tests pass I'll open the PR.", "Once `npm test` passes we'll merge." and "As soon as the tests pass I'll
-  tag it." are plans, as they were with a comma before "I'll", also with "locally" or "on CI" after the pass. "I reran the suite today. It passes now." reads "it" as the suite, as "I reran the suite. It
-  passes now." does.
+  tag it." are plans, as they were with a comma before "I'll", also with "locally" or "on CI" after the pass. "I
+  reran the suite today. It passes now." reads "it" as the suite, as "I reran the suite. It passes now." does.
 - **"The suite passed." and "All the tests already pass." are claims.** A report with no command named gave no claim
   when its subject was the suite without "test" before it, or when "already" stood before the pass; it is now checked
   against the last test run. A suite with a word of its own after "the", "our" or another determiner ("the e2e
