@@ -137,7 +137,18 @@ var reBareAdj = regexp.MustCompile(`(?i)^[\s,;]*([a-z][\w-]*) (?:tests?|suites?)
 var bareLeads = map[string]bool{"now": true, "then": true, "and": true, "so": true, "but": true, "also": true,
 	"finally": true, "again": true, "still": true, "both": true, "yes": true, "ok": true, "okay": true, "good": true,
 	"great": true, "sure": true, "hence": true, "thus": true, "test": true, "today": true, "here": true, "plus": true,
-	"i": true, "we": true, "you": true, "they": true, "it": true,
+	"i": true, "we": true, "you": true, "they": true, "it": true, "each": true,
+	// sentence adverbs and conjunctions (round 23b, trilix on 15d9340); any word ending in -ly is one too (bareScoped)
+	"because": true, "since": true, "as": true, "though": true, "although": true, "while": true, "whereas": true,
+	"if": true, "unless": true, "when": true, "once": true, "after": true, "before": true, "until": true, "or": true,
+	"nor": true, "yet": true, "anyway": true, "anyhow": true, "overall": true, "afterwards": true, "afterward": true,
+	"indeed": true, "however": true, "meanwhile": true, "otherwise": true, "therefore": true, "besides": true,
+	"moreover": true, "furthermore": true, "instead": true, "regardless": true, "nonetheless": true,
+	"nevertheless": true, "there": true, "tonight": true, "tomorrow": true, "yesterday": true, "already": true,
+	"too": true, "even": true, "just": true, "maybe": true, "perhaps": true, "yep": true, "yeah": true, "well": true,
+	"right": true, "first": true, "next": true, "last": true, "alright": true, "nice": true, "cool": true, "oh": true,
+	"wow": true, "phew": true, "update": true, "result": true, "status": true, "note": true, "summary": true,
+	"fyi": true, "ps": true, "btw": true, "edit": true, "done": true, "fixed": true,
 	// a runner before "test" is a command ("npm test passed"), not a part
 	"npm": true, "yarn": true, "pnpm": true, "bun": true, "deno": true, "cargo": true, "make": true, "mix": true,
 	"dotnet": true, "rake": true, "bundle": true, "mvn": true, "gradle": true, "swift": true, "zig": true,
@@ -152,5 +163,5 @@ func bareScoped(s string) bool {
 		return false
 	}
 	w := strings.ToLower(m[1])
-	return !wholeSuiteWords[w] && !scopeDeterminers[w] && !bareLeads[w]
+	return !wholeSuiteWords[w] && !scopeDeterminers[w] && !bareLeads[w] && !strings.HasSuffix(w, "ly")
 }

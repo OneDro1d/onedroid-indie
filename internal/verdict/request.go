@@ -140,7 +140,7 @@ var reRequestQuestion = regexp.MustCompile(`(?i)^\s*(?:(?:and|then|also|please|j
 // withoutRequests takes the request and promise clauses out of a sentence. ok: some clause was taken out; rest: what
 // is left, read as usual.
 func withoutRequests(s string) (rest string, ok bool) {
-	t := reListMarker.ReplaceAllString(s, "")
+	t := leadAsSoon(reListMarker.ReplaceAllString(s, ""))
 	type part struct {
 		sep, text string
 		report    bool // starts at an "and" that starts a report (splitAndReport)
@@ -281,8 +281,9 @@ func andReportPart(sep, text, rest string) bool {
 	return rePastReport.MatchString(body) || reportsNow(tail)
 }
 
-// reLeadRest: what may follow a time clause's pass in a promise's lead: an adverb of repetition, nothing else.
-var reLeadRest = regexp.MustCompile(`(?i)^\s*(?:(?:again|too|now)\s*)?$`)
+// reLeadRest: what may follow a time clause's pass in a promise's lead: an adverb of repetition or of place ("again",
+// "locally", "on CI", "here"), nothing else.
+var reLeadRest = regexp.MustCompile(`(?i)^\s*(?:(?:again|too|now|locally|cleanly|here|everywhere|(?:on|in)\s+(?:ci|main|the\s+branch|the\s+pr|github))\s*)*$`)
 
 // presentTimeLead: a promise's lead is exactly a time clause in the present ("When the tests pass I'll open the PR.",
 // "Once `npm test` passes we'll merge."): the plan's condition, with or without a comma before the promise (round 23,
@@ -290,4 +291,19 @@ var reLeadRest = regexp.MustCompile(`(?i)^\s*(?:(?:again|too|now)\s*)?$`)
 func presentTimeLead(lead string) bool {
 	m := reTimeClause.FindString(lead)
 	return m != "" && reLeadRest.MatchString(lead[len(m):])
+}
+
+// reAsSoonLead: "As soon as" or "As long as" opening the sentence.
+var reAsSoonLead = regexp.MustCompile(`(?i)^(\s*)as\s+(?:soon|long)\s+as\b`)
+
+// leadAsSoon reads a sentence-opening "As soon as" / "As long as" as "Once", padded to the same length, before the
+// sentence is cut at its "as" words: with no comma before the promise ("As soon as the tests pass I'll tag it."),
+// those cuts left the promise without its time word (round 23b, trilix on 15d9340).
+func leadAsSoon(t string) string {
+	m := reAsSoonLead.FindStringSubmatchIndex(t)
+	if m == nil {
+		return t
+	}
+	n := m[1] - m[3] // the phrase's length, without the leading space
+	return t[:m[3]] + "Once" + strings.Repeat(" ", n-4) + t[m[1]:]
 }

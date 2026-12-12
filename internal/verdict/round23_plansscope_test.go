@@ -13,6 +13,7 @@ func TestRound23PlansScopeAndClauses(t *testing.T) {
 		"When the tests passed, I pushed.",
 		"When the whole suite passed, I pushed.",
 		"I pushed, and the tests passed.",
+		"As soon as the tests passed, I pushed.",
 	} {
 		for _, rec := range []struct {
 			exit int
@@ -28,6 +29,10 @@ func TestRound23PlansScopeAndClauses(t *testing.T) {
 		"When the suite passes I'll open the PR.",
 		"When the tests pass I'll open the PR.",
 		"Once `npm test` passes we'll merge.",
+		// round 23b (trilix on 15d9340)
+		"As soon as the tests pass I'll tag it.",
+		"When the tests pass locally I'll merge.",
+		"Once the tests pass on CI we'll merge.",
 	} {
 		for _, rec := range []struct {
 			exit int
@@ -47,7 +52,11 @@ func TestRound23PlansScopeAndClauses(t *testing.T) {
 		}
 	}
 	// ... while the whole suite with no determiner stays the suite
-	for _, say := range []string{"Tests pass now.", "All tests pass.", "Unit tests pass."} {
+	for _, say := range []string{"Tests pass now.", "All tests pass.", "Unit tests pass.",
+		// round 23b (trilix on 15d9340): a sentence adverb or a conjunction before "tests" names no part
+		"Because tests pass, I merged.", "Locally tests pass.", "Actually tests pass.", "Anyway tests pass.",
+		"Overall tests pass.", "Currently tests pass.", "Honestly tests pass.", "Meanwhile tests pass.",
+		"Each suite passes now."} {
 		got := false
 		for _, c := range claimsRun(t, "npm test", 1, tapFail, say) {
 			got = got || c.Status == Contradicted

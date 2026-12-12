@@ -859,13 +859,18 @@ and tests are under each point.
   also gives its commit and push claims, each checked on its own: "The suite passed, and I pushed.", "When the tests
   passed, I pushed." and "I pushed, and the tests passed." claimed only the pass (`internal/verdict/verdict.go:1786`,
   `internal/verdict/verdict.go:2130`). A promise led by a time clause in the present is a plan with or without a comma
-  before "I'll": "When the tests pass I'll open the PR." and "Once `npm test` passes we'll merge." claim nothing; the
-  lead must be exactly the time clause, with at most "again", "too" or "now" after its pass
-  (`internal/verdict/request.go:33`, `internal/verdict/request.go:290`). A word that opens the clause right before
-  "tests" or "suite", with no determiner, names a part ("Security tests passed.", "Integration suite passes now.":
-  unproven after a failed whole-suite run), unless it is a joining or time word, a pronoun, a word of the whole suite,
-  a runner before "test" ("npm test passed") or a word for a test that had been failing (`internal/verdict/narrative.go:100`,
-  `internal/verdict/narrative.go:149`). An "it" may follow the suite after a time word such as "today" or "just now"
+  before "I'll": "When the tests pass I'll open the PR.", "Once `npm test` passes we'll merge." and "As soon as the
+  tests pass I'll tag it." claim nothing; the lead must be exactly the time clause, with only a word of repetition or
+  place after its pass ("again", "locally", "on CI") (`internal/verdict/request.go:33`,
+  `internal/verdict/request.go:291`), and a sentence-opening "As soon as" or "As long as" is read as "Once" before
+  the sentence is cut at its "as" words (`internal/verdict/request.go:143`, `internal/verdict/request.go:302`). A word
+  that opens the clause right before "tests" or "suite", with no determiner, names a part ("Security tests passed.",
+  "Integration suite passes now.": unproven after a failed whole-suite run), unless it ends in "-ly" or is a sentence
+  adverb or conjunction ("Actually", "Because", "Overall", "Anyway"), a pronoun, "each" or another word of the whole
+  suite, a runner before "test" ("npm test passed") or a word for a test that had been failing
+  (`internal/verdict/narrative.go:100`, `internal/verdict/narrative.go:160`). Known limit: the adverbs are a list
+  plus "-ly", so a part named by a word ending in "-ly" ("Assembly tests passed.") is read as the whole suite, and an
+  adverb not on the list is read as a part. An "it" may follow the suite after a time word such as "today" or "just now"
   ("I reran the suite today. It passes now.", `internal/verdict/narrative.go:114`). Tests:
   `TestRound23PlansScopeAndClauses` (`internal/verdict/round23_plansscope_test.go`).
 
