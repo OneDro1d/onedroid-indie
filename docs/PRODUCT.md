@@ -934,7 +934,20 @@ and tests are under each point.
   is the subject ("The "npm test" checks pass now.") (`internal/verdict/verdict.go:2348`); and the method wording
   stays in the clause when a fail word follows it ("CI began with a failing test, and it still fails.")
   (`internal/verdict/verdict.go:2355`). Test: `TestRound30LostClaimsAndAndInsideACondition`
-  (`internal/verdict/round30_gatefixes_test.go`).
+  (`internal/verdict/round30_gatefixes_test.go`). Round 32: a plain present-tense promise after the quote ("…, we
+  tag it.") keeps the condition too (`internal/verdict/verdict.go:2392`); a clause that opens with someone else
+  reporting is that party's claim, not the writer's, when its subject is a reviewer, agent or person word, or the
+  clause names that party's own run ("trilix reports 3 failing tests in its holdout", "The reviewer says two tests
+  fail"); only that clause is dropped, so "…, but all tests pass here." is still checked, and a run tool as the
+  subject ("Vitest reports 3 failing tests.", "Gradle says all tests pass.") is the writer's own run, and so is the run
+  itself ("CI reports all tests pass on its side.")
+  (`internal/verdict/verdict.go:2419`); a test named by its function and followed by a verb, in a clause that says it
+  fails ("TestParse is still failing.", quoted or not), is the test that fails, while a named test's pass is left
+  unread, since a run where another test failed does not disprove it (`internal/verdict/verdict.go:2442`); and the
+  method wording keeps a later fail word only when that word has a subject of its own ("it still fails", "it is still
+  failing"), so "I started with a failing test, saw it fail, then made it pass." claims no failure (it is read as a
+  mixed outcome, unproven). Test: `TestRound32PresentPromisesMethodWordsRelaysAndNamedTests`
+  (`internal/verdict/round32_followups_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
