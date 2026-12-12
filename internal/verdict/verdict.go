@@ -2198,7 +2198,8 @@ func editTakesQuote(before, rest string) bool {
 	i := len(words) - 1
 	word := func() string { return strings.ToLower(strings.TrimRight(words[i], ",")) }
 	// adjectives: up to two, a comma between them allowed ("the stale, wrong")
-	for n := 0; n < 2 && i >= 0 && !editDets[word()] && !editStops[word()] && !reEditVerb.MatchString(word()) && !editParticles[word()]; n++ {
+	adjs := 0
+	for ; adjs < 2 && i >= 0 && !editDets[word()] && !editStops[word()] && !reEditVerb.MatchString(word()) && !editParticles[word()]; adjs++ {
 		if strings.ContainsAny(words[i], ".;:!?") {
 			return false
 		}
@@ -2218,6 +2219,11 @@ func editTakesQuote(before, rest string) bool {
 		i--
 	}
 	if i < 0 || strings.ContainsAny(words[i], ",.;:!?") {
+		return false
+	}
+	// adjectives need a determiner or particle before them: without one, the "verb" is a participle describing the
+	// subject ("The rewritten tests print "…" lines") (round 25b, trilix on #201)
+	if adjs > 0 && dets == 0 && particle == "" {
 		return false
 	}
 	verb := word()

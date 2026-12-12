@@ -38,6 +38,10 @@ func TestMoreEditShapesAreMentions(t *testing.T) {
 		"I took the build and saw the \"all tests pass\" line.",
 		"I cut a release; both \"all tests pass\" lines are in the log.",
 		"I fixed the parser, so the \"all tests pass\" line is back in the log.",
+		// round 25b (trilix on #201): an edit participle that describes the subject, then a verb, is not a withdrawal
+		"The rewritten tests print \"all tests pass\" lines.",
+		"Edited fixtures now show \"tests pass\" rows.",
+		"The edited suites show \"all tests pass\" lines.",
 	} {
 		for _, rec := range []struct {
 			exit int

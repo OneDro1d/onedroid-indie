@@ -899,7 +899,9 @@ and tests are under each point.
   up to two adjectives ("I deleted the old "…" line"), a particle ("struck out", "took out", "crossed out"), a
   quantifier ("removed both "…" lines", "deleted all three"), and a split verb ("took the "…" claim back"). A mark
   such as a comma or semicolon between the edit word and the quote ends the phrase, so "I cut a release; both "…"
-  lines are in the log." is checked (`internal/verdict/verdict.go:2196`). Test: `TestMoreEditShapesAreMentions`
+  lines are in the log." is checked (`internal/verdict/verdict.go:2196`). Adjectives count only after a determiner
+  or a particle, so a participle that describes the subject is not an edit verb: "The rewritten tests print "all
+  tests pass" lines." is checked. Test: `TestMoreEditShapesAreMentions`
   (`internal/verdict/round25_editshapes_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
