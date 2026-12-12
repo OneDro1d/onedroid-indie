@@ -902,7 +902,10 @@ and tests are under each point.
   lines are in the log." is checked (`internal/verdict/verdict.go:2196`). Adjectives count only after a determiner
   or a particle, so a participle that describes the subject is not an edit verb: "The rewritten tests print "all
   tests pass" lines." is checked. Test: `TestMoreEditShapesAreMentions`
-  (`internal/verdict/round25_editshapes_test.go`).
+  (`internal/verdict/round25_editshapes_test.go`). Round 26: an edit participle right after a determiner is an
+  adjective, not the edit verb: "The run printed the corrected "all tests pass" line." is checked, while "I removed
+  the corrected "…" line." still withdraws it (`internal/verdict/verdict.go:2252`). Test:
+  `TestAnEditParticipleAsAnAdjective` (`internal/verdict/round26_participle_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
