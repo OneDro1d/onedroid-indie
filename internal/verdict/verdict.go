@@ -1564,7 +1564,7 @@ func quoteIsMention(t string, start, end int) bool {
 			return true
 		}
 	}
-	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !(runReportsOutput(m[1], m[2]) && !reConditionLead.MatchString(before)) {
+	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !(runReportsOutput(m[1], m[2]) && !conditionGoverns(before) && !reportsHabit(m[2], t[end:])) {
 		switch strings.ToLower(m[1]) {
 		case "i", "we", "i've", "we've", "i'd", "we'd":
 			return false // "I wrote "…"": the writer's own words
@@ -2281,3 +2281,32 @@ func editWordIsAdjective(before string) bool {
 // "tests pass" case', 'a "suite passed" pattern') is a name, not the writer's words (round 28, a Stop false alarm on
 // 12 Dec: 'the fix for the "failing test" false alarm' was read as a fail claim).
 var reQuoteNamesAThing = regexp.MustCompile(`(?i)^\s*(?:false\s+alarms?|false\s+positives?|false\s+negatives?|alarms?|bugs?|cases?|shapes?|patterns?|rules?|checks?|issues?|forms?|items?|kinds?|types?|variants?)\b`)
+
+var (
+	// reCondWord: a time or condition word (reConditionLead's words).
+	reCondWord = regexp.MustCompile(`(?i)\b(?:when|whenever|once|as\s+soon\s+as|after|until|till|if|unless|before)\b`)
+	// reClauseJoin: a word that starts a new clause without a mark ("… after lunch and the suite printed …").
+	reClauseJoin = regexp.MustCompile(`(?i)\b(?:and|then|so)\b`)
+	// reHabitAfter: a when/whenever/if clause right after the quote ("… prints "…" when every test is green").
+	reHabitAfter = regexp.MustCompile(`(?i)^\s*(?:only\s+)?(?:when|whenever|if|once|as\s+soon\s+as|each\s+time|every\s+time)\b`)
+	// presentReportVerbs: the present tense of runOutputVerbs, which says what a run does, not what it did.
+	presentReportVerbs = map[string]bool{"prints": true, "shows": true, "logs": true, "emits": true, "gives": true,
+		"returns": true, "produces": true, "reports": true, "records": true}
+)
+
+// conditionGoverns: reConditionLead matches and no "and", "then" or "so" stands between its last time or condition
+// word and the quote, so the quote is that clause's condition (round 29, trilix after #203: "I tested it after lunch
+// and the suite printed "…"" reports).
+func conditionGoverns(before string) bool {
+	if !reConditionLead.MatchString(before) {
+		return false
+	}
+	locs := reCondWord.FindAllStringIndex(before, -1)
+	return len(locs) > 0 && !reClauseJoin.MatchString(before[locs[len(locs)-1][1]:])
+}
+
+// reportsHabit: a present-tense report verb with a when/whenever/if clause after the quote says what the run does
+// whenever something holds ("The suite prints "…" when every test is green."), not what this run printed (round 29).
+func reportsHabit(verb, rest string) bool {
+	return presentReportVerbs[strings.ToLower(verb)] && reHabitAfter.MatchString(rest)
+}

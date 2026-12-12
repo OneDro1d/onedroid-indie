@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **"Once" plans, habits and earlier time words.** "Once the suite prints "all tests pass", we'll merge." and "The
+  runner logs "…" whenever nothing fails." claimed a pass; they are a plan and a habit now. "I tested it after lunch
+  and the suite printed "…"" said nothing; the quote is checked now.
 - **Fewer false alarms on plans and method words.** "I'll do the fix for the "failing test" false alarm, then the
   next release.", "The next PR covers the "failing test" false alarm and the release notes.", "each with a failing
   test first" and "I started with failing tests" were read as a claim that the tests fail. A quote that names a kind of

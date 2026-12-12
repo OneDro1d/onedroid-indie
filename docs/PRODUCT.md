@@ -919,7 +919,14 @@ and tests are under each point.
   named beside the tests leaves quoted words out (`internal/verdict/conjunction.go:231`); and a fail word that names
   a step of the method ("each with a failing test first", "I started with failing tests") is not a claim that the
   tests fail now. "The build finished with failing tests." still is. Test: `TestStopFalseAlarmsOnPlansAndNounPhrases`
-  (`internal/verdict/round28_stopfalsealarms_test.go`).
+  (`internal/verdict/round28_stopfalsealarms_test.go`). Round 29: a lead time clause ("Once …") no longer reaches
+  into a quote for its tests, so "Once the suite prints "all tests pass", we'll merge." is a plan; a time or condition
+  word governs the quote only when no "and", "then" or "so" stands between them, so "I tested it after lunch and the
+  suite printed "…"" is checked (`internal/verdict/verdict.go:2300`); and a present-tense report verb with a
+  when/whenever/if clause after the quote describes a habit ("The runner logs "…" whenever nothing fails.")
+  (`internal/verdict/verdict.go:2310`). Known limit: a trailing when-clause that names a pass ("… when every test is
+  green.") is read as a pass claim. Test: `TestOncePlansHabitsAndEarlierTimeWords`
+  (`internal/verdict/round29_onceandhabit_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
