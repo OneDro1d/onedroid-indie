@@ -4,6 +4,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **"Once" plans, habits and earlier time words.** "Once the suite prints "all tests pass", we'll merge." and "The
+  runner logs "…" whenever nothing fails." claimed a pass; they are a plan and a habit now. "I tested it after lunch
+  and the suite printed "…"" said nothing; the quote is checked now. Still claims, as before: "CI began with a failing
+  test, and it still fails.", "The "npm test" checks pass now.", "After rebasing the suite printed "…"." (also with ", so I'll merge." after it) and "The run
+  prints "…" when I rerun it now.". A plan with "and" inside its condition ("When the lint job is done and the suite
+  prints "…" I'll deploy.") stays a plan.
+- **Fewer false alarms on plans and method words.** "I'll do the fix for the "failing test" false alarm, then the
+  next release.", "The next PR covers the "failing test" false alarm and the release notes.", "each with a failing
+  test first" and "I started with failing tests" were read as a claim that the tests fail. A quote that names a kind of
+  thing, quoted words beside a stage, and a fail word naming a step of the method are no longer read that way.
 - **A run that printed a quote is a claim.** "The suite printed "all tests pass" lines." and "CI logged "…"" were read
   as someone else's words and went unchecked; with the run or its output as the subject of a print/show/log verb the
   quote is now checked. "Talos wrote "…"" and "the hook gives "…"" still quote someone else, and "When CI reports

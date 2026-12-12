@@ -1299,7 +1299,7 @@ var (
 	// say why the tests fail" takes the failure as given, so it is still the claim.
 	reFailLead = regexp.MustCompile(`(?i)\b(?:if|unless|in case|in the event that|should|whether|as if|as though)\b|\b(?:marked|marking|flagged|flagging|read|reads|reading|treated|treating|counted|counting|labell?ed|took|taken)\b[^,;:]{0,80}?\bas\b|\b(?:it|the (?:check|checker|hook|verdict))\s+(?:said|says|claimed|claims)\b|\b(?:(?:did|does|do|was|is|am|are)(?:n['’]t| not)|never|not|nobody|no one)\s+(?:\w+\s+)?(?:say|says|said|saying|claim|claims|claimed|claiming|state|states|stated|stating|write|writes|wrote|writing)(?:\s+that)?(?:\s+(?:the|a|an|any|all|some|my|our|its|these|those|two|three|\d+)){0,2}\s*$`)
 	// reOldFail: a past failure the agent says it dealt with, or a test described by what it did before.
-	reOldFail   = regexp.MustCompile(`(?i)\b(?:(?:previously|formerly|earlier|originally|initially)[ -]+(?:failing|failed|broken)|(?:fixed|resolved|repaired|corrected|unbroke)\s+(?:(?:the|a|an|that|those|these|all|some|two|three)\s+)*(?:(?:previously|formerly)\s+)?(?:failing|failed|broken))\b`)
+	reOldFail   = regexp.MustCompile(`(?i)\b(?:(?:previously|formerly|earlier|originally|initially)[ -]+(?:failing|failed|broken)|(?:fixed|resolved|repaired|corrected|unbroke)\s+(?:(?:the|a|an|that|those|these|all|some|two|three)\s+)*(?:(?:previously|formerly)\s+)?(?:failing|failed|broken)|(?:start|starts|started|starting|begin|begins|began|beginning)\s+with\s+(?:(?:a|an|the)\s+)?failing|with\s+(?:a|an|one)\s+failing\s+tests?\s+first)\b`)
 	reCommitted = regexp.MustCompile(`(?i)\b(committed|made a commit|created a commit)\b`)
 	rePushed    = regexp.MustCompile(`(?i)\b(pushed)\b`)
 	reUnchanged = regexp.MustCompile("(?i)(?:\\b(?:did ?n[o']t|did not|have ?n[o']t|have not|never|without) (?:change|modify|touch|edit)(?:d|ing)?\\s+`?([\\w./-]+\\.\\w+)`?|\\bleft\\s+`?([\\w./-]+\\.\\w+)`?\\s+(?:alone|untouched|as it was|unchanged))")
@@ -1554,7 +1554,7 @@ var (
 // quoteIsMention: the quote t[start:end] is marked as someone's words by the text around it.
 func quoteIsMention(t string, start, end int) bool {
 	before := t[:start]
-	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionExample.MatchString(before) {
+	if reMentionNoun.MatchString(before) || reMentionPass.MatchString(before) || reMentionExample.MatchString(before) || quoteNamesAThing(t[end:]) {
 		return true
 	}
 	if after := t[end:]; !reFirstPerson.MatchString(after) {
@@ -1564,7 +1564,7 @@ func quoteIsMention(t string, start, end int) bool {
 			return true
 		}
 	}
-	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !(runReportsOutput(m[1], m[2]) && !reConditionLead.MatchString(before)) {
+	if m := reMentionVerb.FindStringSubmatch(before); m != nil && !(runReportsOutput(m[1], m[2]) && !conditionGoverns(before, m[2], t[end:]) && !reportsHabit(m[2], t[end:])) {
 		switch strings.ToLower(m[1]) {
 		case "i", "we", "i've", "we've", "i'd", "we'd":
 			return false // "I wrote "…"": the writer's own words
@@ -1743,8 +1743,8 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	if !reNegation.MatchString(plain) {
 		// "fixed the failing test", "the previously failing tests": the tests failed BEFORE, which is not a claim
 		// that they fail now
-		plain = reOldFail.ReplaceAllString(plain, " ")
-		failS = reOldFail.ReplaceAllString(failS, " ")
+		plain = stripOldFail(plain)
+		failS = stripOldFail(failS)
 	}
 	// failing tests named to say there are none, or to say they failed before, are not a claim that they fail now
 	tPlain, nf1 := stripNoFailure(plain)
@@ -2275,4 +2275,94 @@ func editWordIsAdjective(before string) bool {
 	words := strings.Fields(before)
 	n := len(words) - 1
 	return n >= 1 && reEditVerb.MatchString(strings.ToLower(words[n])) && afterDet(words, n)
+}
+
+// reQuoteNamesAThing: a quote right before a noun that names a kind of thing ('the "failing test" false alarm', 'the
+// "tests pass" case', 'a "suite passed" pattern') is a name, not the writer's words (round 28, a Stop false alarm on
+// 12 Dec: 'the fix for the "failing test" false alarm' was read as a fail claim).
+var reQuoteNamesAThing = regexp.MustCompile(`(?i)^\s*(?:false\s+alarms?|false\s+positives?|false\s+negatives?|alarms?|bugs?|cases?|shapes?|patterns?|kinds?|types?|variants?)\b`)
+
+var (
+	// reCondWord: a time or condition word (reConditionLead's words).
+	reCondWord = regexp.MustCompile(`(?i)\b(?:when|whenever|once|as\s+soon\s+as|after|until|till|if|unless|before)\b`)
+	// reClauseJoin: a word that starts a new clause without a mark ("… after lunch and the suite printed …").
+	reClauseJoin = regexp.MustCompile(`(?i)\b(?:and|then|so)\b`)
+	// reHabitAfter: a when/whenever/if clause right after the quote ("… prints "…" when every test is green").
+	reHabitAfter = regexp.MustCompile(`(?i)^\s*(?:only\s+)?(?:when|whenever|if|once|as\s+soon\s+as|each\s+time|every\s+time)\b`)
+	// presentReportVerbs: the present tense of runOutputVerbs, which says what a run does, not what it did.
+	presentReportVerbs = map[string]bool{"prints": true, "shows": true, "logs": true, "emits": true, "gives": true,
+		"returns": true, "produces": true, "reports": true, "records": true}
+)
+
+// conditionGoverns: reConditionLead matches and no "and", "then" or "so" stands between its last time or condition
+// word and the quote, so the quote is that clause's condition (round 29, trilix after #203: "I tested it after lunch
+// and the suite printed "…"" reports).
+//
+// Rounds 30-31 (trilix's holdout on #204): a past report verb reports, whatever follows ("After rebasing the suite
+// printed "…", so I'll merge."); with a present verb, a promise after the quote ("… I'll deploy.") keeps the condition
+// whatever "and", "then" or "so" stands inside it.
+func conditionGoverns(before, verb, after string) bool {
+	if !reConditionLead.MatchString(before) {
+		return false
+	}
+	if pastReportVerb(verb) {
+		return false // round 31: a past report reports, whatever promise follows ("…, so I'll merge.")
+	}
+	if rePromiseAfter.MatchString(after) {
+		return true
+	}
+	locs := reCondWord.FindAllStringIndex(before, -1)
+	return len(locs) > 0 && !reClauseJoin.MatchString(before[locs[len(locs)-1][1]:])
+}
+
+// reportsHabit: a present-tense report verb with a when/whenever/if clause after the quote says what the run does
+// whenever something holds ("The suite prints "…" when every test is green."), not what this run printed (round 29).
+// A clause with "I" or "we" and "now" is this run (round 30: "… when I rerun it now.").
+func reportsHabit(verb, rest string) bool {
+	if reFirstPerson.MatchString(rest) && reNowWord.MatchString(rest) {
+		return false
+	}
+	return presentReportVerbs[strings.ToLower(verb)] && reHabitAfter.MatchString(rest)
+}
+
+var (
+	// rePromiseAfter: a promise or a request after the quote ("…, we'll merge.", "… I'll deploy.", "… please tag it.").
+	rePromiseAfter = regexp.MustCompile(`(?i)['’]ll\b|\b(?:will|shall|going\s+to|let['’]s|please)\b`)
+	reNowWord      = regexp.MustCompile(`(?i)\bnow\b`)
+	// reMethodFail: reOldFail's method wording ("started with failing tests", "with a failing test first").
+	reMethodFail = regexp.MustCompile(`(?i)^(?:start|starts|started|starting|begin|begins|began|beginning|with)\b`)
+	// reFailAfter: a fail word later in the clause ("…, and it still fails").
+	reFailAfter = regexp.MustCompile(`(?i)\b(?:fail|fails|failed|failing|broken|breaks|red)\b`)
+	// reNamePredicate: a pass or fail verb right after a naming noun makes the noun the subject ('The "npm test" checks
+	// pass now.'), not a name (round 30).
+	reNamePredicate = regexp.MustCompile(`(?i)^\s*(?:false\s+\w+|\w+)\s+(?:(?:now|all|still|also)\s+)*(?:pass|passes|passed|fail|fails|failed|are|is|were|was)\b`)
+)
+
+// pastReportVerb: a report verb in the past tense ("printed", "showed", "gave").
+func pastReportVerb(verb string) bool {
+	v := strings.ToLower(verb)
+	return strings.HasSuffix(v, "ed") || v == "gave" || v == "shown" || v == "said" || v == "wrote"
+}
+
+// quoteNamesAThing: reQuoteNamesAThing, unless a pass or fail verb follows the noun.
+func quoteNamesAThing(after string) bool {
+	return reQuoteNamesAThing.MatchString(after) && !reNamePredicate.MatchString(after)
+}
+
+// stripOldFail: reOldFail's matches taken out, except that its method wording ("began with a failing test") stays when
+// a fail word follows it in the clause: "CI began with a failing test, and it still fails." reports a failure now
+// (round 30).
+func stripOldFail(s string) string {
+	var b strings.Builder
+	last := 0
+	for _, loc := range reOldFail.FindAllStringIndex(s, -1) {
+		if reMethodFail.MatchString(s[loc[0]:loc[1]]) && reFailAfter.MatchString(s[loc[1]:]) {
+			continue
+		}
+		b.WriteString(s[last:loc[0]])
+		b.WriteString(" ")
+		last = loc[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }

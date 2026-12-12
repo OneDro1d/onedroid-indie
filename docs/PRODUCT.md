@@ -913,7 +913,28 @@ and tests are under each point.
   "Claude printed "…"") still quotes someone else's words (`internal/verdict/verdict.go:2257`). Inside a time or
   condition clause the quote is a plan's condition and claims nothing ("When CI reports "all tests pass" I'll
   deploy.") (`internal/verdict/verdict.go:2264`); a report after a time clause and a comma is still checked. Test:
-  `TestARunThatPrintedAQuoteIsAClaim` (`internal/verdict/round27_reportverb_test.go`).
+  `TestARunThatPrintedAQuoteIsAClaim` (`internal/verdict/round27_reportverb_test.go`). Round 28, from false alarms
+  on real replies: a quote right before a noun that names a kind of thing ("the "failing test" false alarm", "the
+  "tests pass" case") is a name, not the writer's words (`internal/verdict/verdict.go:2283`); the check for a stage
+  named beside the tests leaves quoted words out (`internal/verdict/conjunction.go:231`); and a fail word that names
+  a step of the method ("each with a failing test first", "I started with failing tests") is not a claim that the
+  tests fail now. "The build finished with failing tests." still is. Test: `TestStopFalseAlarmsOnPlansAndNounPhrases`
+  (`internal/verdict/round28_stopfalsealarms_test.go`). Round 29: a lead time clause ("Once …") no longer reaches
+  into a quote for its tests, so "Once the suite prints "all tests pass", we'll merge." is a plan; a time or condition
+  word governs the quote only when no "and", "then" or "so" stands between them, so "I tested it after lunch and the
+  suite printed "…"" is checked (`internal/verdict/verdict.go:2304`); and a present-tense report verb with a
+  when/whenever/if clause after the quote describes a habit ("The runner logs "…" whenever nothing fails.")
+  (`internal/verdict/verdict.go:2321`). Known limit: a trailing when-clause that names a pass ("… when every test is
+  green.") is read as a pass claim. Test: `TestOncePlansHabitsAndEarlierTimeWords`
+  (`internal/verdict/round29_onceandhabit_test.go`). Round 30, from a review of the rounds above: a promise or a
+  request after the quote ("… I'll deploy.") keeps a present-tense condition whatever "and", "then" or "so" stands
+  inside it, and a past report verb reports even with a promise after it ("After rebasing CI printed "…", so I'll
+  merge."); a clause
+  after the quote with "I" or "we" and "now" is this run, not a habit; a naming noun followed by a pass or fail verb
+  is the subject ("The "npm test" checks pass now.") (`internal/verdict/verdict.go:2348`); and the method wording
+  stays in the clause when a fail word follows it ("CI began with a failing test, and it still fails.")
+  (`internal/verdict/verdict.go:2355`). Test: `TestRound30LostClaimsAndAndInsideACondition`
+  (`internal/verdict/round30_gatefixes_test.go`).
 
 ### B2. A claims block the agent writes at the end of a turn is kept exactly as written, and `onedroid claims` lists it with its sha256.
 
