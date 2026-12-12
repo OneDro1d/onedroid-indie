@@ -2168,7 +2168,7 @@ func namedQuoteIsOwnClaim(before, named, rest string) bool {
 	if !reNamingNoun.MatchString(named) {
 		return false
 	}
-	return !reEditBefore.MatchString(before) && !reEditAfter.MatchString(rest) && !editTakesQuote(before, rest)
+	return !(reEditBefore.MatchString(before) && !editWordIsAdjective(before)) && !reEditAfter.MatchString(rest) && !editTakesQuote(before, rest)
 }
 
 var (
@@ -2199,7 +2199,7 @@ func editTakesQuote(before, rest string) bool {
 	word := func() string { return strings.ToLower(strings.TrimRight(words[i], ",")) }
 	// adjectives: up to two, a comma between them allowed ("the stale, wrong")
 	adjs := 0
-	for ; adjs < 2 && i >= 0 && !editDets[word()] && !editStops[word()] && !reEditVerb.MatchString(word()) && !editParticles[word()]; adjs++ {
+	for ; adjs < 2 && i >= 0 && !editDets[word()] && !editStops[word()] && (!reEditVerb.MatchString(word()) || afterDet(words, i)) && !editParticles[word()]; adjs++ {
 		if strings.ContainsAny(words[i], ".;:!?") {
 			return false
 		}
@@ -2240,3 +2240,17 @@ func editTakesQuote(before, rest string) bool {
 
 // reBackAfter: "back" right after the noun ("took the "…" claim back").
 var reBackAfter = regexp.MustCompile(`(?i)^\s*back\b`)
+
+// afterDet: words[i] comes right after a determiner, so an edit participle there is an adjective ("the corrected").
+func afterDet(words []string, i int) bool {
+	return i > 0 && editDets[strings.ToLower(words[i-1])]
+}
+
+// editWordIsAdjective: the last word before the quote is an edit participle right after a determiner ("printed the
+// corrected "…" line"): it describes the words, it does not edit them, so reEditBefore's match does not count and
+// editTakesQuote decides from the verb before it (round 26, trilix's follow-up (a) on #201).
+func editWordIsAdjective(before string) bool {
+	words := strings.Fields(before)
+	n := len(words) - 1
+	return n >= 1 && reEditVerb.MatchString(strings.ToLower(words[n])) && afterDet(words, n)
+}

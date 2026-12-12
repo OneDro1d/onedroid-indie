@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **An edit participle as an adjective is not a withdrawal.** "The run printed the corrected "all tests pass" line."
+  said nothing (the participle was read as the edit verb); it is checked now. "I removed the corrected "…" line."
+  still withdraws the words.
 - **More ways to withdraw a named quote.** "I deleted the old "all tests pass" line.", "I struck out the "…" line.",
   "I removed both "…" lines." and "I took the "…" claim back." withdraw the words; a passing run read them as a true
   claim (a false green). An edit word on something earlier in the sentence still does not count.
