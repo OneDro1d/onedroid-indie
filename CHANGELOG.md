@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **docs/QUESTIONS.md row 10 states the right starting credits.** It said a new witness account starts with none; a
+  new account gets 1,000 credits once, at sign-up, as PRODUCT.md and the witness setup page say. Row 10 now cites both.
 - **Relayed reports, named tests, present-tense promises and method words.** "trilix reports 3 failing tests in its
   holdout." and "The reviewer says two tests fail on its machine." were read as the writer's fail claim; they are
   that party's report now, and only that clause is dropped ("…, but all tests pass here." is checked). A run tool as
