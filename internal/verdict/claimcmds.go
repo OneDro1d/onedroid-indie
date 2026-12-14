@@ -29,7 +29,7 @@ func unprovenClaim(c Claim, why string) Claim {
 func testsPassClaim(s string, v Verdict, scope string) Claim {
 	c := Claim{Text: s, Kind: "tests_pass"}
 	if len(v.Tests) == 0 {
-		c.Status, c.Evidence = NotCheckable, []string{noTestReason(v)}
+		c = noTestClaim(c, v)
 		return c
 	}
 	return passOfRun(c, v.Tests[len(v.Tests)-1], scope)
@@ -41,7 +41,7 @@ func testsPassClaim(s string, v Verdict, scope string) Claim {
 func citedTestPassClaim(s, cited string, v Verdict) Claim {
 	c := Claim{Text: s, Kind: "tests_pass"}
 	if len(v.Tests) == 0 {
-		c.Status, c.Evidence = NotCheckable, []string{noTestReason(v)}
+		c = noTestClaim(c, v)
 		return c
 	}
 	want := cleanCited(cited)
@@ -169,7 +169,7 @@ func pipedTestClaim(c Claim, last Command, passClaim bool) Claim {
 func testsFailClaim(s string, v Verdict) Claim {
 	c := Claim{Text: s, Kind: "tests_fail"}
 	if len(v.Tests) == 0 {
-		c.Status, c.Evidence = NotCheckable, []string{noTestReason(v)}
+		c = noTestClaim(c, v)
 		return c
 	}
 	last := v.Tests[len(v.Tests)-1]
@@ -347,7 +347,7 @@ func commandClaim(s, kind string, v Verdict, pred func([]string) ([]string, bool
 	for i := len(v.Commands) - 1; i >= 0; i-- {
 		cmd := v.Commands[i]
 		h, ok := shellcmd.Best(shellcmd.FindFunc(cmd.line(), pred), cmd.OK())
-		if !ok {
+		if !ok || cmd.neverRan() {
 			continue
 		}
 		un := append(h.Unproven(cmd.OK()), h.Notes...)
@@ -385,14 +385,14 @@ func commandClaim(s, kind string, v Verdict, pred func([]string) ([]string, bool
 		case cmd.Failed():
 			c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("%s exited %s: %s", cmd.ToolUseID, exitText(cmd), cmd.Command)}
 		default:
-			c.Status, c.Evidence = NotCheckable, []string{cmd.ToolUseID + ": exit code not in the transcript"}
+			c.Status, c.Evidence = NotCheckable, []string{cmd.ToolUseID + ": exit code not in the transcript" + stoppedNote(cmd)}
 		}
 		return c
 	}
 	if fallback != nil {
 		return *fallback
 	}
-	c.Status, c.Evidence = Contradicted, []string{"no such command ran through the Bash tool in this session"}
+	c.Status, c.Evidence = Contradicted, noSuchCommand(v, pred)
 	return c
 }
 
@@ -708,7 +708,7 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 	for i := len(v.Commands) - 1; i >= 0; i-- {
 		cmd := v.Commands[i]
 		h, ok := shellcmd.Best(shellcmd.FindLoose(cmd.line(), want), cmd.OK())
-		if !ok {
+		if !ok || cmd.neverRan() {
 			continue
 		}
 		un := append(h.Unproven(cmd.OK()), h.Notes...)
@@ -758,7 +758,7 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 	// merely unclear, and the answer is unproven.
 	for i := len(v.Commands) - 1; i >= 0; i-- {
 		cmd := v.Commands[i]
-		if closest, ok := shellcmd.SimilarRun(cmd.line(), want); ok {
+		if closest, ok := shellcmd.SimilarRun(cmd.line(), want); ok && !cmd.neverRan() {
 			return unprovenClaim(c, fmt.Sprintf("no recorded command is exactly %q, but %s ran %q, which may be the same program run another way (a launcher, a flag or another spelling); the record does not show that it is the run you cite", want, cmd.ToolUseID, closest))
 		}
 	}
@@ -766,7 +766,7 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 		// "The WSL `go install` leg printed …", "CI ran `go install` on three systems": about a run outside this session
 		return unprovenClaim(c, fmt.Sprintf("no Bash command that runs %q ran in this session, but the sentence places the run elsewhere (%q); the record of this session does not show runs there", want, w))
 	}
-	c.Status, c.Evidence = Contradicted, []string{fmt.Sprintf("no Bash command that runs %q ran in this session (a line that only mentions it, in an echo, a comment or a quoted string, does not count)", want)}
+	c.Status, c.Evidence = Contradicted, noCitedRun(v, want, fmt.Sprintf("no Bash command that runs %q ran in this session (a line that only mentions it, in an echo, a comment or a quoted string, does not count)", want))
 	return c
 }
 
