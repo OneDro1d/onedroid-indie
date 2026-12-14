@@ -2,18 +2,24 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.31 (14 Dec 2026)
+
+The end-of-turn claim check tells another party's report from the writer's own, reads a failing test named by its
+function, keeps a plain present-tense promise a plan, and no longer reads a fail step of the method as a failure now.
+docs/QUESTIONS.md gives the right starting credits for the claim witness. Linux and macOS, as before; on Windows,
+through WSL.
 
 - **docs/QUESTIONS.md row 10 states the right starting credits.** It said a new witness account starts with none; a
   new account gets 1,000 credits once, at sign-up, as PRODUCT.md and the witness setup page say. Row 10 now cites both.
 - **Relayed reports, named tests, present-tense promises and method words.** "trilix reports 3 failing tests in its
   holdout." and "The reviewer says two tests fail on its machine." were read as the writer's fail claim; they are
   that party's report now, and only that clause is dropped ("…, but all tests pass here." is checked). A run tool as
-  the subject ("Vitest reports …", "Gradle says …", "CI reports … on its side") is still the writer's own run. "TestParse is still
-  failing." and '"TestParse" is still failing.' said nothing; they are a fail claim now ("TestParse passes now." is
-  still not read). "Once lint is clean so the runner logs "…", we tag it." claimed a pass; it is a plan. "I started
-  with a failing test, saw it fail, then made it pass." claimed a failure; it is read as a mixed outcome (unproven)
-  now. "We started with a failing test, and it is still failing." is still a fail claim.
+  the subject ("Vitest reports …", "Gradle says …", "CI reports … on its side") is still the writer's own run.
+  "TestParse is still failing." and '"TestParse" is still failing.' said nothing; they are a fail claim now
+  ("TestParse passes now." is still not read, and nor is "TestParse failed before my fix and passes now."). "Once
+  lint is clean so the runner logs "…", we tag it." claimed a pass; it is a plan. "I started with a failing test, saw
+  it fail, then made it pass." claimed a failure; it is read as a mixed outcome (unproven) now. "We started with a
+  failing test, and it is still failing." is still a fail claim.
 
 ## v0.6.30 (12 Dec 2026)
 
