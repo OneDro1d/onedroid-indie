@@ -142,3 +142,75 @@ func TestWhatIsNotRecordedAsARefusal(t *testing.T) {
 		t.Fatalf("only auto mode's own PermissionDenied entry is wanted, got %+v", ds)
 	}
 }
+
+// trilix's gate of #209 (mutants that no row caught).
+const gateDeny = "Permission to use Bash with command git push origin main has been denied."
+
+// Every hook payload carries transcript_path: only Stop and SessionEnd read the transcript for refusals, never a tool
+// call's or a prompt's hook (that would read up to 64 MiB on every call).
+func TestRefusalsAreReadOnlyAtStopAndSessionEnd(t *testing.T) {
+	s := store(t)
+	tp := writeTranscript(t, t.TempDir(), tUse("toolu_e", "Bash", false), tRefused("toolu_e", "permission-rule", gateDeny, "Error: "+gateDeny, time.Now()))
+	fire(t, s, "SessionStart", map[string]any{"source": "startup", "transcript_path": tp})
+	fire(t, s, "UserPromptSubmit", map[string]any{"prompt": "push it", "transcript_path": tp})
+	fire(t, s, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_e", "tool_input": map[string]any{"command": "git push origin main"}, "transcript_path": tp})
+	fire(t, s, "PreToolUse", map[string]any{"tool_name": "Read", "tool_use_id": "toolu_r", "tool_input": map[string]any{"file_path": "/x"}, "transcript_path": tp})
+	fire(t, s, "PostToolUse", map[string]any{"tool_name": "Read", "tool_use_id": "toolu_r", "tool_response": map[string]any{"content": "x"}, "transcript_path": tp})
+	if ds := deniedOf(entries(t, s, "1111")); len(ds) != 0 {
+		t.Fatalf("a refusal was read before the turn's end: %+v", ds)
+	}
+	fire(t, s, "Stop", map[string]any{"last_assistant_message": "done", "transcript_path": tp})
+	if ds := deniedOf(entries(t, s, "1111")); len(ds) != 1 {
+		t.Fatalf("at Stop: %+v", ds)
+	}
+}
+
+// A call the kit refused itself is in the record already (its tool_call "refused …"): Claude Code's hook-error line for
+// it gets no second entry.
+func TestTheKitsOwnRefusalIsNotRecordedAgain(t *testing.T) {
+	s := store(t)
+	hookErr := "PreToolUse:Bash hook error: onedroid: a person paused this session"
+	tp := writeTranscript(t, t.TempDir(), tUse("toolu_k", "Bash", false), tRefused("toolu_k", "permission-rule", hookErr, "Error: "+hookErr, time.Now()))
+	fire(t, s, "SessionStart", map[string]any{"source": "startup"})
+	if err := Pause(s, hbSession, "checking", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	call(t, s, "toolu_k", "Bash")
+	var refused bool
+	for _, e := range entries(t, s, "1111") {
+		refused = refused || e.ToolUseID == "toolu_k" && e.Kind == record.KindToolCall && strings.HasPrefix(e.Summary, "refused")
+	}
+	if !refused {
+		t.Fatal("the kit did not refuse the call: the row tests nothing")
+	}
+	fire(t, s, "Stop", map[string]any{"last_assistant_message": "done", "transcript_path": tp})
+	if ds := deniedOf(entries(t, s, "1111")); len(ds) != 0 {
+		t.Fatalf("the kit's own refusal was recorded again: %+v", ds)
+	}
+}
+
+// A call the record already answered with a PostToolUse gets no entry, whatever its transcript line looks like.
+func TestAnAnsweredCallGetsNoRefusalEntry(t *testing.T) {
+	s := store(t)
+	tp := writeTranscript(t, t.TempDir(), tUse("toolu_d", "Bash", false), tRefused("toolu_d", "permission-rule", gateDeny, "Error: "+gateDeny, time.Now()))
+	fire(t, s, "SessionStart", map[string]any{"source": "startup"})
+	call(t, s, "toolu_d", "Bash")
+	result(t, s, "toolu_d", "Bash")
+	fire(t, s, "Stop", map[string]any{"last_assistant_message": "done", "transcript_path": tp})
+	if ds := deniedOf(entries(t, s, "1111")); len(ds) != 0 {
+		t.Fatalf("an answered call got a refusal entry: %+v", ds)
+	}
+}
+
+// The same refusal line twice in one transcript is one entry.
+func TestARepeatedRefusalLineIsOneEntry(t *testing.T) {
+	s := store(t)
+	line := tRefused("toolu_2", "permission-rule", gateDeny, "Error: "+gateDeny, time.Now())
+	tp := writeTranscript(t, t.TempDir(), tUse("toolu_2", "Bash", false), line, line)
+	fire(t, s, "SessionStart", map[string]any{"source": "startup"})
+	call(t, s, "toolu_2", "Bash")
+	fire(t, s, "Stop", map[string]any{"last_assistant_message": "done", "transcript_path": tp})
+	if ds := deniedOf(entries(t, s, "1111")); len(ds) != 1 {
+		t.Fatalf("want 1 entry, got %d: %+v", len(ds), ds)
+	}
+}

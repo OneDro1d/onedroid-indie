@@ -3,6 +3,7 @@
 package verdict
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -169,5 +170,30 @@ func TestRound35RefusalWordsInARealOutputAreNoRefusal(t *testing.T) {
 	y.say("Pushed the fix to main.")
 	if cs := kindsOf(build(t, y, 0).Claims, "pushed"); len(cs) == 1 && strings.Contains(strings.Join(cs[0].Evidence, " "), "refused before it ran") {
 		t.Errorf("a result Claude Code did not mark as a refusal was read as one: %v", cs[0].Evidence)
+	}
+}
+
+// trilix's gate of #209: what Refusal must not read as a refusal.
+func TestRound35RefusalNeedsEveryMark(t *testing.T) {
+	js := func(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
+	for _, c := range []struct {
+		name, denial string
+		isErr        bool
+		content      string
+		tur          any
+	}{
+		{"not an error, dialog words", "", false, dialogText, "User rejected tool use"},
+		{"not an error, with toolDenialKind", "permission-rule", false, denyText, "Error: " + denyText},
+		{"PreToolUse words without hook error on line 1", "", true, "PreToolUse:Bash note\nhook error later", "Error: PreToolUse:Bash note"},
+		{"hook-error words from a failed run", "", true, hookText, "Error: Exit code 1"},
+		{"hook-error words beside a run's object", "", true, hookText, map[string]any{"stdout": hookText}},
+	} {
+		if kind, never, _ := Refusal(c.denial, c.isErr, js(c.content), js(c.tur)); kind != "" || never {
+			t.Errorf("%s: read as a refusal (%q, never ran %v)", c.name, kind, never)
+		}
+	}
+	// and each mark on its own is enough for the shapes that are refusals
+	if kind, never, _ := Refusal("", true, js(hookText), js("Error: "+hookText)); kind != "hook-block" || !never {
+		t.Errorf("hook block: %q %v", kind, never)
 	}
 }
