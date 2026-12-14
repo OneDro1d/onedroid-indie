@@ -2,6 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Refused calls are recorded, and the turn-end check reads them as refused.** A call Claude Code refused before it
+  ran because of a deny rule, a "No" in the permission dialog or another hook's block tells no hook, so the record
+  showed a call that started and never ended, and the turn-end check said only that its exit code was not in the
+  transcript ("I ran `git push`" was even proven). At Stop and at SessionEnd the kit now reads each such refusal from
+  Claude Code's transcript and writes a `permission_denied` entry for it, marked as read after the fact, with the
+  refusal's kind and reason. A claim that a refused command ran is disproven with the refusal as evidence, unless
+  another call ran it; a refused test run is no test run. An interrupted or cancelled call stays unknown. PRODUCT.md
+  D4 has the details and the limits.
+
 ## v0.6.31 (14 Dec 2026)
 
 The end-of-turn claim check tells another party's report from the writer's own, reads a failing test named by its

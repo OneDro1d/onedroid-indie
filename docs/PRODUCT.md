@@ -414,8 +414,8 @@ folded, so the reply stays prose. Indie keeps the rows as the recorded Write put
 received them, so its "NOT received" and the record never differ, and a submit that failed (PostToolUseFailure) or
 that auto mode denied (PermissionDenied) hands over nothing, even to a later command. (A refusal Claude Code tells no
 hook about, a "No" in the permission dialog, a deny rule or another hook's block, cannot be told from a call still
-waiting: a later command of the same turn can still complete it, with the rows the Write put there; the turn's end
-drops it.) "NOT received" says why: no Write of the session made the file, the file changed
+waiting while the turn runs: a later command of the same turn can still complete it, with the rows the Write put there;
+the turn's end drops it, and writes the refusal into the record, read from Claude Code's transcript after the fact: D4.) "NOT received" says why: no Write of the session made the file, the file changed
 after the Write, onedroid cannot write its store, or its claims folder (claims/ in the store) is not a real folder of
 the store. The submit command reads only a regular file (not a link),
 and a received file is removed, rows with problems or not; on "NOT received" the file stays. Nothing of the claims calls is kept once the turn ends
@@ -2321,6 +2321,17 @@ A gap found is also written into that session's record, so `onedroid show` and `
 A tool call that Claude Code refused before it ran (for example an Edit whose old text is not in the file, or an MCP tool that is not loaded) fires no hook because nothing ran: doctor shows the count on its own line, "N tool call(s) refused by Claude Code before they ran (not gaps)", and does not write it into the record.
 A call counts as refused only when no hook saw it and all three marks are there: the result is an error, its text starts with `<tool_use_error>`, and the result Claude Code writes itself beside it (`toolUseResult`) is a string starting "Error: " that is not "Error: Exit code". A command that ran and printed the tag is still a gap.
 What this cannot tell apart: an MCP tool that answers with an error whose text starts with the tag, at a time when no hook fires, reads as refused.
+
+A call Claude Code refused before it ran because of a deny rule, a "No" in the permission dialog or another hook's block tells no hook either (only auto mode's denials reach one, PermissionDenied), so the record showed a call that started and never ended.
+The kit now reads those refusals from Claude Code's transcript at the turn's end (Stop) and at SessionEnd, and writes each into the record as a `permission_denied` entry, once per call and never for a call the record already answers:
+`Bash refused before it ran (read from the transcript after the fact): kind=permission-rule reason=Permission to use Bash with command git push --force origin main has been denied.`, with the call's id and the transcript's time for it.
+The kind is Claude Code's own mark (`toolDenialKind`: permission-rule, user-rejected), or, for older Claude Code that writes no mark, hook-block (the result starts "PreToolUse:<Tool> hook error") or dialog-no (it starts "The user doesn't want to proceed with this tool use"), read only when the result is an error and Claude Code's `toolUseResult` beside it is a string, not the object a call that ran gets.
+The turn-end check reads the same refusal (B0): a refused call is no evidence that anything ran. A claim that a refused command ran ("Pushed the fix to main.", "Committed it.", "I ran `git push`.") is 🔴 with the refusal as its evidence when no other call ran it; an earlier call that did run still decides. A refused test run is no test run, so a claim about the tests is then 🟠, naming the refusal.
+Not refusals: an interrupted or cancelled call (it may have taken effect, so its outcome stays unknown and the claim stays ⚪), and the `<tool_use_error>` refusals above.
+Limits: it is read after the fact, not live; it depends on how Claude Code marks and words its transcript; and the transcript is a file in the person's own Claude folder, not a signed source.
+Source: `internal/recorder/refusals.go:30` (`transcriptRefusals`), `internal/verdict/refusal.go:30` (`Refusal`), `internal/verdict/refusal.go:114` (`noSuchCommand`), `internal/verdict/refusal.go:143` (`noTestClaim`).
+Tests: `TestRefusalsFromTheTranscriptAreRecordedAtStop` (`internal/recorder/refusals_test.go`), `TestRefusalsFromTheTranscriptAreRecordedAtSessionEnd`, `TestWhatIsNotRecordedAsARefusal`, `TestRound35ARefusedPushIsContradictedWithTheRefusal` (`internal/verdict/round35_refusals_test.go`), `TestRound35ACitedRefusedCommandDidNotRun`, `TestRound35ARefusedTestRunIsNoTestRun`, `TestRound35AnInterruptedCallStaysUnknown`, `TestRound35RefusalWordsInARealOutputAreNoRefusal`.
+
 The hooks fail open when they stop running; this check against Claude Code's own transcript is how the
 kit notices. It cannot check hooks in a project's own `.claude/settings.json`, sub-agents' own tool calls, or
 sessions whose transcript Claude Code already deleted.

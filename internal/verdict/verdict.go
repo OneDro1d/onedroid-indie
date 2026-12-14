@@ -180,7 +180,7 @@ type Command struct {
 	narrowPart, narrowRest []string
 	// exitNotOwn says why the call's exit status is not the command's (a pipe, a list); outLossy and outAmbiguous why
 	// its recorded output cannot prove what the command did (see outputLimits).
-	exitNotOwn string
+	exitNotOwn, refused, refusedWhy string // refused, refusedWhy: Claude Code refused or stopped the call (refusal.go)
 	// chainLater: the call failed and a later && stage that is not a test run follows the test run, so the non-zero exit
 	// may be that stage's; the recorded output decides (TestPiped).
 	chainLater bool
@@ -420,7 +420,7 @@ scan:
 				}
 				switch c.name {
 				case "Bash":
-					v.Commands = append(v.Commands, bashCommand(b, c.input, l.Result, c.order, red))
+					v.Commands = append(v.Commands, refusalOf(bashCommand(b, c.input, l.Result, c.order, red), b, l.Result, sc.Bytes()))
 				case "Edit", "MultiEdit", "Write", "NotebookEdit":
 					if fc, ok := fileChange(c.name, c.input, l.Result, b, c.order); ok {
 						v.Files = append(v.Files, fc)
@@ -449,7 +449,7 @@ scan:
 		// prints only the hash and exits with the hash tool's status: it is listed, but it is not a test run a claim
 		// can be judged on, and it must not hide the run before it.
 		// With `| tee /dev/stderr` before the hash the output is printed whole, and the output decides (match.go).
-		if c.Test && (!endsInHash(c.Command) || reTeeStderr.MatchString(c.Command)) {
+		if c.Test && !c.neverRan() && (!endsInHash(c.Command) || reTeeStderr.MatchString(c.Command)) {
 			v.Tests = append(v.Tests, c)
 		}
 	}

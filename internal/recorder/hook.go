@@ -280,7 +280,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	}
 
 	e.Summary = summaryMax(e.Summary, g.summaryRunes())
-	entries := []record.Entry{e}
+	entries := append([]record.Entry{e}, transcriptRefusals(s, g, event, h, now)...) // refusals.go
 	var manifests []record.Manifest
 	if evKind != "" {
 		m := hashOnly(evKind, ev, "")
