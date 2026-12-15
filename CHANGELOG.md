@@ -2,7 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.32 (15 Dec 2026)
+
+Indie now records the tool calls Claude Code refused before they ran, read from its transcript at the turn's end, and
+the end-of-turn claim check reads them as refused: a claim that a refused command ran is disproven, unless another
+call ran it. Linux and macOS, as before; on Windows, through WSL.
 
 - **Refused calls are recorded, and the turn-end check reads them as refused.** A call Claude Code refused before it
   ran because of a deny rule, a "No" in the permission dialog or another hook's block tells no hook, so the record
