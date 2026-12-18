@@ -53,7 +53,8 @@ func CheckPush(api post.API, p Push) Result {
 	}
 	at, err := post.RemoteRef(api, p.Repo, p.Branch)
 	if post.NotFound(err) {
-		return Result{Consulted: true, Outcome: Lacks, Why: "GitHub: " + p.Repo + " has no branch " + p.Branch}
+		// Often merged and deleted since, or a repository the token cannot read: nothing this stop can prove.
+		return notConsulted(p.Repo + " shows no branch " + p.Branch + " (gone, or not readable with this sign-in)")
 	}
 	if err != nil {
 		return notConsulted(err.Error())

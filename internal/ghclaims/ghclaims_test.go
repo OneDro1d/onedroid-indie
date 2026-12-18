@@ -66,11 +66,13 @@ func TestPushTheCommitIsUnknownToGitHub(t *testing.T) {
 	}
 }
 
-func TestPushTheBranchIsNotOnGitHub(t *testing.T) {
+func TestPushTheBranchIsGoneDecidesNothing(t *testing.T) {
+	// trilix (b): a branch ref that answers 404 is often a branch merged and deleted since the push, or a repository
+	// the token cannot read: never a lie the stop can prove. GitHub is then not consulted, and the record's result stands.
 	f := &fakeGH{routes: map[string]string{}}
 	r := CheckPush(f, Push{Repo: "o/r", Branch: "feat/x", SHA: shaA[:7]})
-	if !r.Consulted || r.Outcome != Lacks || !strings.Contains(r.Why, "feat/x") {
-		t.Fatalf("want lacks naming the branch, got %+v", r)
+	if r.Consulted || r.Outcome != "" || !strings.HasPrefix(r.Why, "GitHub not consulted:") || !strings.Contains(r.Why, "feat/x") {
+		t.Fatalf("want not consulted naming the branch, got %+v", r)
 	}
 }
 
