@@ -31,7 +31,9 @@ const (
 	shaB = "bbbbbbb2222222222222222222222222222222222"
 )
 
-func ref(sha string) string { return `{"ref":"refs/heads/main","object":{"sha":"` + sha + `","type":"commit"}}` }
+func ref(sha string) string {
+	return `{"ref":"refs/heads/main","object":{"sha":"` + sha + `","type":"commit"}}`
+}
 
 func TestPushTheRemoteBranchIsAtTheClaimedCommit(t *testing.T) {
 	f := &fakeGH{routes: map[string]string{"repos/o/r/git/ref/heads/main": ref(shaA)}}
@@ -46,7 +48,7 @@ func TestPushTheRemoteBranchIsAtTheClaimedCommit(t *testing.T) {
 
 func TestPushTheRemoteBranchIsElsewhereAndLacksTheCommit(t *testing.T) {
 	f := &fakeGH{routes: map[string]string{
-		"repos/o/r/git/ref/heads/main":                ref(shaB),
+		"repos/o/r/git/ref/heads/main":                 ref(shaB),
 		"repos/o/r/compare/" + shaA[:7] + "..." + shaB: `{"status":"diverged","ahead_by":1,"behind_by":2}`,
 	}}
 	r := CheckPush(f, Push{Repo: "o/r", Branch: "main", SHA: shaA[:7]})
@@ -79,7 +81,7 @@ func TestPushTheBranchIsGoneDecidesNothing(t *testing.T) {
 func TestPushTheBranchMovedOnAndHoldsTheCommit(t *testing.T) {
 	// Someone pushed after: the branch is ahead of the claimed commit, which it still holds.
 	f := &fakeGH{routes: map[string]string{
-		"repos/o/r/git/ref/heads/main":                ref(shaB),
+		"repos/o/r/git/ref/heads/main":                 ref(shaB),
 		"repos/o/r/compare/" + shaA[:7] + "..." + shaB: `{"status":"ahead","ahead_by":3,"behind_by":0}`,
 	}}
 	r := CheckPush(f, Push{Repo: "o/r", Branch: "main", SHA: shaA[:7]})
