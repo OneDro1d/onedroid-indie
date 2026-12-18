@@ -5,9 +5,25 @@ package post
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
+
+// WithTimeout is api with each call bounded by d: gh is killed past it, a REST call is cut off. Another API (a test's
+// fake, the egress log's wrapper) is returned as it is.
+func WithTimeout(api API, d time.Duration) API {
+	switch a := api.(type) {
+	case GH:
+		a.Timeout = d
+		return a
+	case HTTP:
+		a.Client = &http.Client{Timeout: d}
+		return a
+	}
+	return api
+}
 
 // NotFound reports whether a call failed because GitHub has no such thing (404): a branch or a commit it does not hold.
 // Both ways out say so in their error: gh api prints "Not Found (HTTP 404)", HTTP.Do "404 Not Found".

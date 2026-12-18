@@ -63,8 +63,8 @@ func stopAudit(s recorder.Store, payload []byte, recorderAnswer []byte, since, n
 	}
 	v := recorder.VerdictAtThisStop(s, h.SessionID, since, h.LastMessage)
 	cfg := recorder.LoadConfig(s)
-	// the remote claims check (remotecheck.go): only when the user turned it on, and only for this stop's block rows
-	a := carryOpen(remoteAudit(s, cfg, h.SessionID, stopSeq, dir, auditTurn(s, h.SessionID, stopSeq, dir, v)), st.Open)
+	// the claim witness (remotecheck.go, block rows) and GitHub (ghcheck.go, reply push lines): each only when turned on
+	a := carryOpen(remoteAudit(s, cfg, h.SessionID, stopSeq, dir, githubAudit(s, cfg, dir, v, auditTurn(s, h.SessionID, stopSeq, dir, v))), st.Open)
 	if len(a.Lines) == 0 {
 		return nil
 	}
