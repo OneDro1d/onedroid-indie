@@ -91,6 +91,31 @@ func TestClaimsGitHubOnWithoutConsentTimeIsOff(t *testing.T) {
 	}
 }
 
+// trilix (a): `onedroid egress` names GitHub at turn ends while the check is on, as it names the claim witness.
+func TestEgressNamesTheGitHubCheckWhileOn(t *testing.T) {
+	ghHome(t)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"egress"}, nil, &stdout, &stderr); code != 0 || strings.Contains(stdout.String(), "onedroid claims github") {
+		t.Fatalf("off: code %d, the GitHub check is named:\n%s\n%s", code, stdout.String(), stderr.String())
+	}
+	if code, out, errs := runClaimsGitHub(t, nil, "on", "--yes"); code != 0 {
+		t.Fatalf("on --yes: %d\n%s\n%s", code, out, errs)
+	}
+	stdout.Reset()
+	if code := run([]string{"egress"}, nil, &stdout, &stderr); code != 0 {
+		t.Fatalf("egress: %d %s", code, stderr.String())
+	}
+	for _, want := range []string{"onedroid claims github on", "GitHub", "turn", "onedroid claims github off"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("on: egress does not say %q:\n%s", want, stdout.String())
+		}
+	}
+	stdout.Reset()
+	if code := run([]string{"egress", "--json"}, nil, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), `"claims_github"`) {
+		t.Errorf("on: egress --json does not name the GitHub check: code %d\n%s", code, stdout.String())
+	}
+}
+
 func TestClaimsGitHubUsage(t *testing.T) {
 	ghHome(t)
 	if code, _, errs := runClaimsGitHub(t, nil, "sideways"); code != 2 || !strings.Contains(errs, "usage: onedroid claims github") {

@@ -1889,6 +1889,42 @@ Tested by `internal/cli/auditcmd_test.go`, `auditwitness_test.go`, `auditjudge_t
 `auditselect_test.go`, `auditreport_test.go`, `auditbreaker_test.go`, `auditrevise_test.go`,
 `internal/claimcheck/ratelimit_test.go` and the plugin's own suite (`plugins/argus-claims/toolkit/tests`, Python 3.12).
 
+### B11. With `onedroid claims github on`, a "pushed" sentence is also checked against GitHub at the turn end: the branch must hold the commit the push output named, and the line says GitHub's answer or why GitHub was not consulted.
+
+The session record shows a push that went through; GitHub shows whether the branch still holds it. The check is off
+by default and has its own consent, separate from the claim witness's (B9): it goes to GitHub with your own gh sign-in
+or `GH_TOKEN`/`GITHUB_TOKEN` (never stored) and sends owner/repo, the branch and the commit, never a claim's text.
+
+```sh
+onedroid claims github on        # shows what is sent, asks on a terminal; --yes to agree in a script
+onedroid claims github status
+onedroid claims github off       # stops every call
+```
+
+What a "pushed" line says, by case:
+- Off: the record's mark, and `GitHub not consulted: off (onedroid claims github on)`.
+- The branch is at the commit, or moved on with the commit in its history (`compare/{sha}...{branch}` is `identical`
+  or `ahead`): the record's green, and `GitHub: main is at def5678`.
+- The branch does not hold it (`diverged` or `behind`), or GitHub has no such commit: red, with the record's evidence
+  still shown, e.g. `GitHub: main is at 9999999, which does not include def5678`.
+- Not decided, the record's mark stands: the remote is not GitHub (the repository is read from the push's own "To"
+  line, github.com or `$GH_HOST`), the branch shows no ref (often merged and deleted), no gh and no token, GitHub
+  unreachable, or the turn end's time for GitHub spent (15 s; 5 s a call, and a hung `gh` is killed).
+
+Only the reply's supported push sentences are asked about, so the witness's block rows and GitHub's reply lines stay
+apart. Every call is in the egress log as `stop github` (P1); decided answers are kept per session by remote, branch
+and commit, so the same question is not asked twice.
+
+Source: `githubAudit` (`internal/cli/ghcheck.go:76`), `ghAnswer` (`internal/cli/ghcheck.go:150`), `CheckPush`
+(`internal/ghclaims/ghclaims.go:45`), `withRemote` (`internal/verdict/remote.go:48`), `pushTargets`
+(`internal/verdict/remote.go:28`), `githubCheckOn` (`internal/cli/claimsgithub.go:30`), `WithTimeout`
+(`internal/post/refs.go:16`). Tests: `internal/cli/ghcheck_test.go`, `internal/cli/claimsgithub_test.go`,
+`internal/ghclaims/ghclaims_test.go`, `internal/verdict/remote_test.go`, `internal/post/ghtimeout_test.go`.
+
+**Limits.** A push whose output names no commit (a new branch) is not decided yet. Claims that a pull request was
+opened or merged, or that CI passed, are not checked against GitHub yet: they stay as before (a run elsewhere is
+unproven, not disproven).
+
 ## 3. Token burn and cost
 
 ### C1. In a repository that opted in, each commit gets `Valor:` lines with tokens per model and the ticket key, read from Claude Code's own transcripts.
@@ -2381,7 +2417,9 @@ Only four places in the source import `net/http`: the plane client (`internal/pl
 `evidence push`, `runner`), GitHub (`internal/post`), the claim witness client (`internal/claimcheck`, used only after
 you turn on `onedroid claims remote show|fix`, B9) and the local page (`internal/ui`, `internal/cli/uicmd.go`).
 Nothing leaves the machine on its own: the claim witness is something you turn on (off by default, with a key you
-store and a consent you give), and while it is on `onedroid egress` names it and lists each call.
+store and a consent you give), and while it is on `onedroid egress` names it and lists each call. The GitHub check of
+push sentences (B11) is the same: off until `onedroid claims github on` with your consent, its calls go through
+`internal/post` and are logged as `stop github`, and while it is on `onedroid egress` names it.
 The module has no dependencies (`go.mod` has a `module` and a `go` line and no `require`). There is no daemon and no proxy; Claude Code runs the hook once per event.
 
 ```sh

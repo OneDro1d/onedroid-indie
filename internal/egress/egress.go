@@ -8,8 +8,9 @@
 // The kit opens connections only to GitHub, for `onedroid post` and `onedroid report --pr`, and, once
 // `onedroid connect` has connected one, to that OneDroid Enterprise plane (internal/plane), and, once the user
 // turned on `onedroid claims remote show|fix`, to the OneDroid claim witness (internal/claimcheck) at the end of
-// a turn that has a claims block. The price list and the basic pack are built into the binary, so nothing else
-// is fetched.
+// a turn that has a claims block, and, once the user turned on `onedroid claims github on`, to GitHub at the end of a
+// turn where the agent says it pushed (internal/ghclaims through internal/post; logged as "stop github"). The price
+// list and the basic pack are built into the binary, so nothing else is fetched.
 package egress
 
 import (
