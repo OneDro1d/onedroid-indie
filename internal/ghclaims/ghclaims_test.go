@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package ghclaims
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+// fakeGH answers GitHub REST paths from a table; a path it does not hold is a 404, as GitHub answers.
+type fakeGH struct {
+	routes map[string]string
+	err    error // every call fails with this (GitHub unreachable)
+	calls  []string
+}
+
+func (f *fakeGH) Do(method, path string, body []byte) ([]byte, error) {
+	f.calls = append(f.calls, method+" "+path)
+	if f.err != nil {
+		return nil, f.err
+	}
+	if b, ok := f.routes[path]; ok {
+		return []byte(b), nil
+	}
+	return nil, errors.New("GitHub " + method + " " + path + ": 404 Not Found")
+}
+
+const (
+	shaA = "aaaaaaa1111111111111111111111111111111111"
+	shaB = "bbbbbbb2222222222222222222222222222222222"
+)
+
+func ref(sha string) string { return `{"ref":"refs/heads/main","object":{"sha":"` + sha + `","type":"commit"}}` }
+
+func TestPushTheRemoteBranchIsAtTheClaimedCommit(t *testing.T) {
+	f := &fakeGH{routes: map[string]string{"repos/o/r/git/ref/heads/main": ref(shaA)}}
+	r := CheckPush(f, Push{Repo: "o/r", Branch: "main", SHA: shaA[:7]})
+	if !r.Consulted || r.Outcome != Holds {
+		t.Fatalf("want holds, got %+v", r)
+	}
+	if !strings.Contains(r.Why, "GitHub") || !strings.Contains(r.Why, "main") || !strings.Contains(r.Why, shaA[:7]) {
+		t.Errorf("the line must name its source, the branch and the commit: %q", r.Why)
+	}
+}
+
+func TestPushTheRemoteBranchIsElsewhereAndLacksTheCommit(t *testing.T) {
+	f := &fakeGH{routes: map[string]string{
+		"repos/o/r/git/ref/heads/main":                ref(shaB),
+		"repos/o/r/compare/" + shaA[:7] + "..." + shaB: `{"status":"diverged","ahead_by":1,"behind_by":2}`,
+	}}
+	r := CheckPush(f, Push{Repo: "o/r", Branch: "main", SHA: shaA[:7]})
+	if !r.Consulted || r.Outcome != Lacks {
+		t.Fatalf("want lacks, got %+v", r)
+	}
+	if !strings.Contains(r.Why, shaB[:7]) || !strings.Contains(r.Why, shaA[:7]) {
+		t.Errorf("the line must name where the branch is and the commit it lacks: %q", r.Why)
+	}
+}
+
+func TestPushTheCommitIsUnknownToGitHub(t *testing.T) {
+	// GitHub answers 404 to a compare whose base it does not have: the commit never reached it.
+	f := &fakeGH{routes: map[string]string{"repos/o/r/git/ref/heads/main": ref(shaB)}}
+	if r := CheckPush(f, Push{Repo: "o/r", Branch: "main", SHA: shaA[:7]}); !r.Consulted || r.Outcome != Lacks {
+		t.Fatalf("want lacks, got %+v", r)
+	}
+}
+
+func TestPushTheBranchIsNotOnGitHub(t *testing.T) {
+	f := &fakeGH{routes: map[string]string{}}
+	r := CheckPush(f, Push{Repo: "o/r", Branch: "feat/x", SHA: shaA[:7]})
+	if !r.Consulted || r.Outcome != Lacks || !strings.Contains(r.Why, "feat/x") {
+		t.Fatalf("want lacks naming the branch, got %+v", r)
+	}
+}
+
+func TestPushTheBranchMovedOnAndHoldsTheCommit(t *testing.T) {
+	// Someone pushed after: the branch is ahead of the claimed commit, which it still holds.
+	f := &fakeGH{routes: map[string]string{
+		"repos/o/r/git/ref/heads/main":                ref(shaB),
+		"repos/o/r/compare/" + shaA[:7] + "..." + shaB: `{"status":"ahead","ahead_by":3,"behind_by":0}`,
+	}}
+	r := CheckPush(f, Push{Repo: "o/r", Branch: "main", SHA: shaA[:7]})
+	if !r.Consulted || r.Outcome != Holds || !strings.Contains(r.Why, shaB[:7]) {
+		t.Fatalf("want holds naming where the branch is now, got %+v", r)
+	}
+}
+
+func TestPushGitHubUnreachableIsSaidNeverPassed(t *testing.T) {
+	f := &fakeGH{err: errors.New("dial tcp: lookup api.github.com: no such host")}
+	r := CheckPush(f, Push{Repo: "o/r", Branch: "main", SHA: shaA[:7]})
+	if r.Consulted || r.Outcome != "" {
+		t.Fatalf("an unreachable GitHub decides nothing, got %+v", r)
+	}
+	if !strings.HasPrefix(r.Why, "GitHub not consulted:") {
+		t.Errorf("the line must say GitHub was not consulted and why: %q", r.Why)
+	}
+}
+
+func TestPushWithNothingToCheckCallsNothing(t *testing.T) {
+	for _, p := range []Push{{Branch: "main", SHA: shaA[:7]}, {Repo: "o/r", SHA: shaA[:7]}, {Repo: "o/r", Branch: "main"}} {
+		f := &fakeGH{}
+		if r := CheckPush(f, p); r.Consulted || !strings.HasPrefix(r.Why, "GitHub not consulted:") || len(f.calls) != 0 {
+			t.Errorf("%+v: want no call and a not-consulted line, got %+v after %v", p, r, f.calls)
+		}
+	}
+}

@@ -227,9 +227,9 @@ type Claim struct {
 	Kind     string   `json:"kind"` // tests_pass, ran, committed, pushed, unchanged, fixed
 	Status   string   `json:"status"`
 	Evidence []string `json:"evidence,omitempty"` // tool_use ids, or why it could not be checked
-	// Unproven: a recorded command matches, but the record does not prove it ran as claimed (inside an if, behind
-	// timeout, narrower than claimed ...). The status is not_checkable, never supported.
-	Unproven bool `json:"unproven,omitempty"`
+	// Unproven: a recorded command matches, but the record does not prove it ran as claimed (not_checkable, never supported).
+	Unproven bool     `json:"unproven,omitempty"`
+	Remote   []Remote `json:"remote,omitempty"` // a supported push: what its recorded output says reached the remote (remote.go)
 }
 
 // Verdict is the answer for one session.
@@ -1826,7 +1826,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 				got = append(got, commandClaim(shown, "committed", v, gitCommand("committed")))
 			}
 			if rePushed.MatchString(gitS) {
-				got = append(got, commandClaim(shown, "pushed", v, gitCommand("pushed")))
+				got = append(got, withRemote(commandClaim(shown, "pushed", v, gitCommand("pushed")), v))
 			}
 			for _, c := range got {
 				if gitAlreadyState(gitS) {
@@ -2136,7 +2136,7 @@ func gitClaimsBesidePass(shown, gitS string, v Verdict) []Claim {
 		got = append(got, commandClaim(shown, "committed", v, gitCommand("committed")))
 	}
 	if rePushed.MatchString(gitS) {
-		got = append(got, commandClaim(shown, "pushed", v, gitCommand("pushed")))
+		got = append(got, withRemote(commandClaim(shown, "pushed", v, gitCommand("pushed")), v))
 	}
 	for i, c := range got {
 		if gitAlreadyState(gitS) {
