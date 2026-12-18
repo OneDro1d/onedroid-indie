@@ -67,7 +67,12 @@ func (g GH) Do(method, path string, body []byte) ([]byte, error) {
 		if ctx.Err() == context.DeadlineExceeded {
 			return nil, fmt.Errorf("gh api %s %s: no answer within the %s deadline", method, path, timeout)
 		}
-		return nil, fmt.Errorf("gh api %s %s: %v: %s", method, path, err, strings.TrimSpace(errb.String()))
+		stderr := strings.TrimSpace(errb.String())
+		msg := fmt.Sprintf("gh api %s %s: %v: %s", method, path, err, stderr)
+		if code := ghStatus(stderr); code != 0 {
+			return nil, &StatusError{Method: method, Path: path, Code: code, Text: stderr, msg: msg}
+		}
+		return nil, errors.New(msg)
 	}
 	return out.Bytes(), nil
 }
@@ -112,7 +117,7 @@ func (h HTTP) Do(method, path string, body []byte) ([]byte, error) {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("GitHub %s %s: %s", method, path, resp.Status)
+		return nil, &StatusError{Method: method, Path: path, Code: resp.StatusCode, Text: resp.Status}
 	}
 	return b, nil
 }

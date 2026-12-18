@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/post"
 )
 
 // fakeGH answers GitHub REST paths from a table; a path it does not hold is a 404, as GitHub answers.
@@ -23,7 +25,7 @@ func (f *fakeGH) Do(method, path string, body []byte) ([]byte, error) {
 	if b, ok := f.routes[path]; ok {
 		return []byte(b), nil
 	}
-	return nil, errors.New("GitHub " + method + " " + path + ": 404 Not Found")
+	return nil, &post.StatusError{Method: method, Path: path, Code: 404, Text: "404 Not Found"}
 }
 
 const (
@@ -106,6 +108,51 @@ func TestPushWithNothingToCheckCallsNothing(t *testing.T) {
 		f := &fakeGH{}
 		if r := CheckPush(f, p); r.Consulted || !strings.HasPrefix(r.Why, "GitHub not consulted:") || len(f.calls) != 0 {
 			t.Errorf("%+v: want no call and a not-consulted line, got %+v after %v", p, r, f.calls)
+		}
+	}
+}
+
+// trilix (#211 F1): a failure on a path that holds "404" (sha ab404cd…, repository web-404) is not GitHub's 404. A
+// deadline or a 502 must never read as "no such commit" (Lacks, red): GitHub was not consulted.
+type pathErrGH struct {
+	routes map[string]string
+	errs   map[string]error
+}
+
+func (f *pathErrGH) Do(method, path string, body []byte) ([]byte, error) {
+	if e, ok := f.errs[path]; ok {
+		return nil, e
+	}
+	if b, ok := f.routes[path]; ok {
+		return []byte(b), nil
+	}
+	return nil, &post.StatusError{Method: method, Path: path, Code: 404, Text: "404 Not Found"}
+}
+
+func TestPushFailureOnAPathHolding404IsNotConsulted(t *testing.T) {
+	const sha404 = "ab404cd"
+	cmp := "repos/o/r/compare/" + sha404 + "..." + shaB
+	branch := map[string]string{"repos/o/r/git/ref/heads/main": ref(shaB)}
+	repo404 := "repos/o/web-404/git/ref/heads/main"
+	cases := []struct {
+		name string
+		f    *pathErrGH
+		p    Push
+	}{
+		{"gh deadline on compare", &pathErrGH{routes: branch,
+			errs: map[string]error{cmp: errors.New("gh api GET " + cmp + ": no answer within the 30s deadline")}},
+			Push{Repo: "o/r", Branch: "main", SHA: sha404}},
+		{"REST 502 on compare", &pathErrGH{routes: branch,
+			errs: map[string]error{cmp: &post.StatusError{Method: "GET", Path: cmp, Code: 502, Text: "502 Bad Gateway"}}},
+			Push{Repo: "o/r", Branch: "main", SHA: sha404}},
+		{"502 on a repository named web-404", &pathErrGH{
+			errs: map[string]error{repo404: &post.StatusError{Method: "GET", Path: repo404, Code: 502, Text: "502 Bad Gateway"}}},
+			Push{Repo: "o/web-404", Branch: "main", SHA: sha404}},
+	}
+	for _, c := range cases {
+		r := CheckPush(c.f, c.p)
+		if r.Consulted || r.Outcome != "" || !strings.HasPrefix(r.Why, "GitHub not consulted:") {
+			t.Errorf("%s: want GitHub not consulted, got %+v", c.name, r)
 		}
 	}
 }

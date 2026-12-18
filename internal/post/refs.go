@@ -25,12 +25,6 @@ func WithTimeout(api API, d time.Duration) API {
 	return api
 }
 
-// NotFound reports whether a call failed because GitHub has no such thing (404): a branch or a commit it does not hold.
-// Both ways out say so in their error: gh api prints "Not Found (HTTP 404)", HTTP.Do "404 Not Found".
-func NotFound(err error) bool {
-	return err != nil && (strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "Not Found"))
-}
-
 // escapeRef escapes each part of a branch name for a path, keeping the slashes GitHub expects between them.
 func escapeRef(ref string) string {
 	parts := strings.Split(ref, "/")

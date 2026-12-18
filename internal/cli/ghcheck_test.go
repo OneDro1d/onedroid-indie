@@ -31,7 +31,7 @@ func (f *ghRoutes) Do(method, path string, body []byte) ([]byte, error) {
 	if b, ok := f.routes[path]; ok {
 		return []byte(b), nil
 	}
-	return nil, errors.New("GitHub " + method + " " + path + ": 404 Not Found")
+	return nil, &post.StatusError{Method: method, Path: path, Code: 404, Text: "404 Not Found"}
 }
 
 const (
