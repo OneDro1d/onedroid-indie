@@ -57,9 +57,8 @@ type Config struct {
 	// ClaimsAskSet: the developer chose ClaimsAsk (init --claims-ask / --no-claims-ask, or `onedroid claims ask on|off`).
 	// A plain `init --claude` (an upgrade) keeps a chosen value; only an unchosen one gets init's default (off; one session's own ask is claimsask.go).
 	ClaimsAskSet bool `json:"claims_ask_set,omitempty"`
-	// ClaimsFixOff: the turn audit (cli/audit.go) only reports; it never sends a turn back to fix a red or orange
-	// claim. Off by default, so the agent fixes its own claims unless the developer turned that off
-	// (`onedroid claims fix off`).
+	// ClaimsFixOff: the turn audit (cli/audit.go) only reports; it never sends a turn back to fix a red or orange claim.
+	// Off by default, so the agent fixes its own claims unless the developer turned that off (`onedroid claims fix off`).
 	ClaimsFixOff bool `json:"claims_fix_off,omitempty"`
 	// ClaimsRemote is the remote claims check (`onedroid claims remote`; cli/remotecheck.go): at each turn end Indie
 	// sends each claim of the claims block, with the evidence it cites, to the OneDroid claim witness. "" and "off" send
@@ -69,9 +68,10 @@ type Config struct {
 	ClaimsRemoteURL string `json:"claims_remote_url,omitempty"`
 	// ClaimsRemoteRounds is how many times a prompt's turn is sent back in fix mode; 0 is 3, at most 10.
 	ClaimsRemoteRounds int `json:"claims_remote_rounds,omitempty"`
-	// ClaimsRemoteConsent is when (RFC 3339) the user agreed that claims and their evidence leave the machine; empty is
-	// never, and nothing is sent without it.
+	// ClaimsRemoteConsent: when (RFC 3339) the user agreed that claims and their evidence leave the machine; empty never.
 	ClaimsRemoteConsent string `json:"claims_remote_consent,omitempty"`
+	ClaimsGitHub        string `json:"claims_github,omitempty"`         // "on": each stop asks GitHub about push claims (cli/claimsgithub.go)
+	ClaimsGitHubConsent string `json:"claims_github_consent,omitempty"` // when (RFC 3339) the user agreed to that; empty never, nothing asked
 	// AuditConsent is when (RFC 3339) the user agreed to what `onedroid audit` sends: a page's text and the claims to
 	// the claim witness, which passes claims with their evidence on to AI models, and keeps the records. Empty is never.
 	AuditConsent string `json:"audit_consent,omitempty"`

@@ -2,6 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A "pushed" sentence can be checked against GitHub too (`onedroid claims github on`).** Off by default, with its
+  own consent. When on, the turn end asks GitHub whether the branch the recorded push named holds the commit it
+  named; the line says GitHub's answer, or why GitHub was not consulted (off, not GitHub, branch gone, unreachable,
+  no gh or token, out of time). GitHub can turn a recorded push red when the branch does not hold the commit; a
+  failure to ask decides nothing. Every call is in the egress log as `stop github`, and `onedroid egress` names the
+  check while it is on (PRODUCT.md B11, P1).
+- **A `gh api` call has a deadline.** `gh` is killed past it (30 s by default, 5 s at a turn end), so a hung call can
+  hold neither `onedroid post` nor the turn end.
+
 ## v0.6.32 (15 Dec 2026)
 
 Indie now records the tool calls Claude Code refused before they ran, read from its transcript at the turn's end, and

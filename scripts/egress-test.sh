@@ -184,6 +184,32 @@ else
 	result "egress log: the post was recorded" 0 1 "no $VALOR_HOME/egress.jsonl"
 fi
 
+# D73: with the GitHub check on, a turn end whose reply says it pushed asks GitHub. With the network cut it must end
+# within the bound (the turn end's budget is 15 s) and its line must say GitHub was not consulted (fail open).
+check "claims github on --yes" 0 "$BIN" claims github on --yes
+S2=5e1f0000-0000-4000-8000-0000000e0002
+TR2="$CLAUDE_CONFIG_DIR/projects/egress-test/$S2.jsonl"
+PUSHOUT='To github.com:stranger/repo.git\n   abc1234..def5678  main -> main'
+cat >"$TR2" <<EOF
+{"type":"user","timestamp":"$NOW","sessionId":"$S2","cwd":"$REPO","message":{"role":"user","content":"push the fix"}}
+{"type":"assistant","timestamp":"$NOW","sessionId":"$S2","cwd":"$REPO","message":{"id":"m3","model":"claude-haiku-4-5","usage":{"input_tokens":1200,"output_tokens":80,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},"content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git push origin main"}}]}}
+{"type":"user","timestamp":"$NOW","sessionId":"$S2","cwd":"$REPO","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"$PUSHOUT","is_error":false}]},"toolUseResult":{"stdout":"","stderr":"$PUSHOUT","interrupted":false}}
+{"type":"assistant","timestamp":"$NOW","sessionId":"$S2","cwd":"$REPO","message":{"id":"m4","model":"claude-haiku-4-5","usage":{"input_tokens":1400,"output_tokens":40,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},"content":[{"type":"text","text":"Pushed the fix to main."}]}}
+EOF
+hook SessionStart "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"source\":\"startup\"}"
+hook UserPromptSubmit "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"prompt\":\"push the fix\"}"
+hook PreToolUse "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"tool_name\":\"Bash\",\"tool_use_id\":\"t2\",\"tool_input\":{\"command\":\"git push origin main\"}}"
+hook PostToolUse "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"tool_name\":\"Bash\",\"tool_use_id\":\"t2\",\"tool_input\":{\"command\":\"git push origin main\"},\"tool_response\":{\"stdout\":\"\",\"stderr\":\"$PUSHOUT\"}}"
+started=$(date +%s)
+out=$(printf '%s' "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"last_assistant_message\":\"Pushed the fix to main.\"}" | "$BIN" hook claude Stop 2>&1)
+code=$?
+took=$(($(date +%s) - started))
+result "hook claude Stop (GitHub on, network cut)" 0 "$code" "$out"
+if [ "$took" -le 30 ]; then result "the turn end with GitHub on ends within 30 s (${took} s)" 0 0 ""; else result "the turn end with GitHub on ends within 30 s (${took} s)" 0 1 "$out"; fi
+contains "the push line says GitHub was not consulted" "GitHub not consulted" "$out"
+check "claims github off" 0 "$BIN" claims github off
+hook SessionEnd "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"reason\":\"exit\"}"
+
 # The plane: a connect under the cut fails, keeps nothing, and is recorded with the plane's host.
 check "connect (the plane is cut: must fail)" 1 "$BIN" connect https://plane.example.invalid odenr_cut
 check "connect status after the failed connect: not connected" 1 "$BIN" connect

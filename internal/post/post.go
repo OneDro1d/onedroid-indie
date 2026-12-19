@@ -10,6 +10,7 @@ package post
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,8 +31,14 @@ type API interface {
 
 // ---------- through gh ----------
 
-// GH calls `gh api`.
-type GH struct{ Dir string }
+// GH calls `gh api`. Each call has a deadline (Timeout, GHDefaultTimeout when zero), past which gh is killed.
+type GH struct {
+	Dir     string
+	Timeout time.Duration
+}
+
+// GHDefaultTimeout bounds a `gh api` call that names no deadline of its own.
+var GHDefaultTimeout = 30 * time.Second
 
 // ViaGH names the gh way out in the egress log.
 const ViaGH = "gh"
@@ -42,7 +49,14 @@ func (g GH) Do(method, path string, body []byte) ([]byte, error) {
 	if body != nil {
 		args = append(args, "--input", "-")
 	}
-	cmd := exec.Command("gh", args...)
+	timeout := g.Timeout
+	if timeout <= 0 {
+		timeout = GHDefaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.WaitDelay = time.Second // a child gh left holding the pipes cannot hold the call past the deadline
 	cmd.Dir = g.Dir
 	if body != nil {
 		cmd.Stdin = bytes.NewReader(body)
@@ -50,7 +64,15 @@ func (g GH) Do(method, path string, body []byte) ([]byte, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("gh api %s %s: %v: %s", method, path, err, strings.TrimSpace(errb.String()))
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("gh api %s %s: no answer within the %s deadline", method, path, timeout)
+		}
+		stderr := strings.TrimSpace(errb.String())
+		msg := fmt.Sprintf("gh api %s %s: %v: %s", method, path, err, stderr)
+		if code := ghStatus(stderr); code != 0 {
+			return nil, &StatusError{Method: method, Path: path, Code: code, Text: stderr, msg: msg}
+		}
+		return nil, errors.New(msg)
 	}
 	return out.Bytes(), nil
 }
@@ -95,7 +117,7 @@ func (h HTTP) Do(method, path string, body []byte) ([]byte, error) {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("GitHub %s %s: %s", method, path, resp.Status)
+		return nil, &StatusError{Method: method, Path: path, Code: resp.StatusCode, Text: resp.Status}
 	}
 	return b, nil
 }

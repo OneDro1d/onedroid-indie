@@ -54,6 +54,9 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 		if on {
 			out["claim_witness"] = map[string]string{"mode": mode, "url": witnessURL}
 		}
+		if githubCheckOn(cfg) {
+			out["claims_github"] = map[string]string{"state": "on", "consent": cfg.ClaimsGitHubConsent}
+		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Fprintf(stdout, "%s\n", b)
 		return 0
@@ -71,6 +74,9 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	if on {
 		fmt.Fprintf(stdout, "Also, because you turned it on (onedroid claims remote %s), the kit calls the OneDroid claim witness at %s at the end of a turn that has a claims block, with each claim and the evidence it cites. Turn it off: onedroid claims remote off\n", mode, witnessURL)
+	}
+	if githubCheckOn(cfg) {
+		fmt.Fprintln(stdout, "Also, because you turned it on (onedroid claims github on), the kit asks GitHub at the end of a turn where the agent says it pushed: owner/repo, the branch and the commit, with your own gh sign-in or token (logged above as \"stop github\"). Turn it off: onedroid claims github off")
 	}
 	fmt.Fprintln(stdout)
 	if len(agent) == 0 {
