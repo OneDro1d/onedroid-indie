@@ -47,17 +47,15 @@ func SyftEnv(environ []string) []string {
 	return append(out, "SYFT_CHECK_FOR_APP_UPDATE=false")
 }
 
-// CosignEnv is environ without any SYFT_*, COSIGN_* or SIGSTORE_* variable but COSIGN_PASSWORD, and with HOME set to
-// home (Cosign writes a TUF cache under $HOME even offline).
-func CosignEnv(environ []string, home string) []string {
-	out := drop(environ, func(name string) bool {
+// CosignEnv is environ without any SYFT_*, COSIGN_* or SIGSTORE_* variable but COSIGN_PASSWORD. HOME stays the user's:
+// a KMS key's client finds its credentials there, and sign-blob with CosignArgs writes nothing under it.
+func CosignEnv(environ []string) []string {
+	return drop(environ, func(name string) bool {
 		if name == "COSIGN_PASSWORD" {
 			return false
 		}
-		return strings.HasPrefix(name, "SYFT_") || strings.HasPrefix(name, "COSIGN_") || strings.HasPrefix(name, "SIGSTORE_") ||
-			name == "HOME"
+		return strings.HasPrefix(name, "SYFT_") || strings.HasPrefix(name, "COSIGN_") || strings.HasPrefix(name, "SIGSTORE_")
 	})
-	return append(out, "HOME="+home)
 }
 
 func drop(environ []string, bad func(upperName string) bool) []string {
@@ -117,7 +115,8 @@ func ParseCosignVersion(out []byte) (string, error) {
 
 var semver = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)`)
 
-// AtLeast reports whether version v (like v2.6.6 or 3.1.7-rc1) is min or newer. A version that does not read is older.
+// AtLeast reports whether version v (like v2.6.6 or 3.1.7-rc1) is min or newer, comparing numbers. A pre-release of
+// min itself (v2.6.6-rc1) comes before min. A version that does not read (see Readable) is older.
 func AtLeast(v, min string) bool {
 	a, b := parts(v), parts(min)
 	if a == nil || b == nil {
@@ -128,7 +127,14 @@ func AtLeast(v, min string) bool {
 			return a[i] > b[i]
 		}
 	}
-	return true
+	return !preRelease(v) || preRelease(min)
+}
+
+// Readable reports whether v starts with three numbers (v2.6.6, 3.1.7-rc1), so that AtLeast can compare it.
+func Readable(v string) bool { return parts(v) != nil }
+
+func preRelease(v string) bool {
+	return strings.HasPrefix(v[len(semver.FindString(v)):], "-")
 }
 
 func parts(v string) []int {

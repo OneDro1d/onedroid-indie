@@ -9,9 +9,15 @@ import (
 
 func TestAtLeast(t *testing.T) {
 	for v, want := range map[string]bool{"v2.6.6": true, "v2.6.5": false, "v2.2.4": false, "v3.1.7": true, "v2.10.0": true,
-		"3.0.0-rc1": true, "v2.6": false, "dev": false} {
+		"3.0.0-rc1": true, "v2.6": false, "dev": false, "v2.6.6-rc1": false, "v2.6.7-rc1": true, "v2.6.6+build.1": true,
+		"(devel)": false, "": false} {
 		if got := AtLeast(v, MinCosign); got != want {
 			t.Errorf("AtLeast(%q) = %v", v, got)
+		}
+	}
+	for v, want := range map[string]bool{"v2.6.6": true, "2.6.6-rc1": true, "(devel)": false, "devel": false, "v2.6": false, "": false} {
+		if got := Readable(v); got != want {
+			t.Errorf("Readable(%q) = %v", v, got)
 		}
 	}
 }
@@ -32,7 +38,8 @@ func TestEnvs(t *testing.T) {
 	if got := strings.Join(SyftEnv(env), " "); got != "HOME=/h PATH=/p X=y SYFT_CHECK_FOR_APP_UPDATE=false" {
 		t.Errorf("syft env: %s", got)
 	}
-	if got := strings.Join(CosignEnv(env, "/ih/cosign-home"), " "); got != "PATH=/p COSIGN_PASSWORD=pw X=y HOME=/ih/cosign-home" {
+	// Cosign keeps the user's HOME: a KMS key's client reads its credentials there.
+	if got := strings.Join(CosignEnv(env), " "); got != "HOME=/h PATH=/p COSIGN_PASSWORD=pw X=y" {
 		t.Errorf("cosign env: %s", got)
 	}
 }

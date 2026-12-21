@@ -168,8 +168,8 @@ func TestBundleSbomAndSignRunFakePrograms(t *testing.T) {
 			t.Errorf("cosign got %s", n)
 		}
 	}
-	if !hasLine(coEnv, "COSIGN_PASSWORD=pw-from-the-user") || !hasLine(coEnv, "HOME="+filepath.Join(home, "cosign-home")) {
-		t.Errorf("cosign env lacks COSIGN_PASSWORD or HOME in Indie's home: %v", coEnv)
+	if !hasLine(coEnv, "COSIGN_PASSWORD=pw-from-the-user") || !hasLine(coEnv, "HOME=/the/users/home") {
+		t.Errorf("cosign env lacks COSIGN_PASSWORD or the user's HOME: %v", coEnv)
 	}
 	if got := strings.Join(filterPrefix(co, "CWD:"), ""); got != strings.Join(filterPrefix(sy, "CWD:"), "") {
 		t.Errorf("cosign cwd %s", got)
@@ -358,4 +358,98 @@ func relevantEnv(env []string) []string {
 		}
 	}
 	return out
+}
+
+// bundleSignRefused runs `claims bundle --sbom --sign-key` and expects exit 1 with want in stderr and nothing written:
+// no bundle folder, no signature, no trusted root.
+func bundleSignRefused(t *testing.T, want string) (stderr string) {
+	t.Helper()
+	_, dir := witnessSetup(t)
+	signedWitness(t, dir)
+	outDir := t.TempDir()
+	code, out, errs := bundleRun(t, "--dir", dir, "--out", outDir, "--identity", "dev@example.com",
+		"--sbom", t.TempDir(), "--sign-key", filepath.Join(t.TempDir(), "cosign.key"))
+	if code != 1 || !strings.Contains(errs, want) {
+		t.Fatalf("code %d, want 1 and %q:\n%s\n%s", code, want, out, errs)
+	}
+	if left, _ := filepath.Glob(filepath.Join(outDir, "*")); len(left) != 0 {
+		t.Errorf("nothing may be written, found %v", left)
+	}
+	return errs
+}
+
+// A Cosign that writes a bundle without verificationMaterial.publicKey.hint (Cosign 2.6 without --new-bundle-format
+// writes only {"base64Signature":…}) is refused: there is no key to name, and nothing is left behind.
+func TestBundleSignatureWithoutKeyHintIsRefused(t *testing.T) {
+	tools := fakeTools(t)
+	legacy := strings.Replace(fakeCosign,
+		`'{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json","verificationMaterial":{"publicKey":{"hint":"aGludC1vZi10aGUta2V5"}}}'`,
+		`'{"base64Signature":"c2ln"}'`, 1)
+	if legacy == fakeCosign {
+		t.Fatal("the fake cosign's bundle line was not replaced")
+	}
+	if err := os.WriteFile(filepath.Join(tools, "cosign"), []byte(legacy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bundleSignRefused(t, ".sigstore.json holds no verificationMaterial.publicKey.hint")
+}
+
+// Cosign keeps the user's HOME (a KMS key's client reads its credentials there), and Indie makes no folder of its own
+// for Cosign.
+func TestBundleCosignKeepsTheUsersHome(t *testing.T) {
+	tools := fakeTools(t)
+	home, dir := witnessSetup(t)
+	signedWitness(t, dir)
+	userHome := t.TempDir()
+	t.Setenv("HOME", userHome)
+	key := filepath.Join(t.TempDir(), "cosign.key")
+	if code, out, errs := bundleRun(t, "--dir", dir, "--out", t.TempDir(), "--identity", "dev@example.com", "--sign-key", key); code != 0 {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	for _, rec := range []string{"cosign.version.rec", "cosign.sign-blob.rec"} {
+		if env := filterPrefix(recLines(t, filepath.Join(tools, rec)), "ENV:"); !hasLine(env, "HOME="+userHome) {
+			t.Errorf("%s: cosign's HOME is not the user's %s: %v", rec, userHome, relevantEnv(env))
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, "cosign-home")); !os.IsNotExist(err) {
+		t.Errorf("Indie made a cosign-home folder: %v", err)
+	}
+}
+
+// A version that cannot be compared, and a pre-release of the minimum, are refused before anything is made.
+func TestBundleCosignVersionRefusals(t *testing.T) {
+	for v, want := range map[string]string{
+		"(devel)":    "sign: cosign version (devel) cannot be compared with v2.6.6; nothing signed",
+		"v2.6.6-rc1": "sign: cosign v2.6.6-rc1 is older than v2.6.6; nothing signed",
+	} {
+		t.Run(v, func(t *testing.T) {
+			tools := fakeTools(t)
+			os.WriteFile(filepath.Join(tools, "cosign.version"), []byte(v), 0o644)
+			bundleSignRefused(t, want)
+			if _, err := os.Stat(filepath.Join(tools, "cosign.sign-blob.rec")); err == nil {
+				t.Error("cosign sign-blob ran after the version was refused")
+			}
+		})
+	}
+}
+
+// When Cosign fails and COSIGN_PASSWORD is not set, the line says what to set; with it set, it does not.
+func TestBundleCosignFailureNamesThePassword(t *testing.T) {
+	const hint = "(set COSIGN_PASSWORD if the key has a password; an empty value for none)"
+	for _, set := range []bool{false, true} {
+		t.Run(map[bool]string{false: "unset", true: "set"}[set], func(t *testing.T) {
+			tools := fakeTools(t)
+			os.WriteFile(filepath.Join(tools, "cosign.fail"), nil, 0o644)
+			if set {
+				t.Setenv("COSIGN_PASSWORD", "")
+			} else {
+				t.Setenv("COSIGN_PASSWORD", "")
+				os.Unsetenv("COSIGN_PASSWORD")
+			}
+			errs := bundleSignRefused(t, "sign: cosign exited 1: Error: unknown flag: --new-bundle-format")
+			if strings.Contains(errs, hint) != !set {
+				t.Errorf("COSIGN_PASSWORD set=%v, hint shown=%v:\n%s", set, !set, errs)
+			}
+		})
+	}
 }

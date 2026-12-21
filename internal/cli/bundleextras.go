@@ -56,6 +56,9 @@ func (x *bundleExtras) preflight() error {
 		if err != nil {
 			return fmt.Errorf("sign: %v", err)
 		}
+		if !extprog.Readable(v) {
+			return fmt.Errorf("sign: cosign version %s cannot be compared with %s; nothing signed", v, extprog.MinCosign)
+		}
 		if !extprog.AtLeast(v, extprog.MinCosign) {
 			return fmt.Errorf("sign: cosign %s is older than %s; nothing signed", v, extprog.MinCosign)
 		}
@@ -65,7 +68,7 @@ func (x *bundleExtras) preflight() error {
 }
 
 func (x *bundleExtras) cosignEnv() []string {
-	return extprog.CosignEnv(os.Environ(), filepath.Join(x.home, "cosign-home"))
+	return extprog.CosignEnv(os.Environ())
 }
 
 func (x *bundleExtras) record(text string) {
@@ -90,10 +93,10 @@ func (x *bundleExtras) runSyft(_ string) ([]byte, string, error) {
 	defer os.RemoveAll(tmp)
 	sbom := filepath.Join(tmp, "sbom.spdx.json")
 	out, code, err := extprog.Run(x.syft, extprog.SyftArgs(x.sbom, sbom, cfg), extprog.SyftEnv(os.Environ()))
-	x.record("ran syft (no network features)")
 	if err != nil {
 		return nil, "", fmt.Errorf("sbom: syft could not be run: %v", err)
 	}
+	x.record("ran syft (no network features)")
 	if code != 0 {
 		return nil, "", fmt.Errorf("sbom: syft exited %d: %s", code, extprog.LastLine(out))
 	}
@@ -122,9 +125,6 @@ func (x *bundleExtras) runSyft(_ string) ([]byte, string, error) {
 // sign runs Cosign over <folder>/manifest.json, then writes <folder>.trusted-root.json. On any failure it removes what
 // it made, and the caller removes the folder.
 func (x *bundleExtras) sign(folder string) (string, error) {
-	if err := os.MkdirAll(filepath.Join(x.home, "cosign-home"), 0o700); err != nil {
-		return "", err
-	}
 	sig := folder + ".sigstore.json"
 	root := folder + ".trusted-root.json"
 	for _, f := range []string{sig, root} {
@@ -133,13 +133,17 @@ func (x *bundleExtras) sign(folder string) (string, error) {
 		}
 	}
 	out, code, err := extprog.Run(x.cosign, extprog.CosignArgs(x.signKey, sig, filepath.Join(folder, "manifest.json")), x.cosignEnv())
-	x.record("ran cosign (no transparency log)")
 	if err != nil {
 		return "", fmt.Errorf("sign: cosign could not be run: %v", err)
 	}
+	x.record("ran cosign (no transparency log)")
 	if code != 0 {
 		os.Remove(sig)
-		return "", fmt.Errorf("sign: cosign exited %d: %s", code, extprog.LastLine(out))
+		msg := fmt.Sprintf("sign: cosign exited %d: %s", code, extprog.LastLine(out))
+		if _, set := os.LookupEnv("COSIGN_PASSWORD"); !set && !strings.Contains(x.signKey, "://") {
+			msg += " (set COSIGN_PASSWORD if the key has a password; an empty value for none)"
+		}
+		return "", errors.New(msg)
 	}
 	key := ""
 	if i := strings.Index(x.signKey, "://"); i > 0 {
