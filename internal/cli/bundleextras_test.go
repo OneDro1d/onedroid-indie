@@ -132,7 +132,7 @@ func TestBundleSbomAndSignRunFakePrograms(t *testing.T) {
 		t.Errorf("the temporary SBOM folder %s is still there", filepath.Dir(tmpOut))
 	}
 	_ = base
-	if b, _ := os.ReadFile(cfg); string(b) != "check-for-app-update: false\nenrich: []\n" {
+	if b, _ := os.ReadFile(cfg); string(b) != "check-for-app-update: false\nenrich: []\ngolang:\n  use-packages-lib: false\n  search-remote-licenses: false\njava:\n  use-network: false\njavascript:\n  search-remote-licenses: false\npython:\n  search-remote-licenses: false\ncpp:\n  vcpkg-allow-git-clone: false\n" {
 		t.Errorf("syft.yaml %q", b)
 	}
 	if cwd, _ := os.Getwd(); strings.Join(filterPrefix(sy, "CWD:"), "") != cwd {

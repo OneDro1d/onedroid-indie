@@ -2067,9 +2067,14 @@ onedroid claims bundle <session> --seq N --out bundle --sbom ./dist/app.tar.gz -
 syft scan <target> -o spdx-json=<Indie home>/sbom-<random>/sbom.spdx.json -c <Indie home>/syft.yaml -q
 ```
 
-- `<Indie home>/syft.yaml` is written by Indie and holds only `check-for-app-update: false` and `enrich: []`. Syft
-  reads a `.syft.yaml` from the folder it is run in (a repository can commit one, and `enrich: [all]` there sends
-  package names to Maven Central, npm and others); `-c` replaces that search, so only Indie's file applies.
+- `<Indie home>/syft.yaml` is written by Indie and sets every switch of Syft's that can reach the network to false:
+  `check-for-app-update: false`, `enrich: []`, `golang.use-packages-lib: false`, `golang.search-remote-licenses:
+  false`, `java.use-network: false`, `javascript.search-remote-licenses: false`, `python.search-remote-licenses:
+  false` and `cpp.vcpkg-allow-git-clone: false`. A switch left unset is Syft's own choice: with `go` on `PATH`,
+  `golang.use-packages-lib` runs the go tooling, which asks `proxy.golang.org` about a Go repository's modules (seen
+  with Syft 1.58.0 under a cut network, with the first B13 file, which set only the first two). Syft reads a `.syft.yaml` from the folder it is
+  run in (a repository can commit one, and `enrich: [all]` there sends package names to Maven Central, npm and
+  others); `-c` replaces that search, so only Indie's file applies.
 - The environment Indie gives Syft is yours without any `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable (Syft never sees
   `COSIGN_PASSWORD`), plus `SYFT_CHECK_FOR_APP_UPDATE=false`; without that, Syft asks `toolbox-data.anchore.io` for
   its newest version at every run.
@@ -2145,7 +2150,7 @@ repository holding a `.syft.yaml` with `enrich: [all]` (below).
   Cosign makes, and the line says `key held by <scheme>`.
 - Keyless signing (an identity from Sigstore's Fulcio) and a Rekor entry are not part of this claim.
 
-Source: `internal/extprog/extprog.go:31` (`SyftArgs`), `:36` (`CosignArgs`), `:43` (`SyftEnv`), `:52` (`CosignEnv`, the only
+Source: `internal/extprog/extprog.go:46` (`SyftArgs`), `:51` (`CosignArgs`), `:58` (`SyftEnv`), `:67` (`CosignEnv`, the only
 place that starts either program), `internal/cli/bundleextras.go:34` (`preflight`: program found, Cosign version read),
 `:81` (`runSyft`), `:127` (`sign`), `:201` (`footerWithBundle`), `:225` (`printPrograms`), `internal/egress/programs.go`
 (the run log, `programs.jsonl`, apart from `egress.jsonl`: a run is not a connection).
@@ -2160,12 +2165,19 @@ fake programs are shell scripts, so the tests are skipped on Windows. The real p
 `scripts/egress-test.sh` (skipped, not failed, when `syft`, `cosign` or `ssh-keygen` is not on `PATH`). Not shown by a
 test yet: a changed `sbom.spdx.json` failing `check.py` (shown by hand, below).
 
-Shown (21 Dec 2026): `sh scripts/egress-test.sh <onedroid>` with Syft v1.58.0 and Cosign v2.6.6 on `PATH`, then with
-Cosign v3.1.7, each in a network namespace with no DNS and no route, ran from a repository whose `.syft.yaml` asks for
-`enrich: [all]` and `check-for-app-update: true`:
+Shown (21 Dec 2026): `sh scripts/egress-test.sh <onedroid>` with Syft v1.58.0, Go and Cosign v2.6.6 on `PATH`, then
+with Cosign v3.1.7, each in a network namespace with no DNS and no route, ran from a Go repository whose `.syft.yaml`
+asks for `enrich: [all]` and `check-for-app-update: true`. A listener on 127.0.0.1, with `HTTPS_PROXY` and
+`HTTP_PROXY` pointing at it, logs every connection attempt (a cut network makes an attempt fail silently, and Syft still
+exits 0); Syft run by hand with the repository's own file is the control that shows the listener sees them. It sees
+only programs that honour the proxy variables (Go's `net/http` and the `go` command do). With the first B13 file the
+same script failed `bundle: syft and cosign tried no connection (1)` with `CONNECT proxy.golang.org:443`; with
+today's:
 
 ```
 PASS  claims bundle --sbom --sign-key (syft, cosign) exit 0
+PASS  bundle: syft and cosign tried no connection (0) exit 0
+PASS  control: syft by hand with the target's .syft.yaml tries 4 connection(s) exit 0
 PASS  bundle line: SBOM by Syft          exit 0
 PASS  bundle line: signed, no transparency log exit 0
 PASS  cosign verify-blob (offline, the line Indie prints) exit 0
@@ -2175,7 +2187,7 @@ PASS  egress: ran syft (no network features) exit 0
 PASS  egress: ran cosign (no transparency log) exit 0
 PASS  egress before post                 exit 0
 PASS  egress: no kit connections yet     exit 0
-67 passed, 0 failed
+69 passed, 0 failed
 ```
 
 Tested so far by hand only, with the network cut (21 Dec 2026): the flags' behaviour on Cosign v2.2.4, v2.6.6 and
@@ -2695,7 +2707,7 @@ command in a network namespace with no DNS and no route:
 PASS  post (GitHub is cut: must fail)    exit 1
 PASS  egress log: only GitHub (1 line(s)) exit 0
 PASS  connect (the plane is cut: must fail) exit 1
-67 passed, 0 failed
+69 passed, 0 failed
 ```
 
 The agent's connections are the hosts its tool calls named, as the hooks recorded them: the host of every URL in a

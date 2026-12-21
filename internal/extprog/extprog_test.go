@@ -44,6 +44,27 @@ func TestEnvs(t *testing.T) {
 	}
 }
 
+// Every Syft switch that can reach the network is written as false (Syft 1.58.0's `syft config` lists them). An unset
+// switch is Syft's own default: with `go` on PATH, golang.use-packages-lib asked proxy.golang.org.
+func TestSyftConfigTurnsEveryNetworkSwitchOff(t *testing.T) {
+	for _, want := range []string{
+		"check-for-app-update: false\n",
+		"enrich: []\n",
+		"golang:\n  use-packages-lib: false\n  search-remote-licenses: false\n",
+		"java:\n  use-network: false\n",
+		"javascript:\n  search-remote-licenses: false\n",
+		"python:\n  search-remote-licenses: false\n",
+		"cpp:\n  vcpkg-allow-git-clone: false\n",
+	} {
+		if !strings.Contains(SyftConfig, want) {
+			t.Errorf("SyftConfig lacks %q:\n%s", want, SyftConfig)
+		}
+	}
+	if strings.Contains(SyftConfig, "true") {
+		t.Errorf("SyftConfig turns something on:\n%s", SyftConfig)
+	}
+}
+
 func TestOnlySyftAndCosign(t *testing.T) {
 	if _, err := Find("git"); err == nil {
 		t.Error("only syft and cosign may be found")
