@@ -279,6 +279,9 @@ func literalDir(base, p string) (string, bool) {
 	if p == "" || p == "-" || strings.ContainsAny(p, "$`~*?[{(\\\n") || strings.HasPrefix(p, "-") {
 		return "", false
 	}
+	if b, ok := bashAbsOnWindows(p); ok { // /c/x is C:\x to Git Bash, as submittedFile reads it (claimsubmit.go)
+		return filepath.Clean(b), true
+	}
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p), true
 	}

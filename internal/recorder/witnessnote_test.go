@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -54,10 +55,10 @@ func TestPreToolUseNotesTheKindOfATurn(t *testing.T) {
 	}
 	// the folder is private and the note is mode 0600
 	d := filepath.Join(s.Dir, "witness-on", sess)
-	if fi, err := os.Stat(d); err != nil || fi.Mode().Perm() != 0o700 {
+	if fi, err := os.Stat(d); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700 { // no Unix modes on Windows
 		t.Fatalf("folder: %v %v", fi, err)
 	}
-	if fi, err := os.Stat(filepath.Join(d, "toolu_rel")); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(filepath.Join(d, "toolu_rel")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("note mode: %v %v", fi, err)
 	}
 	preCall(t, s, "Bash", "toolu_pr", cwd, cmd("gh pr create --title x"))
@@ -103,9 +104,10 @@ func TestPushToTheDefaultBranchIsReadFromTheCallsFolder(t *testing.T) {
 	preCall(t, s, "Bash", "toolu_e", t.TempDir(), map[string]any{"command": "git push"}) // no repository
 	// the folder comes from the command: cd X && ..., git -C X
 	elsewhere := t.TempDir()
-	preCall(t, s, "Bash", "toolu_f", elsewhere, map[string]any{"command": "cd " + onMain + " && git push"})
-	preCall(t, s, "Bash", "toolu_g", elsewhere, map[string]any{"command": "git -C " + onMain + " push origin main"})
-	preCall(t, s, "Bash", "toolu_h", onMain, map[string]any{"command": "cd " + onFeature + " && git push"})
+	// a folder reaches Bash with forward slashes (C:/x on Windows): a backslash is Bash's escape, never read as a folder
+	preCall(t, s, "Bash", "toolu_f", elsewhere, map[string]any{"command": "cd " + filepath.ToSlash(onMain) + " && git push"})
+	preCall(t, s, "Bash", "toolu_g", elsewhere, map[string]any{"command": "git -C " + filepath.ToSlash(onMain) + " push origin main"})
+	preCall(t, s, "Bash", "toolu_h", onMain, map[string]any{"command": "cd " + filepath.ToSlash(onFeature) + " && git push"})
 	want := map[string]bool{"toolu_a": true, "toolu_b": false, "toolu_c": false, "toolu_d": true, "toolu_e": false,
 		"toolu_f": true, "toolu_g": true, "toolu_h": false}
 	for id, w := range want {
@@ -130,7 +132,7 @@ func TestWitnessOnListOfTheHomeChangesWhatIsNoted(t *testing.T) {
 		len(got.RemoveCommands) != 1 || len(got.AddExcluded) != 1 {
 		t.Fatalf("round trip: %+v", got)
 	}
-	if fi, err := os.Stat(filepath.Join(s.Dir, "witness-on.json")); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(filepath.Join(s.Dir, "witness-on.json")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("list file: %v %v", fi, err)
 	}
 	preCall(t, s, "Bash", "toolu_m", cwd, map[string]any{"command": "make deploy ENV=prod"})
@@ -155,11 +157,12 @@ func TestWitnessOnListOfTheHomeChangesWhatIsNoted(t *testing.T) {
 
 func TestWitnessConfigNamesTheClaimsFileAndTheHome(t *testing.T) {
 	s := store(t)
-	c := WitnessConfig(s, "onedroid claims submit onedroid-claims-1.jsonl", "/w")
-	if c.ClaimsFile != "/w/onedroid-claims-1.jsonl" || c.Home != s.Dir {
+	w := t.TempDir()
+	c := WitnessConfig(s, "onedroid claims submit onedroid-claims-1.jsonl", w)
+	if c.ClaimsFile != filepath.Join(w, "onedroid-claims-1.jsonl") || c.Home != s.Dir {
 		t.Fatalf("config: %+v", c)
 	}
-	if c := WitnessConfig(s, "ls", "/w"); c.ClaimsFile != "" || c.Home != s.Dir {
+	if c := WitnessConfig(s, "ls", w); c.ClaimsFile != "" || c.Home != s.Dir {
 		t.Fatalf("config: %+v", c)
 	}
 }

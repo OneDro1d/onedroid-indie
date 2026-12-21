@@ -202,6 +202,9 @@ func TestCommandDirs(t *testing.T) {
 		{"empty cwd, absolute cd", `cd /r && git push`, "", []string{"/r"}},
 		{"empty cwd, relative cd cannot be read", `cd s && git push`, "", []string{""}},
 	}
+	if goos == "windows" {
+		t.Skip("these are Unix folders; Windows reads /r as R:\\ (TestCommandDirsReadsGitBashFoldersOnWindows)")
+	}
 	for _, c := range cases {
 		got := CommandDirs(c.cmd, c.cwd)
 		if strings.Join(got, "|") != strings.Join(c.want, "|") {
