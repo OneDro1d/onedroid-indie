@@ -74,7 +74,7 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 		t.Fatalf("scanned only %d files from %s: the walk is wrong", files, root)
 	}
 	for _, f := range found {
-		t.Errorf("a way out outside internal/post and internal/plane: %s", f)
+		t.Errorf("a way out outside internal/post, internal/plane and internal/claimcheck: %s", f)
 	}
 }
 
@@ -87,6 +87,11 @@ var (
 		"crypto/tls": {"Dial": true, "DialWithDialer": true, "Dialer": true},
 		"net/http":   {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
 		"os":         {"StartProcess": true},
+		// the rest of the standard library's ways out (talos, #216 follow-up); go.mod has no third-party module
+		"net/rpc":           {"Dial": true, "DialHTTP": true, "DialHTTPPath": true},
+		"net/smtp":          {"Dial": true, "SendMail": true},
+		"net/http/httputil": {"NewSingleHostReverseProxy": true, "ReverseProxy": true},
+		"syscall":           {"Connect": true, "Socket": true, "ForkExec": true, "StartProcess": true, "Exec": true},
 	}
 	lookupPrefix = map[string]string{"net": "Lookup"}
 	tools = map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
