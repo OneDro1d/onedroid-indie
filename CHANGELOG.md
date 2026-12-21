@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Azure template deploys and `az webapp up` are deploy turns.** `az deployment group|sub|mg|tenant create` and
+  `az webapp up` now count (B12); `az deployment … what-if`, `list` and `show` do not.
 - **`az … deploy` counts only a deploy subcommand.** A word after `…` in a witness-on command rule (without `=`) now
   has to be one of the command's subcommands, before its options: `az webapp deploy` is a deploy turn, `az storage blob
   upload --name deploy` is not.

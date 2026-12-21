@@ -52,6 +52,8 @@ var builtinRules = []cmdRule{
 	parseRule("buildctl ... push=true", KindDeploy),
 	parseRule("doctl apps create-deployment", KindDeploy),
 	parseRule("az ... deploy", KindDeploy),
+	parseRule("az deployment ... create", KindDeploy), // ARM/Bicep template deploys: group, sub, mg, tenant
+	parseRule("az webapp up", KindDeploy),
 }
 
 // BashKind says what a Bash command made, and the prefix of it that says so (for the turn-end line). Every simple
