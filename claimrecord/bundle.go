@@ -106,7 +106,8 @@ type Input struct {
 	Record         Record
 	Files          []FileCopy
 	Outputs        []Output
-	Commit         string // HEAD of the developer's folder, "" when not a git work tree
+	Extra          map[string][]byte // more content files (B13: sbom.spdx.json), listed in the manifest with their sha256
+	Commit         string            // HEAD of the developer's folder, "" when not a git work tree
 	Now            time.Time
 }
 
@@ -323,6 +324,12 @@ func Build(in Input) (Result, error) {
 	res.Notes = append(res.Notes, ws.notes...)
 	files := map[string][]byte{"audit.jsonl": in.Block}
 	for k, v := range ws.files {
+		files[k] = v
+	}
+	for k, v := range in.Extra {
+		if _, dup := files[k]; dup || Structural[k] {
+			return res, fmt.Errorf("the extra file %s is the name of a file the bundle already has", k)
+		}
 		files[k] = v
 	}
 	var witnessEntries []map[string]any

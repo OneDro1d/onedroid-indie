@@ -2064,17 +2064,17 @@ onedroid claims bundle <session> --seq N --out bundle --sbom ./dist/app.tar.gz -
 **The SBOM.** With `--sbom <target>` (a folder, or an archive Syft can read), Indie runs, with no shell:
 
 ```
-syft scan <target> -o spdx-json=<bundle>/sbom.spdx.json -c <Indie home>/syft.yaml -q
+syft scan <target> -o spdx-json=<Indie home>/sbom-<random>/sbom.spdx.json -c <Indie home>/syft.yaml -q
 ```
 
 - `<Indie home>/syft.yaml` is written by Indie and holds only `check-for-app-update: false` and `enrich: []`. Syft
   reads a `.syft.yaml` from the folder it is run in (a repository can commit one, and `enrich: [all]` there sends
   package names to Maven Central, npm and others); `-c` replaces that search, so only Indie's file applies.
-- The environment Indie gives Syft is yours without any `SYFT_*` variable (Syft takes its settings from these too),
-  plus `SYFT_CHECK_FOR_APP_UPDATE=false`. Without it Syft asks `toolbox-data.anchore.io` for its newest version at
-  every run.
-- `sbom.spdx.json` is a content file of the bundle: the manifest names it with its sha256, so `check.py` fails if it
-  is changed afterwards, as for any file (B6).
+- The environment Indie gives Syft is yours without any `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable (Syft never sees
+  `COSIGN_PASSWORD`), plus `SYFT_CHECK_FOR_APP_UPDATE=false`; without that, Syft asks `toolbox-data.anchore.io` for
+  its newest version at every run.
+- `sbom.spdx.json` is copied from that temporary folder (then removed) into the bundle as a content file: the manifest
+  names it with its sha256, so `check.py` fails if it is changed afterwards, as for any file (B6).
 
 **The signature.** With `--sign-key <path>` (a Cosign private key; its password, if any, is read by Cosign from your
 `COSIGN_PASSWORD`, which Indie passes on and never reads, prints or records), after the bundle is written, Indie runs:
@@ -2090,17 +2090,22 @@ cosign sign-blob --key <path> --new-bundle-format=true --use-signing-config=fals
   Sigstore bundle by default.
 - Beside it Indie writes `<bundle>.trusted-root.json`, holding only
   `{"mediaType":"application/vnd.dev.sigstore.trustedroot+json;version=0.1"}`: a trusted root that trusts no
-  authority, no log and no timestamp service. Cosign 2.6 will not check a Sigstore bundle without a trusted root and
-  otherwise fetches Sigstore's from the network; the key itself is named on the command line, so nothing else needs
-  trusting.
+  authority, no log and no timestamp service. Cosign 2.6 will not check a Sigstore bundle without a trusted root: it
+  refuses (`trusted root is required when using new bundle format`), as observed with the network cut; the key itself
+  is named on the command line, so nothing else needs trusting.
 - `--use-signing-config=false --tlog-upload=false`: nothing is sent anywhere. Without them, Cosign 3 fetches a signing
   configuration and a trusted root from Sigstore's public TUF repository and writes the signature's hash to the public
   Rekor log. A public Rekor entry is only made with keyless signing and your consent, which this claim does not cover.
-- The environment Indie gives Cosign is yours without any `COSIGN_*` or `SIGSTORE_*` variable, except
-  `COSIGN_PASSWORD`.
-- Cosign must be v2.6.6 or newer (the first tested version that accepts both flags; Indie reads `cosign version`).
-  Cosign 3 marks both flags deprecated: if a version refuses them, nothing is signed and the line says why; Indie
-  never falls back to Cosign's defaults.
+- The environment Indie gives Cosign is yours without any `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable, except
+  `COSIGN_PASSWORD`. `HOME` stays yours: a KMS key's client finds its credentials there (`~/.aws`, `~/.config/gcloud`,
+  `~/.azure`, `~/.vault-token`), and with these flags `cosign version` and `cosign sign-blob` write nothing under it
+  (checked with v2.6.6 and v3.1.7, network cut, an empty `HOME`). A reader's `cosign verify-blob` stores Sigstore's
+  built-in root in `~/.sigstore`; Indie never runs it.
+- Cosign must be v2.6.6 or newer (the first tested version that accepts both flags; Indie reads `cosign version` and
+  compares the numbers, so v2.10.0 is newer than v2.6.6, and a pre-release of v2.6.6 is older). A version that does
+  not start with three numbers, such as `(devel)` from a `go install`, is refused. Cosign 3 marks both flags
+  deprecated: if a version refuses them, nothing is signed and the line says why; Indie never falls back to Cosign's
+  defaults.
 
 Anyone can check the signature with no network, with Cosign 2.6.6 or 3 whichever version signed it:
 
@@ -2118,8 +2123,12 @@ with `openssl pkey -pubin -in cosign.pub -outform DER -out pub.der`, then `opens
 base64-encoded. Asked
 for and not possible, the command exits 1 and writes nothing:
 - `sbom: syft not found on PATH`, `sign: cosign not found on PATH`;
-- `sign: cosign <version> is older than v2.6.6; nothing signed`;
-- `sbom: syft exited <code>: <its last line>`, `sign: cosign exited <code>: <its last line>`.
+- `sign: cosign <version> is older than v2.6.6; nothing signed`, `sign: cosign version <version> cannot be compared
+  with v2.6.6; nothing signed`;
+- `sbom: syft exited <code>: <its last line>`, `sign: cosign exited <code>: <its last line>`; when `COSIGN_PASSWORD`
+  is not set and the key is a file, the Cosign line ends `(set COSIGN_PASSWORD if the key has a password; an empty
+  value for none)` (a Cosign that cannot ask for the password ends with `reading key: inappropriate ioctl for device`);
+- `sign: <bundle>.sigstore.json holds no verificationMaterial.publicKey.hint` (a Cosign that wrote its older format).
 
 The B12 footer (`onedroid claims footer`) gains the same two lines when the turn's bundle has them, with the verify
 command above.
@@ -2136,13 +2145,27 @@ repository holding a `.syft.yaml` with `enrich: [all]`, with the network cut.
   Cosign makes, and the line says `key held by <scheme>`.
 - Keyless signing (an identity from Sigstore's Fulcio) and a Rekor entry are not part of this claim.
 
-Tests (to be written first): the argv and environment of each run are asserted with fake `syft` and `cosign` programs
-on `PATH` that record what they were given; a version below v2.6.6, a missing program and a non-zero exit each give
-their line and no bundle; a changed `sbom.spdx.json` fails `check.py`; the network-cut rows run the real programs.
+Source: `internal/extprog/extprog.go:31` (`SyftArgs`), `:36` (`CosignArgs`), `:43` (`SyftEnv`), `:52` (`CosignEnv`, the only
+place that starts either program), `internal/cli/bundleextras.go:34` (`preflight`: program found, Cosign version read),
+`:81` (`runSyft`), `:127` (`sign`), `:201` (`footerWithBundle`), `:225` (`printPrograms`), `internal/egress/programs.go`
+(the run log, `programs.jsonl`, apart from `egress.jsonl`: a run is not a connection).
+Tests: `internal/cli/bundleextras_test.go` (`TestBundleSbomAndSignRunFakePrograms` `:91`: the argv, environment and working
+directory the fake `syft` and `cosign` recorded, Syft's config file, the manifest's sha256 of the SBOM, the two files beside the
+folder, the lines, the footer and the egress rows; `TestBundleSbomOrSignAskedForAndNotPossibleWritesNothing` `:287`: each
+refusal line, exit 1, no folder; `TestBundleWithoutTheFlagsRunsNoProgram` `:337`;
+`TestBundleSignatureWithoutKeyHintIsRefused` `:383`; `TestBundleCosignKeepsTheUsersHome` `:399`;
+`TestBundleCosignVersionRefusals` `:420`; `TestBundleCosignFailureNamesThePassword` `:437`),
+`internal/extprog/extprog_test.go`. The
+fake programs are shell scripts, so the tests are skipped on Windows. Not shown by a test yet: a changed
+`sbom.spdx.json` failing `check.py`, and the real programs, which only the network-cut rows of `scripts/egress-test.sh`
+run (not yet written).
 Tested so far by hand only, with the network cut (21 Dec 2026): the flags' behaviour on Cosign v2.2.4, v2.6.6 and
 v3.1.7 and Syft v1.58.0; a bundle signed with the line above by v2.6.6 and by v3.1.7 checked by both versions with the
 verify line above (each `Verified OK`, each failing once `manifest.json` changed); the hint equal to the base64
-SHA-256 of the DER public key for both.
+SHA-256 of the DER public key for both. Through Indie, by the gatekeeper's own test (21 Dec 2026, Syft v1.58.0,
+Cosign v2.6.6 and v3.1.7, network cut): both lines and a `check.py` pass; a `.syft.yaml` that excludes everything,
+in the working folder, in `$HOME` or under `$XDG_CONFIG_HOME`, changes nothing; another key's `cosign.pub` fails to
+verify on both versions; a changed `sbom.spdx.json` fails `check.py` (`K2`).
 
 ## 3. Token burn and cost
 
@@ -3220,7 +3243,7 @@ Each is stated by the product or its docs, not found by this page.
 | B8 basic pack and signed pass list | not yet shown | needs real Claude Code sessions and tokens; unit tests only |
 | C6 PR comment | not yet shown | needs a GitHub repository |
 | P4 Enterprise connect | not yet shown | needs a plane |
-| B13 SBOM and signature | not yet shown | specified first; code follows in its own pull request |
+| B13 SBOM and signature | not yet shown | code tested with stand-in programs; shown after a run of real Syft and Cosign with the network cut |
 | UI3 | tests only | no command shows it; the test does |
 | P3 `--purge` | not run | only `uninstall --claude` was run |
 | Claude Code actually calling the hooks | not shown | needs a live session; covered indirectly by A0 and D4 |

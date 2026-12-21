@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid claims bundle --sbom <folder|archive>` adds an SBOM made by Syft, and `--sign-key <cosign key>` signs the
+  bundle with Cosign, both with your own installed programs and nothing sent anywhere.** Syft runs with Indie's own
+  config (no update check, no enrichment) and without any `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable; the SBOM is a
+  content file of the bundle, so `check.py` sees a change. Cosign (v2.6.6 or newer) signs `manifest.json` with no
+  transparency log into `<bundle>.sigstore.json`, a Sigstore bundle, beside an empty `<bundle>.trusted-root.json`, so
+  `cosign verify-blob --key cosign.pub --bundle … --insecure-ignore-tlog=true --trusted-root …` checks it offline with
+  Cosign 2.6.6 or 3. The bundle line and `onedroid claims footer` name both, with the key's hint (PRODUCT.md B13).
 - **Azure template deploys and `az webapp up` are deploy turns.** `az deployment group|sub|mg|tenant create` and
   `az webapp up` now count (B12); `az deployment … what-if`, `list` and `show` do not, and neither does a preview
   (`create --what-if` or `-w`, `webapp up --dryrun`).
