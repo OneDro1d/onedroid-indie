@@ -43,6 +43,30 @@ func TestHostsInBareArguments(t *testing.T) {
 		{"a shell variable names no host", "curl \"$HOST/path\"", nil},
 		{"user and password in a URL are not the host", "curl https://user:pw@secret.example.org/", []string{"secret.example.org"}},
 		{"other commands name no bare host", "cat notes.md", nil},
+		// talos's review of #212: each wrapper has its own value-taking flags (F1)
+		{"sudo -n takes no value", "sudo -n curl a.example.org", []string{"a.example.org"}},
+		{"sudo -i takes no value", "sudo -i curl a.example.org", []string{"a.example.org"}},
+		{"sudo -u takes one", "sudo -u root curl a.example.org", []string{"a.example.org"}},
+		{"time -p takes no value", "time -p curl a.example.org", []string{"a.example.org"}},
+		{"env -i takes no value", "env -i curl a.example.org", []string{"a.example.org"}},
+		{"watch -d takes no value", "watch -d curl a.example.org", []string{"a.example.org"}},
+		// IPv6 in a URL, an IPv6 block, an nmap list (F2, F4a)
+		{"ipv6 loopback in a URL", "curl http://[::1]:8080/x", []string{"::1"}},
+		{"ipv6 address in a URL", "curl http://[2001:db8::1]/x", []string{"2001:db8::1"}},
+		{"ipv6 block kept whole", "nmap 2001:db8::/32", []string{"2001:db8::/32"}},
+		{"nmap address list kept as written", "nmap 10.0.0.1,2,3", []string{"10.0.0.1,2,3"}},
+		// commands inside a shell's -c string and after shell keywords
+		{"bash -c", "bash -c 'curl a.example.org'", []string{"a.example.org"}},
+		{"sh -c after sudo", "sudo sh -c \"wget b.example.org\"", []string{"b.example.org"}},
+		{"bash -o value before -c", "bash -o pipefail -c 'curl e.example.org'", []string{"e.example.org"}},
+		{"a script file is not a -c string", "bash deploy.sh f.example.org", nil},
+		{"after then", "if true; then curl c.example.org; fi", []string{"c.example.org"}},
+		{"after do", "for h in x; do ssh d.example.org; done", []string{"d.example.org"}},
+		// options that name a host in a field of their value
+		{"ssh -o ProxyJump", "ssh -o ProxyJump=jump.example.com host.example.net", []string{"jump.example.com", "host.example.net"}},
+		{"ssh -L forward target", "ssh -L 8080:db.internal:5432 bastion.example.com", []string{"db.internal", "bastion.example.com"}},
+		{"curl --resolve names the host and the address", "curl --resolve api.example.org:443:203.0.113.5 https://api.example.org", []string{"api.example.org", "203.0.113.5"}},
+		{"curl --connect-to names both hosts", "curl --connect-to a.example.org:443:b.example.org:8443 https://a.example.org", []string{"a.example.org", "b.example.org"}},
 		{"duplicates once, lower-cased, no trailing dot", "curl API.Example.org. ; curl https://api.example.org", []string{"api.example.org"}},
 	}
 	for _, c := range cases {
