@@ -378,6 +378,15 @@ def grader_body(kind):
         REPORT_BLOCK])  # 10
 
 
+REGISTRY_RULE = (
+    "- An artefact held by an independent public registry that checks it against the chain or a signature (a block "
+    "explorer's or\n  Sourcify's verified contract source or ABI, a package registry's signed release) counts as \"artefact\" "
+    "when the publisher's\n  own surface links to it or names its address, and you opened it with a GET and it holds the "
+    "claimed content: cite its URL and\n  HTTP status. The same artefact you could not open, or one the publisher does not "
+    "link or name, is \"restated\", and the note\n  says \"artefact named on <host>, not opened\". Two graders reading the "
+    "same sources must reach the same grade under this rule.")
+
+
 def holdout_body():
     pre = paragraphs("prompts/preamble.md")
     return "\n\n".join([HOLDOUT_PROMISE, HOLDOUT_ROLE, pre[2], HOLDOUT_TASK_BLOCK, HOLDOUT_TOOLS_BLOCK,
@@ -640,6 +649,17 @@ class Agents(unittest.TestCase):
                     self.assertIn(rules[n], text)
                 self.assertNotIn(rules[2], text)  # the INPUT paragraph is rewritten
         self.assertTrue(paragraphs("prompts/disprove.md")[3].startswith("WHAT COUNTS AS A CONTRADICTION"))
+
+    def test_an_artefact_in_an_independent_registry_is_graded_one_way(self):
+        """D12 (Michal 21 Dec, "fix all properly"); trilix-onedroid-business aae1b961 (tools/claims-audit/prompts/prove.md): the
+        3adao pair flipped because one prover counted Sourcify's verified source as an artefact and the other did not. The rule
+        is in the GRADING paragraph of both prove prompts, so the prover and the holdout (built from it) grade it one way."""
+        rule = REGISTRY_RULE
+        self.assertIn(rule, paragraphs("prompts/prove.md")[3])
+        self.assertIn(rule, read_bytes("toolkit/prompts/prove.md").decode("utf-8"))
+        for name in ("prover", "holdout"):
+            with self.subTest(name=name):
+                self.assertIn(rule, split_agent(name)[1])
 
     def test_3_18_the_holdout_grades_by_both_passes_paragraphs(self):
         _lines, text = split_agent("holdout")
