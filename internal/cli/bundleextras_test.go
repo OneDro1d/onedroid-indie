@@ -145,7 +145,7 @@ func TestBundleSbomAndSignRunFakePrograms(t *testing.T) {
 		}
 	}
 	if !hasLine(syEnv, "SYFT_CHECK_FOR_APP_UPDATE=false") || !hasLine(syEnv, "HOME=/the/users/home") {
-		t.Errorf("syft env lacks SYFT_CHECK_FOR_APP_UPDATE=false or the user's HOME: %v", syEnv)
+		t.Errorf("syft env lacks SYFT_CHECK_FOR_APP_UPDATE=false or the user's HOME: %v", relevantEnv(syEnv))
 	}
 
 	// cosign: version, then sign-blob
@@ -169,7 +169,7 @@ func TestBundleSbomAndSignRunFakePrograms(t *testing.T) {
 		}
 	}
 	if !hasLine(coEnv, "COSIGN_PASSWORD=pw-from-the-user") || !hasLine(coEnv, "HOME=/the/users/home") {
-		t.Errorf("cosign env lacks COSIGN_PASSWORD or the user's HOME: %v", coEnv)
+		t.Errorf("cosign env lacks COSIGN_PASSWORD or the user's HOME: %v", relevantEnv(coEnv))
 	}
 	if got := strings.Join(filterPrefix(co, "CWD:"), ""); got != strings.Join(filterPrefix(sy, "CWD:"), "") {
 		t.Errorf("cosign cwd %s", got)
