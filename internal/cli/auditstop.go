@@ -65,11 +65,15 @@ func stopAudit(s recorder.Store, payload []byte, recorderAnswer []byte, since, n
 	cfg := recorder.LoadConfig(s)
 	// the claim witness (remotecheck.go, block rows) and GitHub (ghcheck.go, reply push lines): each only when turned on
 	a := carryOpen(remoteAudit(s, cfg, h.SessionID, stopSeq, dir, githubAudit(s, cfg, dir, v, auditTurn(s, h.SessionID, stopSeq, dir, v))), st.Open)
-	if len(a.Lines) == 0 {
+	wline := witnessTurnLine(s, cfg, h.SessionID, a) // B12: what became of the witness check of a release, pull request, deploy or document
+	if len(a.Lines) == 0 && wline == "" {
 		return nil
 	}
 	a = scrubAudit(s, a)
-	saveAudit(s, a, now)
+	wline = scrubber(s)(wline)
+	if len(a.Lines) > 0 {
+		saveAudit(s, a, now)
+	}
 	link := sessionLink(s, h.SessionID)
 
 	var unsaved error
@@ -83,7 +87,7 @@ func stopAudit(s recorder.Store, payload []byte, recorderAnswer []byte, since, n
 		}
 		st.Rounds--
 	}
-	msg := a.render(link)
+	msg := withWitnessLine(a.render(link), wline)
 	switch {
 	case unsaved != nil:
 		msg += fmt.Sprintf("\n(not sent back to fix these: could not save the send-back count: %v)", unsaved)

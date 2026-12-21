@@ -73,7 +73,7 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 		tw.Flush()
 	}
 	if on {
-		fmt.Fprintf(stdout, "Also, because you turned it on (onedroid claims remote %s), the kit calls the OneDroid claim witness at %s at the end of a turn that has a claims block, with each claim and the evidence it cites. Turn it off: onedroid claims remote off\n", mode, witnessURL)
+		fmt.Fprintf(stdout, "Also, because you turned it on (onedroid claims remote %s), the kit calls the OneDroid claim witness at %s at the end of %s, with each claim and the evidence it cites. Turn it off: onedroid claims remote off\n", mode, witnessURL, witnessedTurnsText(mode))
 	}
 	if githubCheckOn(cfg) {
 		fmt.Fprintln(stdout, "Also, because you turned it on (onedroid claims github on), the kit asks GitHub at the end of a turn where the agent says it pushed: owner/repo, the branch and the commit, with your own gh sign-in or token (logged above as \"stop github\"). Turn it off: onedroid claims github off")

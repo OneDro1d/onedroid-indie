@@ -136,10 +136,20 @@ func nameWords(s string) []string {
 // readOnlyDir is the folder of one session's harmless Bash notes: a real folder, never a symlink. With create, a
 // missing folder is made; without, a missing one is os.ErrNotExist.
 func readOnlyDir(s Store, session string, create bool) (string, error) {
+	return noteDir(s, "claims-readonly", session, create)
+}
+
+// noteDir is <home>/<top>/<session>: a real folder at each level, never a symlink (witnessnote.go uses it too).
+func noteDir(s Store, topName, session string, create bool) (string, error) {
 	if !ValidSessionID(session) {
 		return "", ErrBadSessionID
 	}
-	top := filepath.Join(s.Dir, "claims-readonly")
+	if create {
+		if err := os.MkdirAll(s.Dir, 0o700); err != nil { // the first call of a session may come before anything else is written
+			return "", err
+		}
+	}
+	top := filepath.Join(s.Dir, topName)
 	for _, d := range []string{top, filepath.Join(top, session)} {
 		fi, err := os.Lstat(d)
 		switch {

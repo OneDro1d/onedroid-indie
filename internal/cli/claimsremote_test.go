@@ -374,7 +374,7 @@ func TestRemoteShowAndFixNeedAKeyAndConsent(t *testing.T) {
 	// available and open weight AI models"): the route, the kinds of model, where the models and prices are listed
 	for _, want := range []string{"at https://evidence.onedroid.ai/mcp.", "with no AI model: 1 credit", "through OpenRouter",
 		"commercial, publicly available or open-weight models", "run by their makers or by hosting providers",
-		"1 credit plus the listed price of each model run", "https://evidence.onedroid.ai/api/witness/price.",
+		"1 credit plus the listed price of each model run", "sealed in a batch anchored on Base mainnet: at least 1 credit more", "https://evidence.onedroid.ai/api/witness/price.",
 		"private", "keeps no copy of the evidence", "--yes", "onedroid claims remote off"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("consent text lacks %q:\n%s", want, text)

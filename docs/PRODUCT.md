@@ -972,7 +972,7 @@ Session aaaaaaaa-1111-4111-8111-000000000001: 1 turn end(s) recorded.
 Source: `internal/claims/claims.go:117` (`Find`), `:402` (`Rows`); the kit "never fixes" a malformed row.
 Tests: `internal/claims` package, `internal/cli/claimscmd_test.go`.
 
-### B3. Claims are not asked for by default; without a block, `onedroid witness` exits 1 and says how to turn them on.
+### B3. `onedroid init --claude` turns the claims ask on; with the ask off, or a session that kept no block, `onedroid witness` exits 1 and says how to turn it on.
 
 ```sh
 onedroid claims ask
@@ -981,17 +981,20 @@ onedroid witness bbbbbbbb
 
 ```
 Claims ask: off. A block the agent writes is still kept; none is asked for. One session: onedroid claims ask on --session. Every session: onedroid claims ask on.
-onedroid witness: session bbbbbbbb-2222-4222-8222-000000000002 holds no kept claims block (onedroid claims). Claims are not asked for by default, ...
+onedroid witness: session bbbbbbbb-2222-4222-8222-000000000002 holds no kept claims block (onedroid claims). Claims are asked for only while the ask is on (`onedroid init --claude` turns it on; `onedroid claims ask off` turns it off), so an agent may end a session without one: ...
 ```
 
-The second command exits 1. With `onedroid claims ask on`, a turn that changed something and ended
-without a block is sent back once to add one. That send-back is a Claude Code Stop-hook behaviour:
-not shown here, covered by `internal/cli/claimsask_session_test.go` and `internal/cli/initclaims_test.go`.
+The outputs above are of a home where the ask was turned off (or that never ran `init --claude`). The second command
+exits 1. With the ask on, a turn that changed something and ended without a block is sent back once to add one. That
+send-back is a Claude Code Stop-hook behaviour: not shown here, covered by `internal/cli/claimsask_session_test.go`
+and `internal/cli/initclaims_test.go`.
 
-**Changing with B12 (specification, not yet shown).** The release that ships B12 asks for claims by default on every
-install: `onedroid init --claude` turns the ask on, and `init --claude --no-claims-ask` or `onedroid claims ask off` is
-the way to turn it off. A choice made before is kept: a home where `--no-claims-ask` or `claims ask off` was given stays
-off on a later plain init, and a home that never chose gets the new default. Until that release, the lines above hold.
+**On by default since B12.** `onedroid init --claude` turns the ask on for every session and prints `Claims ask: on, for
+every session. ...`. `init --claude --no-claims-ask` or `onedroid claims ask off` turns it off. A choice made before is
+kept: a home where `--no-claims-ask` or `claims ask off` was given stays off on a later plain init (`Claims ask: kept as
+you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:45`).
+Tests: `TestInitClaudeTurnsTheClaimsAskOnByDefault` and `TestInitNoClaimsAskAndClaimsAskOffStayOff`
+(`internal/cli/initclaimsdefault_test.go`).
 
 What "changed something" means (`internal/recorder/worktools.go`, `onedroid claims tools`):
 - `Edit`, `Write`, `MultiEdit` and `NotebookEdit` always count.
@@ -1144,7 +1147,7 @@ A claim about a test run, with a test log the witness can read, is checked by th
 with no AI model: 1 credit.
 Any other claim is sent with its evidence, through OpenRouter, to one or more AI models the witness has selected:
 commercial, publicly available or open-weight models, run by their makers or by hosting providers.
-It costs 1 credit plus the listed price of each model run.
+It costs 1 credit plus the listed price of each model run. Each record is also sealed in a batch anchored on Base mainnet: at least 1 credit more.
 The models in use and their prices are at https://evidence.onedroid.ai/api/witness/price.
 The records are private and the witness keeps no copy of the evidence.
 Turn it off at any time: onedroid claims remote off
@@ -1849,7 +1852,7 @@ unless you pass `--public`, and a file audit fetches no page.
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
    either, the run is refused (exit 2) and nothing is sent.
    The check is that standard input is a character device other than the null device (`isTerminal`,
-   `internal/cli/claimsremote.go:350`). It cannot tell a person from a script that answers through a pseudo-terminal.
+   `internal/cli/claimsremote.go:352`). It cannot tell a person from a script that answers through a pseudo-terminal.
    Input from `/dev/null` is not a terminal: no question is asked, and the run is refused with the "not a terminal"
    message (`onedroid claims remote show|fix` names `--yes`). The device is recognised by what it is, not by its name:
    as standard input it is named `/dev/stdin`, not `/dev/null`. Tests: `TestTheNullDeviceIsNotATerminal`,
@@ -1936,10 +1939,9 @@ Source: `githubAudit` (`internal/cli/ghcheck.go:76`), `ghAnswer` (`internal/cli/
 opened or merged, or that CI passed, are not checked against GitHub yet: they stay as before (a run elsewhere is
 unproven, not disproven).
 
-### B12. At the end of a turn that made a release, a pull request or a deploy, or wrote a document, the claim witness checks that turn's claims with a private record even when `claims remote` is off; without your key or consent the turn ends with the line `not witnessed: no key or consent`, never in silence. (not yet shown)
+### B12. At the end of a turn that made a release, a pull request or a deploy, or wrote a document, the claim witness checks that turn's claims with a private record even when `claims remote` is off; without your key or consent the turn ends with the line `not witnessed: no key or consent`, never in silence.
 
-**Not yet shown: this is the specification, written before the code.** A release, a pull request, a deploy or a
-document is output other people rely on. Such a turn's claims are checked by the claim witness (B9) whether or not you
+A release, a pull request, a deploy or a document is output other people rely on. Such a turn's claims are checked by the claim witness (B9) whether or not you
 switched the per-turn check on, and the output carries the claims and the witness's record, so its readers can check
 them too.
 
@@ -1977,26 +1979,54 @@ is kept only as a hash (`internal/recorder/hook.go`), so the decision is noted w
 is.
 
 **What happens at that turn's end.**
-1. The turn is asked for claims, as if `--claims-ask` were on, so there is something to witness. A claims block it
-   already submitted is used as it is.
-2. If a key is stored and your consent recorded, each row goes to the witness as in B9, with a private record. Nothing
-   is sent back to the agent unless you chose `fix`. The signed records are kept in `claims-remote/records/` as in B9.
-3. The turn-end lines say, under the claims: `witnessed (release: gh release create v0.7.0): 3 supported, 1 not
-   supported, 0 cannot witness; 14 credits`, the credits being the sum the witness reported for this turn's checks (a
-   cached answer costs 0, as in B9's summary line, `remoteSummary` in `internal/cli/remotecheck.go`), or why not:
+1. The turn is asked for claims, as if the claims ask were on, so there is something to witness (`witnessedTurnAtStop`,
+   `internal/recorder/witnessturn.go:62`, used by `claimsAtStop`). A claims block it already submitted or wrote is used
+   as it is. A call Claude Code refused before it ran (a deny rule, a "No" in the permission dialog, another hook's block;
+   Indie reads these from the transcript at the turn's end) does not make the turn count, and neither does a call of an
+   earlier prompt. The ask also tells the agent, once, to put the claims and the witness record into what it made.
+2. If a key is stored and your consent recorded, each row goes to the witness as in B9, with a private record, whatever
+   the mode (`show`, `fix` or the new `releases`; with `off` nothing is sent, as consent is cleared). Nothing is sent
+   back to the agent unless you chose `fix`. The signed records are kept in `claims-remote/records/` as in B9.
+3. The turn-end lines say, under the claims, and only for such a turn (any other turn shows none of them):
+
+```
+witnessed (release: gh release create v0.7.0): 2 supported, 1 not supported, 0 cannot witness; 33 credits
+```
+
+   the credits being the sum the witness reported for this turn's checks (a cached answer costs 0, `1 credit` in the
+   singular, as B9's summary line, `remoteSummary` in `internal/cli/remotecheck.go`); or one of these, instead:
    - `not witnessed: no key or consent (onedroid claims remote key; onedroid claims remote releases --yes)`
    - `not witnessed: no claims` (the agent submitted none after it was asked)
-   - `not witnessed: <the witness's error>` (a 401, 402 or 403, unreachable, or out of time)
-4. The agent is told, once, to put the claims and the witness record into what it made: the pull request's body or a
+   - `not witnessed: <the witness's error>` (a 401, 402 or 403, unreachable, or `out of time`)
+4. The ask tells the agent to put the claims and the witness record into what it made: the pull request's body or a
    comment, the release notes, or the document's footer. `onedroid claims footer [--session ID] [--turn N]` prints that
-   part in Markdown:
-   - each claim's text with Indie's mark and the witness's answer;
-   - each record's id;
-   - the command that verifies a record offline.
+   part in Markdown, from the turn end's saved audit (`--turn N` is the Nth turn end that had claims; the last by
+   default). It holds no path of your machine and no key:
+
+```
+## Claims and witness record
+
+Each mark is OneDroid Indie's own check of the claim against the session record; the witness line is the OneDroid claim witness's answer.
+
+- 🟢 **C-001** Reverse is defined
+  - witness: NOT SUPPORTED (judged-contradicted)
+  - record: `2d5e0f…` (the record's id, 64 hex characters)
+- 🟢 **C-003** the package is named reverse
+  - witness: SUPPORTED (judged-supports)
+  - record: `9b1c4a…`
+
+Verify a record offline: `witness-verify <record id>.json` (the witness's open verifier, run on the signed record file the person who ran the turn keeps).
+```
+
+**These lines came from the test harness, not a live session.** They are asserted by tests that replay the hook JSON
+into `onedroid hook claude` and use a fake witness on 127.0.0.1 (as B9's tests do); the two ids above are cut for
+reading. Nothing was run against the development or production witness for B12.
 
 **Consent and key stay yours.** A new mode, `onedroid claims remote releases --yes`, agrees to send only the claims of
-these turns. Its consent text names the kinds, what is sent and what it costs, as B9's does, and the time you agreed is
-recorded. A release never implies consent: being one of these turns is not agreeing to send anything. `show` and `fix` include these turns already. Without a key, or without a recorded consent, nothing is sent,
+these turns (`--url` and `--yes` as for `show`; without `--yes` it prints the text and records nothing). Its consent
+text names the kinds (a release, a pull request, a deploy, a document), what is sent and what it costs, as B9's does, and
+the time you agreed is recorded. A release never implies consent: being one of these turns is not agreeing to send
+anything. `show` and `fix` include these turns already. Without a key, or without a recorded consent, nothing is sent,
 and the turn says `not witnessed: no key or consent`. In the Exec app the person's witness key comes with their sign-up;
 until it does, every such turn there shows that line.
 
@@ -2005,9 +2035,20 @@ until it does, every such turn there shows that line.
   (`cat > notes.md`) is not recognised unless its prefix is added to `witness-on`.
 - A turn that is not recognised is not witnessed, and Indie's own check of its claims still runs as before.
 - Whether the footer was really put into the pull request, release or document is not checked yet.
+- A key of a private Evidence instance with the public address counts as "no key or consent" (B9 refuses to send it).
+- Not run against a real witness: see above.
 
-**With it, claims are asked for by default (B3 changes).** The release that ships B12 also turns the claims ask on by
-default on every install; see B3.
+**With it, claims are asked for by default (B3 changed).** This release also turns the claims ask on by default on
+every install that runs `onedroid init --claude`; see B3.
+
+Source: `witnessActive` (`internal/cli/witnessturn.go:73`), `witnessTurnLine` (`internal/cli/witnessturn.go:91`),
+`witnessedLine` (`internal/cli/witnessturn.go:114`), `releasesConsentText` (`internal/cli/witnessturn.go:27`),
+`footerText` (`internal/cli/witnessfooter.go:97`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
+Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, earlier prompts) and
+`internal/cli/witnessturn_test.go`: `TestWitnessedLineAtAReleaseTurnInReleasesMode`,
+`TestWitnessedLineCountsOneCreditSingular`, `TestNotWitnessedWithoutKeyOrConsent`,
+`TestReleaseTurnWithoutClaimsIsAskedThenNotWitnessed`, `TestNotWitnessedWhenTheWitnessRefusesOrIsSlow`,
+`TestReleasesModeConsentTextAndStatus`, `TestClaimsFooterPrintsClaimsMarksAnswersAndRecords`.
 
 ## 3. Token burn and cost
 
@@ -2914,8 +2955,8 @@ With no key at all, `show` and `fix` say both ways to get one: a key from https:
 or a private instance's key from its operator, given with the instance's address.
 
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
-`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:262`
-(which keys are stored), `:279-317` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
+`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:264`
+(which keys are stored), `:281-319` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
 `internal/cli/auditwitness.go:926` and `:949` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
@@ -2941,7 +2982,7 @@ The first is what the developer sees (🟢 proven, ⚪ not checkable: B0's table
 agent, which fixes the claims by itself, at most twice per prompt. A developer who set `claims fix off` (T5) sees the
 marks and nothing is sent back.
 
-Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:93` (the `systemMessage`), `internal/cli/audit.go:121` (`auditTurn`).
+Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:97` (the `systemMessage`), `internal/cli/audit.go:121` (`auditTurn`).
 Tests: as B0 (`TestStopAuditMarksAndSendsBack`, `internal/cli/audit_test.go:122`).
 
 ### T8. Each commit carries its own author's `Valor:` line, and `onedroid report` on the shared repository totals everyone's commits per ticket and per model, with the author in `--csv` and `--json`.
@@ -3051,7 +3092,8 @@ folder (T4); `onedroid init --global`; `onedroid connect` (P4); Windows (not sup
 
 Each is stated by the product or its docs, not found by this page.
 
-- **Claims are off by default.** No block, nothing for `claims` and `witness` to show (B3).
+- **Claims are asked for after `onedroid init --claude` unless you turned the ask off.** A home with the ask off, and an
+  agent that writes no block, leave nothing for `claims` and `witness` to show (B3).
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
@@ -3087,4 +3129,4 @@ Each is stated by the product or its docs, not found by this page.
 | UI3 | tests only | no command shows it; the test does |
 | P3 `--purge` | not run | only `uninstall --claude` was run |
 | Claude Code actually calling the hooks | not shown | needs a live session; covered indirectly by A0 and D4 |
-| B12 witness on releases, pull requests, deploys and documents | not yet shown | a specification, written before the code |
+| B12 witness on releases, pull requests, deploys and documents | tests only | a fake witness on 127.0.0.1 and replayed hook JSON, no live session and no real witness |

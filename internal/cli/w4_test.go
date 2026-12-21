@@ -92,7 +92,7 @@ func TestWitnessWithNoBlockSaysHowToTurnClaimsOn(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := run([]string{"witness"}, nil, &out, &errb)
 	e := errb.String()
-	if code != 1 || !strings.Contains(e, "holds no kept claims block") || !strings.Contains(e, "not asked for by default") ||
+	if code != 1 || !strings.Contains(e, "holds no kept claims block") || !strings.Contains(e, "asked for only while the ask is on") ||
 		!strings.Contains(e, "onedroid claims ask on") || !strings.Contains(e, "--session") {
 		t.Fatalf("witness of a session with no block: %d\n%s%s", code, out.String(), e)
 	}

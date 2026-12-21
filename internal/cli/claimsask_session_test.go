@@ -15,7 +15,7 @@ import (
 func TestClaimsAskForOneSession(t *testing.T) {
 	home, _ := gateEnv(t)
 	s := recorder.Store{Dir: home}
-	if code, _, errs := initRun(t, "init", "--claude"); code != 0 {
+	if code, _, errs := initRun(t, "init", "--claude", "--no-claims-ask"); code != 0 {
 		t.Fatalf("init: %d %s", code, errs)
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "3f1c2a9e-0000-4000-8000-00000000aaaa")

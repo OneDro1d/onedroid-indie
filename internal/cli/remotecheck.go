@@ -363,7 +363,7 @@ type remoteSettings struct {
 // key is available. With anything missing nothing connects.
 func remoteActive(s recorder.Store, c recorder.Config) (remoteSettings, bool) {
 	mode := remoteMode(c)
-	if mode == "" || strings.TrimSpace(c.ClaimsRemoteConsent) == "" {
+	if mode == "" || mode == remoteModeReleases || strings.TrimSpace(c.ClaimsRemoteConsent) == "" {
 		return remoteSettings{}, false
 	}
 	key, _ := remoteKey(s)
@@ -386,7 +386,7 @@ type remoteJob struct {
 // rows (the condition auditTurn uses). The audit is returned with Remote set on the rows; its fix settings are set when
 // the mode is fix.
 func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq int64, dir string, a turnAudit) turnAudit {
-	rs, on := remoteActive(s, cfg)
+	rs, on := witnessActive(s, cfg, session) // show or fix, or a turn that made a release, pull request, deploy or document (B12)
 	if !on {
 		return a
 	}

@@ -62,7 +62,7 @@ func claimsSetup(s recorder.Store, settings string, askFlag *bool, stdout, stder
 	case c.ClaimsAskSet:
 		kept = true
 	default:
-		want.ClaimsAsk = false
+		want.ClaimsAsk = true // B12 flipped B3: a home that never chose gets the ask on
 	}
 	if want != c {
 		if err := recorder.SaveConfig(s, want); err != nil {

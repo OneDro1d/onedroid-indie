@@ -406,7 +406,7 @@ func findBlock(s recorder.Store, rest []string, seq int64, notes io.Writer) (str
 	if seq >= 0 {
 		return "", recorder.ClaimsLine{}, fmt.Errorf("turn end #%d of session %s holds no kept claims block", seq, session)
 	}
-	return "", recorder.ClaimsLine{}, fmt.Errorf("session %s holds no kept claims block (onedroid claims). Claims are not asked for by default, so an agent may end a session without one: turn asking on with `onedroid claims ask on` (every session) or `onedroid claims ask on --session` (one session), then work again", session)
+	return "", recorder.ClaimsLine{}, fmt.Errorf("session %s holds no kept claims block (onedroid claims). Claims are asked for only while the ask is on (`onedroid init --claude` turns it on; `onedroid claims ask off` turns it off), so an agent may end a session without one: turn asking on with `onedroid claims ask on` (every session) or `onedroid claims ask on --session` (one session), then work again", session)
 }
 
 var reCount = regexp.MustCompile(`^\s*$`)
