@@ -265,9 +265,85 @@ func (sc Scope) allowsHost(h string) (bool, string) {
 		return false, "a block not inside an allowed one"
 	}
 	if reRange.MatchString(h) {
-		return false, "an address range, which cannot be shown inside the scope"
+		lo, hi, ok := rangeBounds(h)
+		if !ok {
+			return false, "an address range that cannot be read, so it cannot be shown inside the scope"
+		}
+		for _, n := range sc.nets {
+			if n.Contains(lo) && n.Contains(hi) {
+				return true, ""
+			}
+		}
+		return false, "an address range not wholly inside one allowed block"
 	}
 	return false, "not in the scope"
+}
+
+// rangeBounds reads an IPv4 address range as nmap writes one (10.0.0.1-20, 10.0.0.1,2,3, 10.0.*.1, 10.0.0.-): four
+// octets, each a comma list of N, N-M, N-, -M, - or *. It returns the lowest and the highest address the range names.
+// Every address it names lies between them, so the range is inside a CIDR block exactly when both ends are (talos, #213
+// nit). A form it cannot read (a /prefix after a range, IPv6, five octets, a number over 255) gives ok false.
+func rangeBounds(s string) (lo, hi net.IP, ok bool) {
+	parts := strings.Split(s, ".")
+	if len(parts) != 4 {
+		return nil, nil, false
+	}
+	var l, h [4]byte
+	for i, p := range parts {
+		min, max := 256, -1
+		for _, item := range strings.Split(p, ",") {
+			a, b, ok := octetItem(item)
+			if !ok {
+				return nil, nil, false
+			}
+			if a < min {
+				min = a
+			}
+			if b > max {
+				max = b
+			}
+		}
+		l[i], h[i] = byte(min), byte(max)
+	}
+	return net.IPv4(l[0], l[1], l[2], l[3]), net.IPv4(h[0], h[1], h[2], h[3]), true
+}
+
+// octetItem reads one item of an octet list: N, N-M, N-, -M, - or *, each number 0-255, N <= M.
+func octetItem(s string) (lo, hi int, ok bool) {
+	if s == "*" || s == "-" {
+		return 0, 255, true
+	}
+	a, b, isRange := strings.Cut(s, "-")
+	if !isRange {
+		n, ok := octetNumber(a)
+		return n, n, ok
+	}
+	lo, hi = 0, 255
+	if a != "" {
+		if lo, ok = octetNumber(a); !ok {
+			return 0, 0, false
+		}
+	}
+	if b != "" {
+		if hi, ok = octetNumber(b); !ok {
+			return 0, 0, false
+		}
+	}
+	return lo, hi, lo <= hi
+}
+
+func octetNumber(s string) (int, bool) {
+	if len(s) == 0 || len(s) > 3 {
+		return 0, false
+	}
+	n := 0
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n, n <= 255
 }
 
 func (sc Scope) allowsMCP(tool string) bool {
