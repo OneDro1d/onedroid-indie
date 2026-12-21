@@ -36,6 +36,11 @@ GRADING (be strict; this is the whole point):
 - "artefact": an independent, checkable artefact exists on the publisher's surfaces that would be false if the claim were false (a LICENSE file; a command registered in code at path + line; a URL answering 200 with the claimed content; a transaction at the quoted block; a table of raw numbers behind a percentage whose arithmetic checks; a config or manifest implementing a capability).
 - "restated": the claim appears on one or more pages but nothing beyond the statement itself backs it (the same sentence on three pages is still "restated"; a result with no raw data, hash or replayable artefact).
 - "none": nothing on the publisher's surfaces supports it beyond the claim's own location.
+- An artefact held by an independent public registry that checks it against the chain or a signature (a block explorer's or
+  Sourcify's verified contract source or ABI, a package registry's signed release) counts as "artefact" when the publisher's
+  own surface links to it or names its address, and you opened it with a GET and it holds the claimed content: cite its URL and
+  HTTP status. The same artefact you could not open, or one the publisher does not link or name, is "restated", and the note
+  says "artefact named on <host>, not opened". Two graders reading the same sources must reach the same grade under this rule.
 Never conclude a claim is TRUE. You only record what evidence the publisher shows. For claims of checkability B, still look: a repo path or a public endpoint often turns a B into an artefact grade; otherwise grade "restated" and say what evidence would be needed. If the main assertion is backed but a clause is not, grade artefact.
 
 Every reference carries the exact words at that place. An artefact is never the claim's own sentence, on any page.
