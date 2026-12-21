@@ -94,7 +94,7 @@ var (
 	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
 	// hosts a command names, the git subcommand a claim cites). In exchange they may not import a package that runs a
 	// program or opens a connection, and the dialer check below still applies to them (talos, #212 follow-up).
-	readOnly     = map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true}
+	readOnly     = map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true, filepath.Join("internal", "witnesson", "commands.go"): true}
 	readOnlyBans = map[string]bool{"os/exec": true, "net/http": true, "crypto/tls": true, "net/rpc": true, "net/smtp": true, "syscall": true}
 	gitRemote    = map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
 )
