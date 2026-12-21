@@ -22,7 +22,7 @@ var reURLHost = regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp)://(?:[^/?#@\s"'\\]
 var reURLHost6 = regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp)://(?:[^/?#@\s"'\\]*@)?\[([0-9a-f:.]+)\]`)
 
 // urlSchemes are the schemes reURLHost reads; a bare argument with one of them is left to it.
-var urlSchemes = set(strings.Fields("http https ws wss ftp")...)
+var urlSchemes = set("http", "https", "ws", "wss", "ftp")
 
 // hostsIn lists the hosts a tool input names: lower-cased, de-duplicated, at most 64. Every tool's input is read for
 // URLs; a Bash command is also read for the hosts and IPs that curl, wget, ssh, nc, nmap and dig are pointed at
@@ -153,10 +153,9 @@ func set(words ...string) map[string]bool {
 }
 
 // netCmdNames are the network commands read here, and netCmdSpecs how each is read, in the same order. This file only
-// reads command text and never runs anything: the names come from one string, never as literals, so the kit's source
-// names a network tool only in internal/post, internal/plane and internal/claimcheck (internal/egress/source_test.go),
-// as internal/verdict's gitCommand reads git's remote subcommand.
-var netCmdNames = strings.Fields("curl wget ssh nc ncat nmap dig")
+// reads command text and never runs anything: internal/egress/source_test.go names it a read-only file, which may
+// name a network tool but may not import os/exec, net/http or crypto/tls, nor call a dialer.
+var netCmdNames = []string{"curl", "wget", "ssh", "nc", "ncat", "nmap", "dig"}
 
 var netCmds = func() map[string]netCmd {
 	m := make(map[string]netCmd, len(netCmdNames))

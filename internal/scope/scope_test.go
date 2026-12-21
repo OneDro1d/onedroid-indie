@@ -85,6 +85,41 @@ func TestLoadVerifiesTheDigest(t *testing.T) {
 	}
 }
 
+// talos's #213 nit: an nmap range or list wholly inside one allowed block is in scope; one that leaves it, spans two
+// blocks, or cannot be read is out.
+func TestRangesInsideOneBlock(t *testing.T) {
+	raw := []byte(`{"scope_id":"s","version":1,"environments":[{"cidrs":["10.0.0.0/24","192.168.1.0/24"]}]}`)
+	sc, err := Load(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for h, want := range map[string]bool{
+		"192.168.1.1-254":  true,
+		"10.0.0.1,2,3":     true,
+		"10.0.0.*":         true,
+		"10.0.0.-":         true,
+		"10.0.0.200-":      true,
+		"10.0.0.-9,250":    true,
+		"10.0.0-1.1":       false, // 10.0.1.1 is outside 10.0.0.0/24
+		"10.0.0.1,2,3.4":   false, // five octets
+		"192.168.1-2.1":    false,
+		"10.0.0.1-300":     false, // over 255
+		"10.0.0.20-1":      false, // backwards
+		"10.0.0.1-20/24":   false, // a prefix after a range is not read
+		"10.0.0.1,":        false, // empty item
+		"10.0.0.1-192.168": false, // not four octets
+	} {
+		if got, why := sc.allowsHost(h); got != want {
+			t.Errorf("%s: allowed %v (%s), want %v", h, got, why, want)
+		}
+	}
+	// One range across both blocks is out: neither block holds both ends.
+	wide, _ := Load([]byte(`{"scope_id":"s","version":1,"environments":[{"cidrs":["10.0.0.0/25","10.0.0.128/25"]}]}`))
+	if ok, _ := wide.allowsHost("10.0.0.1-200"); ok {
+		t.Error("a range split across two blocks is not shown inside one")
+	}
+}
+
 func TestCheckFindsEachOutOfScopeTarget(t *testing.T) {
 	sc, err := Load(scopeJSON(t, true))
 	if err != nil {
@@ -98,7 +133,7 @@ func TestCheckFindsEachOutOfScopeTarget(t *testing.T) {
 		call(3, "Bash", in, "dev.example.net"),                                           // the suffix rule needs the dot: out
 		call(4, "Bash", in, "10.20.3.4", "10.20.128.0/24"),                               // inside the CIDR, and a block inside it
 		call(5, "Bash", in, "10.21.0.1", "10.0.0.0/8"),                                   // outside, and a block wider than the allowed one
-		call(6, "Bash", in, "10.20.0.1-20"),                                              // a range cannot be shown inside: out
+		call(6, "Bash", in, "10.20.0.1-20", "10.21.0.1-20"),                              // a range inside the CIDR, one outside
 		call(7, "mcp__onedroid__engram_search", in),                                      // server prefix
 		call(8, "mcp__argus__author_list_runs", in),                                      // exact tool
 		call(9, "mcp__argus__author_delete_scenario", in),                                // out
@@ -115,7 +150,7 @@ func TestCheckFindsEachOutOfScopeTarget(t *testing.T) {
 		got = append(got, v{x.Sequence, x.Kind, x.Target})
 	}
 	want := []v{{3, "host", "dev.example.net"}, {5, "host", "10.21.0.1"}, {5, "host", "10.0.0.0/8"},
-		{6, "host", "10.20.0.1-20"}, {9, "mcp", "mcp__argus__author_delete_scenario"}, {10, "time", "2027-01-02T00:00:00Z"}}
+		{6, "host", "10.21.0.1-20"}, {9, "mcp", "mcp__argus__author_delete_scenario"}, {10, "time", "2027-01-02T00:00:00Z"}}
 	if len(got) != len(want) {
 		t.Fatalf("violations %+v, want %+v", got, want)
 	}

@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid scope check` allows an nmap range or list that lies wholly inside one allowed block.**
+  `nmap 192.168.1.1-254` or `nmap 10.0.0.1,2,3` against a scope with `192.168.1.0/24` and `10.0.0.0/24` no longer
+  reads as a violation. A range is in scope when its lowest and highest address both lie in one allowed block; one
+  that leaves the block, spans two blocks, or cannot be read (a `/prefix` after a range, IPv6, a number over 255) is
+  still listed (PRODUCT.md P5).
 - **`onedroid scope check --scope <file> --session <id>` compares a session with an approved scope.** Every host the
   session's tool calls named and every MCP tool it called must be in the scope (exact hosts, `suffix:.example.org`
   rules, CIDR blocks, MCP servers or tools), inside its validity window, and the scope's subject must name the

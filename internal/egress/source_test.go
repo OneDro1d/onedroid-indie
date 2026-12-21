@@ -33,7 +33,14 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 		"tls":  {"Dial": true, "DialWithDialer": true},
 		"http": {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
 	}
-	tools := map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true}
+	tools := map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
+		"nmap": true, "dig": true}
+	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
+	// hosts a command names, the git subcommand a claim cites). In exchange they may not import a package that runs a
+	// program or opens a connection, and the dialer check below still applies to them (talos, #212 follow-up).
+	readOnly := map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true}
+	readOnlyBans := map[string]bool{"os/exec": true, "net/http": true, "crypto/tls": true, "net/rpc": true, "net/smtp": true, "syscall": true}
+	readOnlySeen := map[string]bool{}
 	gitRemote := map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
 
 	files := 0
@@ -62,6 +69,15 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
+		names := !readOnly[rel]
+		if !names {
+			readOnlySeen[rel] = true
+			for _, im := range f.Imports {
+				if path, err := strconv.Unquote(im.Path.Value); err == nil && readOnlyBans[path] {
+					found = append(found, rel+": a read-only file imports "+path)
+				}
+			}
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.SelectorExpr:
@@ -69,7 +85,7 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 					found = append(found, rel+": "+id.Name+"."+x.Sel.Name)
 				}
 			case *ast.BasicLit:
-				if x.Kind == token.STRING {
+				if x.Kind == token.STRING && names {
 					if s, err := strconv.Unquote(x.Value); err == nil && (tools[s] || gitRemote[s]) {
 						found = append(found, rel+": "+strconv.Quote(s))
 					}
@@ -81,6 +97,11 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for f := range readOnly {
+		if !readOnlySeen[f] {
+			t.Errorf("read-only exception %s names no file: remove it or fix the path", f)
+		}
 	}
 	if files < 20 {
 		t.Fatalf("scanned only %d files from %s: the walk is wrong", files, root)

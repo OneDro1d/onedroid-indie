@@ -2551,7 +2551,10 @@ encoders can never write one differently), and a duplicate key, invalid UTF-8 or
 A host is allowed when it is one of an environment's `hosts` (exact, case and a trailing dot ignored), ends with a
 `suffix:` rule's suffix (the rule starts with a dot, so `suffix:.dev.example.net` allows `db.dev.example.net`, not
 `dev.example.net`), or is an address inside one of its `cidrs`. A CIDR block a command named (`nmap 10.20.128.0/24`) is
-allowed only inside an allowed block; an address range (`10.0.0.1-20`) is never shown inside. An MCP tool
+allowed only inside an allowed block. An IPv4 range or list as nmap writes one (`10.20.0.1-20`, `10.20.0.1,2,3`,
+`10.20.*.1`, `10.20.0.-`) is allowed when its lowest and highest address both lie inside one allowed block, since every
+address it names lies between them; one that leaves the block, spans two blocks, or cannot be read (a `/prefix` after
+a range, an IPv6 range, a number over 255) is a violation. An MCP tool
 (`mcp__<server>__<tool>`) is allowed when its full name is in `mcp.tools` or it starts with `mcp__<server>__` for a
 server in `mcp.servers`; with no `mcp`, none is.
 
