@@ -115,6 +115,20 @@ func TestScanFileCatchesEachWayOut(t *testing.T) {
 		{"net under another name", other, `package p; import n "net"; func z() { _, _ = n.Dial("tcp", "x") }`, "net.Dial"},
 		{"net/http under another name", other, `package p; import h "net/http"; func z() { _, _ = h.Get("x") }`, "http.Get"},
 		{"net dot-imported", other, `package p; import . "net"; func z() { _, _ = Dial("tcp", "x") }`, `a dot import of "net"`},
+		// talos, #216 follow-up: the rest of the standard library's ways out
+		{"an RPC dial", other, `package p; import "net/rpc"; func z() { _, _ = rpc.Dial("tcp", "x") }`, "rpc.Dial"},
+		{"an RPC over HTTP dial", other, `package p; import "net/rpc"; func z() { _, _ = rpc.DialHTTP("tcp", "x") }`, "rpc.DialHTTP"},
+		{"an RPC over HTTP path dial", other, `package p; import "net/rpc"; func z() { _, _ = rpc.DialHTTPPath("tcp", "x", "/") }`, "rpc.DialHTTPPath"},
+		{"an SMTP dial", other, `package p; import "net/smtp"; func z() { _, _ = smtp.Dial("x:25") }`, "smtp.Dial"},
+		{"an SMTP send", other, `package p; import "net/smtp"; func z() { _ = smtp.SendMail("x:25", nil, "a", nil, nil) }`, "smtp.SendMail"},
+		{"net/smtp dot-imported", other, `package p; import . "net/smtp"; func z() { _, _ = Dial("x:25") }`, `a dot import of "net/smtp"`},
+		{"a reverse proxy", other, `package p; import "net/http/httputil"; var p = httputil.NewSingleHostReverseProxy(nil)`, "httputil.NewSingleHostReverseProxy"},
+		{"a reverse proxy value", other, `package p; import "net/http/httputil"; var p httputil.ReverseProxy`, "httputil.ReverseProxy"},
+		{"a raw connect", other, `package p; import "syscall"; func z() { _ = syscall.Connect(0, nil) }`, "syscall.Connect"},
+		{"a raw socket", other, `package p; import "syscall"; func z() { _, _ = syscall.Socket(0, 0, 0) }`, "syscall.Socket"},
+		{"a fork and exec", other, `package p; import "syscall"; func z() { _, _ = syscall.ForkExec("x", nil, nil) }`, "syscall.ForkExec"},
+		{"a raw start", other, `package p; import "syscall"; func z() { _, _, _ = syscall.StartProcess("x", nil, nil) }`, "syscall.StartProcess"},
+		{"an exec in place", other, `package p; import "syscall"; func z() { _ = syscall.Exec("x", nil, nil) }`, "syscall.Exec"},
 	}
 	for _, c := range cases {
 		f, err := parser.ParseFile(token.NewFileSet(), c.rel, c.src, 0)
