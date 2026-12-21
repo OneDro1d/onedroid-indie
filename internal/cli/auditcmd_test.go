@@ -142,7 +142,7 @@ func TestAuditUsageAndHelpListAudit(t *testing.T) {
 	if code := run([]string{"help"}, strings.NewReader(""), &o, &er); code != 0 {
 		t.Fatal(code)
 	}
-	for _, want := range []string{"onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print]",
+	for _, want := range []string{"onedroid audit <url|file> [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public] [--share-days N] [--max-credits N] [--print [--max-usd X]]",
 		"onedroid audit witness RUN | report RUN"} {
 		if !strings.Contains(o.String(), want) {
 			t.Errorf("help lacks %q", want)
@@ -700,6 +700,94 @@ func TestAuditResumeStartsClaudeOnTheRunWithTheSameTools(t *testing.T) {
 		t.Fatalf("claude was started with\n%s\nwant\n%s", strings.Join(a, "\n"), strings.Join(want, "\n"))
 	}
 	e.wantContainment(t, runs, "r1")
+}
+
+// --max-usd caps what Claude Code may spend on the run's model calls (claude's --max-budget-usd, print mode only):
+// --max-credits caps the witness credits and nothing else, so a headless run on someone else's key needs this one.
+func TestAuditMaxUSDIsPassedToClaudeAsItsBudget(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, out, errs := audit(t, "", "https://example.com/", "--run", "b1", "--print", "--max-usd", "6.000000"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	a := e.claudeArgs(t)
+	i := indexOf(a, "--max-budget-usd")
+	if i < 0 || i+1 >= len(a) || a[i+1] != "6.000000" {
+		t.Fatalf("no --max-budget-usd 6.000000 in %v", a)
+	}
+	if i < indexOf(a, "-p") || i > indexOf(a, "--") {
+		t.Fatalf("--max-budget-usd must come after -p and before --: %v", a)
+	}
+	var set map[string]any
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "b1.onedroid.json"))), &set)
+	if set["max_usd"] != "6.000000" {
+		t.Fatalf("settings %v: max_usd not recorded", set)
+	}
+
+	// without the flag nothing changes: no budget is passed and none is recorded
+	os.Remove(e.args)
+	if code, _, errs := audit(t, "", "https://example.com/", "--run", "b2", "--print"); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	if containsStr(e.claudeArgs(t), "--max-budget-usd") {
+		t.Fatal("a budget was passed that nobody asked for")
+	}
+	set = nil
+	json.Unmarshal([]byte(readFile(t, filepath.Join(e.project, "argus-claims-runs", "b2.onedroid.json"))), &set)
+	if _, ok := set["max_usd"]; ok {
+		t.Fatalf("settings %v: max_usd written with no flag", set)
+	}
+}
+
+func TestAuditMaxUSDIsCheckedAndNeedsPrint(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	for _, v := range []string{"0", "0.000000", "-1", "abc", "1e3", "1.1234567", ".5", "5.", " 5", "NaN"} {
+		os.Remove(e.args)
+		code, _, errs := audit(t, "", "https://example.com/", "--print", "--max-usd", v)
+		if code != 2 || e.claudeRan() || !strings.Contains(errs, "--max-usd") {
+			t.Errorf("--max-usd %q: exit %d, claude ran %v, stderr %q", v, code, e.claudeRan(), errs)
+		}
+	}
+	// Claude Code honours the budget only with -p: without --print the flag would be a cap that is not there
+	os.Remove(e.args)
+	code, _, errs := audit(t, "", "https://example.com/", "--max-usd", "2")
+	if code != 2 || e.claudeRan() || !strings.Contains(errs, "--max-usd needs --print") {
+		t.Fatalf("--max-usd without --print: exit %d, ran %v, %q", code, e.claudeRan(), errs)
+	}
+	if _, err := os.Stat(filepath.Join(e.project, auditRunsFolder)); err == nil {
+		t.Fatal("something was written for a refused run")
+	}
+}
+
+func TestAuditResumeTakesMaxUSD(t *testing.T) {
+	e := acStart(t, "3 12", "claude", 0)
+	e.consent(t)
+	if code, out, errs := audit(t, "", "https://example.com/", "--run", "r1"); code != 0 {
+		t.Fatalf("start: %d\n%s\n%s", code, out, errs)
+	}
+	runs := filepath.Join(e.project, "argus-claims-runs")
+	if err := os.MkdirAll(filepath.Join(runs, "r1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runs, "r1", "run.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// what is left of the run's budget is the caller's to work out; resume passes the figure it is given
+	if code, out, errs := audit(t, "", "resume", "r1", "--print", "--max-usd", "1.25"); code != 0 {
+		t.Fatalf("resume: %d\n%s\n%s", code, out, errs)
+	}
+	a := e.claudeArgs(t)
+	if i := indexOf(a, "--max-budget-usd"); i < 0 || a[i+1] != "1.25" || i > indexOf(a, "--") {
+		t.Fatalf("resume args %v", a)
+	}
+	os.Remove(e.args)
+	if code, _, errs := audit(t, "", "resume", "r1", "--max-usd", "1.25"); code != 2 || e.claudeRan() || !strings.Contains(errs, "--max-usd needs --print") {
+		t.Fatalf("resume --max-usd without --print: %d %q", code, errs)
+	}
+	if code, _, errs := audit(t, "", "resume", "r1", "--print", "--max-usd", "0"); code != 2 || e.claudeRan() || !strings.Contains(errs, "--max-usd") {
+		t.Fatalf("resume --max-usd 0: %d %q", code, errs)
+	}
 }
 
 func TestAuditResumeRefusesAMissingRunOrConsent(t *testing.T) {
