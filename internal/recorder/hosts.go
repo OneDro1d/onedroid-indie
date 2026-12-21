@@ -18,6 +18,9 @@ const maxEntryHosts = 64
 // host (`https://user:pw@host` names host).
 var reURLHost = regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp)://(?:[^/?#@\s"'\\]*@)?([a-z0-9.-]+)`)
 
+// reURLHost6 finds an IPv6 host in a URL, written in brackets (`http://[2001:db8::1]:8080/`).
+var reURLHost6 = regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp)://(?:[^/?#@\s"'\\]*@)?\[([0-9a-f:.]+)\]`)
+
 // urlSchemes are the schemes reURLHost reads; a bare argument with one of them is left to it.
 var urlSchemes = set(strings.Fields("http https ws wss ftp")...)
 
@@ -34,6 +37,11 @@ func hostsIn(tool string, input json.RawMessage) []string {
 			continue
 		}
 		hs.add(h)
+	}
+	for _, m := range reURLHost6.FindAllStringSubmatch(string(input), -1) {
+		if ip := net.ParseIP(m[1]); ip != nil {
+			hs.add(strings.ToLower(m[1]))
+		}
 	}
 	if tool == "Bash" {
 		var in struct {
@@ -73,6 +81,67 @@ type netCmd struct {
 	first    bool            // only the first positional argument names a host (ssh, nc: the rest is a command or a port)
 	dotted   bool            // a positional argument names a host only with a dot in it (dig: types and classes are words)
 	ranges   bool            // nmap: address ranges are kept as written
+	// fields: options whose value names hosts inside a field of its own (ssh -L 8080:db:5432, curl --resolve h:443:addr)
+	fields map[string]func(string) []string
+}
+
+// splitColon splits at the colons outside [brackets] (an IPv6 address in a forward or a curl --resolve entry).
+func splitColon(v string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range v {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth--
+		case ':':
+			if depth == 0 {
+				out = append(out, v[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(out, v[start:])
+}
+
+// sshProxyJump: `-o ProxyJump=a,b` (or with a space) names the jump hosts.
+func sshProxyJump(v string) []string {
+	k, val, ok := strings.Cut(v, "=")
+	if !ok {
+		k, val, ok = strings.Cut(strings.TrimSpace(v), " ")
+	}
+	if !ok || !strings.EqualFold(strings.TrimSpace(k), "proxyjump") {
+		return nil
+	}
+	return strings.Split(strings.TrimSpace(val), ",")
+}
+
+// sshForward: `-L [bind:]port:host:hostport` (and -R) names host, the field before the last.
+func sshForward(v string) []string {
+	f := splitColon(v)
+	if len(f) < 3 {
+		return nil
+	}
+	return []string{f[len(f)-2]}
+}
+
+// curlResolve: `--resolve [+]host:port:addr[,addr]` names the host and each address.
+func curlResolve(v string) []string {
+	f := splitColon(strings.TrimPrefix(v, "+"))
+	if len(f) < 3 {
+		return nil
+	}
+	return append([]string{f[0]}, strings.Split(strings.Join(f[2:], ":"), ",")...)
+}
+
+// curlConnectTo: `--connect-to host1:port1:host2:port2` names both hosts (either may be empty).
+func curlConnectTo(v string) []string {
+	f := splitColon(v)
+	if len(f) < 3 {
+		return nil
+	}
+	return []string{f[0], f[2]}
 }
 
 func set(words ...string) map[string]bool {
@@ -110,14 +179,16 @@ var netCmdSpecs = []netCmd{
 			"--pass", "--keepalive-time", "--ciphers", "--tls-max", "--proto", "--proto-redir", "--trace", "--trace-ascii",
 			"--stderr", "--resolve", "--connect-to", "--proxy", "--preproxy", "--url", "--socks4", "--socks4a", "--socks5",
 			"--socks5-hostname", "--noproxy"),
-		hostOpt: set("x", "--proxy", "--preproxy", "--url", "--socks4", "--socks4a", "--socks5", "--socks5-hostname", "--dns-servers")},
+		hostOpt: set("x", "--proxy", "--preproxy", "--url", "--socks4", "--socks4a", "--socks5", "--socks5-hostname", "--dns-servers"),
+		fields:  map[string]func(string) []string{"--resolve": curlResolve, "--connect-to": curlConnectTo}},
 	{valued: "OoaPUetTwiBQlDIXRA", clusters: true, // wget
 		long: set("--output-document", "--output-file", "--append-output", "--directory-prefix", "--user-agent", "--execute",
 			"--tries", "--timeout", "--wait", "--input-file", "--base", "--quota", "--level", "--domains", "--header", "--user",
 			"--password", "--http-user", "--http-password", "--post-data", "--post-file", "--body-data", "--method",
 			"--load-cookies", "--save-cookies", "--ca-certificate", "--certificate", "--private-key", "--referer",
 			"--limit-rate", "--bind-address")},
-	{valued: "bcDEeFIiJLlmOopQRSWwB", clusters: true, first: true, hostOpt: set("J")}, // ssh
+	{valued: "bcDEeFIiJLlmOopQRSWwB", clusters: true, first: true, hostOpt: set("J"), // ssh
+		fields: map[string]func(string) []string{"o": sshProxyJump, "L": sshForward, "R": sshForward}},
 	ncSpec, // nc
 	ncSpec, // ncat
 	{ranges: true, // nmap
@@ -127,23 +198,55 @@ var netCmdSpecs = []netCmd{
 	{valued: "bcfkpqtyx", clusters: true, dotted: true, hostOpt: set("x")}, // dig
 }
 
-// wrappers run the command after them; their own options are skipped.
-var wrappers = set("sudo", "env", "timeout", "nice", "nohup", "time", "exec", "command", "xargs", "stdbuf", "watch",
-	"ionice", "proxychains", "proxychains4", "torsocks", "doas")
+// wrappers run the command after them. Each has its own options that take a value (sudo -u takes one, sudo -n does
+// not): one table for all of them read `sudo -n curl host` as `-n curl`, and the host was lost (talos, #212 F1).
+var wrappers = map[string]map[string]bool{
+	"sudo": set("-u", "-g", "-U", "-C", "-p", "-r", "-t", "-T", "-D", "-R", "--user", "--group", "--other-user",
+		"--close-from", "--prompt", "--role", "--type", "--command-timeout", "--chdir", "--chroot"),
+	"doas":         set("-u", "-C"),
+	"env":          set("-u", "-C", "-S", "-P", "--unset", "--chdir", "--split-string"),
+	"timeout":      set("-s", "-k", "--signal", "--kill-after"),
+	"nice":         set("-n", "--adjustment"),
+	"time":         set("-o", "-f", "--output", "--format"),
+	"watch":        set("-n", "--interval"),
+	"ionice":       set("-c", "-n", "-p", "-P", "-u", "--class", "--classdata", "--pid", "--pgid", "--uid"),
+	"xargs":        set("-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars", "--max-lines"),
+	"stdbuf":       set("-i", "-o", "-e", "--input", "--output", "--error"),
+	"exec":         set("-a"),
+	"command":      set(),
+	"nohup":        set(),
+	"proxychains":  set("-f"),
+	"proxychains4": set("-f"),
+	"torsocks":     set("-u", "-p", "-a", "-P", "--user", "--pass", "--address", "--port"),
+}
 
-// wrapperValued are the wrapper options that take a value.
-var wrapperValued = set("-u", "-g", "-U", "-C", "-h", "-p", "-n", "-s", "-k", "-c", "-o", "-e", "-i", "-I", "-L", "-P", "-d")
+// shellKeywords come before a command without being one (`if true; then curl host; fi`).
+var shellKeywords = set("if", "then", "else", "elif", "do", "while", "until", "!", "{")
+
+// shells run the command string after -c; it is read like the command itself, up to maxShellDepth levels.
+var shells = set("bash", "sh", "zsh", "dash", "ksh")
+
+const maxShellDepth = 3
 
 // bareHosts reads a shell command for the hosts the network commands in it name without a URL.
-func bareHosts(cmd string) []string {
+func bareHosts(cmd string) []string { return bareHostsAt(cmd, 0) }
+
+func bareHostsAt(cmd string, depth int) []string {
 	var out []string
 	for _, seg := range shellSegments(cmd) {
 		ws := commandWords(seg)
-		if len(ws) == 0 {
+		if len(ws) == 0 || ws[0].dyn {
 			continue
 		}
-		spec, ok := netCmds[path.Base(ws[0].s)]
-		if !ok || ws[0].dyn {
+		name := path.Base(ws[0].s)
+		if shells[name] {
+			if inner, ok := shellCommandString(ws[1:]); ok && depth < maxShellDepth {
+				out = append(out, bareHostsAt(inner, depth+1)...)
+			}
+			continue
+		}
+		spec, ok := netCmds[name]
+		if !ok {
 			continue
 		}
 		out = append(out, spec.hosts(ws[1:])...)
@@ -151,18 +254,41 @@ func bareHosts(cmd string) []string {
 	return out
 }
 
+// shellCommandString is the command string a shell is given with -c (`bash -c '…'`, `sh -ec '…'`), if any.
+func shellCommandString(args []word) (string, bool) {
+	for i := 0; i < len(args); i++ {
+		s := args[i].s
+		switch {
+		case s == "-o" || s == "+o": // bash -o pipefail: the option's value
+			i++
+		case strings.HasPrefix(s, "--"):
+		case strings.HasPrefix(s, "-") || strings.HasPrefix(s, "+"):
+			if strings.ContainsRune(s[1:], 'c') {
+				if i+1 < len(args) && !args[i+1].redirect {
+					return args[i+1].s, true
+				}
+				return "", false
+			}
+		default:
+			return "", false // a script file, not a -c string
+		}
+	}
+	return "", false
+}
+
 // commandWords drops the assignments and wrappers in front of a segment's command.
 func commandWords(ws []word) []word {
 	for len(ws) > 0 {
 		w := ws[0].s
 		switch {
-		case isAssignment(w):
+		case isAssignment(w), shellKeywords[w]:
 			ws = ws[1:]
-		case wrappers[path.Base(w)]:
+		case wrappers[path.Base(w)] != nil:
 			name := path.Base(w)
+			valuedOpts := wrappers[name]
 			ws = ws[1:]
 			for len(ws) > 0 && strings.HasPrefix(ws[0].s, "-") {
-				valued := wrapperValued[ws[0].s]
+				valued := valuedOpts[ws[0].s]
 				ws = ws[1:]
 				if valued && len(ws) > 0 {
 					ws = ws[1:]
@@ -198,6 +324,10 @@ func isAssignment(w string) bool {
 func (c netCmd) hosts(args []word) []string {
 	var out []string
 	take := func(v string) {
+		if w := strings.ToLower(strings.TrimSpace(v)); c.ranges && reRange.MatchString(w) && net.ParseIP(w) == nil {
+			out = append(out, w) // an nmap list or range (10.0.0.1,2,3), kept as written before any comma split
+			return
+		}
 		for _, part := range strings.Split(v, ",") {
 			if h, ok := bareHost(part, c.ranges); ok {
 				out = append(out, h)
@@ -228,6 +358,11 @@ func (c netCmd) hosts(args []word) []string {
 			if glued && c.hostOpt[name] {
 				take(val)
 			}
+			if f := c.fields[name]; glued && f != nil {
+				for _, h := range f(val) {
+					take(h)
+				}
+			}
 			continue
 		case !positional && strings.HasPrefix(s, "-") && len(s) > 1:
 			if !c.clusters {
@@ -252,6 +387,11 @@ func (c netCmd) hosts(args []word) []string {
 				}
 				if ok && c.hostOpt[opt] {
 					take(val)
+				}
+				if f := c.fields[opt]; ok && f != nil {
+					for _, h := range f(val) {
+						take(h)
+					}
 				}
 				break
 			}
@@ -291,7 +431,7 @@ func bareHost(s string, ranges bool) (string, bool) {
 	if i := strings.LastIndexByte(s, '@'); i >= 0 {
 		s = s[i+1:]
 	}
-	if _, n, err := net.ParseCIDR(s); err == nil && n != nil && strings.Contains(s, ".") {
+	if _, n, err := net.ParseCIDR(s); err == nil && n != nil { // IPv4 or IPv6 (2001:db8::/32), kept whole
 		return s, true
 	}
 	if ranges && reRange.MatchString(s) && net.ParseIP(s) == nil {
