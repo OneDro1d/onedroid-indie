@@ -28,20 +28,7 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 	// the claim witness only, and only after the user turned the claims check on with their own key.
 	allowed := []string{filepath.Join(root, "internal", "post"), filepath.Join(root, "internal", "plane"),
 		filepath.Join(root, "internal", "claimcheck")}
-	dialers := map[string]map[string]bool{
-		"net":  {"Dial": true, "DialTimeout": true, "DialTCP": true, "DialUDP": true, "DialIP": true, "DialUnix": true},
-		"tls":  {"Dial": true, "DialWithDialer": true},
-		"http": {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
-	}
-	tools := map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
-		"nmap": true, "dig": true}
-	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
-	// hosts a command names, the git subcommand a claim cites). In exchange they may not import a package that runs a
-	// program or opens a connection, and the dialer check below still applies to them (talos, #212 follow-up).
-	readOnly := map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true}
-	readOnlyBans := map[string]bool{"os/exec": true, "net/http": true, "crypto/tls": true, "net/rpc": true, "net/smtp": true, "syscall": true}
 	readOnlySeen := map[string]bool{}
-	gitRemote := map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
 
 	files := 0
 	var found []string
@@ -69,30 +56,10 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
-		names := !readOnly[rel]
-		if !names {
+		if readOnly[rel] {
 			readOnlySeen[rel] = true
-			for _, im := range f.Imports {
-				if path, err := strconv.Unquote(im.Path.Value); err == nil && readOnlyBans[path] {
-					found = append(found, rel+": a read-only file imports "+path)
-				}
-			}
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.SelectorExpr:
-				if id, ok := x.X.(*ast.Ident); ok && dialers[id.Name][x.Sel.Name] {
-					found = append(found, rel+": "+id.Name+"."+x.Sel.Name)
-				}
-			case *ast.BasicLit:
-				if x.Kind == token.STRING && names {
-					if s, err := strconv.Unquote(x.Value); err == nil && (tools[s] || gitRemote[s]) {
-						found = append(found, rel+": "+strconv.Quote(s))
-					}
-				}
-			}
-			return true
-		})
+		found = append(found, scanFile(rel, f)...)
 		return nil
 	})
 	if err != nil {
@@ -109,4 +76,49 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 	for _, f := range found {
 		t.Errorf("a way out outside internal/post and internal/plane: %s", f)
 	}
+}
+
+var (
+	dialers = map[string]map[string]bool{
+		"net":  {"Dial": true, "DialTimeout": true, "DialTCP": true, "DialUDP": true, "DialIP": true, "DialUnix": true},
+		"tls":  {"Dial": true, "DialWithDialer": true},
+		"http": {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
+	}
+	tools = map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
+		"nmap": true, "dig": true}
+	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
+	// hosts a command names, the git subcommand a claim cites). In exchange they may not import a package that runs a
+	// program or opens a connection, and the dialer check below still applies to them (talos, #212 follow-up).
+	readOnly     = map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true}
+	readOnlyBans = map[string]bool{"os/exec": true, "net/http": true, "crypto/tls": true, "net/rpc": true, "net/smtp": true, "syscall": true}
+	gitRemote    = map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
+)
+
+// scanFile returns each way out that the file rel (its path from the repository's top folder) holds.
+func scanFile(rel string, f *ast.File) []string {
+	var found []string
+	names := !readOnly[rel]
+	if !names {
+		for _, im := range f.Imports {
+			if path, err := strconv.Unquote(im.Path.Value); err == nil && readOnlyBans[path] {
+				found = append(found, rel+": a read-only file imports "+path)
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && dialers[id.Name][x.Sel.Name] {
+				found = append(found, rel+": "+id.Name+"."+x.Sel.Name)
+			}
+		case *ast.BasicLit:
+			if x.Kind == token.STRING && names {
+				if s, err := strconv.Unquote(x.Value); err == nil && (tools[s] || gitRemote[s]) {
+					found = append(found, rel+": "+strconv.Quote(s))
+				}
+			}
+		}
+		return true
+	})
+	return found
 }
