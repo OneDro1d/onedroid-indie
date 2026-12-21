@@ -40,6 +40,11 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid egress:", err)
 		return 1
 	}
+	runs, err := egress.ReadRuns(home)
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid egress:", err)
+		return 1
+	}
 	cfg := recorder.LoadConfig(recorder.Store{Dir: home})
 	mode, witnessURL := remoteMode(cfg), remoteURL(cfg)
 	on := mode != ""
@@ -51,6 +56,9 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 			agent = []agentHost{}
 		}
 		out := map[string]any{"kit": kit, "agent": agent}
+		if len(runs) > 0 {
+			out["programs"] = runs
+		}
 		if on {
 			out["claim_witness"] = map[string]string{"mode": mode, "url": witnessURL}
 		}
@@ -78,6 +86,7 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 	if githubCheckOn(cfg) {
 		fmt.Fprintln(stdout, "Also, because you turned it on (onedroid claims github on), the kit asks GitHub at the end of a turn where the agent says it pushed: owner/repo, the branch and the commit, with your own gh sign-in or token (logged above as \"stop github\"). Turn it off: onedroid claims github off")
 	}
+	printPrograms(stdout, runs)
 	fmt.Fprintln(stdout)
 	if len(agent) == 0 {
 		fmt.Fprintln(stdout, "The agent's connections: none named in its recorded tool calls.")

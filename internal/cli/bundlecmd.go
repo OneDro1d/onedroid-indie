@@ -141,7 +141,7 @@ func gatherClaims(s recorder.Store, o claimsOpts, stderr io.Writer) (recorder.Cl
 // (claims-standard SPEC.md, draft 0.5 section 12):
 //
 //	onedroid claims bundle [session] [--seq N] [--out DIR] [--dir D] [--primary NAME] [--identity ID]
-//	                       [--output FILE]... [--with-record] [--allow-unsigned]
+//	                       [--output FILE]... [--with-record] [--allow-unsigned] [--sbom T] [--sign-key K]
 //
 // The folder is <out>/<session>-<seq>; it is never rewritten. The format's checker reads it:
 // python3 -I check.py <folder>.
@@ -157,6 +157,8 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 	allowUnsigned := fs.Bool("allow-unsigned", false, "bundle an unsigned witness as the primary (shown as a claim, not a decision)")
 	var outputs multiFlag
 	fs.Var(&outputs, "output", "a command's or test's output a pointer names by sha256 (repeatable)")
+	sbom := fs.String("sbom", "", "run Syft (on your PATH, network features off) over this folder or archive: sbom.spdx.json joins the bundle")
+	signKey := fs.String("sign-key", "", "run Cosign (on your PATH, no transparency log) with this private key over manifest.json")
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -169,12 +171,16 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(rest) > 1 {
-		fmt.Fprintln(stderr, "usage: onedroid claims bundle [session] [--seq N] [--out DIR] [--dir D] [--primary NAME] [--identity ID] [--output FILE]... [--with-record] [--allow-unsigned]")
+		fmt.Fprintln(stderr, "usage: onedroid claims bundle [session] [--seq N] [--out DIR] [--dir D] [--primary NAME] [--identity ID] [--output FILE]... [--with-record] [--allow-unsigned] [--sbom T] [--sign-key K]")
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, "onedroid claims bundle:", err); return 1 }
 
 	s := recorder.Store{Dir: recorder.Home()}
+	extras := &bundleExtras{sbom: *sbom, signKey: *signKey, home: s.Dir}
+	if err := extras.preflight(); err != nil {
+		return fail(err)
+	}
 	line, in, err := gatherClaims(s, claimsOpts{rest: rest, seq: *seq, dir: *dir, identity: *identity, withRecord: *withRecord,
 		outputs: outputs, cmd: "claims bundle"}, stderr)
 	if err != nil {
@@ -207,13 +213,41 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 		in.AllowedSigners = string(b)
 	}
 
+	folder := filepath.Join(*out, fmt.Sprintf("%s-%d", sessionDirName(session), line.Sequence))
+	var sbomLine, signedLine string
+	if extras.sbom != "" {
+		if _, err := os.Stat(folder); err == nil {
+			return fail(fmt.Errorf("%s already exists: a bundle is never rewritten (remove it, or choose another --out)", folder))
+		}
+		data, l, err := extras.runSyft(folder)
+		if err != nil {
+			return fail(err)
+		}
+		in.Extra, sbomLine = map[string][]byte{"sbom.spdx.json": data}, l
+	}
 	res, err := claimrecord.Build(in)
 	if err != nil {
 		return fail(err)
 	}
-	folder := filepath.Join(*out, fmt.Sprintf("%s-%d", sessionDirName(session), line.Sequence))
 	if err := claimrecord.Write(folder, res.Files); err != nil {
 		return fail(err)
+	}
+	if extras.signKey != "" {
+		l, err := extras.sign(folder)
+		if err != nil {
+			os.RemoveAll(folder) // asked for and not possible: nothing is left behind
+			return fail(err)
+		}
+		signedLine = l
+	}
+	if extras.wanted() {
+		r := bundleExtrasRecord{Session: session, Seq: line.Sequence, Name: filepath.Base(folder), SBOM: sbomLine}
+		if signedLine != "" {
+			r.Signed = strings.ReplaceAll(signedLine, folder+".sigstore.json", r.Name+".sigstore.json")
+		}
+		if err := writeBundleExtras(s.Dir, r); err != nil {
+			fmt.Fprintln(stderr, "onedroid claims bundle: the footer will lack the SBOM and signature lines:", err)
+		}
 	}
 	m := res.Manifest
 	fmt.Fprintf(stdout, "Bundle: %s (%d files)\n", folder, len(res.Files))
@@ -223,6 +257,13 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 		deref(m.Score["coverage_pct"]), deref(m.Score["contradiction_pct"]), deref(m.Score["band"]))
 	for _, n := range res.Notes {
 		fmt.Fprintln(stdout, "  note: "+n)
+	}
+	if sbomLine != "" {
+		fmt.Fprintln(stdout, "  "+sbomLine)
+	}
+	if signedLine != "" {
+		fmt.Fprintln(stdout, "  "+signedLine)
+		fmt.Fprintln(stdout, "  verify it: "+verifyCommand(folder))
 	}
 	fmt.Fprintf(stdout, "  manifest.json sha256 %s\n  check it: python3 -I check.py %s\n", sha256Hex(res.Files["manifest.json"]), folder)
 	return 0

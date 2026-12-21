@@ -27,7 +27,9 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 	// internal/plane talks to the connected plane only, and only after `onedroid connect`. internal/claimcheck talks to
 	// the claim witness only, and only after the user turned the claims check on with their own key.
 	allowed := []string{filepath.Join(root, "internal", "post"), filepath.Join(root, "internal", "plane"),
-		filepath.Join(root, "internal", "claimcheck")}
+		filepath.Join(root, "internal", "claimcheck"),
+		// internal/extprog runs only syft and cosign (B13), by name, with their network features off
+		filepath.Join(root, "internal", "extprog")}
 	readOnlySeen := map[string]bool{}
 
 	files := 0
@@ -94,7 +96,7 @@ var (
 		"syscall":           {"Connect": true, "Socket": true, "ForkExec": true, "StartProcess": true, "Exec": true},
 	}
 	lookupPrefix = map[string]string{"net": "Lookup"}
-	tools = map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
+	tools        = map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
 		"nmap": true, "dig": true}
 	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
 	// hosts a command names, the git subcommand a claim cites). In exchange they may not import a package that runs a

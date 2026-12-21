@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid claims bundle --sbom <folder|archive>` adds an SBOM made by Syft, and `--sign-key <cosign key>` signs the
+  bundle with Cosign, both with your own installed programs and nothing sent anywhere.** Syft runs with Indie's own
+  config (no update check, no enrichment) and without any `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable; the SBOM is a
+  content file of the bundle, so `check.py` sees a change. Cosign (v2.6.6 or newer) signs `manifest.json` with no
+  transparency log into `<bundle>.sigstore.json`, a Sigstore bundle, beside an empty `<bundle>.trusted-root.json`, so
+  `cosign verify-blob --key cosign.pub --bundle … --insecure-ignore-tlog=true --trusted-root …` checks it offline with
+  Cosign 2.6.6 or 3. The bundle line and `onedroid claims footer` name both, with the key's hint (PRODUCT.md B13).
 - **A turn that made a release, a pull request, a deploy or a document has its claims checked by the claim witness,
   even with `claims remote` off, and never ends in silence.** The PreToolUse hook notes such a call (`gh release
   create`, a pushed tag or a push to the default branch, `npm publish`, `goreleaser release`, `gh pr create|merge`,
