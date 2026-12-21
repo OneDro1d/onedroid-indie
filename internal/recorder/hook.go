@@ -10,10 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -172,7 +170,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 		evKind, ev = record.EvidencePrompt, []byte(prompt)
 	case "PreToolUse":
 		e.Summary = toolSummary(h.ToolName, h.ToolInput, g.text)
-		e.Hosts = hostsIn(h.ToolInput)
+		e.Hosts = hostsIn(h.ToolName, h.ToolInput)
 		evKind, ev = record.EvidenceToolInput, h.ToolInput
 		if h.ToolName == "Bash" {
 			// judged on the whole command, before any cut or hashing: the claims ask counts only a Bash call
@@ -570,25 +568,6 @@ func toolSummary(tool string, input json.RawMessage, line func(string) string) s
 		keys[i] = line(k)
 	}
 	return tool + " (" + strings.Join(keys, ", ") + ")"
-}
-
-var reURLHost = regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp)://([a-z0-9.-]+)`)
-
-// hostsIn lists the hosts a tool input names in URLs: lower-cased, de-duplicated, at most 64.
-func hostsIn(input json.RawMessage) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, m := range reURLHost.FindAllStringSubmatch(string(input), -1) {
-		h := strings.ToLower(strings.TrimSuffix(m[1], "."))
-		if u, err := url.Parse("http://" + h); err != nil || u.Hostname() == "" {
-			continue
-		}
-		if !seen[h] && len(out) < 64 {
-			seen[h] = true
-			out = append(out, h)
-		}
-	}
-	return out
 }
 
 // errClass names an error without the machine's paths in it.

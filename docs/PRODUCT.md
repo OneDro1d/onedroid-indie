@@ -2437,7 +2437,18 @@ PASS  connect (the plane is cut: must fail) exit 1
 42 passed, 0 failed
 ```
 
-Source: `internal/cli/egresscmd.go:25`, `internal/egress`. Tests: `TestEgressRecordsEveryGitHubCall`
+The agent's connections are the hosts its tool calls named, as the hooks recorded them: the host of every URL in a
+tool input (a URL's user and password are never taken for it), and, in a Bash command, the bare hosts and IPs that
+curl, wget, ssh, nc (ncat), nmap and dig are pointed at (`curl evil.example`, `ssh deploy@10.1.2.3`, `ssh -J
+jump.example host`, `nmap 10.0.0.0/24` or `10.0.0.1-20` as written, `dig @1.1.1.1 example.com`). Only a command in
+command position counts (after `sudo`, `env`, `timeout` and the like), so `echo curl x.example` names none; options
+that take a value (an output file, a header, a key file) and redirect targets are not hosts, except the ones that name
+one (curl's proxy and `--url`, ssh's jump host, nc's proxy). They are hosts the agent named, not connections made: a
+host built in a shell variable, read from a file or reached by a program the command starts is not among them.
+
+Source: `internal/cli/egresscmd.go:25`, `internal/egress`, `internal/recorder/hosts.go` (`hostsIn`). Tests:
+`TestHostsInBareArguments`, `TestHostsInOtherToolsURLsOnly`, `TestHookRecordsBareHost`
+(`internal/recorder/hosts_test.go`), `TestEgressRecordsEveryGitHubCall`
 (`internal/cli/egresscmd_test.go:31`), `TestEgressNothingYet` (`:117`), `scripts/egress-test.sh`.
 
 ### P2. The record is private to your user, and how much text it keeps is your choice.

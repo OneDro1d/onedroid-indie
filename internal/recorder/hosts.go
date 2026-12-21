@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package recorder
+
+import (
+	"encoding/json"
+	"net"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+)
+
+// maxEntryHosts is record.Entry's bound on hosts.
+const maxEntryHosts = 64
+
+// reURLHost finds the host of a URL in any text: the user and password before an @ are skipped, never taken as the
+// host (`https://user:pw@host` names host).
+var reURLHost = regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp)://(?:[^/?#@\s"'\\]*@)?([a-z0-9.-]+)`)
+
+// urlSchemes are the schemes reURLHost reads; a bare argument with one of them is left to it.
+var urlSchemes = map[string]bool{"http": true, "https": true, "ws": true, "wss": true, "ftp": true}
+
+// hostsIn lists the hosts a tool input names: lower-cased, de-duplicated, at most 64. Every tool's input is read for
+// URLs; a Bash command is also read for the hosts and IPs that curl, wget, ssh, nc, nmap and dig are pointed at
+// without a URL (`curl evil.example`, `ssh deploy@10.1.2.3`, `nmap 10.0.0.0/24`). These are hosts the agent NAMED, as
+// the record can show them: a host built in a shell variable, read from a file or reached by a program the command
+// starts is not among them.
+func hostsIn(tool string, input json.RawMessage) []string {
+	var hs hostSet
+	for _, m := range reURLHost.FindAllStringSubmatch(string(input), -1) {
+		h := strings.ToLower(strings.TrimSuffix(m[1], "."))
+		if u, err := url.Parse("http://" + h); err != nil || u.Hostname() == "" {
+			continue
+		}
+		hs.add(h)
+	}
+	if tool == "Bash" {
+		var in struct {
+			Command string `json:"command"`
+		}
+		if json.Unmarshal(input, &in) == nil && in.Command != "" {
+			for _, h := range bareHosts(in.Command) {
+				hs.add(h)
+			}
+		}
+	}
+	return hs.out
+}
+
+type hostSet struct {
+	seen map[string]bool
+	out  []string
+}
+
+func (s *hostSet) add(h string) {
+	if h == "" || len(h) > 253 || s.seen[h] || len(s.out) >= maxEntryHosts {
+		return
+	}
+	if s.seen == nil {
+		s.seen = map[string]bool{}
+	}
+	s.seen[h] = true
+	s.out = append(s.out, h)
+}
+
+// netCmd says how a network command's arguments name hosts.
+type netCmd struct {
+	valued   string          // short options that take a value
+	long     map[string]bool // long options (and nmap's single-dash words) that take a value
+	hostOpt  map[string]bool // options whose value names hosts (comma-separated)
+	clusters bool            // short options may be grouped, getopt style (-zv, -qO-)
+	first    bool            // only the first positional argument names a host (ssh, nc: the rest is a command or a port)
+	dotted   bool            // a positional argument names a host only with a dot in it (dig: types and classes are words)
+	ranges   bool            // nmap: address ranges are kept as written
+}
+
+func set(words ...string) map[string]bool {
+	m := make(map[string]bool, len(words))
+	for _, w := range words {
+		m[w] = true
+	}
+	return m
+}
+
+var netCmds = map[string]netCmd{
+	"curl": {valued: "AbcCdDeEFHKmoPQrTuUwxXyYz", clusters: true,
+		long: set("--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--header", "--user",
+			"--user-agent", "--referer", "--output", "--cookie", "--cookie-jar", "--form", "--form-string", "--max-time",
+			"--connect-timeout", "--retry", "--retry-delay", "--retry-max-time", "--request", "--write-out", "--upload-file",
+			"--config", "--cacert", "--capath", "--cert", "--key", "--cert-type", "--key-type", "--limit-rate", "--range",
+			"--continue-at", "--dump-header", "--json", "--oauth2-bearer", "--proxy-user", "--output-dir", "--unix-socket",
+			"--interface", "--dns-servers", "--local-port", "--max-filesize", "--variable", "--url-query", "--aws-sigv4",
+			"--pass", "--keepalive-time", "--ciphers", "--tls-max", "--proto", "--proto-redir", "--trace", "--trace-ascii",
+			"--stderr", "--resolve", "--connect-to", "--proxy", "--preproxy", "--url", "--socks4", "--socks4a", "--socks5",
+			"--socks5-hostname", "--noproxy"),
+		hostOpt: set("x", "--proxy", "--preproxy", "--url", "--socks4", "--socks4a", "--socks5", "--socks5-hostname", "--dns-servers")},
+	"wget": {valued: "OoaPUetTwiBQlDIXRA", clusters: true,
+		long: set("--output-document", "--output-file", "--append-output", "--directory-prefix", "--user-agent", "--execute",
+			"--tries", "--timeout", "--wait", "--input-file", "--base", "--quota", "--level", "--domains", "--header", "--user",
+			"--password", "--http-user", "--http-password", "--post-data", "--post-file", "--body-data", "--method",
+			"--load-cookies", "--save-cookies", "--ca-certificate", "--certificate", "--private-key", "--referer",
+			"--limit-rate", "--bind-address")},
+	"ssh":  {valued: "bcDEeFIiJLlmOopQRSWwB", clusters: true, first: true, hostOpt: set("J")},
+	"nc":   {valued: "eIiMmOPpqsTVwXx", clusters: true, first: true, hostOpt: set("x")},
+	"ncat": {valued: "eIiMmOPpqsTVwXx", clusters: true, first: true, hostOpt: set("x")},
+	"nmap": {ranges: true,
+		long: set("-p", "-iL", "-iR", "-oN", "-oX", "-oG", "-oA", "-oS", "-e", "-S", "-D", "-g", "-T", "--script",
+			"--script-args", "--top-ports", "--exclude", "--excludefile", "--max-retries", "--host-timeout", "--scan-delay",
+			"--max-rate", "--min-rate", "--dns-servers", "--data-length", "--ttl", "--source-port", "--mtu", "--port-ratio")},
+	"dig": {valued: "bcfkpqtyx", clusters: true, dotted: true, hostOpt: set("x")},
+}
+
+// wrappers run the command after them; their own options are skipped.
+var wrappers = set("sudo", "env", "timeout", "nice", "nohup", "time", "exec", "command", "xargs", "stdbuf", "watch",
+	"ionice", "proxychains", "proxychains4", "torsocks", "doas")
+
+// wrapperValued are the wrapper options that take a value.
+var wrapperValued = set("-u", "-g", "-U", "-C", "-h", "-p", "-n", "-s", "-k", "-c", "-o", "-e", "-i", "-I", "-L", "-P", "-d")
+
+// bareHosts reads a shell command for the hosts the network commands in it name without a URL.
+func bareHosts(cmd string) []string {
+	var out []string
+	for _, seg := range shellSegments(cmd) {
+		ws := commandWords(seg)
+		if len(ws) == 0 {
+			continue
+		}
+		spec, ok := netCmds[path.Base(ws[0].s)]
+		if !ok || ws[0].dyn {
+			continue
+		}
+		out = append(out, spec.hosts(ws[1:])...)
+	}
+	return out
+}
+
+// commandWords drops the assignments and wrappers in front of a segment's command.
+func commandWords(ws []word) []word {
+	for len(ws) > 0 {
+		w := ws[0].s
+		switch {
+		case isAssignment(w):
+			ws = ws[1:]
+		case wrappers[path.Base(w)]:
+			name := path.Base(w)
+			ws = ws[1:]
+			for len(ws) > 0 && strings.HasPrefix(ws[0].s, "-") {
+				valued := wrapperValued[ws[0].s]
+				ws = ws[1:]
+				if valued && len(ws) > 0 {
+					ws = ws[1:]
+				}
+			}
+			for name == "env" && len(ws) > 0 && isAssignment(ws[0].s) {
+				ws = ws[1:]
+			}
+			if name == "timeout" && len(ws) > 0 { // the duration
+				ws = ws[1:]
+			}
+		default:
+			return ws
+		}
+	}
+	return nil
+}
+
+func isAssignment(w string) bool {
+	i := strings.IndexByte(w, '=')
+	if i <= 0 {
+		return false
+	}
+	for j, r := range w[:i] {
+		if !(r == '_' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || j > 0 && r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// hosts reads a network command's arguments.
+func (c netCmd) hosts(args []word) []string {
+	var out []string
+	take := func(v string) {
+		for _, part := range strings.Split(v, ",") {
+			if h, ok := bareHost(part, c.ranges); ok {
+				out = append(out, h)
+			}
+		}
+	}
+	positional := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a.redirect {
+			i++ // the redirect's target, when it is a word of its own
+			continue
+		}
+		s := a.s
+		if a.dyn {
+			continue
+		}
+		switch {
+		case !positional && s == "--":
+			positional = true
+			continue
+		case !positional && strings.HasPrefix(s, "--"):
+			name, val, glued := strings.Cut(s, "=")
+			if !glued && c.long[name] && i+1 < len(args) {
+				i++
+				val, glued = args[i].s, !args[i].dyn
+			}
+			if glued && c.hostOpt[name] {
+				take(val)
+			}
+			continue
+		case !positional && strings.HasPrefix(s, "-") && len(s) > 1:
+			if !c.clusters {
+				if c.long[s] && i+1 < len(args) {
+					i++
+				}
+				continue
+			}
+			for j := 1; j < len(s); j++ {
+				opt := s[j : j+1]
+				if !strings.Contains(c.valued, opt) {
+					continue
+				}
+				val, ok := s[j+1:], true
+				if val == "" {
+					if i+1 < len(args) {
+						i++
+						val, ok = args[i].s, !args[i].dyn
+					} else {
+						ok = false
+					}
+				}
+				if ok && c.hostOpt[opt] {
+					take(val)
+				}
+				break
+			}
+			continue
+		case !positional && c.dotted && strings.HasPrefix(s, "@"): // dig @server
+			take(s[1:])
+			continue
+		case !positional && c.dotted && strings.HasPrefix(s, "+"): // dig +short
+			continue
+		}
+		if c.dotted && !strings.Contains(s, ".") {
+			continue
+		}
+		take(s)
+		if c.first {
+			return out
+		}
+	}
+	return out
+}
+
+var (
+	reHostLabel = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$`)
+	reRange     = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9*,-]+){3}(/[0-9]{1,2})?$`)
+)
+
+// bareHost turns one argument into the host it names: no scheme, user, port or path. A CIDR block is kept whole, and
+// with ranges (nmap) so is an address range. ok is false for anything that is not a host name or an address.
+func bareHost(s string, ranges bool) (string, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if scheme, rest, found := strings.Cut(s, "://"); found {
+		if urlSchemes[scheme] {
+			return "", false // the URL rule has it
+		}
+		s = rest
+	}
+	if i := strings.LastIndexByte(s, '@'); i >= 0 {
+		s = s[i+1:]
+	}
+	if _, n, err := net.ParseCIDR(s); err == nil && n != nil && strings.Contains(s, ".") {
+		return s, true
+	}
+	if ranges && reRange.MatchString(s) && net.ParseIP(s) == nil {
+		return s, true
+	}
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	if strings.HasPrefix(s, "[") { // [v6]:port
+		end := strings.IndexByte(s, ']')
+		if end < 0 {
+			return "", false
+		}
+		s = s[1:end]
+	} else if strings.Count(s, ":") == 1 {
+		h, port, _ := strings.Cut(s, ":")
+		if port != "" && strings.Trim(port, "0123456789") != "" {
+			return "", false
+		}
+		s = h
+	}
+	s = strings.TrimSuffix(s, ".")
+	if s == "" || len(s) > 253 {
+		return "", false
+	}
+	if net.ParseIP(s) != nil {
+		return s, true
+	}
+	letter := false
+	for _, l := range strings.Split(s, ".") {
+		if !reHostLabel.MatchString(l) {
+			return "", false
+		}
+		if strings.Trim(l, "0123456789-_") != "" {
+			letter = true
+		}
+	}
+	return s, letter
+}
+
+// word is one shell word: its text with the quotes removed, whether a $ or ` made it depend on the shell (its text is
+// then not what runs), and whether it is a redirect (>, <, 2>).
+type word struct {
+	s        string
+	dyn      bool
+	redirect bool
+}
+
+// shellSegments splits a command into its simple commands (at ; & | && || newlines and parentheses) and each into
+// words, the way a POSIX shell quotes them. It is a reader for host names, not a shell: here-documents, functions and
+// command substitution are not followed.
+func shellSegments(cmd string) [][]word {
+	var segs [][]word
+	var cur []word
+	var b strings.Builder
+	inWord, dyn := false, false
+	flush := func() {
+		if inWord {
+			cur = append(cur, word{s: b.String(), dyn: dyn})
+		}
+		b.Reset()
+		inWord, dyn = false, false
+	}
+	endSeg := func() {
+		flush()
+		if len(cur) > 0 {
+			segs = append(segs, cur)
+		}
+		cur = nil
+	}
+	rs := []rune(cmd)
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
+		switch {
+		case r == '\\' && i+1 < len(rs):
+			i++
+			b.WriteRune(rs[i])
+			inWord = true
+		case r == '\'':
+			inWord = true
+			for i++; i < len(rs) && rs[i] != '\''; i++ {
+				b.WriteRune(rs[i])
+			}
+		case r == '"':
+			inWord = true
+			for i++; i < len(rs) && rs[i] != '"'; i++ {
+				if rs[i] == '\\' && i+1 < len(rs) {
+					i++
+				} else if rs[i] == '$' || rs[i] == '`' {
+					dyn = true
+				}
+				b.WriteRune(rs[i])
+			}
+		case r == '$' || r == '`':
+			dyn, inWord = true, true
+			b.WriteRune(r)
+		case r == ' ' || r == '\t':
+			flush()
+		case r == ';' || r == '&' || r == '|' || r == '\n' || r == '(' || r == ')':
+			endSeg()
+		case r == '>' || r == '<':
+			// a number right before it is the file descriptor (2>), not a word
+			if inWord && strings.Trim(b.String(), "0123456789") == "" {
+				b.Reset()
+				inWord = false
+			}
+			flush()
+			for i+1 < len(rs) && (rs[i+1] == '>' || rs[i+1] == '<') {
+				i++
+			}
+			cur = append(cur, word{s: ">", redirect: true})
+			if i+1 < len(rs) && rs[i+1] != ' ' && rs[i+1] != '\t' { // >file: the target is glued on
+				var t strings.Builder
+				for i+1 < len(rs) && !strings.ContainsRune(" \t;&|\n()<>", rs[i+1]) {
+					i++
+					t.WriteRune(rs[i])
+				}
+				cur[len(cur)-1].s += t.String()
+				cur[len(cur)-1].redirect = true
+				cur = append(cur, word{s: "", dyn: true}) // takes the place of a separate target
+			}
+		default:
+			b.WriteRune(r)
+			inWord = true
+		}
+	}
+	endSeg()
+	return segs
+}
