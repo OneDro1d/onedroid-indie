@@ -210,6 +210,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	case "SessionEnd":
 		e.Summary = "session ended" + g.kv("reason", h.Reason)
 		dropBashNotes(s, h.SessionID)
+		dropWitnessNotes(s, h.SessionID)
 	}
 	// The credential check (step 3): what the content carries, and whether it is refused.
 	var (
@@ -264,7 +265,11 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 		forgetSubmitted(s, h.SessionID)
 	case event == "PreToolUse" && answer == nil:
 		keepClaimsCall(s, h)
+		noteWitnessOn(s, h, now) // a release, pull request, deploy or document: witnessnote.go (B12)
 	case event == "PermissionDenied", event == "PostToolUseFailure":
+		if event == "PermissionDenied" {
+			dropWitnessNote(s, h.SessionID, h.ToolUseID) // a denied call did not happen
+		}
 		dropPendingCall(s, h.SessionID, h.ToolUseID) // a refused or failed submit hands over nothing (N1)
 	case event == "PostToolUse":
 		keepClaimsWrite(s, h) // a claims file counts only once its Write ran

@@ -90,7 +90,7 @@ func (c Config) commandRules() []cmdRule {
 func matchCommand(words []string, rules []cmdRule, repo RepoInfo) (Kind, string) {
 	for _, r := range rules {
 		end, ok := matchRule(words, r)
-		if !ok {
+		if !ok || isDryRun(r.key, words) {
 			continue
 		}
 		if r.key == gitPush {
@@ -105,6 +105,33 @@ func matchCommand(words []string, rules []cmdRule, repo RepoInfo) (Kind, string)
 		return r.kind, strings.Join(r.head, " ") + joinArgs(firstArg(words[end:]))
 	}
 	return KindNone, ""
+}
+
+// isDryRun: the command asks, in so many words, not to publish: `npm publish --dry-run` (or -n), `goreleaser release
+// --snapshot`, `--skip=publish` (a list may hold it), `--skip publish`, `--skip-publish`. It makes nothing, as `git push
+// --dry-run` does not. Only the two rules named here read it.
+func isDryRun(key string, words []string) bool {
+	for i, w := range words {
+		switch key {
+		case "npm publish":
+			// Not -n: that is npm's --no-yes. A bare --dry-run takes a following "false" as its value, as npm does.
+			if w == "--dry-run=true" || (w == "--dry-run" && (i+1 >= len(words) || words[i+1] != "false")) {
+				return true
+			}
+		case "goreleaser release":
+			if w == "--snapshot" || w == "--skip-publish" {
+				return true
+			}
+			list, isSkip := strings.CutPrefix(w, "--skip=")
+			if w == "--skip" && i+1 < len(words) {
+				list, isSkip = words[i+1], true
+			}
+			if isSkip && contains(strings.Split(list, ","), "publish") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // flagsWithArg are the options that sit between a program and its subcommand and take a value: git -C dir,
