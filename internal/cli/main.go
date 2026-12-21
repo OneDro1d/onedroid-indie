@@ -84,6 +84,11 @@ The black box for Claude Code (records every session on this machine; nothing le
                                            disk; hash, only their sha256. No argument: the current mode
   onedroid hash-text [on|off]                 the older form: on is "text hash", off is "text short"
   onedroid show <session id or its start>     one session's timeline
+  onedroid scope check --scope <file> --session <id> [--json]
+                                           every host the session's tool calls named and every MCP tool it called,
+                                           against an approved scope (JSON, RFC 8785, with its sha256 digest):
+                                           exit 1 lists each one outside it by sequence number; 2 when the scope's
+                                           digest does not match. Hosts named, not connections made
   onedroid verdict [session] [--seq N] [--json] what the agent did against what it said (newest session, last reply by default; --seq: the reply that ended turn N)
   onedroid claims [session] [--json]          the claims blocks the agent wrote at its turn ends, kept as written
                                            with their sha256 (a block changed since is shown as changed)
@@ -251,6 +256,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return recordCmd(args[1:], stdout, stderr)
 	case "egress":
 		return egressCmd(args[1:], stdout, stderr)
+	case "scope":
+		return scopeCmd(args[1:], stdout, stderr)
 	case "uninstall":
 		return uninstallCmd(args[1:], stdout, stderr)
 	case "sessions":
