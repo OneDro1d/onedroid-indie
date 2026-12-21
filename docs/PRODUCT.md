@@ -2080,11 +2080,19 @@ syft scan <target> -o spdx-json=<bundle>/sbom.spdx.json -c <Indie home>/syft.yam
 `COSIGN_PASSWORD`, which Indie passes on and never reads, prints or records), after the bundle is written, Indie runs:
 
 ```
-cosign sign-blob --key <path> --use-signing-config=false --tlog-upload=false --bundle <bundle>.sigstore.json --yes <bundle>/manifest.json
+cosign sign-blob --key <path> --new-bundle-format=true --use-signing-config=false --tlog-upload=false --bundle <bundle>.sigstore.json --yes <bundle>/manifest.json
 ```
 
 - The manifest names every file of the bundle with its sha256, so signing it signs them all. The signature file sits
   beside the bundle folder, not in it, so the folder `check.py` checks is the same with or without a signature.
+- `--new-bundle-format=true`: the file is always a Sigstore bundle (`application/vnd.dev.sigstore.bundle.v0.3+json`),
+  as its name says. Cosign 2.6 writes its older format (a bare `base64Signature`) unless asked; Cosign 3 writes the
+  Sigstore bundle by default.
+- Beside it Indie writes `<bundle>.trusted-root.json`, holding only
+  `{"mediaType":"application/vnd.dev.sigstore.trustedroot+json;version=0.1"}`: a trusted root that trusts no
+  authority, no log and no timestamp service. Cosign 2.6 will not check a Sigstore bundle without a trusted root and
+  otherwise fetches Sigstore's from the network; the key itself is named on the command line, so nothing else needs
+  trusting.
 - `--use-signing-config=false --tlog-upload=false`: nothing is sent anywhere. Without them, Cosign 3 fetches a signing
   configuration and a trusted root from Sigstore's public TUF repository and writes the signature's hash to the public
   Rekor log. A public Rekor entry is only made with keyless signing and your consent, which this claim does not cover.
@@ -2094,14 +2102,20 @@ cosign sign-blob --key <path> --use-signing-config=false --tlog-upload=false --b
   Cosign 3 marks both flags deprecated: if a version refuses them, nothing is signed and the line says why; Indie
   never falls back to Cosign's defaults.
 
-Anyone can check the signature with no network:
+Anyone can check the signature with no network, with Cosign 2.6.6 or 3 whichever version signed it:
 
 ```
-cosign verify-blob --key cosign.pub --bundle <bundle>.sigstore.json --insecure-ignore-tlog=true <bundle>/manifest.json
+cosign verify-blob --key cosign.pub --bundle <bundle>.sigstore.json --insecure-ignore-tlog=true --trusted-root <bundle>.trusted-root.json <bundle>/manifest.json
 ```
+
+(Cosign 3 also accepts the line without `--trusted-root`.) A changed `manifest.json` fails with `invalid signature`.
 
 **Lines.** The bundle line gains `SBOM: sbom.spdx.json (Syft <version>, <N> packages)` and `signed:
-<bundle>.sigstore.json (Cosign <version>, key <sha256 of the public key, 12 characters>, no transparency log)`. Asked
+<bundle>.sigstore.json (Cosign <version>, key <hint>, no transparency log)`. The key `<hint>` is the
+`verificationMaterial.publicKey.hint` of the bundle Cosign wrote, which Indie reads from that file (never from the
+key): the base64 of the SHA-256 of the public key in DER form, the same value a reader computes from `cosign.pub`
+with `openssl pkey -pubin -in cosign.pub -outform DER -out pub.der`, then `openssl dgst -sha256 -binary pub.der`,
+base64-encoded. Asked
 for and not possible, the command exits 1 and writes nothing:
 - `sbom: syft not found on PATH`, `sign: cosign not found on PATH`;
 - `sign: cosign <version> is older than v2.6.6; nothing signed`;
@@ -2125,8 +2139,10 @@ repository holding a `.syft.yaml` with `enrich: [all]`, with the network cut.
 Tests (to be written first): the argv and environment of each run are asserted with fake `syft` and `cosign` programs
 on `PATH` that record what they were given; a version below v2.6.6, a missing program and a non-zero exit each give
 their line and no bundle; a changed `sbom.spdx.json` fails `check.py`; the network-cut rows run the real programs.
-Tested so far by hand only: the flags' behaviour on Cosign v2.2.4, v2.6.6 and v3.1.7 and Syft v1.58.0 with the
-network cut (21 Dec 2026).
+Tested so far by hand only, with the network cut (21 Dec 2026): the flags' behaviour on Cosign v2.2.4, v2.6.6 and
+v3.1.7 and Syft v1.58.0; a bundle signed with the line above by v2.6.6 and by v3.1.7 checked by both versions with the
+verify line above (each `Verified OK`, each failing once `manifest.json` changed); the hint equal to the base64
+SHA-256 of the DER public key for both.
 
 ## 3. Token burn and cost
 
