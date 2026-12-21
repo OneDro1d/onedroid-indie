@@ -59,6 +59,11 @@ func TestBashKind(t *testing.T) {
 		{"az deployment: create as a value is not one", `az deployment group show -g rg -n create`, repo, KindNone, ""},
 		{"az webapp up", `az webapp up --name x --runtime PYTHON:3.12`, repo, KindDeploy, ""},
 		{"az webapp list is not one", `az webapp list`, repo, KindNone, ""},
+		{"az deployment create --what-if is a preview", `az deployment group create -g rg -f main.bicep --what-if`, repo, KindNone, ""},
+		{"az deployment create -w is a preview", `az deployment sub create -l westeurope -f main.bicep -w`, repo, KindNone, ""},
+		{"az deployment create --confirm-with-what-if deploys", `az deployment group create -g rg -f main.bicep --confirm-with-what-if`, repo, KindDeploy, ""},
+		{"az deployment create -c deploys", `az deployment group create -g rg -f main.bicep -c`, repo, KindDeploy, ""},
+		{"az webapp up --dryrun is a preview", `az webapp up -n x --dryrun`, repo, KindNone, ""},
 
 		{"sudo wrapper", `sudo gh release create v1`, repo, KindRelease, ""},
 		{"env wrapper", `env FOO=1 gh release create v1`, repo, KindRelease, ""},
