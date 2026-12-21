@@ -47,6 +47,11 @@ func TestBashKind(t *testing.T) {
 		{"doctl create-deployment", `doctl apps create-deployment abc`, repo, KindDeploy, ""},
 		{"az deploy", `az webapp deploy --name x`, repo, KindDeploy, ""},
 		{"az group list is not one", `az group list`, repo, KindNone, ""},
+		{"az deploy after options", `az webapp deploy --subscription s --name x --src-path app.zip`, repo, KindDeploy, ""},
+		{"az functionapp deploy", `az functionapp deploy -g rg -n f --src-path f.zip`, repo, KindDeploy, ""},
+		{"az: deploy as an option's value is not one", `az storage blob upload --name deploy --file x`, repo, KindNone, ""},
+		{"az: deploy as a later argument is not one", `az storage blob upload -c c -n n -f deploy`, repo, KindNone, ""},
+		{"az: deploy in a value is not one", `az vm run-command invoke --scripts deploy`, repo, KindNone, ""},
 
 		{"sudo wrapper", `sudo gh release create v1`, repo, KindRelease, ""},
 		{"env wrapper", `env FOO=1 gh release create v1`, repo, KindRelease, ""},
@@ -213,6 +218,7 @@ func TestExtra(t *testing.T) {
 	}{
 		{"add a command", Extra{AddCommands: []Rule{{"./deploy.sh", KindDeploy}}}, "./deploy.sh prod", "", nil, KindDeploy},
 		{"add a command with a gap", Extra{AddCommands: []Rule{{"terraform ... apply", KindDeploy}}}, "terraform -chdir=x apply", "", nil, KindDeploy},
+		{"a gap's word as an option value is not one", Extra{AddCommands: []Rule{{"terraform ... apply", KindDeploy}}}, "terraform plan -target apply", "", nil, KindNone},
 		{"added command, other words do not match", Extra{AddCommands: []Rule{{"terraform apply", KindDeploy}}}, "terraform plan", "", nil, KindNone},
 		{"remove a built-in command", Extra{RemoveCommands: []string{"kubectl apply"}}, "kubectl apply -f x", "", nil, KindNone},
 		{"remove leaves the others", Extra{RemoveCommands: []string{"kubectl apply"}}, "kubectl create ns x", "", nil, KindDeploy},
