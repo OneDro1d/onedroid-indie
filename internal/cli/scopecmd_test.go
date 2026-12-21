@@ -13,6 +13,7 @@ import (
 
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/internal/scope"
+	"github.com/OneDro1d/onedroid-indie/record"
 )
 
 const scopeSess = "5c0be000-1111-2222-3333-444444444444"
@@ -109,6 +110,100 @@ func TestScopeCheckNamesEachViolationWithItsSequence(t *testing.T) {
 			t.Errorf("violation %d: %+v, want %+v", i, v, w)
 		}
 	}
+}
+
+// A damaged record never reads as clean (talos, #213 F6). Each case: exit 1 and the damage named.
+func TestScopeCheckDamagedRecordFailsClosed(t *testing.T) {
+	scopeFile := func(t *testing.T) string {
+		raw := []byte(`{"scope_id":"s","version":1,"environments":[{"name":"dev","hosts":["a.example.org"]}]}`)
+		p := filepath.Join(t.TempDir(), "scope.json")
+		os.WriteFile(p, raw, 0o600)
+		return p
+	}
+	t.Run("talos's fixture: a gap, a missing entry, no signatures", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("VALOR_HOME", home)
+		os.MkdirAll(filepath.Join(home, "sessions"), 0o700)
+		id := "da0a0e00-1111-2222-3333-444444444444"
+		var b strings.Builder
+		for _, e := range []map[string]any{
+			{"agent": "claude-code", "session_id": id, "kind": "session_start", "summary": "s", "sequence": 0, "ts_agent": "2026-12-21T09:00:00Z"},
+			{"agent": "claude-code", "session_id": id, "kind": "tool_call", "tool_name": "Bash", "summary": "Bash: curl", "sequence": 1, "ts_agent": "2026-12-21T09:00:01Z", "hosts": []string{"a.example.org"}},
+			{"agent": "claude-code", "session_id": id, "kind": "collection_gap", "summary": "hooks were not running for a while", "sequence": 2, "ts_agent": "2026-12-21T09:00:02Z"},
+			{"agent": "claude-code", "session_id": id, "kind": "session_end", "summary": "e", "sequence": 4, "ts_agent": "2026-12-21T09:00:04Z"},
+		} {
+			line, _ := json.Marshal(e)
+			b.Write(line)
+			b.WriteByte('\n')
+		}
+		os.WriteFile(filepath.Join(home, "sessions", id+".jsonl"), []byte(b.String()), 0o600)
+		code, out, errs := call("scope", "check", "--scope", scopeFile(t), "--session", id)
+		if code != 1 {
+			t.Fatalf("exit %d, want 1: %s %s", code, out, errs)
+		}
+		for _, want := range []string{"seq 2", "hooks were not running for a while", "seq 3", "sequence 3", "missing", "signatures"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("output lacks %q:\n%s", want, out)
+			}
+		}
+	})
+	recorded := func(t *testing.T) (recorder.Store, string) {
+		home := t.TempDir()
+		t.Setenv("VALOR_HOME", home)
+		st := recorder.Store{Dir: home}
+		for _, ev := range []struct {
+			name string
+			p    map[string]any
+		}{
+			{"SessionStart", map[string]any{"source": "startup"}},
+			{"PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "t1", "tool_input": map[string]any{"command": "curl a.example.org"}}},
+		} {
+			ev.p["session_id"], ev.p["hook_event_name"] = scopeSess, ev.name
+			b, _ := json.Marshal(ev.p)
+			recorder.Hook(st, ev.name, bytes.NewReader(b), time.Now())
+		}
+		return st, home
+	}
+	t.Run("a recorded session is clean, signatures verified", func(t *testing.T) {
+		recorded(t)
+		code, out, errs := call("scope", "check", "--scope", scopeFile(t), "--session", scopeSess)
+		if code != 0 || !strings.Contains(out, "1 tool calls, 0 outside the scope") || !strings.Contains(out, "signatures verified") {
+			t.Fatalf("clean: %d %q %q", code, out, errs)
+		}
+	})
+	t.Run("a collection gap the recorder wrote", func(t *testing.T) {
+		st, _ := recorded(t)
+		gap := record.Entry{Agent: "claude-code", SessionID: scopeSess, Kind: record.KindCollectionGap,
+			Summary: "hooks were not running for a while", TSAgent: time.Now()}
+		if err := st.Append(scopeSess, []record.Entry{gap}, nil); err != nil {
+			t.Fatal(err)
+		}
+		code, out, _ := call("scope", "check", "--scope", scopeFile(t), "--session", scopeSess)
+		if code != 1 || !strings.Contains(out, "seq 2") || !strings.Contains(out, "could not record everything") {
+			t.Fatalf("gap: %d\n%s", code, out)
+		}
+	})
+	t.Run("an unreadable line", func(t *testing.T) {
+		_, home := recorded(t)
+		f, _ := os.OpenFile(filepath.Join(home, "sessions", scopeSess+".jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
+		f.WriteString("{not an entry\n")
+		f.Close()
+		code, out, _ := call("scope", "check", "--scope", scopeFile(t), "--session", scopeSess)
+		if code != 1 || !strings.Contains(out, "line 3") || !strings.Contains(out, "signatures") {
+			t.Fatalf("unreadable: %d\n%s", code, out)
+		}
+	})
+	t.Run("no tool calls is said", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("VALOR_HOME", home)
+		p := map[string]any{"session_id": scopeSess, "hook_event_name": "SessionStart", "source": "startup"}
+		b, _ := json.Marshal(p)
+		recorder.Hook(recorder.Store{Dir: home}, "SessionStart", bytes.NewReader(b), time.Now())
+		code, out, _ := call("scope", "check", "--scope", scopeFile(t), "--session", scopeSess)
+		if code != 0 || !strings.Contains(out, "No tool calls in the record") || !strings.Contains(out, "has not ended") {
+			t.Fatalf("empty: %d\n%s", code, out)
+		}
+	})
 }
 
 func TestScopeCheckCleanAndRefusals(t *testing.T) {

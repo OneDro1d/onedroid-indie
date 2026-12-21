@@ -4,6 +4,7 @@ package scope
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,11 @@ func call(seq int64, tool string, at time.Time, hosts ...string) record.Entry {
 		Summary: tool + ": x", Sequence: seq, TSAgent: at, Hosts: hosts}
 }
 
+// start is a session's first entry, sequence 0.
+func start(at time.Time) record.Entry {
+	return record.Entry{Agent: "claude-code", SessionID: sessID, Kind: record.KindSessionStart, Summary: "s", Sequence: 0, TSAgent: at}
+}
+
 func TestLoadVerifiesTheDigest(t *testing.T) {
 	sc, err := Load(scopeJSON(t, true))
 	if err != nil || !sc.DigestVerified || !strings.HasPrefix(sc.Digest, "sha256:") {
@@ -99,7 +105,7 @@ func TestCheckFindsEachOutOfScopeTarget(t *testing.T) {
 		call(10, "Bash", time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC), "app.example.org"), // after valid_to
 		call(11, "Read", in),                                                             // names nothing
 	}
-	res := Check(sc, sessID, es)
+	res := Check(sc, sessID, es, nil)
 	type v struct {
 		seq          int64
 		kind, target string
@@ -136,10 +142,70 @@ func TestCheckSubjectAndNoMCPList(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
-	res := Check(sc, sessID, []record.Entry{call(1, "mcp__onedroid__engram_search", at), call(2, "Bash", at, "a.example.org")})
+	res := Check(sc, sessID, []record.Entry{start(at), call(1, "mcp__onedroid__engram_search", at), call(2, "Bash", at, "a.example.org")}, nil)
 	if len(res.Violations) != 2 || res.Violations[0].Kind != "subject" || res.Violations[0].Sequence != -1 ||
 		res.Violations[1].Kind != "mcp" || res.Violations[1].Sequence != 1 {
 		t.Fatalf("violations %+v", res.Violations)
+	}
+}
+
+// RFC 8785 and I-JSON refuse invalid UTF-8 and lone surrogates; the JSON decoder would turn both into U+FFFD, so two
+// different documents would share one digest (talos, #213 F7).
+func TestCanonicalRefusesBadUnicode(t *testing.T) {
+	for _, raw := range []string{"{\"a\":\"\xff\"}", `{"a":"\ud800"}`, `{"a":"\udc00"}`, `{"a":"\ud800x"}`, `{"\udbff":1}`} {
+		if _, err := Canonical([]byte(raw)); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
+		if _, err := Digest([]byte(raw)); err == nil {
+			t.Errorf("digest of %q", raw)
+		}
+	}
+	for _, raw := range []string{`{"a":"\ud83d\ude00"}`, `{"a":"\\ud800"}`, `{"a":"\ufffd"}`} {
+		if _, err := Canonical([]byte(raw)); err != nil {
+			t.Errorf("refused %q: %v", raw, err)
+		}
+	}
+}
+
+// An IPv6 block the agent named is allowed only inside an allowed block (talos, #213 F8, with #212's v6 prefix).
+func TestCheckIPv6Blocks(t *testing.T) {
+	sc, err := Load([]byte(`{"scope_id":"s","version":1,"environments":[{"name":"dev","cidrs":["2001:db8::/48"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	res := Check(sc, sessID, []record.Entry{start(at), call(1, "Bash", at, "2001:db8::/32", "2001:db8:0:1::/64", "2001:db8::5")}, nil)
+	if len(res.Violations) != 1 || res.Violations[0].Target != "2001:db8::/32" {
+		t.Fatalf("violations %+v", res.Violations)
+	}
+}
+
+// A damaged record never reads as clean: a collection gap the recorder wrote, a sequence hole, a repeated sequence and
+// an unreadable line are each a "record" violation (talos, #213 F6).
+func TestCheckRecordDamage(t *testing.T) {
+	sc, err := Load([]byte(`{"scope_id":"s","version":1,"environments":[{"name":"dev","hosts":["a.example.org"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	es := []record.Entry{
+		{Agent: "claude-code", SessionID: sessID, Kind: record.KindSessionStart, Summary: "s", Sequence: 0, TSAgent: at},
+		call(1, "Bash", at, "a.example.org"),
+		{Agent: "claude-code", SessionID: sessID, Kind: record.KindCollectionGap, Summary: "hooks were not running for a while", Sequence: 2, TSAgent: at},
+		{Agent: "claude-code", SessionID: sessID, Kind: record.KindSessionEnd, Summary: "e", Sequence: 4, TSAgent: at},
+		{Agent: "claude-code", SessionID: sessID, Kind: record.KindTranscript, Summary: "t", Sequence: 4, TSAgent: at},
+	}
+	res := Check(sc, sessID, es, []int{7})
+	var got []string
+	for _, v := range res.Violations {
+		if v.Kind != "record" {
+			t.Errorf("not a record violation: %+v", v)
+		}
+		got = append(got, fmt.Sprintf("%d %s", v.Sequence, v.Target))
+	}
+	want := []string{"-1 line 7", "2 hooks were not running for a while", "3 sequence 3", "4 sequence 4"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("violations\n got %q\nwant %q", got, want)
 	}
 }
 

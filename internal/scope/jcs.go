@@ -22,6 +22,14 @@ import (
 // must be an integer of at most 2^53-1 in magnitude, written without a fraction or exponent; anything else is refused
 // rather than written in a form that might differ from another JCS encoder's. A duplicate key is refused too.
 func Canonical(raw []byte) ([]byte, error) {
+	// The decoder turns invalid UTF-8 and a lone surrogate escape into U+FFFD without a word, so two different
+	// documents would share one canonical form: both are refused here, before it reads them (RFC 8785 / I-JSON).
+	if !utf8.Valid(raw) {
+		return nil, errors.New("the document is not valid UTF-8")
+	}
+	if err := checkSurrogates(raw); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var out bytes.Buffer
@@ -58,6 +66,60 @@ func Digest(raw []byte) (string, error) {
 }
 
 var reInt = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
+
+// checkSurrogates refuses a \u escape of a lone surrogate in a JSON string: a high one (D800-DBFF) not followed at once
+// by a \u escape of a low one (DC00-DFFF), or a low one on its own. An escaped backslash (\\u…) is text, not an escape.
+func checkSurrogates(raw []byte) error {
+	hex4 := func(i int) (int, bool) {
+		if i+4 > len(raw) {
+			return 0, false
+		}
+		n, err := strconv.ParseUint(string(raw[i:i+4]), 16, 32)
+		return int(n), err == nil
+	}
+	inString := false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if !inString {
+			if c == '"' {
+				inString = true
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = false
+		case '\\':
+			if i+1 >= len(raw) {
+				return nil // the decoder refuses the cut string
+			}
+			if raw[i+1] != 'u' {
+				i++ // \" \\ \n …: one escaped character
+				continue
+			}
+			u, ok := hex4(i + 2)
+			if !ok {
+				return nil // not a valid escape: the decoder refuses it
+			}
+			switch {
+			case u >= 0xD800 && u <= 0xDBFF:
+				low, okLow := 0, false
+				if i+7 < len(raw) && raw[i+6] == '\\' && raw[i+7] == 'u' {
+					low, okLow = hex4(i + 8)
+				}
+				if !okLow || low < 0xDC00 || low > 0xDFFF {
+					return fmt.Errorf("a lone surrogate \\u%04x in a string", u)
+				}
+				i += 11 // both escapes
+			case u >= 0xDC00 && u <= 0xDFFF:
+				return fmt.Errorf("a lone surrogate \\u%04x in a string", u)
+			default:
+				i += 5
+			}
+		}
+	}
+	return nil
+}
 
 func canonValue(dec *json.Decoder, out *bytes.Buffer) error {
 	tok, err := dec.Token()

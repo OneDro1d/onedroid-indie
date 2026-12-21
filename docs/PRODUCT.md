@@ -2516,7 +2516,7 @@ plane sends, as you (SECURITY.md, boundary 2).
 ### P5. `onedroid scope check` compares a recorded session with an approved scope.
 
 ```sh
-onedroid scope check --scope scope.json --session <session id or its start> [--json]
+onedroid scope check --scope scope.json --session <session id or its start> [--key "ssh-ed25519 …"] [--json]
 ```
 
 Every host the session's tool calls named (P1) and every MCP tool it called must be one the scope allows, inside its
@@ -2525,8 +2525,18 @@ of its tool call's entry (`onedroid show` gives the call); exit 1. Nothing outsi
 cannot be read, or a scope whose digest does not match its content: exit 2. A call refused before it ran is still
 listed (the agent named the target), marked as refused. It reads the local record only and sends nothing.
 
+A damaged record never reads as clean: a call could hide in the damage. Each of these is a `record` violation (exit 1):
+a `collection_gap` the recorder wrote (hooks not running, a payload it could not keep), a missing sequence number, a
+repeated one, a line of the session file that is not an entry, and the record's own signatures (P2, `onedroid sessions
+verify`) when they do not cover it or do not verify, checked against this home's key or `--key`. With no key to check
+against, the signatures are said under "Not checked:". A session with no tool calls says so; a session that has not
+ended says that later calls are not covered.
+
 The scope is one JSON document in canonical form (RFC 8785, JCS). `digest` is `sha256:` and the hex SHA-256 of the
-canonical form of the document without its `digest` field. Numbers must be plain integers; a duplicate key is refused.
+canonical form of the document without its `digest` field. Stricter than RFC 8785, on purpose: a number must be an
+integer of at most 2^53-1 in magnitude, written plainly (`1.0`, `1e2` and `9007199254740992` are refused, so two
+encoders can never write one differently), and a duplicate key, invalid UTF-8 or a lone surrogate escape is refused
+(the JSON decoder would turn the last two into U+FFFD, and two different documents would share a digest).
 
 ```json
 {"anchor":{"chain":"base","record_id":"…","tx":"0x…"},
@@ -2555,9 +2565,11 @@ A sub-agent's tool calls go through the same hooks and are entries of the same s
 Bash call was the session's seq 6, between seq 5 and 7, with its host).
 
 Source: `internal/scope/scope.go` (`Load`, `Check`), `internal/scope/jcs.go` (`Canonical`, `Digest`),
-`internal/cli/scopecmd.go`. Tests: `TestCanonicalJCS`, `TestLoadVerifiesTheDigest`, `TestCheckFindsEachOutOfScopeTarget`,
-`TestCheckSubjectAndNoMCPList`, `TestLoadRefusesABadScope` (`internal/scope/scope_test.go`),
-`TestScopeCheckNamesEachViolationWithItsSequence`, `TestScopeCheckCleanAndRefusals` (`internal/cli/scopecmd_test.go`).
+`internal/cli/scopecmd.go`, `internal/recorder/sessions.go` (`EntriesChecked`). Tests: `TestCanonicalJCS`,
+`TestCanonicalRefusesBadUnicode`, `TestLoadVerifiesTheDigest`, `TestCheckFindsEachOutOfScopeTarget`, `TestCheckIPv6Blocks`,
+`TestCheckRecordDamage`, `TestCheckSubjectAndNoMCPList`, `TestLoadRefusesABadScope` (`internal/scope/scope_test.go`),
+`TestScopeCheckNamesEachViolationWithItsSequence`, `TestScopeCheckDamagedRecordFailsClosed`,
+`TestScopeCheckCleanAndRefusals` (`internal/cli/scopecmd_test.go`).
 
 ## Set up Indie for a team's repository
 

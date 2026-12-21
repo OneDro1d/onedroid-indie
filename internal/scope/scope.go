@@ -174,14 +174,44 @@ type Result struct {
 
 var reRange = regexp.MustCompile(`^[0-9.*,/-]+$`)
 
-// Check compares the session's tool calls with the scope.
-func Check(sc Scope, session string, es []record.Entry) Result {
+// Check compares the session's tool calls with the scope. A damaged record never reads as clean (talos, #213 F6): each
+// line of the file that is not an entry (unreadable, its 1-based line numbers), each collection_gap the recorder wrote,
+// each missing sequence number and each repeated one is a "record" violation, since a call could hide in any of them.
+func Check(sc Scope, session string, es []record.Entry, unreadable []int) Result {
 	res := Result{Violations: []Violation{}, NotChecked: sc.notChecked()}
 	if len(sc.Sessions) > 0 && !contains(sc.Sessions, session) {
 		res.Violations = append(res.Violations, Violation{Sequence: -1, Kind: "subject", Target: session,
 			Reason: "the scope's subject does not name this session"})
 	}
+	for _, n := range unreadable {
+		res.Violations = append(res.Violations, Violation{Sequence: -1, Kind: "record", Target: fmt.Sprintf("line %d", n),
+			Reason: "a line of the session file that is not a record entry"})
+	}
+	var next int64 // the sequence number the next entry should have
 	for _, e := range es {
+		switch {
+		case e.Sequence > next:
+			target := fmt.Sprintf("sequence %d", next)
+			if e.Sequence-1 > next {
+				target = fmt.Sprintf("sequence %d-%d", next, e.Sequence-1)
+			}
+			res.Violations = append(res.Violations, Violation{Sequence: next, Kind: "record", Target: target,
+				Reason: "missing from the record"})
+		case e.Sequence < next:
+			res.Violations = append(res.Violations, Violation{Sequence: e.Sequence, Kind: "record",
+				Target: fmt.Sprintf("sequence %d", e.Sequence), Reason: "appears more than once, or out of order"})
+		}
+		if e.Sequence+1 > next {
+			next = e.Sequence + 1
+		}
+		if e.Kind == record.KindCollectionGap {
+			target := e.Summary
+			if r := []rune(target); len(r) > 160 {
+				target = string(r[:160]) + "…"
+			}
+			res.Violations = append(res.Violations, Violation{Sequence: e.Sequence, Kind: "record", Target: target,
+				Reason: "the recorder says it could not record everything here"})
+		}
 		if e.Kind != record.KindToolCall {
 			continue
 		}
