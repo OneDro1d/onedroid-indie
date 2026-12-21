@@ -30,7 +30,7 @@ func claimsCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "ask" {
 		return claimsAsk(s, args[1:], stdout, stderr)
 	}
-	if len(args) > 0 && (args[0] == "tools" || args[0] == "witness-on") {
+	if len(args) > 0 && (args[0] == "tools" || args[0] == "witness-on" || args[0] == "footer") {
 		return claimsToolsOrWitnessOn(s, args, stdout, stderr) // witness-on: claimswitnesson.go (B12)
 	}
 	if len(args) > 0 && args[0] == "fix" {

@@ -34,8 +34,8 @@ var witnessKindArg = map[string]witnesson.Kind{"release": witnesson.KindRelease,
 // claimsToolsOrWitnessOn is the one dispatch line claimscmd.go keeps for both subcommands, so no line there moves and
 // no PRODUCT.md cite of it goes stale. args[0] is "tools" or "witness-on".
 func claimsToolsOrWitnessOn(s recorder.Store, args []string, stdout, stderr io.Writer) int {
-	if args[0] == "witness-on" {
-		return claimsWitnessOn(s, args[1:], stdout, stderr)
+	if args[0] != "tools" {
+		return claimsWitnessOnOrFooter(s, args, stdout, stderr) // witness-on, footer (witnessfooter.go)
 	}
 	return claimsTools(s, args[1:], stdout, stderr)
 }

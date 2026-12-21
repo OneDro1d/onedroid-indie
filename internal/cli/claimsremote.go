@@ -48,7 +48,7 @@ func remoteKeyPath(s recorder.Store) string { return filepath.Join(remoteDir(s),
 // remoteMode is the mode in force: show, fix, or "" (off, whatever else the config holds).
 func remoteMode(c recorder.Config) string {
 	switch c.ClaimsRemote {
-	case remoteModeShow, remoteModeFix:
+	case remoteModeShow, remoteModeFix, remoteModeReleases:
 		return c.ClaimsRemote
 	}
 	return ""
@@ -180,7 +180,7 @@ func claimsRemote(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		return remoteKeyCmd(s, args[1:], stdin, stdout, stderr)
 	case "agent-key":
 		return agentKeyCmd(s, args[1:], stdout, stderr)
-	case remoteModeShow, remoteModeFix:
+	case remoteModeShow, remoteModeFix, remoteModeReleases:
 		return remoteOn(s, args[0], args[1:], stdin, stdout, stderr)
 	case remoteModeOff:
 		if len(args) != 1 {
@@ -196,7 +196,7 @@ func claimsRemote(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		fmt.Fprintln(stdout, "Claims remote check: off. Nothing is sent. Turn it on again: onedroid claims remote show|fix")
 		return 0
 	}
-	fmt.Fprintln(stderr, "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix [--url URL] [--rounds N] [--yes] | off")
+	fmt.Fprintln(stderr, "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--url URL] [--rounds N] [--yes] | off")
 	return 2
 }
 
@@ -208,6 +208,8 @@ func remoteStatus(s recorder.Store, stdout io.Writer) int {
 		fmt.Fprintln(stdout, "Claims remote check: off. Nothing leaves the machine. (experimental)")
 	case remoteModeShow:
 		fmt.Fprintln(stdout, "Claims remote check: show. At each turn end the OneDroid claim witness's answer for each claim is shown, with how it differs from Indie's own marks. Nothing is sent back to the agent. (experimental)")
+	case remoteModeReleases:
+		fmt.Fprintln(stdout, "Claims remote check: releases. Only a turn that made a release, a pull request, a deploy or a document has its claims checked by the OneDroid claim witness at its end; nothing is sent back to the agent. (experimental)")
 	case remoteModeFix:
 		fmt.Fprintln(stdout, "Claims remote check: fix. At each turn end the claim witness's answers are shown, and a claim it does not support is sent back to the agent to fix. (experimental)")
 	}
@@ -315,7 +317,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed.\n", mode, why)
 		return 1
 	}
-	text := consentText(remoteURL(c))
+	text := consentFor(mode, remoteURL(c))
 	if !*yes {
 		fmt.Fprint(stdout, text)
 		if !isTerminal(stdin) {

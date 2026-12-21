@@ -104,7 +104,7 @@ func TestClaimsAskChoiceSurvivesReinit(t *testing.T) {
 		want bool
 		say  string
 	}{
-		{[]string{"init", "--claude"}, false, "Claims ask: off"},                    // first install: the default (off)
+		{[]string{"init", "--claude"}, true, "Claims ask: on"},                      // first install: the default (on, B12)
 		{[]string{"init", "--claude", "--no-claims-ask"}, false, "Claims ask: off"}, // chosen off
 		{[]string{"init", "--claude"}, false, "kept as you set it"},                 // upgrade keeps it
 		{[]string{"init", "--claude", "--claims-ask"}, true, "Claims ask: on"},      // chosen on
@@ -146,10 +146,10 @@ func TestClaimsAskCommandIsAChoice(t *testing.T) {
 func TestUnchosenAskGetsTheDefault(t *testing.T) {
 	home, _ := gateEnv(t)
 	s := recorder.Store{Dir: home}
-	if err := recorder.SaveConfig(s, recorder.Config{ClaimsAsk: true}); err != nil {
+	if err := recorder.SaveConfig(s, recorder.Config{ClaimsAsk: false}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errs := initRun(t, "init", "--claude"); code != 0 || recorder.LoadConfig(s).ClaimsAsk || strings.Contains(out, "kept as you set it") {
+	if code, out, errs := initRun(t, "init", "--claude"); code != 0 || !recorder.LoadConfig(s).ClaimsAsk || strings.Contains(out, "kept as you set it") {
 		t.Fatalf("exit %d, ask %v\n%s%s", code, recorder.LoadConfig(s).ClaimsAsk, out, errs)
 	}
 	if recorder.LoadConfig(s).ClaimsAskSet {
