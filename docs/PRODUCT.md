@@ -2050,7 +2050,7 @@ Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, ea
 `TestReleaseTurnWithoutClaimsIsAskedThenNotWitnessed`, `TestNotWitnessedWhenTheWitnessRefusesOrIsSlow`,
 `TestReleasesModeConsentTextAndStatus`, `TestClaimsFooterPrintsClaimsMarksAnswersAndRecords`.
 
-### B13. `onedroid claims bundle --sbom <folder|archive>` adds a software bill of materials made by Syft, and `--sign-key <cosign key>` signs the bundle with Cosign; both use programs you installed, with their network features off. (not yet shown)
+### B13. `onedroid claims bundle --sbom <folder|archive>` adds a software bill of materials made by Syft, and `--sign-key <cosign key>` signs the bundle with Cosign; both use programs you installed, with their network features off.
 
 A release's claims bundle (B5) can carry two more things a reader of the release checks: what went into it (an SBOM)
 and who vouches for the bundle (a signature). Indie does not make either itself, and carries no copy of either tool:
@@ -2135,8 +2135,8 @@ command above.
 
 **What leaves the machine.** Nothing: both programs run with their network features off, and `onedroid egress`
 lists each run as `ran syft (no network features)` or `ran cosign (no transparency log)`, with the time. "The kit
-opened no connections" (P1) stays true. `scripts/egress-test.sh` gains two rows that run both, from a fake
-repository holding a `.syft.yaml` with `enrich: [all]`, with the network cut.
+opened no connections" (P1) stays true. `scripts/egress-test.sh` runs both, with the network cut, over a
+repository holding a `.syft.yaml` with `enrich: [all]` (below).
 
 **Limits.**
 - The SBOM lists what Syft finds: a `package.json` alone gives no npm package (Syft needs a lockfile or the installed
@@ -2156,9 +2156,28 @@ refusal line, exit 1, no folder; `TestBundleWithoutTheFlagsRunsNoProgram` `:337`
 `TestBundleSignatureWithoutKeyHintIsRefused` `:383`; `TestBundleCosignKeepsTheUsersHome` `:399`;
 `TestBundleCosignVersionRefusals` `:420`; `TestBundleCosignFailureNamesThePassword` `:437`),
 `internal/extprog/extprog_test.go`. The
-fake programs are shell scripts, so the tests are skipped on Windows. Not shown by a test yet: a changed
-`sbom.spdx.json` failing `check.py`, and the real programs, which only the network-cut rows of `scripts/egress-test.sh`
-run (not yet written).
+fake programs are shell scripts, so the tests are skipped on Windows. The real programs run in the network-cut rows of
+`scripts/egress-test.sh` (skipped, not failed, when `syft`, `cosign` or `ssh-keygen` is not on `PATH`). Not shown by a
+test yet: a changed `sbom.spdx.json` failing `check.py` (shown by hand, below).
+
+Shown (21 Dec 2026): `sh scripts/egress-test.sh <onedroid>` with Syft v1.58.0 and Cosign v2.6.6 on `PATH`, then with
+Cosign v3.1.7, each in a network namespace with no DNS and no route, ran from a repository whose `.syft.yaml` asks for
+`enrich: [all]` and `check-for-app-update: true`:
+
+```
+PASS  claims bundle --sbom --sign-key (syft, cosign) exit 0
+PASS  bundle line: SBOM by Syft          exit 0
+PASS  bundle line: signed, no transparency log exit 0
+PASS  cosign verify-blob (offline, the line Indie prints) exit 0
+PASS  cosign verify-blob: a changed manifest fails exit 1
+PASS  the target's .syft.yaml is left as it was exit 0
+PASS  egress: ran syft (no network features) exit 0
+PASS  egress: ran cosign (no transparency log) exit 0
+PASS  egress before post                 exit 0
+PASS  egress: no kit connections yet     exit 0
+67 passed, 0 failed
+```
+
 Tested so far by hand only, with the network cut (21 Dec 2026): the flags' behaviour on Cosign v2.2.4, v2.6.6 and
 v3.1.7 and Syft v1.58.0; a bundle signed with the line above by v2.6.6 and by v3.1.7 checked by both versions with the
 verify line above (each `Verified OK`, each failing once `manifest.json` changed); the hint equal to the base64
@@ -2676,7 +2695,7 @@ command in a network namespace with no DNS and no route:
 PASS  post (GitHub is cut: must fail)    exit 1
 PASS  egress log: only GitHub (1 line(s)) exit 0
 PASS  connect (the plane is cut: must fail) exit 1
-42 passed, 0 failed
+67 passed, 0 failed
 ```
 
 The agent's connections are the hosts its tool calls named, as the hooks recorded them: the host of every URL in a
@@ -3243,7 +3262,6 @@ Each is stated by the product or its docs, not found by this page.
 | B8 basic pack and signed pass list | not yet shown | needs real Claude Code sessions and tokens; unit tests only |
 | C6 PR comment | not yet shown | needs a GitHub repository |
 | P4 Enterprise connect | not yet shown | needs a plane |
-| B13 SBOM and signature | not yet shown | code tested with stand-in programs; shown after a run of real Syft and Cosign with the network cut |
 | UI3 | tests only | no command shows it; the test does |
 | P3 `--purge` | not run | only `uninstall --claude` was run |
 | Claude Code actually calling the hooks | not shown | needs a live session; covered indirectly by A0 and D4 |

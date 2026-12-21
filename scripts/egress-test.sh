@@ -164,6 +164,49 @@ fi
 check "sync, not connected (off: no connection)" 1 "$BIN" sync
 check "connect status: not connected" 1 "$BIN" connect
 
+# B13: `claims bundle --sbom --sign-key` runs the user's own Syft and Cosign with their network features off. The
+# target is a repository with a `.syft.yaml` asking for `enrich: [all]` (Syft would send package names out); Indie's
+# own config replaces it. Skipped, not failed, when syft, cosign or ssh-keygen is not on PATH.
+if command -v syft >/dev/null 2>&1 && command -v cosign >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
+	B13="$T/b13"
+	mkdir -p "$B13/work" "$B13/target" "$B13/out"
+	printf 'hi\n' >"$B13/work/hello.txt"
+	printf 'enrich: [all]\ncheck-for-app-update: true\n' >"$B13/target/.syft.yaml"
+	cat >"$B13/target/go.mod" <<'EOF'
+module example.com/b13
+
+go 1.24
+
+require github.com/google/uuid v1.6.0
+EOF
+	S3=5e1f0000-0000-4000-8000-0000000e0003
+	TR3="$CLAUDE_CONFIG_DIR/projects/egress-test/$S3.jsonl"
+	BLOCK='{"id":"C-001","text":"hello.txt holds hi","kind":"process","evidence":[{"file":"hello.txt","line":1}]}'
+	MSG=$(printf 'Done.\\n```onedroid-claims\\n%s\\n```' "$(printf '%s' "$BLOCK" | sed 's/"/\\"/g')")
+	printf '{"type":"user","timestamp":"%s","sessionId":"%s","cwd":"%s","message":{"role":"user","content":"check hello"}}\n' "$NOW" "$S3" "$B13/work" >"$TR3"
+	hook SessionStart "{\"session_id\":\"$S3\",\"transcript_path\":\"$TR3\",\"cwd\":\"$B13/work\",\"source\":\"startup\"}"
+	hook Stop "{\"session_id\":\"$S3\",\"transcript_path\":\"$TR3\",\"cwd\":\"$B13/work\",\"last_assistant_message\":\"$MSG\"}"
+	ssh-keygen -q -t ed25519 -N '' -C b13 -f "$B13/witness-key"
+	printf '{"id":"C-001","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0]},"note":"hello.txt says hi"}\n' >"$B13/decisions.jsonl"
+	check "witness (signed, for the bundle)" 0 "$BIN" witness "$S3" --dir "$B13/work" --name alice --decisions "$B13/decisions.jsonl" --key "$B13/witness-key" --identity alice@example.com
+	out=$(cd "$B13" && COSIGN_PASSWORD='' cosign generate-key-pair 2>&1)
+	result "cosign generate-key-pair (offline)" 0 $? "$out"
+	out=$(cd "$B13/target" && COSIGN_PASSWORD='' "$BIN" claims bundle "$S3" --dir "$B13/work" --out "$B13/out" --identity dev@example.com --sbom "$B13/target" --sign-key "$B13/cosign.key" 2>&1)
+	result "claims bundle --sbom --sign-key (syft, cosign)" 0 $? "$out"
+	contains "bundle line: SBOM by Syft" "SBOM: sbom.spdx.json (Syft " "$out"
+	contains "bundle line: signed, no transparency log" "no transparency log)" "$out"
+	F=$(find "$B13/out" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+	check "cosign verify-blob (offline, the line Indie prints)" 0 cosign verify-blob --key "$B13/cosign.pub" --bundle "$F.sigstore.json" --insecure-ignore-tlog=true --trusted-root "$F.trusted-root.json" "$F/manifest.json"
+	printf ' ' >>"$F/manifest.json"
+	check "cosign verify-blob: a changed manifest fails" 1 cosign verify-blob --key "$B13/cosign.pub" --bundle "$F.sigstore.json" --insecure-ignore-tlog=true --trusted-root "$F.trusted-root.json" "$F/manifest.json"
+	contains "the target's .syft.yaml is left as it was" "enrich: [all]" "$(cat "$B13/target/.syft.yaml")"
+	out=$("$BIN" egress 2>&1)
+	contains "egress: ran syft (no network features)" "ran syft (no network features)" "$out"
+	contains "egress: ran cosign (no transparency log)" "ran cosign (no transparency log)" "$out"
+else
+	echo "SKIP  B13 bundle rows: syft, cosign or ssh-keygen not on PATH"
+fi
+
 out=$("$BIN" egress 2>&1)
 result "egress before post" 0 $? "$out"
 contains "egress: no kit connections yet" "The kit opened no connections" "$out"
@@ -186,6 +229,8 @@ fi
 
 # D73: with the GitHub check on, a turn end whose reply says it pushed asks GitHub. With the network cut it must end
 # within the bound (the turn end's budget is 15 s) and its line must say GitHub was not consulted (fail open).
+# A push to the default branch is also a witnessed turn (B12): its first turn end asks for claims; the GitHub line comes
+# with the second turn end, the one Claude Code sends after a block (stop_hook_active).
 check "claims github on --yes" 0 "$BIN" claims github on --yes
 S2=5e1f0000-0000-4000-8000-0000000e0002
 TR2="$CLAUDE_CONFIG_DIR/projects/egress-test/$S2.jsonl"
@@ -206,6 +251,13 @@ code=$?
 took=$(($(date +%s) - started))
 result "hook claude Stop (GitHub on, network cut)" 0 "$code" "$out"
 if [ "$took" -le 30 ]; then result "the turn end with GitHub on ends within 30 s (${took} s)" 0 0 ""; else result "the turn end with GitHub on ends within 30 s (${took} s)" 0 1 "$out"; fi
+contains "a push to the default branch asks for claims (B12)" "This turn made a release, a pull request, a deploy or a document" "$out"
+started=$(date +%s)
+out=$(printf '%s' "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"stop_hook_active\":true,\"last_assistant_message\":\"Pushed the fix to main.\"}" | "$BIN" hook claude Stop 2>&1)
+code=$?
+took=$(($(date +%s) - started))
+result "hook claude Stop again (after the ask)" 0 "$code" "$out"
+if [ "$took" -le 30 ]; then result "the second turn end ends within 30 s (${took} s)" 0 0 ""; else result "the second turn end ends within 30 s (${took} s)" 0 1 "$out"; fi
 contains "the push line says GitHub was not consulted" "GitHub not consulted" "$out"
 check "claims github off" 0 "$BIN" claims github off
 hook SessionEnd "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"reason\":\"exit\"}"
