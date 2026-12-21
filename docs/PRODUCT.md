@@ -1925,6 +1925,63 @@ Source: `githubAudit` (`internal/cli/ghcheck.go:76`), `ghAnswer` (`internal/cli/
 opened or merged, or that CI passed, are not checked against GitHub yet: they stay as before (a run elsewhere is
 unproven, not disproven).
 
+### B12. At the end of a turn that made a release, a pull request or a deploy, or wrote a document, the claim witness checks that turn's claims with a private record even when `claims remote` is off; without your key or consent the turn ends with the line `not witnessed: no key or consent`, never in silence. (not yet shown)
+
+**Not yet shown: this is the specification, written before the code.** A release, a pull request, a deploy or a
+document is output other people rely on. Such a turn's claims are checked by the claim witness (B9) whether or not you
+switched the per-turn check on, and the output carries the claims and the witness's record, so its readers can check
+them too.
+
+**Which turns.** A turn counts when one of its tool calls, read whole when the call is made (in the PreToolUse hook,
+beside the note that decides whether a Bash call can change anything, `noteBash` in `internal/recorder/worktools.go`),
+is one of these:
+
+| Kind | Bash command (its first words, after `sudo`, `env`, `timeout` and the like) | Other tool calls |
+|---|---|---|
+| release | `gh release create`; a `git push` of a tag (`--tags`, or a ref that is a tag); `npm publish`; `goreleaser release` | an MCP tool whose name has the word `publish` or `release` |
+| pull request | `gh pr create`; `gh pr merge` | an MCP tool whose name holds `pull_request` with `create` or `merge` |
+| deploy | `kubectl apply`, `kubectl create`, `kubectl set image`, `kubectl rollout restart`; `helm install`, `helm upgrade`; `docker push`; `buildctl … push=true`; `doctl apps create-deployment`; `az … deploy` | none by default |
+| document | none by default | `Write`, `Edit`, `MultiEdit` of a file ending `.md`, `.mdx`, `.rst`, `.adoc` or `.docx`, or under a `docs/` folder; an MCP tool that writes a page (`engram_write`, `engram_update`, `confluence_create_page`, `confluence_update_page`, `publish_version`) |
+
+`onedroid claims witness-on` lists them; `onedroid claims witness-on add|remove <command prefix|tool name|word>` changes
+the list for this home, as `onedroid claims tools` does for what counts as work. The record's own entries are not
+enough to decide: a tool call's summary is cut at 200 characters and its input is kept only as a hash
+(`internal/recorder/hook.go`), so the decision is noted when the call is made, as `noteBash`'s is.
+
+**What happens at that turn's end.**
+1. The turn is asked for claims, as if `--claims-ask` were on, so there is something to witness. A claims block it
+   already submitted is used as it is.
+2. If a key is stored and your consent recorded, each row goes to the witness as in B9, with a private record. Nothing
+   is sent back to the agent unless you chose `fix`. The signed records are kept in `claims-remote/records/` as in B9.
+3. The turn-end lines say, under the claims: `witnessed (release: gh release create v0.7.0): 3 supported, 1 not
+   supported, 0 cannot witness`, or why not:
+   - `not witnessed: no key or consent (onedroid claims remote key; onedroid claims remote releases --yes)`
+   - `not witnessed: no claims` (the agent submitted none after it was asked)
+   - `not witnessed: <the witness's error>` (a 401, 402 or 403, unreachable, or out of time)
+4. The agent is told, once, to put the claims and the witness record into what it made: the pull request's body or a
+   comment, the release notes, or the document's footer. `onedroid claims footer [--session ID] [--turn N]` prints that
+   part in Markdown:
+   - each claim's text with Indie's mark and the witness's answer;
+   - each record's id;
+   - the command that verifies a record offline.
+
+**Consent and key stay yours.** A new mode, `onedroid claims remote releases --yes`, agrees to send only the claims of
+these turns. Its consent text names the kinds, what is sent and what it costs, as B9's does, and the time you agreed is
+recorded. `show` and `fix` include these turns already. Without a key, or without a recorded consent, nothing is sent,
+and the turn says `not witnessed: no key or consent`. In the Exec app the person's witness key comes with their sign-up;
+until it does, every such turn there shows that line.
+
+**Limits.**
+- A release, deploy or document made by a script (`./deploy.sh`), from a shell variable, or by a Bash redirect
+  (`cat > notes.md`) is not recognised unless its prefix is added to `witness-on`.
+- A turn that is not recognised is not witnessed, and Indie's own check of its claims still runs as before.
+- Whether the footer was really put into the pull request, release or document is not checked yet.
+
+**Open questions (for the review of this specification).**
+- Should "Indie default on for all sessions" also make claims asked for by default (B3: "not asked for by default")?
+  This specification changes only these turns.
+- Is `releases` the mode name, or should these turns be witnessed under `show` only?
+
 ## 3. Token burn and cost
 
 ### C1. In a repository that opted in, each commit gets `Valor:` lines with tokens per model and the ticket key, read from Claude Code's own transcripts.
@@ -2942,3 +2999,4 @@ Each is stated by the product or its docs, not found by this page.
 | UI3 | tests only | no command shows it; the test does |
 | P3 `--purge` | not run | only `uninstall --claude` was run |
 | Claude Code actually calling the hooks | not shown | needs a live session; covered indirectly by A0 and D4 |
+| B12 witness on releases, pull requests, deploys and documents | not yet shown | a specification, written before the code |
