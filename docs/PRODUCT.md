@@ -223,7 +223,7 @@ Output (trimmed): `Added or moved to this binary: 11 recording hook(s) in <scrat
 SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11` and `2`.
 `PreToolUse` and `UserPromptSubmit` carry `"onFailure": "block"`.
 
-Source: `internal/recorder/hook.go:35` (`ClaudeEvents`, the list), `internal/recorder/claude.go:128-132` (`failClosed`:
+Source: `internal/recorder/hook.go:33` (`ClaudeEvents`, the list), `internal/recorder/claude.go:128-132` (`failClosed`:
 which hooks can refuse, and why they fail closed), `:181` (`cmd["onFailure"] = "block"`).
 Tests: `internal/cli/initclaims_test.go`, `internal/install` package tests.
 
@@ -2437,7 +2437,28 @@ PASS  connect (the plane is cut: must fail) exit 1
 42 passed, 0 failed
 ```
 
-Source: `internal/cli/egresscmd.go:25`, `internal/egress`. Tests: `TestEgressRecordsEveryGitHubCall`
+The agent's connections are the hosts its tool calls named, as the hooks recorded them: the host of every URL in a
+tool input (a URL's user and password are never taken for it), and, in a Bash command, the bare hosts and IPs that
+curl, wget, ssh, nc (ncat), nmap and dig are pointed at (`curl evil.example`, `ssh deploy@10.1.2.3`, `ssh -J
+jump.example host`, `nmap 10.0.0.0/24`, `2001:db8::/32`, `10.0.0.1-20` or `10.0.0.1,2,3` as written,
+`dig @1.1.1.1 example.com`, `http://[2001:db8::1]/`). Only a command in command position counts: after an
+assignment, a shell keyword (`then`, `do`, `!` …) or a wrapper (`sudo`, `env`, `timeout`, `xargs` and the like, each
+with its own options that take a value), and inside a shell's `-c` string (`bash -c '…'`, three levels deep), so
+`echo curl x.example` names none. Options that take a value (an output file, a header, a key file) and redirect
+targets are not hosts, except the ones that name one: curl's proxy, `--url`, `--resolve` (the host and each address)
+and `--connect-to` (both hosts); ssh's `-J`, `-o ProxyJump=` and the target of `-L` and `-R`; nc's proxy.
+
+They are hosts the agent named, not connections made, and the reading has known limits:
+- not read: a host built in a shell variable or by command substitution (`$(…)`, backticks), read from a file
+  (`xargs -a`, `curl -K`), given in another option of ssh (`-o ProxyCommand=`, an `~/.ssh/config` alias's real host)
+  or `env -S`, a command `watch` is given as one string, or reached by a program the command starts;
+- read although not contacted: a URL anywhere in a tool input counts, also inside data (`curl -d`, `-H`), an `echo`
+  or a file the agent writes. This errs towards naming too much, so a scope check lists it as a violation rather than
+  missing it.
+
+Source: `internal/cli/egresscmd.go:25`, `internal/egress`, `internal/recorder/hosts.go` (`hostsIn`). Tests:
+`TestHostsInBareArguments`, `TestHostsInOtherToolsURLsOnly`, `TestHookRecordsBareHost`
+(`internal/recorder/hosts_test.go`), `TestEgressRecordsEveryGitHubCall`
 (`internal/cli/egresscmd_test.go:31`), `TestEgressNothingYet` (`:117`), `scripts/egress-test.sh`.
 
 ### P2. The record is private to your user, and how much text it keeps is your choice.

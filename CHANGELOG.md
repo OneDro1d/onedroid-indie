@@ -4,6 +4,15 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The record names the hosts a command points curl, wget, ssh, nc, nmap or dig at, not only those in URLs.**
+  `curl evil.example`, `ssh deploy@10.1.2.3`, `nc db.example 5432`, `nmap 10.0.0.0/24` and `dig @1.1.1.1 example.com`
+  now put their hosts on the tool call's entry, as `https://evil.example` already did; options with values (an output
+  file, a header, a key file) and redirect targets are not taken for hosts, and a host in a shell variable is not
+  read. A URL's user and password are no longer taken for its host (`https://user:pw@host` named "user"; it now
+  names host). IPv6 in a URL (`http://[2001:db8::1]/`) and IPv6 blocks are read too, a shell's `-c` string and a
+  command after a shell keyword (`then`, `do`) are read like the command itself, and ssh `-o ProxyJump=`, `-L`/`-R`
+  targets and curl `--resolve`/`--connect-to` name their hosts. `onedroid egress` lists them among the agent's
+  connections; PRODUCT.md P1 lists what is not read (shell variables, command substitution, ProxyCommand).
 - **A "pushed" sentence can be checked against GitHub too (`onedroid claims github on`).** Off by default, with its
   own consent. When on, the turn end asks GitHub whether the branch the recorded push named holds the commit it
   named; the line says GitHub's answer, or why GitHub was not consulted (off, not GitHub, branch gone, unreachable,

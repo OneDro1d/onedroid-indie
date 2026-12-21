@@ -139,7 +139,8 @@ The full guide, with credentials, pause, checkpoints and the plane:
     input's key names). `full`: all of that text, not only the first 200 characters, so **whole
     prompts, which can contain anything you typed, are kept on disk** in this home (secrets are
     still redacted, wherever they sit in the text; a single text past 262,144 characters is cut).
-    `hash`: only the SHA-256 of that text. It always keeps tool names, hosts named in tool inputs, settings file paths
+    `hash`: only the SHA-256 of that text. It always keeps tool names, hosts named in tool inputs (in URLs, and the bare hosts and
+    IPs a command points curl, wget, ssh, nc, nmap or dig at), settings file paths
     and Claude Code's short labels (start source, end reason, sub-agent type and id). A tool result
     is kept as a hash and size.
   - Beside each `sessions/<session>.jsonl`, no text of its own: `<session>.manifests.jsonl` (one
