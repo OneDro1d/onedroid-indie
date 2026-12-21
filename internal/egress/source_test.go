@@ -79,11 +79,16 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 }
 
 var (
+	// dialers is keyed by import path, so a package imported under another name is still caught. net's Lookup* (DNS)
+	// are matched by prefix (lookupPrefix). os.StartProcess starts a program with no os/exec import (talos, #215).
 	dialers = map[string]map[string]bool{
-		"net":  {"Dial": true, "DialTimeout": true, "DialTCP": true, "DialUDP": true, "DialIP": true, "DialUnix": true},
-		"tls":  {"Dial": true, "DialWithDialer": true},
-		"http": {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
+		"net": {"Dial": true, "DialTimeout": true, "DialTCP": true, "DialUDP": true, "DialIP": true, "DialUnix": true,
+			"Dialer": true, "Resolver": true, "DefaultResolver": true},
+		"crypto/tls": {"Dial": true, "DialWithDialer": true, "Dialer": true},
+		"net/http":   {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
+		"os":         {"StartProcess": true},
 	}
+	lookupPrefix = map[string]string{"net": "Lookup"}
 	tools = map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
 		"nmap": true, "dig": true}
 	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
@@ -142,18 +147,42 @@ func TestScanFileCatchesEachWayOut(t *testing.T) {
 func scanFile(rel string, f *ast.File) []string {
 	var found []string
 	names := !readOnly[rel]
-	if !names {
-		for _, im := range f.Imports {
-			if path, err := strconv.Unquote(im.Path.Value); err == nil && readOnlyBans[path] {
-				found = append(found, rel+": a read-only file imports "+path)
-			}
+	local := map[string]string{} // the name a file uses for an import -> its path, for the packages in dialers
+	for _, im := range f.Imports {
+		path, err := strconv.Unquote(im.Path.Value)
+		if err != nil {
+			continue
 		}
+		if !names && readOnlyBans[path] {
+			found = append(found, rel+": a read-only file imports "+path)
+		}
+		if _, watched := dialers[path]; !watched {
+			continue
+		}
+		name := path[strings.LastIndex(path, "/")+1:]
+		if im.Name != nil {
+			name = im.Name.Name
+		}
+		if name == "." {
+			found = append(found, rel+": a dot import of "+strconv.Quote(path))
+			continue
+		}
+		local[name] = path
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
-			if id, ok := x.X.(*ast.Ident); ok && dialers[id.Name][x.Sel.Name] {
-				found = append(found, rel+": "+id.Name+"."+x.Sel.Name)
+			id, ok := x.X.(*ast.Ident)
+			if !ok {
+				break
+			}
+			path, imported := local[id.Name]
+			if !imported {
+				break
+			}
+			sel := x.Sel.Name
+			if dialers[path][sel] || (lookupPrefix[path] != "" && strings.HasPrefix(sel, lookupPrefix[path])) {
+				found = append(found, rel+": "+path[strings.LastIndex(path, "/")+1:]+"."+sel)
 			}
 		case *ast.BasicLit:
 			if x.Kind == token.STRING && names {
