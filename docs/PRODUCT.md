@@ -1996,7 +1996,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:592` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:599` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2038,7 +2038,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:898`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:905`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -2513,6 +2513,64 @@ plane sends, as you (SECURITY.md, boundary 2).
 
 ---
 
+### P5. `onedroid scope check` compares a recorded session with an approved scope.
+
+```sh
+onedroid scope check --scope scope.json --session <session id or its start> [--key "ssh-ed25519 …"] [--json]
+```
+
+Every host the session's tool calls named (P1) and every MCP tool it called must be one the scope allows, inside its
+validity window, and the scope's subject must name the session. Each one outside is listed with the sequence number
+of its tool call's entry (`onedroid show` gives the call); exit 1. Nothing outside: exit 0. A scope or session that
+cannot be read, or a scope whose digest does not match its content: exit 2. A call refused before it ran is still
+listed (the agent named the target), marked as refused. It reads the local record only and sends nothing.
+
+A damaged record never reads as clean: a call could hide in the damage. Each of these is a `record` violation (exit 1):
+a `collection_gap` the recorder wrote (hooks not running, a payload it could not keep), a missing sequence number, a
+repeated one, a line of the session file that is not an entry, and the record's own signatures (P2, `onedroid sessions
+verify`) when they do not cover it or do not verify, checked against this home's key or `--key`. With no key to check
+against, the signatures are said under "Not checked:". A session with no tool calls says so; a session that has not
+ended says that later calls are not covered.
+
+The scope is one JSON document in canonical form (RFC 8785, JCS). `digest` is `sha256:` and the hex SHA-256 of the
+canonical form of the document without its `digest` field. Stricter than RFC 8785, on purpose: a number must be an
+integer of at most 2^53-1 in magnitude, written plainly (`1.0`, `1e2` and `9007199254740992` are refused, so two
+encoders can never write one differently), and a duplicate key, invalid UTF-8 or a lone surrogate escape is refused
+(the JSON decoder would turn the last two into U+FFFD, and two different documents would share a digest).
+
+```json
+{"anchor":{"chain":"base","record_id":"…","tx":"0x…"},
+ "digest":"sha256:…",
+ "environments":[{"cidrs":["10.20.0.0/16"],"hosts":["api.dev.example.org","suffix:.dev.example.net"],
+                  "name":"dev","ports":[443],"schemes":["https"]}],
+ "mcp":{"servers":["onedroid"],"tools":["mcp__argus__author_list_runs"]},
+ "scope_id":"…","subject":{"sessions":["<session id>"]},
+ "valid_from":"2026-12-01T00:00:00Z","valid_to":"2026-12-31T00:00:00Z","version":1}
+```
+
+A host is allowed when it is one of an environment's `hosts` (exact, case and a trailing dot ignored), ends with a
+`suffix:` rule's suffix (the rule starts with a dot, so `suffix:.dev.example.net` allows `db.dev.example.net`, not
+`dev.example.net`), or is an address inside one of its `cidrs`. A CIDR block a command named (`nmap 10.20.128.0/24`) is
+allowed only inside an allowed block; an address range (`10.0.0.1-20`) is never shown inside. An MCP tool
+(`mcp__<server>__<tool>`) is allowed when its full name is in `mcp.tools` or it starts with `mcp__<server>__` for a
+server in `mcp.servers`; with no `mcp`, none is.
+
+Not checked, and said under "Not checked:" in every answer: the anchor (named, not verified), ports and schemes (the
+record keeps hosts only), `denied_actions` (not read by this version), a subject named only by `agent`, and
+connections: the record shows the hosts tool calls named, not the connections made, so a clean check does not show
+that no other connection was made (a network egress log can).
+
+A sub-agent's tool calls go through the same hooks and are entries of the same session, between its
+`subagent_start` and `subagent_stop` entries (measured 21 Dec 2026, Claude Code with a general-purpose sub-agent: its
+Bash call was the session's seq 6, between seq 5 and 7, with its host).
+
+Source: `internal/scope/scope.go` (`Load`, `Check`), `internal/scope/jcs.go` (`Canonical`, `Digest`),
+`internal/cli/scopecmd.go`, `internal/recorder/sessions.go` (`EntriesChecked`). Tests: `TestCanonicalJCS`,
+`TestCanonicalRefusesBadUnicode`, `TestLoadVerifiesTheDigest`, `TestCheckFindsEachOutOfScopeTarget`, `TestCheckIPv6Blocks`,
+`TestCheckRecordDamage`, `TestCheckSubjectAndNoMCPList`, `TestLoadRefusesABadScope` (`internal/scope/scope_test.go`),
+`TestScopeCheckNamesEachViolationWithItsSequence`, `TestScopeCheckDamagedRecordFailsClosed`,
+`TestScopeCheckCleanAndRefusals` (`internal/cli/scopecmd_test.go`).
+
 ## Set up Indie for a team's repository
 
 This section is for a team that wants every developer on one shared repository to use Indie. Nothing here is a
@@ -2565,7 +2623,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5): without it, recording works and the
 agent is not asked for claims (B3). Run again later without the flag, `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:454-470` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+Source: `internal/cli/main.go:461-477` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -2623,7 +2681,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:565-583`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:572-590`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -2652,7 +2710,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:521,541-564`.
+folder), `internal/cli/main.go:528,548-571`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -2893,7 +2951,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:510-517` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:517-524` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

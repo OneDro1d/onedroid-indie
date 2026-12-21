@@ -406,6 +406,33 @@ func Find(s Store, prefix string) (Session, error) {
 	return Session{}, errors.New("more than one recorded session starts with " + prefix + ": give more of the id")
 }
 
+// EntriesChecked is Entries, also naming the lines of the session file that are not entries (1-based), which
+// Entries skips without a word. A check that must fail closed on a damaged record (scope check) reads them.
+func EntriesChecked(ss Session) ([]record.Entry, []int, error) {
+	f, _, err := openRegular(ss.File)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+	var out []record.Entry
+	var bad []int
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	for n := 1; sc.Scan(); n++ {
+		line := bytes.TrimSuffix(sc.Bytes(), []byte{'\r'})
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var e record.Entry
+		if json.Unmarshal(line, &e) != nil || e.SessionID == "" {
+			bad = append(bad, n)
+			continue
+		}
+		out = append(out, e)
+	}
+	return out, bad, sc.Err()
+}
+
 // Entries returns a session's entries in sequence order.
 func Entries(ss Session) ([]record.Entry, error) {
 	var out []record.Entry

@@ -94,6 +94,7 @@ onedroid sessions           # the same from the terminal: every recorded session
 onedroid show <session>     # one session's timeline
 onedroid verdict <session> [--seq N]   # what the agent said against what it did (the last reply, or turn N's)
 onedroid doctor             # is it recording? exit 1 when something is wrong
+onedroid scope check --scope scope.json --session <session>   # every host and MCP tool it named, against an approved scope
 ```
 
 The page is read-only (its one write is the Pause button) and answers only on a loopback address.

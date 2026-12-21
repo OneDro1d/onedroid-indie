@@ -4,6 +4,15 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid scope check --scope <file> --session <id>` compares a session with an approved scope.** Every host the
+  session's tool calls named and every MCP tool it called must be in the scope (exact hosts, `suffix:.example.org`
+  rules, CIDR blocks, MCP servers or tools), inside its validity window, and the scope's subject must name the
+  session. Each one outside is listed with its entry's sequence number (exit 1); `--json` for machines. The scope is
+  canonical JSON (RFC 8785) with a sha256 digest over everything but the digest: a scope whose digest does not match
+  its content is refused (exit 2). A damaged record is never clean: a collection gap, a missing or repeated sequence
+  number, an unreadable line or signatures that do not verify (this home's key, or `--key`) are each listed (exit 1).
+  It reads the local record only and sends nothing. The record shows hosts named, not connections made, and the
+  command says so, with what it did not check (PRODUCT.md P5).
 - **The record names the hosts a command points curl, wget, ssh, nc, nmap or dig at, not only those in URLs.**
   `curl evil.example`, `ssh deploy@10.1.2.3`, `nc db.example 5432`, `nmap 10.0.0.0/24` and `dig @1.1.1.1 example.com`
   now put their hosts on the tool call's entry, as `https://evil.example` already did; options with values (an output
