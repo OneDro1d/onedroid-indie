@@ -160,11 +160,27 @@ func matchRule(words []string, r cmdRule) (end int, ok bool) {
 		i++
 	}
 	for _, t := range r.tail {
-		if !appears(words[i:], t) {
+		in := words[i:]
+		if !strings.Contains(t, "=") {
+			in = subcommandWords(in) // a plain word is a subcommand: `az webapp deploy`, never `--name deploy`
+		}
+		if !appears(in, t) {
 			return 0, false
 		}
 	}
 	return i, true
+}
+
+// subcommandWords are the rest of the command's subcommand path: after any options that lead (`terraform -chdir=x
+// apply`), the words up to the next option.
+func subcommandWords(words []string) []string {
+	words = words[skipOptions(words, 0):]
+	for i, w := range words {
+		if strings.HasPrefix(w, "-") {
+			return words[:i]
+		}
+	}
+	return words
 }
 
 func baseName(w string) string { return w[strings.LastIndex(w, "/")+1:] }

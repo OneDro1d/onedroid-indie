@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`az … deploy` counts only a deploy subcommand.** A word after `…` in a witness-on command rule (without `=`) now
+  has to be one of the command's subcommands, before its options: `az webapp deploy` is a deploy turn, `az storage blob
+  upload --name deploy` is not.
 - **A turn that made a release, a pull request, a deploy or a document has its claims checked by the claim witness,
   even with `claims remote` off, and never ends in silence.** The PreToolUse hook notes such a call (`gh release
   create`, a pushed tag or a push to the default branch, `npm publish`, `goreleaser release`, `gh pr create|merge`,
