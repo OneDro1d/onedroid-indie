@@ -52,6 +52,8 @@ var builtinRules = []cmdRule{
 	parseRule("buildctl ... push=true", KindDeploy),
 	parseRule("doctl apps create-deployment", KindDeploy),
 	parseRule("az ... deploy", KindDeploy),
+	parseRule("az deployment ... create", KindDeploy), // ARM/Bicep template deploys: group, sub, mg, tenant
+	parseRule("az webapp up", KindDeploy),
 }
 
 // BashKind says what a Bash command made, and the prefix of it that says so (for the turn-end line). Every simple
@@ -109,7 +111,8 @@ func matchCommand(words []string, rules []cmdRule, repo RepoInfo) (Kind, string)
 
 // isDryRun: the command asks, in so many words, not to publish: `npm publish --dry-run` (or -n), `goreleaser release
 // --snapshot`, `--skip=publish` (a list may hold it), `--skip publish`, `--skip-publish`. It makes nothing, as `git push
-// --dry-run` does not. Only the two rules named here read it.
+// --dry-run` does not. Only the rules named here read it; `az deployment … create --what-if` (-w) and `az webapp up
+// --dryrun` are previews too.
 func isDryRun(key string, words []string) bool {
 	for i, w := range words {
 		switch key {
@@ -131,6 +134,14 @@ func isDryRun(key string, words []string) bool {
 			}
 		case "kubectl apply", "kubectl create", "kubectl set image", "kubectl rollout restart", "helm install", "helm upgrade", "gh pr create":
 			if goFlagDryRun(w) { // a Go flag: --dry-run alone or =client|server|true; =none or =false is a real run
+				return true
+			}
+		case "az deployment ... create":
+			if w == "--what-if" || w == "-w" { // a preview; -c/--confirm-with-what-if deploys after the prompt
+				return true
+			}
+		case "az webapp up":
+			if w == "--dryrun" {
 				return true
 			}
 		}
@@ -160,11 +171,27 @@ func matchRule(words []string, r cmdRule) (end int, ok bool) {
 		i++
 	}
 	for _, t := range r.tail {
-		if !appears(words[i:], t) {
+		in := words[i:]
+		if !strings.Contains(t, "=") {
+			in = subcommandWords(in) // a plain word is a subcommand: `az webapp deploy`, never `--name deploy`
+		}
+		if !appears(in, t) {
 			return 0, false
 		}
 	}
 	return i, true
+}
+
+// subcommandWords are the rest of the command's subcommand path: after any options that lead (`terraform -chdir=x
+// apply`), the words up to the next option.
+func subcommandWords(words []string) []string {
+	words = words[skipOptions(words, 0):]
+	for i, w := range words {
+		if strings.HasPrefix(w, "-") {
+			return words[:i]
+		}
+	}
+	return words
 }
 
 func baseName(w string) string { return w[strings.LastIndex(w, "/")+1:] }

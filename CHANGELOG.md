@@ -11,6 +11,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   transparency log into `<bundle>.sigstore.json`, a Sigstore bundle, beside an empty `<bundle>.trusted-root.json`, so
   `cosign verify-blob --key cosign.pub --bundle … --insecure-ignore-tlog=true --trusted-root …` checks it offline with
   Cosign 2.6.6 or 3. The bundle line and `onedroid claims footer` name both, with the key's hint (PRODUCT.md B13).
+- **Azure template deploys and `az webapp up` are deploy turns.** `az deployment group|sub|mg|tenant create` and
+  `az webapp up` now count (B12); `az deployment … what-if`, `list` and `show` do not, and neither does a preview
+  (`create --what-if` or `-w`, `webapp up --dryrun`).
+- **`az … deploy` counts only a deploy subcommand.** A word after `…` in a witness-on command rule (without `=`) now
+  has to be one of the command's subcommands, before its options: `az webapp deploy` is a deploy turn, `az storage blob
+  upload --name deploy` is not.
 - **A turn that made a release, a pull request, a deploy or a document has its claims checked by the claim witness,
   even with `claims remote` off, and never ends in silence.** The PreToolUse hook notes such a call (`gh release
   create`, a pushed tag or a push to the default branch, `npm publish`, `goreleaser release`, `gh pr create|merge`,
