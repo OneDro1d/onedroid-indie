@@ -8,12 +8,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   even with `claims remote` off, and never ends in silence.** The PreToolUse hook notes such a call (`gh release
   create`, a pushed tag or a push to the default branch, `npm publish`, `goreleaser release`, `gh pr create|merge`,
   `kubectl apply`, `helm install|upgrade`, `docker push`, a written Markdown or `docs/` file, a page written through an
-  MCP tool; a dry run and the agent's own notes do not count); at the turn's end the turn is asked for claims, and with
+  MCP tool; a dry run of npm, goreleaser, kubectl, helm or `gh pr create`, and the agent's own notes, do not count); at the turn's end the turn is asked for claims, and with
   your key and consent they go to the witness with a private record. The turn ends with `witnessed (release: gh release
   create v0.7.0): N supported, N not supported, N cannot witness; N credits`, or `not witnessed: no key or consent`,
   `not witnessed: no claims` or the witness's error. `onedroid claims remote releases --yes` agrees to send only these
   turns; `onedroid claims footer` prints the claims and record ids in Markdown for the pull request, release notes or
   document; `onedroid claims witness-on` lists and changes what counts (PRODUCT.md B12).
+- **The claim witness's consent text names the seal.** `onedroid claims remote show|fix|releases` now says that each
+  record is also sealed in a batch anchored on Base mainnet, at least 1 credit more than the check itself (PRODUCT.md B9).
 - **Claims are asked for by default.** `onedroid init --claude` turns the claims ask on. `--no-claims-ask` or
   `onedroid claims ask off` turns it off, and a home that chose off before stays off on a later init (PRODUCT.md B3).
 

@@ -187,7 +187,8 @@ func TestReleasesModeConsentTextAndStatus(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("no --yes and no terminal must not agree: %s", out)
 	}
-	for _, want := range []string{"release", "pull request", "deploy", "document", "claims", "credit", "OneDroid claim witness", "onedroid claims remote off"} {
+	for _, want := range []string{"release", "pull request", "deploy", "document", "claims", "credit", "OneDroid claim witness", "onedroid claims remote off",
+		"sealed in a batch anchored on Base mainnet: at least 1 credit more"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("consent text lacks %q:\n%s", want, out)
 		}

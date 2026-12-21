@@ -265,6 +265,22 @@ func TestDryRunIsNotARelease(t *testing.T) {
 		{`goreleaser release`, KindRelease},
 		{`gh release create v1 --draft`, KindRelease},
 		{`npm publish --dry-run && npm publish`, KindRelease},
+		// kubectl, helm and gh read --dry-run as Go flags: alone, or =client|server|true; =none or =false is a real run
+		{`kubectl apply --dry-run=client -f a.yaml`, KindNone},
+		{`kubectl apply --dry-run=server -f a.yaml`, KindNone},
+		{`kubectl apply --dry-run -f a.yaml`, KindNone},
+		{`kubectl apply --dry-run=none -f a.yaml`, KindDeploy},
+		{`kubectl create deployment x --image=y --dry-run=client -o yaml`, KindNone},
+		{`kubectl set image deploy/x c=y --dry-run=client`, KindNone},
+		{`kubectl rollout restart deploy/x --dry-run=server`, KindNone},
+		{`kubectl apply -f a.yaml`, KindDeploy},
+		{`helm upgrade --install x ./c --dry-run`, KindNone},
+		{`helm install x ./c --dry-run=server`, KindNone},
+		{`helm upgrade x ./c --dry-run=false`, KindDeploy},
+		{`helm upgrade x ./c`, KindDeploy},
+		{`gh pr create --dry-run --fill`, KindNone},
+		{`gh pr create --fill`, KindPR},
+		{`gh pr merge 4 --dry-run`, KindPR}, // gh pr merge has no dry run: the flag is not read
 	}
 	for _, c := range cases {
 		if k, _ := BashKind(c.cmd, RepoInfo{}); k != c.kind {

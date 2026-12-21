@@ -276,7 +276,7 @@ func CommandDirs(command, cwd string) []string {
 
 // literalDir joins a literal folder name to base. A name the shell would change (a variable, ~, a command, -) is not.
 func literalDir(base, p string) (string, bool) {
-	if p == "" || p == "-" || strings.ContainsAny(p, "$`~*?[{(\\\n") || strings.HasPrefix(p, "-") {
+	if p == "" || p == "-" || strings.ContainsAny(p, "$`*?[{(\\\n") || strings.HasPrefix(p, "-") || strings.HasPrefix(p, "~") { // ~ is Bash's only at the start: RUNNER~1 is a name
 		return "", false
 	}
 	if b, ok := bashAbsOnWindows(p); ok { // /c/x is C:\x to Git Bash, as submittedFile reads it (claimsubmit.go)

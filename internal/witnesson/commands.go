@@ -129,6 +129,10 @@ func isDryRun(key string, words []string) bool {
 			if isSkip && contains(strings.Split(list, ","), "publish") {
 				return true
 			}
+		case "kubectl apply", "kubectl create", "kubectl set image", "kubectl rollout restart", "helm install", "helm upgrade", "gh pr create":
+			if goFlagDryRun(w) { // a Go flag: --dry-run alone or =client|server|true; =none or =false is a real run
+				return true
+			}
 		}
 	}
 	return false

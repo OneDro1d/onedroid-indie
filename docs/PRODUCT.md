@@ -1147,7 +1147,7 @@ A claim about a test run, with a test log the witness can read, is checked by th
 with no AI model: 1 credit.
 Any other claim is sent with its evidence, through OpenRouter, to one or more AI models the witness has selected:
 commercial, publicly available or open-weight models, run by their makers or by hosting providers.
-It costs 1 credit plus the listed price of each model run.
+It costs 1 credit plus the listed price of each model run. Each record is also sealed in a batch anchored on Base mainnet: at least 1 credit more.
 The models in use and their prices are at https://evidence.onedroid.ai/api/witness/price.
 The records are private and the witness keeps no copy of the evidence.
 Turn it off at any time: onedroid claims remote off
