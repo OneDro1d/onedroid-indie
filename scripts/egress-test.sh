@@ -164,6 +164,109 @@ fi
 check "sync, not connected (off: no connection)" 1 "$BIN" sync
 check "connect status: not connected" 1 "$BIN" connect
 
+# B13: `claims bundle --sbom --sign-key` runs the user's own Syft and Cosign with their network features off. The
+# target is a repository with a `.syft.yaml` asking for `enrich: [all]` (Syft would send package names out); Indie's
+# own config replaces it. Skipped, not failed, when syft, cosign or ssh-keygen is not on PATH.
+# Under the cut network a connection attempt only fails, and Syft still exits 0, so "exit 0" cannot tell "off" from
+# "on". A listener on 127.0.0.1 with HTTPS_PROXY and HTTP_PROXY pointing at it logs every attempt: the bundle row must
+# make none, and a control row (syft by hand, with the target's own .syft.yaml) must make at least one, or the detector
+# is blind. Caveat: it sees only clients that honour the proxy variables (Go's net/http and the go command do); anything
+# that dials directly just fails under the cut. Syft's go tooling, the path that once asked proxy.golang.org, needs `go`
+# on PATH: without go or python3 the detector rows are skipped with a line saying so.
+B13PORT=18090
+b13listen() { # log file
+	python3 -I -c '
+import socket, sys
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[2])))
+s.listen(50)
+log = open(sys.argv[1], "a")
+while True:
+    c, _ = s.accept()
+    c.settimeout(2)
+    try:
+        first = c.recv(200).split(b"\r\n")[0].decode(errors="replace")
+    except Exception:
+        first = "?"
+    log.write(first + "\n")
+    log.flush()
+    c.close()
+' "$1" "$B13PORT" &
+	B13LPID=$!
+	sleep 0.5
+}
+b13stop() {
+	kill "$B13LPID" 2>/dev/null
+	wait "$B13LPID" 2>/dev/null
+}
+if command -v syft >/dev/null 2>&1 && command -v cosign >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
+	B13DETECT=0
+	if command -v go >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+		B13DETECT=1
+	else
+		echo "SKIP  B13 connection detector: needs go (Syft's go tooling) and python3 on PATH"
+	fi
+	B13="$T/b13"
+	mkdir -p "$B13/work" "$B13/target" "$B13/out"
+	printf 'hi\n' >"$B13/work/hello.txt"
+	printf 'enrich: [all]\ncheck-for-app-update: true\n' >"$B13/target/.syft.yaml"
+	cat >"$B13/target/go.mod" <<'EOF'
+module example.com/b13
+
+go 1.24
+
+require github.com/google/uuid v1.6.0
+EOF
+	S3=5e1f0000-0000-4000-8000-0000000e0003
+	TR3="$CLAUDE_CONFIG_DIR/projects/egress-test/$S3.jsonl"
+	BLOCK='{"id":"C-001","text":"hello.txt holds hi","kind":"process","evidence":[{"file":"hello.txt","line":1}]}'
+	MSG=$(printf 'Done.\\n```onedroid-claims\\n%s\\n```' "$(printf '%s' "$BLOCK" | sed 's/"/\\"/g')")
+	printf '{"type":"user","timestamp":"%s","sessionId":"%s","cwd":"%s","message":{"role":"user","content":"check hello"}}\n' "$NOW" "$S3" "$B13/work" >"$TR3"
+	hook SessionStart "{\"session_id\":\"$S3\",\"transcript_path\":\"$TR3\",\"cwd\":\"$B13/work\",\"source\":\"startup\"}"
+	hook Stop "{\"session_id\":\"$S3\",\"transcript_path\":\"$TR3\",\"cwd\":\"$B13/work\",\"last_assistant_message\":\"$MSG\"}"
+	ssh-keygen -q -t ed25519 -N '' -C b13 -f "$B13/witness-key"
+	printf '{"id":"C-001","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0]},"note":"hello.txt says hi"}\n' >"$B13/decisions.jsonl"
+	check "witness (signed, for the bundle)" 0 "$BIN" witness "$S3" --dir "$B13/work" --name alice --decisions "$B13/decisions.jsonl" --key "$B13/witness-key" --identity alice@example.com
+	out=$(cd "$B13" && COSIGN_PASSWORD='' cosign generate-key-pair 2>&1)
+	result "cosign generate-key-pair (offline)" 0 $? "$out"
+	PX=""
+	if [ "$B13DETECT" = 1 ]; then
+		: >"$B13/conn-indie.log"
+		b13listen "$B13/conn-indie.log"
+		PX="http://127.0.0.1:$B13PORT"
+	fi
+	out=$(cd "$B13/target" && COSIGN_PASSWORD='' HTTPS_PROXY="$PX" HTTP_PROXY="$PX" "$BIN" claims bundle "$S3" --dir "$B13/work" --out "$B13/out" --identity dev@example.com --sbom "$B13/target" --sign-key "$B13/cosign.key" 2>&1)
+	result "claims bundle --sbom --sign-key (syft, cosign)" 0 $? "$out"
+	if [ "$B13DETECT" = 1 ]; then
+		b13stop
+		n=$(wc -l <"$B13/conn-indie.log" | tr -d ' ')
+		result "bundle: syft and cosign tried no connection ($n)" 0 "$n" "$(cat "$B13/conn-indie.log")"
+		: >"$B13/conn-control.log"
+		b13listen "$B13/conn-control.log"
+		(cd "$B13/target" && HTTPS_PROXY="$PX" HTTP_PROXY="$PX" syft scan "$B13/target" -o spdx-json="$B13/control.spdx.json" -q) >/dev/null 2>&1
+		b13stop
+		n=$(wc -l <"$B13/conn-control.log" | tr -d ' ')
+		if [ "$n" -ge 1 ]; then
+			result "control: syft by hand with the target's .syft.yaml tries $n connection(s)" 0 0 ""
+		else
+			result "control: syft by hand with the target's .syft.yaml tries a connection" 0 1 "the detector saw nothing"
+		fi
+	fi
+	contains "bundle line: SBOM by Syft" "SBOM: sbom.spdx.json (Syft " "$out"
+	contains "bundle line: signed, no transparency log" "no transparency log)" "$out"
+	F=$(find "$B13/out" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+	check "cosign verify-blob (offline, the line Indie prints)" 0 cosign verify-blob --key "$B13/cosign.pub" --bundle "$F.sigstore.json" --insecure-ignore-tlog=true --trusted-root "$F.trusted-root.json" "$F/manifest.json"
+	printf ' ' >>"$F/manifest.json"
+	check "cosign verify-blob: a changed manifest fails" 1 cosign verify-blob --key "$B13/cosign.pub" --bundle "$F.sigstore.json" --insecure-ignore-tlog=true --trusted-root "$F.trusted-root.json" "$F/manifest.json"
+	contains "the target's .syft.yaml is left as it was" "enrich: [all]" "$(cat "$B13/target/.syft.yaml")"
+	out=$("$BIN" egress 2>&1)
+	contains "egress: ran syft (no network features)" "ran syft (no network features)" "$out"
+	contains "egress: ran cosign (no transparency log)" "ran cosign (no transparency log)" "$out"
+else
+	echo "SKIP  B13 bundle rows: syft, cosign or ssh-keygen not on PATH"
+fi
+
 out=$("$BIN" egress 2>&1)
 result "egress before post" 0 $? "$out"
 contains "egress: no kit connections yet" "The kit opened no connections" "$out"
@@ -186,6 +289,8 @@ fi
 
 # D73: with the GitHub check on, a turn end whose reply says it pushed asks GitHub. With the network cut it must end
 # within the bound (the turn end's budget is 15 s) and its line must say GitHub was not consulted (fail open).
+# A push to the default branch is also a witnessed turn (B12): its first turn end asks for claims; the GitHub line comes
+# with the second turn end, the one Claude Code sends after a block (stop_hook_active).
 check "claims github on --yes" 0 "$BIN" claims github on --yes
 S2=5e1f0000-0000-4000-8000-0000000e0002
 TR2="$CLAUDE_CONFIG_DIR/projects/egress-test/$S2.jsonl"
@@ -206,6 +311,13 @@ code=$?
 took=$(($(date +%s) - started))
 result "hook claude Stop (GitHub on, network cut)" 0 "$code" "$out"
 if [ "$took" -le 30 ]; then result "the turn end with GitHub on ends within 30 s (${took} s)" 0 0 ""; else result "the turn end with GitHub on ends within 30 s (${took} s)" 0 1 "$out"; fi
+contains "a push to the default branch asks for claims (B12)" "This turn made a release, a pull request, a deploy or a document" "$out"
+started=$(date +%s)
+out=$(printf '%s' "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"stop_hook_active\":true,\"last_assistant_message\":\"Pushed the fix to main.\"}" | "$BIN" hook claude Stop 2>&1)
+code=$?
+took=$(($(date +%s) - started))
+result "hook claude Stop again (after the ask)" 0 "$code" "$out"
+if [ "$took" -le 30 ]; then result "the second turn end ends within 30 s (${took} s)" 0 0 ""; else result "the second turn end ends within 30 s (${took} s)" 0 1 "$out"; fi
 contains "the push line says GitHub was not consulted" "GitHub not consulted" "$out"
 check "claims github off" 0 "$BIN" claims github off
 hook SessionEnd "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"reason\":\"exit\"}"

@@ -6,7 +6,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **`onedroid claims bundle --sbom <folder|archive>` adds an SBOM made by Syft, and `--sign-key <cosign key>` signs the
   bundle with Cosign, both with your own installed programs and nothing sent anywhere.** Syft runs with Indie's own
-  config (no update check, no enrichment) and without any `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable; the SBOM is a
+  config (every network switch off: no update check, no enrichment, no go tooling, no remote licence or pom lookups)
+  and without any `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable; the SBOM is a
   content file of the bundle, so `check.py` sees a change. Cosign (v2.6.6 or newer) signs `manifest.json` with no
   transparency log into `<bundle>.sigstore.json`, a Sigstore bundle, beside an empty `<bundle>.trusted-root.json`, so
   `cosign verify-blob --key cosign.pub --bundle … --insecure-ignore-tlog=true --trusted-root …` checks it offline with

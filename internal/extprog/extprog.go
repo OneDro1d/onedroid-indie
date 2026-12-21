@@ -22,7 +22,22 @@ import (
 const MinCosign = "v2.6.6"
 
 // SyftConfig is <Indie home>/syft.yaml. Syft reads a .syft.yaml from the folder it runs in; -c replaces that search.
-const SyftConfig = "check-for-app-update: false\nenrich: []\n"
+// Every switch that lets Syft reach the network is set to false: an unset one is Syft's own choice, and with `go` on
+// PATH golang.use-packages-lib runs the go tooling, which asks proxy.golang.org (Syft 1.58.0, seen under a cut network).
+const SyftConfig = `check-for-app-update: false
+enrich: []
+golang:
+  use-packages-lib: false
+  search-remote-licenses: false
+java:
+  use-network: false
+javascript:
+  search-remote-licenses: false
+python:
+  search-remote-licenses: false
+cpp:
+  vcpkg-allow-git-clone: false
+`
 
 // TrustedRoot is <bundle>.trusted-root.json: a trusted root that trusts no authority, no log and no timestamp service.
 const TrustedRoot = `{"mediaType":"application/vnd.dev.sigstore.trustedroot+json;version=0.1"}`
