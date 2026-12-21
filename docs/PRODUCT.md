@@ -988,6 +988,11 @@ The second command exits 1. With `onedroid claims ask on`, a turn that changed s
 without a block is sent back once to add one. That send-back is a Claude Code Stop-hook behaviour:
 not shown here, covered by `internal/cli/claimsask_session_test.go` and `internal/cli/initclaims_test.go`.
 
+**Changing with B12 (specification, not yet shown).** The release that ships B12 asks for claims by default on every
+install: `onedroid init --claude` turns the ask on, and `init --claude --no-claims-ask` or `onedroid claims ask off` is
+the way to turn it off. A choice made before is kept: a home where `--no-claims-ask` or `claims ask off` was given stays
+off on a later plain init, and a home that never chose gets the new default. Until that release, the lines above hold.
+
 What "changed something" means (`internal/recorder/worktools.go`, `onedroid claims tools`):
 - `Edit`, `Write`, `MultiEdit` and `NotebookEdit` always count.
 - A Bash call counts unless its whole command plainly cannot change a file (`verdict.ReadOnly`: an allowlist of
@@ -1938,15 +1943,32 @@ is one of these:
 
 | Kind | Bash command (its first words, after `sudo`, `env`, `timeout` and the like) | Other tool calls |
 |---|---|---|
-| release | `gh release create`; a `git push` of a tag (`--tags`, or a ref that is a tag); `npm publish`; `goreleaser release` | an MCP tool whose name has the word `publish` or `release` |
+| release | `gh release create`; a `git push` of a tag (`--tags`, or a ref that is a tag); a `git push` to the repository's default branch (below); `npm publish`; `goreleaser release` | an MCP tool whose name has the word `publish` or `release` |
 | pull request | `gh pr create`; `gh pr merge` | an MCP tool whose name holds `pull_request` with `create` or `merge` |
 | deploy | `kubectl apply`, `kubectl create`, `kubectl set image`, `kubectl rollout restart`; `helm install`, `helm upgrade`; `docker push`; `buildctl … push=true`; `doctl apps create-deployment`; `az … deploy` | none by default |
-| document | none by default | `Write`, `Edit`, `MultiEdit` of a file ending `.md`, `.mdx`, `.rst`, `.adoc` or `.docx`, or under a `docs/` folder; an MCP tool that writes a page (`engram_write`, `engram_update`, `confluence_create_page`, `confluence_update_page`, `publish_version`) |
+| document | none by default | `Write`, `Edit`, `MultiEdit` of a file ending `.md`, `.mdx`, `.rst`, `.adoc` or `.docx`, or under a `docs/` folder, except the agent's own working files (below); an MCP tool that writes a page (`engram_write`, `engram_update`, `confluence_create_page`, `confluence_update_page`, `publish_version`) |
 
-`onedroid claims witness-on` lists them; `onedroid claims witness-on add|remove <command prefix|tool name|word>` changes
-the list for this home, as `onedroid claims tools` does for what counts as work. The record's own entries are not
-enough to decide: a tool call's summary is cut at 200 characters and its input is kept only as a hash
-(`internal/recorder/hook.go`), so the decision is noted when the call is made, as `noteBash`'s is.
+**A push to the default branch is a release.** In most repositories a push to the default branch deploys, or is what a
+merged pull request does, with no tag. The default branch is read from the repository in the call's working folder:
+the remote's `HEAD` (`git symbolic-ref refs/remotes/<remote>/HEAD`), else `main`, else `master`, whichever exists. A
+`git push` counts when its destination is that branch: a refspec whose destination is it (`git push origin main`,
+`HEAD:main`, `x:refs/heads/main`), or no refspec while the checked-out branch is it. A push to any other branch does not
+count. A push whose destination cannot be read (a remote or branch from a shell variable) does not count, as in Limits.
+
+**The agent's own working files are not documents.** By default a write to these does not count:
+- `NOTES.md`, `CLAUDE.md`, `AGENTS.md` and `MEMORY.md`, in any folder;
+- anything under a `.claude/`, `memory/` or `handoffs/` folder;
+- the session's own claims files: a file the session passes to `onedroid claims submit`, and Indie's files in its home.
+
+A turn whose only document writes are to these files is not witnessed as a document turn. These are notes an agent
+keeps for itself in nearly every turn, not output other people rely on, and witnessing them would cost credits on
+almost every turn of a notepad session.
+
+`onedroid claims witness-on` lists the kinds and the exclusions; `onedroid claims witness-on add|remove <command
+prefix|tool name|word|path>` changes either list for this home, as `onedroid claims tools` does for what counts as
+work. The record's own entries are not enough to decide: a tool call's summary is cut at 200 characters and its input
+is kept only as a hash (`internal/recorder/hook.go`), so the decision is noted when the call is made, as `noteBash`'s
+is.
 
 **What happens at that turn's end.**
 1. The turn is asked for claims, as if `--claims-ask` were on, so there is something to witness. A claims block it
@@ -1954,7 +1976,8 @@ enough to decide: a tool call's summary is cut at 200 characters and its input i
 2. If a key is stored and your consent recorded, each row goes to the witness as in B9, with a private record. Nothing
    is sent back to the agent unless you chose `fix`. The signed records are kept in `claims-remote/records/` as in B9.
 3. The turn-end lines say, under the claims: `witnessed (release: gh release create v0.7.0): 3 supported, 1 not
-   supported, 0 cannot witness`, or why not:
+   supported, 0 cannot witness; 14 credits`, the credits being the sum the witness reported for this turn's checks (a
+   cached answer costs 0, as in B9's summary line, `remoteSummary` in `internal/cli/remotecheck.go`), or why not:
    - `not witnessed: no key or consent (onedroid claims remote key; onedroid claims remote releases --yes)`
    - `not witnessed: no claims` (the agent submitted none after it was asked)
    - `not witnessed: <the witness's error>` (a 401, 402 or 403, unreachable, or out of time)
@@ -1967,7 +1990,7 @@ enough to decide: a tool call's summary is cut at 200 characters and its input i
 
 **Consent and key stay yours.** A new mode, `onedroid claims remote releases --yes`, agrees to send only the claims of
 these turns. Its consent text names the kinds, what is sent and what it costs, as B9's does, and the time you agreed is
-recorded. `show` and `fix` include these turns already. Without a key, or without a recorded consent, nothing is sent,
+recorded. A release never implies consent: being one of these turns is not agreeing to send anything. `show` and `fix` include these turns already. Without a key, or without a recorded consent, nothing is sent,
 and the turn says `not witnessed: no key or consent`. In the Exec app the person's witness key comes with their sign-up;
 until it does, every such turn there shows that line.
 
@@ -1977,10 +2000,8 @@ until it does, every such turn there shows that line.
 - A turn that is not recognised is not witnessed, and Indie's own check of its claims still runs as before.
 - Whether the footer was really put into the pull request, release or document is not checked yet.
 
-**Open questions (for the review of this specification).**
-- Should "Indie default on for all sessions" also make claims asked for by default (B3: "not asked for by default")?
-  This specification changes only these turns.
-- Is `releases` the mode name, or should these turns be witnessed under `show` only?
+**With it, claims are asked for by default (B3 changes).** The release that ships B12 also turns the claims ask on by
+default on every install; see B3.
 
 ## 3. Token burn and cost
 
