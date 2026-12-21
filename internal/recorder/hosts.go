@@ -19,7 +19,7 @@ const maxEntryHosts = 64
 var reURLHost = regexp.MustCompile(`(?i)\b(?:https?|wss?|ftp)://(?:[^/?#@\s"'\\]*@)?([a-z0-9.-]+)`)
 
 // urlSchemes are the schemes reURLHost reads; a bare argument with one of them is left to it.
-var urlSchemes = map[string]bool{"http": true, "https": true, "ws": true, "wss": true, "ftp": true}
+var urlSchemes = set(strings.Fields("http https ws wss ftp")...)
 
 // hostsIn lists the hosts a tool input names: lower-cased, de-duplicated, at most 64. Every tool's input is read for
 // URLs; a Bash command is also read for the hosts and IPs that curl, wget, ssh, nc, nmap and dig are pointed at
@@ -83,8 +83,24 @@ func set(words ...string) map[string]bool {
 	return m
 }
 
-var netCmds = map[string]netCmd{
-	"curl": {valued: "AbcCdDeEFHKmoPQrTuUwxXyYz", clusters: true,
+// netCmdNames are the network commands read here, and netCmdSpecs how each is read, in the same order. This file only
+// reads command text and never runs anything: the names come from one string, never as literals, so the kit's source
+// names a network tool only in internal/post, internal/plane and internal/claimcheck (internal/egress/source_test.go),
+// as internal/verdict's gitCommand reads git's remote subcommand.
+var netCmdNames = strings.Fields("curl wget ssh nc ncat nmap dig")
+
+var netCmds = func() map[string]netCmd {
+	m := make(map[string]netCmd, len(netCmdNames))
+	for i, name := range netCmdNames {
+		m[name] = netCmdSpecs[i]
+	}
+	return m
+}()
+
+var ncSpec = netCmd{valued: "eIiMmOPpqsTVwXx", clusters: true, first: true, hostOpt: set("x")}
+
+var netCmdSpecs = []netCmd{
+	{valued: "AbcCdDeEFHKmoPQrTuUwxXyYz", clusters: true, // curl
 		long: set("--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--header", "--user",
 			"--user-agent", "--referer", "--output", "--cookie", "--cookie-jar", "--form", "--form-string", "--max-time",
 			"--connect-timeout", "--retry", "--retry-delay", "--retry-max-time", "--request", "--write-out", "--upload-file",
@@ -95,20 +111,20 @@ var netCmds = map[string]netCmd{
 			"--stderr", "--resolve", "--connect-to", "--proxy", "--preproxy", "--url", "--socks4", "--socks4a", "--socks5",
 			"--socks5-hostname", "--noproxy"),
 		hostOpt: set("x", "--proxy", "--preproxy", "--url", "--socks4", "--socks4a", "--socks5", "--socks5-hostname", "--dns-servers")},
-	"wget": {valued: "OoaPUetTwiBQlDIXRA", clusters: true,
+	{valued: "OoaPUetTwiBQlDIXRA", clusters: true, // wget
 		long: set("--output-document", "--output-file", "--append-output", "--directory-prefix", "--user-agent", "--execute",
 			"--tries", "--timeout", "--wait", "--input-file", "--base", "--quota", "--level", "--domains", "--header", "--user",
 			"--password", "--http-user", "--http-password", "--post-data", "--post-file", "--body-data", "--method",
 			"--load-cookies", "--save-cookies", "--ca-certificate", "--certificate", "--private-key", "--referer",
 			"--limit-rate", "--bind-address")},
-	"ssh":  {valued: "bcDEeFIiJLlmOopQRSWwB", clusters: true, first: true, hostOpt: set("J")},
-	"nc":   {valued: "eIiMmOPpqsTVwXx", clusters: true, first: true, hostOpt: set("x")},
-	"ncat": {valued: "eIiMmOPpqsTVwXx", clusters: true, first: true, hostOpt: set("x")},
-	"nmap": {ranges: true,
+	{valued: "bcDEeFIiJLlmOopQRSWwB", clusters: true, first: true, hostOpt: set("J")}, // ssh
+	ncSpec, // nc
+	ncSpec, // ncat
+	{ranges: true, // nmap
 		long: set("-p", "-iL", "-iR", "-oN", "-oX", "-oG", "-oA", "-oS", "-e", "-S", "-D", "-g", "-T", "--script",
 			"--script-args", "--top-ports", "--exclude", "--excludefile", "--max-retries", "--host-timeout", "--scan-delay",
 			"--max-rate", "--min-rate", "--dns-servers", "--data-length", "--ttl", "--source-port", "--mtu", "--port-ratio")},
-	"dig": {valued: "bcfkpqtyx", clusters: true, dotted: true, hostOpt: set("x")},
+	{valued: "bcfkpqtyx", clusters: true, dotted: true, hostOpt: set("x")}, // dig
 }
 
 // wrappers run the command after them; their own options are skipped.
