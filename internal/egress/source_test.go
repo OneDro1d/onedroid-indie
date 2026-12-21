@@ -28,20 +28,7 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 	// the claim witness only, and only after the user turned the claims check on with their own key.
 	allowed := []string{filepath.Join(root, "internal", "post"), filepath.Join(root, "internal", "plane"),
 		filepath.Join(root, "internal", "claimcheck")}
-	dialers := map[string]map[string]bool{
-		"net":  {"Dial": true, "DialTimeout": true, "DialTCP": true, "DialUDP": true, "DialIP": true, "DialUnix": true},
-		"tls":  {"Dial": true, "DialWithDialer": true},
-		"http": {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
-	}
-	tools := map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
-		"nmap": true, "dig": true}
-	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
-	// hosts a command names, the git subcommand a claim cites). In exchange they may not import a package that runs a
-	// program or opens a connection, and the dialer check below still applies to them (talos, #212 follow-up).
-	readOnly := map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true}
-	readOnlyBans := map[string]bool{"os/exec": true, "net/http": true, "crypto/tls": true, "net/rpc": true, "net/smtp": true, "syscall": true}
 	readOnlySeen := map[string]bool{}
-	gitRemote := map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
 
 	files := 0
 	var found []string
@@ -69,30 +56,10 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
-		names := !readOnly[rel]
-		if !names {
+		if readOnly[rel] {
 			readOnlySeen[rel] = true
-			for _, im := range f.Imports {
-				if path, err := strconv.Unquote(im.Path.Value); err == nil && readOnlyBans[path] {
-					found = append(found, rel+": a read-only file imports "+path)
-				}
-			}
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.SelectorExpr:
-				if id, ok := x.X.(*ast.Ident); ok && dialers[id.Name][x.Sel.Name] {
-					found = append(found, rel+": "+id.Name+"."+x.Sel.Name)
-				}
-			case *ast.BasicLit:
-				if x.Kind == token.STRING && names {
-					if s, err := strconv.Unquote(x.Value); err == nil && (tools[s] || gitRemote[s]) {
-						found = append(found, rel+": "+strconv.Quote(s))
-					}
-				}
-			}
-			return true
-		})
+		found = append(found, scanFile(rel, f)...)
 		return nil
 	})
 	if err != nil {
@@ -109,4 +76,122 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 	for _, f := range found {
 		t.Errorf("a way out outside internal/post and internal/plane: %s", f)
 	}
+}
+
+var (
+	// dialers is keyed by import path, so a package imported under another name is still caught. net's Lookup* (DNS)
+	// are matched by prefix (lookupPrefix). os.StartProcess starts a program with no os/exec import (talos, #215).
+	dialers = map[string]map[string]bool{
+		"net": {"Dial": true, "DialTimeout": true, "DialTCP": true, "DialUDP": true, "DialIP": true, "DialUnix": true,
+			"Dialer": true, "Resolver": true, "DefaultResolver": true},
+		"crypto/tls": {"Dial": true, "DialWithDialer": true, "Dialer": true},
+		"net/http":   {"Get": true, "Post": true, "Head": true, "PostForm": true, "NewRequest": true, "NewRequestWithContext": true, "DefaultClient": true, "DefaultTransport": true, "Client": true, "Transport": true},
+		"os":         {"StartProcess": true},
+	}
+	lookupPrefix = map[string]string{"net": "Lookup"}
+	tools = map[string]bool{"gh": true, "curl": true, "wget": true, "nc": true, "ncat": true, "ssh": true, "scp": true, "rsync": true, "ftp": true, "telnet": true,
+		"nmap": true, "dig": true}
+	// readOnly files may NAME the tools and git subcommands above, because they only read recorded command text (the
+	// hosts a command names, the git subcommand a claim cites). In exchange they may not import a package that runs a
+	// program or opens a connection, and the dialer check below still applies to them (talos, #212 follow-up).
+	readOnly     = map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true}
+	readOnlyBans = map[string]bool{"os/exec": true, "net/http": true, "crypto/tls": true, "net/rpc": true, "net/smtp": true, "syscall": true}
+	gitRemote    = map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
+)
+
+// TestScanFileCatchesEachWayOut feeds scanFile small files that each take one way out (talos, #215 follow-up: a
+// read-only file could start a program through os.StartProcess with no banned import, and DNS lookups were in no list).
+func TestScanFileCatchesEachWayOut(t *testing.T) {
+	hosts := filepath.Join("internal", "recorder", "hosts.go")
+	other := filepath.Join("internal", "other", "x.go")
+	cases := []struct{ name, rel, src, want string }{
+		{"talos's probe in a read-only file", hosts, `package p; import "os"; func z() { _, _ = os.StartProcess("x", nil, nil) }`, "os.StartProcess"},
+		{"StartProcess anywhere", other, `package p; import "os"; func z() { _, _ = os.StartProcess("x", nil, nil) }`, "os.StartProcess"},
+		{"a Dialer value", other, `package p; import "net"; var d net.Dialer`, "net.Dialer"},
+		{"a Resolver value", other, `package p; import "net"; var r = &net.Resolver{}`, "net.Resolver"},
+		{"the default resolver", other, `package p; import "net"; var r = net.DefaultResolver`, "net.DefaultResolver"},
+		{"a DNS lookup", other, `package p; import "net"; func z() { _, _ = net.LookupHost("x") }`, "net.LookupHost"},
+		{"another DNS lookup", other, `package p; import "net"; func z() { _, _ = net.LookupTXT("x") }`, "net.LookupTXT"},
+		{"net under another name", other, `package p; import n "net"; func z() { _, _ = n.Dial("tcp", "x") }`, "net.Dial"},
+		{"net/http under another name", other, `package p; import h "net/http"; func z() { _, _ = h.Get("x") }`, "http.Get"},
+		{"net dot-imported", other, `package p; import . "net"; func z() { _, _ = Dial("tcp", "x") }`, `a dot import of "net"`},
+	}
+	for _, c := range cases {
+		f, err := parser.ParseFile(token.NewFileSet(), c.rel, c.src, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got := strings.Join(scanFile(c.rel, f), "\n")
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s: want a finding naming %s, got %q", c.name, c.want, got)
+		}
+	}
+	// a package named net that is not the standard library's, and plain os use, are not ways out
+	clean := []string{
+		`package p; import "os"; func z() { _ = os.Getenv("HOME") }`,
+		`package p; import net "example.com/mynet"; func z() { net.Dial() }`,
+		`package p; func z() { var net struct{ Dial func() }; net.Dial() }`,
+	}
+	for _, src := range clean {
+		f, err := parser.ParseFile(token.NewFileSet(), other, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := scanFile(other, f); len(got) != 0 {
+			t.Errorf("%q: want no finding, got %q", src, got)
+		}
+	}
+}
+
+// scanFile returns each way out that the file rel (its path from the repository's top folder) holds.
+func scanFile(rel string, f *ast.File) []string {
+	var found []string
+	names := !readOnly[rel]
+	local := map[string]string{} // the name a file uses for an import -> its path, for the packages in dialers
+	for _, im := range f.Imports {
+		path, err := strconv.Unquote(im.Path.Value)
+		if err != nil {
+			continue
+		}
+		if !names && readOnlyBans[path] {
+			found = append(found, rel+": a read-only file imports "+path)
+		}
+		if _, watched := dialers[path]; !watched {
+			continue
+		}
+		name := path[strings.LastIndex(path, "/")+1:]
+		if im.Name != nil {
+			name = im.Name.Name
+		}
+		if name == "." {
+			found = append(found, rel+": a dot import of "+strconv.Quote(path))
+			continue
+		}
+		local[name] = path
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			id, ok := x.X.(*ast.Ident)
+			if !ok {
+				break
+			}
+			path, imported := local[id.Name]
+			if !imported {
+				break
+			}
+			sel := x.Sel.Name
+			if dialers[path][sel] || (lookupPrefix[path] != "" && strings.HasPrefix(sel, lookupPrefix[path])) {
+				found = append(found, rel+": "+path[strings.LastIndex(path, "/")+1:]+"."+sel)
+			}
+		case *ast.BasicLit:
+			if x.Kind == token.STRING && names {
+				if s, err := strconv.Unquote(x.Value); err == nil && (tools[s] || gitRemote[s]) {
+					found = append(found, rel+": "+strconv.Quote(s))
+				}
+			}
+		}
+		return true
+	})
+	return found
 }
