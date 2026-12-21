@@ -94,6 +94,50 @@ var (
 	gitRemote    = map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
 )
 
+// TestScanFileCatchesEachWayOut feeds scanFile small files that each take one way out (talos, #215 follow-up: a
+// read-only file could start a program through os.StartProcess with no banned import, and DNS lookups were in no list).
+func TestScanFileCatchesEachWayOut(t *testing.T) {
+	hosts := filepath.Join("internal", "recorder", "hosts.go")
+	other := filepath.Join("internal", "other", "x.go")
+	cases := []struct{ name, rel, src, want string }{
+		{"talos's probe in a read-only file", hosts, `package p; import "os"; func z() { _, _ = os.StartProcess("x", nil, nil) }`, "os.StartProcess"},
+		{"StartProcess anywhere", other, `package p; import "os"; func z() { _, _ = os.StartProcess("x", nil, nil) }`, "os.StartProcess"},
+		{"a Dialer value", other, `package p; import "net"; var d net.Dialer`, "net.Dialer"},
+		{"a Resolver value", other, `package p; import "net"; var r = &net.Resolver{}`, "net.Resolver"},
+		{"the default resolver", other, `package p; import "net"; var r = net.DefaultResolver`, "net.DefaultResolver"},
+		{"a DNS lookup", other, `package p; import "net"; func z() { _, _ = net.LookupHost("x") }`, "net.LookupHost"},
+		{"another DNS lookup", other, `package p; import "net"; func z() { _, _ = net.LookupTXT("x") }`, "net.LookupTXT"},
+		{"net under another name", other, `package p; import n "net"; func z() { _, _ = n.Dial("tcp", "x") }`, "net.Dial"},
+		{"net/http under another name", other, `package p; import h "net/http"; func z() { _, _ = h.Get("x") }`, "http.Get"},
+		{"net dot-imported", other, `package p; import . "net"; func z() { _, _ = Dial("tcp", "x") }`, `a dot import of "net"`},
+	}
+	for _, c := range cases {
+		f, err := parser.ParseFile(token.NewFileSet(), c.rel, c.src, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got := strings.Join(scanFile(c.rel, f), "\n")
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s: want a finding naming %s, got %q", c.name, c.want, got)
+		}
+	}
+	// a package named net that is not the standard library's, and plain os use, are not ways out
+	clean := []string{
+		`package p; import "os"; func z() { _ = os.Getenv("HOME") }`,
+		`package p; import net "example.com/mynet"; func z() { net.Dial() }`,
+		`package p; func z() { var net struct{ Dial func() }; net.Dial() }`,
+	}
+	for _, src := range clean {
+		f, err := parser.ParseFile(token.NewFileSet(), other, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := scanFile(other, f); len(got) != 0 {
+			t.Errorf("%q: want no finding, got %q", src, got)
+		}
+	}
+}
+
 // scanFile returns each way out that the file rel (its path from the repository's top folder) holds.
 func scanFile(rel string, f *ast.File) []string {
 	var found []string
