@@ -1,5 +1,8 @@
 # OneDroid Indie
 
+See which of your agent's claims its session record proves and which it disproves; the disproven and unproven ones go
+back to the agent to fix before the turn ends.
+
 OneDroid Indie is the free, open-source (Apache-2.0) edition of OneDroid, for testing agentic
 systems. It is one binary, `onedroid`, for developers and small teams who use Claude Code and want
 to know what their agents did, what that cost, and whether the work they claimed holds up. It
