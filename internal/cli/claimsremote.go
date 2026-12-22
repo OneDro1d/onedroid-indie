@@ -182,22 +182,105 @@ func claimsRemote(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		return agentKeyCmd(s, args[1:], stdout, stderr)
 	case remoteModeShow, remoteModeFix, remoteModeReleases:
 		return remoteOn(s, args[0], args[1:], stdin, stdout, stderr)
-	case remoteModeOff:
-		if len(args) != 1 {
-			fmt.Fprintln(stderr, "usage: onedroid claims remote off")
-			return 2
+	case remoteModeOff, remoteDefault:
+		return remoteOffOrDefault(s, args[0], args[1:], stdout, stderr)
+	}
+	fmt.Fprintln(stderr, remoteUsage)
+	return 2
+}
+
+const remoteUsage = "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes] | off [--session [ID]] | default --session [ID]"
+
+// remoteDefault drops one session's own setting: the home's applies again (B14).
+const remoteDefault = "default"
+
+// sessionArg takes `--session [ID]` out of args: the id given, else $CLAUDE_CODE_SESSION_ID. per is false when args
+// have no --session. A bad or missing id is an error the caller prints.
+func sessionArg(args []string) (session string, rest []string, per bool, err error) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--session" && !per:
+			per = true
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				session = args[i+1]
+				i++
+			}
+		case strings.HasPrefix(a, "--session=") && !per:
+			per, session = true, strings.TrimPrefix(a, "--session=")
+		default:
+			rest = append(rest, a)
 		}
+	}
+	if !per {
+		return "", rest, false, nil
+	}
+	if session == "" {
+		session = os.Getenv(sessionEnv)
+		if session == "" {
+			return "", rest, true, fmt.Errorf("no session id: run it inside a Claude Code session ($%s) or give --session ID", sessionEnv)
+		}
+	}
+	if !recorder.ValidSessionID(session) {
+		return "", rest, true, fmt.Errorf("%q is %v", session, recorder.ErrBadSessionID)
+	}
+	return session, rest, true, nil
+}
+
+// remoteOffOrDefault is `off` (the home, or one session with --session) and `default --session`.
+func remoteOffOrDefault(s recorder.Store, verb string, args []string, stdout, stderr io.Writer) int {
+	session, rest, per, err := sessionArg(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "onedroid claims remote %s: %v\n", verb, err)
+		return 2
+	}
+	if len(rest) != 0 || (verb == remoteDefault && !per) {
+		fmt.Fprintln(stderr, "usage: onedroid claims remote off [--session [ID]] | default --session [ID]")
+		return 2
+	}
+	switch {
+	case verb == remoteDefault:
+		if err := recorder.SetSessionRemote(s, session, nil); err != nil {
+			fmt.Fprintln(stderr, "onedroid claims remote:", err)
+			return 1
+		}
+		home := remoteMode(recorder.LoadConfig(s))
+		if home == "" {
+			home = remoteModeOff
+		}
+		fmt.Fprintf(stdout, "Session %s follows the home's claims remote setting again (%s).\n", session, home)
+	case per:
+		if err := recorder.SetSessionRemote(s, session, &recorder.SessionRemote{Mode: remoteModeOff}); err != nil {
+			fmt.Fprintln(stderr, "onedroid claims remote:", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Claims remote check for session %s: off. Nothing is sent from it, whatever the home's setting. The home's setting again: onedroid claims remote default --session\n", session)
+	default:
 		c := recorder.LoadConfig(s)
-		c.ClaimsRemote, c.ClaimsRemoteConsent = remoteModeOff, ""
+		c.ClaimsRemote, c.ClaimsRemoteConsent, c.ClaimsRemoteOnly = remoteModeOff, "", nil
 		if err := recorder.SaveConfig(s, c); err != nil {
 			fmt.Fprintln(stderr, "onedroid claims remote:", err)
 			return 1
 		}
 		fmt.Fprintln(stdout, "Claims remote check: off. Nothing is sent. Turn it on again: onedroid claims remote show|fix")
-		return 0
+		if n := sessionsWithOwnRemote(s); n > 0 {
+			fmt.Fprintf(stdout, "%d session(s) have their own setting, which still applies to them (onedroid claims remote default --session ID).\n", n)
+		}
 	}
-	fmt.Fprintln(stderr, "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--url URL] [--rounds N] [--yes] | off")
-	return 2
+	return 0
+}
+
+// sessionsWithOwnRemote counts the sessions whose own setting is on (show, fix or releases).
+func sessionsWithOwnRemote(s recorder.Store) int {
+	ids, _ := filepath.Glob(filepath.Join(remoteDir(s), "sessions", "*.json"))
+	n := 0
+	for _, p := range ids {
+		r, err := recorder.SessionRemoteState(s, strings.TrimSuffix(filepath.Base(p), ".json"))
+		if err == nil && r != nil && r.Mode != remoteModeOff {
+			n++
+		}
+	}
+	return n
 }
 
 func remoteStatus(s recorder.Store, stdout io.Writer) int {
@@ -212,6 +295,25 @@ func remoteStatus(s recorder.Store, stdout io.Writer) int {
 		fmt.Fprintln(stdout, "Claims remote check: releases. Only a turn that made a release, a pull request, a deploy or a document has its claims checked by the OneDroid claim witness at its end; nothing is sent back to the agent. (experimental)")
 	case remoteModeFix:
 		fmt.Fprintln(stdout, "Claims remote check: fix. At each turn end the claim witness's answers are shown, and a claim it does not support is sent back to the agent to fix. (experimental)")
+	}
+	if mode == remoteModeReleases && len(c.ClaimsRemoteOnly) > 0 {
+		fmt.Fprintf(stdout, "only: %s turns\n", kindsText(c.ClaimsRemoteOnly))
+	}
+	if id := os.Getenv(sessionEnv); id != "" {
+		switch r, err := recorder.SessionRemoteState(s, id); {
+		case err != nil:
+			fmt.Fprintf(stdout, "this session (%s): its own setting cannot be read, so nothing is sent from it (%v)\n", id, err)
+		case r == nil:
+			fmt.Fprintf(stdout, "this session (%s): follows the home's setting\n", id)
+		case r.Mode == remoteModeOff:
+			fmt.Fprintf(stdout, "this session (%s): off (its own setting)\n", id)
+		default:
+			only := ""
+			if len(r.Only) > 0 {
+				only = ", only " + kindsText(r.Only) + " turns"
+			}
+			fmt.Fprintf(stdout, "this session (%s): %s%s (its own setting; consent given %s)\n", id, r.Mode, only, r.Consent)
+		}
 	}
 	fmt.Fprintf(stdout, "address: %s\n", remoteURL(c))
 	fmt.Fprintf(stdout, "rounds: %d send-backs per prompt in fix mode\n", remoteRounds(c))
@@ -279,17 +381,38 @@ func remoteKeyCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 }
 
 func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	session, args, per, err := sessionArg(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "onedroid claims remote %s: %v\n", mode, err)
+		return 2
+	}
 	fs := flag.NewFlagSet("claims remote "+mode, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	url := fs.String("url", "", "the claim witness's address (https://host/path, or http:// to this machine)")
 	rounds := fs.Int("rounds", 0, "fix: how many times a prompt's turn is sent back (1 to 10; default 3)")
+	only := fs.String("only", "", "releases: the kinds of output checked (release, pull-request, deploy, document; comma-separated)")
 	yes := fs.Bool("yes", false, "agree to what is sent, without asking")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		fmt.Fprintln(stderr, "usage: onedroid claims remote show|fix [--url URL] [--rounds N] [--yes]")
+		fmt.Fprintln(stderr, "usage: onedroid claims remote show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes]")
 		return 2
 	}
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if per && (given["url"] || given["rounds"]) {
+		fmt.Fprintf(stderr, "onedroid claims remote %s: --url and --rounds are the home's settings: set them without --session. Nothing was changed.\n", mode)
+		return 2
+	}
+	var kinds []string
+	if given["only"] {
+		if mode != remoteModeReleases {
+			fmt.Fprintf(stderr, "onedroid claims remote %s: --only goes with releases (show and fix check every turn with claims). Nothing was changed.\n", mode)
+			return 2
+		}
+		if kinds, err = parseOnly(*only); err != nil {
+			fmt.Fprintf(stderr, "onedroid claims remote %s: %v. Nothing was changed.\n", mode, err)
+			return 2
+		}
+	}
 	c := recorder.LoadConfig(s)
 	if given["url"] {
 		if _, err := claimcheck.New(claimcheck.Options{URL: *url, Key: "odk_check"}); err != nil {
@@ -317,7 +440,10 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed.\n", mode, why)
 		return 1
 	}
-	text := consentFor(mode, remoteURL(c))
+	text := consentFor(mode, remoteURL(c), kinds)
+	if per {
+		text += fmt.Sprintf("This is for session %s only: other sessions of this home are not sent.\n", session)
+	}
 	if !*yes {
 		fmt.Fprint(stdout, text)
 		if !isTerminal(stdin) {
@@ -331,8 +457,27 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 			return 1
 		}
 	}
-	c.ClaimsRemote = mode
-	c.ClaimsRemoteConsent = time.Now().UTC().Format(time.RFC3339)
+	consent := time.Now().UTC().Format(time.RFC3339)
+	onlyText := ""
+	if len(kinds) > 0 {
+		onlyText = " (only " + kindsText(kinds) + ")"
+	}
+	if per {
+		if err := recorder.SetSessionRemote(s, session, &recorder.SessionRemote{Mode: mode, Only: kinds, Consent: consent}); err != nil {
+			fmt.Fprintln(stderr, "onedroid claims remote:", err)
+			return 1
+		}
+		if *yes {
+			fmt.Fprint(stdout, text)
+		}
+		fmt.Fprintf(stdout, "Claims remote check for session %s: %s%s (consent recorded %s). Other sessions are not changed. Turn it off for this session: onedroid claims remote off --session\n", session, mode, onlyText, consent)
+		if mode == remoteModeFix && c.ClaimsFixOff {
+			fmt.Fprintln(stdout, "Note: `onedroid claims fix off` is set, so nothing is sent back to the agent. Turn it on: onedroid claims fix on")
+		}
+		return 0
+	}
+	c.ClaimsRemote, c.ClaimsRemoteOnly = mode, kinds
+	c.ClaimsRemoteConsent = consent
 	if err := recorder.SaveConfig(s, c); err != nil {
 		fmt.Fprintln(stderr, "onedroid claims remote:", err)
 		return 1
@@ -340,7 +485,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 	if *yes {
 		fmt.Fprint(stdout, text)
 	}
-	fmt.Fprintf(stdout, "Claims remote check: %s (consent recorded %s). Turn it off: onedroid claims remote off\n", mode, c.ClaimsRemoteConsent)
+	fmt.Fprintf(stdout, "Claims remote check: %s%s (consent recorded %s). Turn it off: onedroid claims remote off\n", mode, onlyText, c.ClaimsRemoteConsent)
 	if mode == remoteModeFix && c.ClaimsFixOff {
 		fmt.Fprintln(stdout, "Note: `onedroid claims fix off` is set, so nothing is sent back to the agent. Turn it on: onedroid claims fix on")
 	}

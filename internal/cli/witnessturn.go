@@ -18,10 +18,7 @@ import (
 // remoteModeReleases checks only the turns that made a release, a pull request, a deploy or a document.
 const remoteModeReleases = "releases"
 
-const (
-	witnessNoKeyLine = "not witnessed: no key or consent (onedroid claims remote key; onedroid claims remote releases --yes)"
-	witnessNoClaims  = "not witnessed: no claims"
-)
+const witnessNoClaims = "not witnessed: no claims"
 
 // releasesConsentText is what you agree to with `onedroid claims remote releases`: the kinds, what is sent, what it costs.
 func releasesConsentText(url string) string {
@@ -41,12 +38,38 @@ Turn it off at any time: onedroid claims remote off
 `, url)
 }
 
-// consentFor is the consent text of a mode.
-func consentFor(mode, url string) string {
-	if mode == remoteModeReleases {
+// consentFor is the consent text of a mode; in releases mode with some kinds chosen (B14 `--only`), it names only those.
+func consentFor(mode, url string, kinds []string) string {
+	switch {
+	case mode == remoteModeReleases && len(kinds) > 0 && len(kinds) < len(onlyKindNames):
+		return onlyConsentText(url, kinds)
+	case mode == remoteModeReleases:
 		return releasesConsentText(url)
 	}
 	return consentText(url)
+}
+
+// kindExamples say what each kind is, as the consent text names it.
+var kindExamples = map[string]string{
+	"release":      "a release (gh release create, a pushed tag, npm publish)",
+	"pull request": "a pull request (gh pr create or merge)",
+	"deploy":       "a deploy (kubectl apply, helm, docker push)",
+	"document":     "a document (a Markdown, reStructuredText, AsciiDoc or Word file, or a page written through an MCP tool)",
+}
+
+// onlyConsentText is releasesConsentText for some of the kinds only.
+func onlyConsentText(url string, kinds []string) string {
+	var named []string
+	for _, k := range kinds {
+		named = append(named, kindExamples[k])
+	}
+	lead := named[0]
+	if len(named) > 1 {
+		lead = strings.Join(named[:len(named)-1], ", ") + " or " + named[len(named)-1]
+	}
+	full := releasesConsentText(url)
+	rest := full[strings.Index(full, "Indie sends"):]
+	return "When a turn ends that made " + lead + ",\n" + rest
 }
 
 // witnessKeyAndConsent says whether a turn that made one of the kinds may be sent: a key is stored, your consent is
@@ -74,7 +97,7 @@ func witnessActive(s recorder.Store, c recorder.Config, session string) (remoteS
 	if rs, ok := remoteActive(s, c); ok {
 		return rs, true
 	}
-	if len(recorder.WitnessTurnNotes(s, session, nil)) == 0 {
+	if len(onlyNotes(c, recorder.WitnessTurnNotes(s, session, nil))) == 0 { // B14: only the kinds the setting checks
 		return remoteSettings{}, false
 	}
 	rs, ok := witnessKeyAndConsent(s, c)
@@ -87,30 +110,9 @@ func witnessActive(s recorder.Store, c recorder.Config, session string) (remoteS
 	return rs, true
 }
 
-// witnessTurnLine is the turn-end line for a turn that made one of the kinds, or "" for any other turn.
-func witnessTurnLine(s recorder.Store, c recorder.Config, session string, a turnAudit) string {
-	notes := recorder.WitnessTurnNotes(s, session, nil)
-	if len(notes) == 0 {
-		return ""
-	}
-	if _, ok := witnessKeyAndConsent(s, c); !ok {
-		return witnessNoKeyLine
-	}
-	rows := 0
-	for _, l := range a.Lines {
-		if l.Source == "block" && l.ID != "" {
-			rows++
-		}
-	}
-	if rows == 0 {
-		return witnessNoClaims
-	}
-	return witnessedLine(notes[0].Kind, notes[0].Prefix, a)
-}
-
 // witnessedLine is `witnessed (<kind>: <prefix>): N supported, N not supported, N cannot witness; N credits` when the
-// witness answered a row of the block, else `not witnessed: <why>`. Credits are the sum reported for this turn's checks (a
-// cached answer is 0).
+// witness answered a row of the block (witnessTurnLines, remotesession.go, calls it only then). Credits are the sum
+// reported for this turn's checks (a cached answer is 0).
 func witnessedLine(kind, prefix string, a turnAudit) string {
 	counts := map[string]int{}
 	credits, answered := 0, 0

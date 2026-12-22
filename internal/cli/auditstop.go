@@ -63,14 +63,20 @@ func stopAudit(s recorder.Store, payload []byte, recorderAnswer []byte, since, n
 	}
 	v := recorder.VerdictAtThisStop(s, h.SessionID, since, h.LastMessage)
 	cfg := recorder.LoadConfig(s)
+	rcfg, own := effectiveRemote(s, cfg, h.SessionID) // B14: the session's own witness setting wins over the home's
 	// the claim witness (remotecheck.go, block rows) and GitHub (ghcheck.go, reply push lines): each only when turned on
-	a := carryOpen(remoteAudit(s, cfg, h.SessionID, stopSeq, dir, githubAudit(s, cfg, dir, v, auditTurn(s, h.SessionID, stopSeq, dir, v))), st.Open)
-	wline := witnessTurnLine(s, cfg, h.SessionID, a) // B12: what became of the witness check of a release, pull request, deploy or document
+	a := carryOpen(remoteAudit(s, rcfg, h.SessionID, stopSeq, dir, githubAudit(s, cfg, dir, v, auditTurn(s, h.SessionID, stopSeq, dir, v))), st.Open)
+	// B12 and B14: what became of the witness check, as a line under the claims and an entry in the record
+	wline, wrec := witnessTurnLines(s, rcfg, own, h.SessionID, a)
 	if len(a.Lines) == 0 && wline == "" {
 		return nil
 	}
 	a = scrubAudit(s, a)
 	wline = scrubber(s)(wline)
+	if wrec != "" {
+		a.Witness = scrubber(s)(wrec)
+		_ = recorder.RecordWitness(s, h.SessionID, a.Witness, now) // a failure is in errors.log; the line still shows
+	}
 	if len(a.Lines) > 0 {
 		saveAudit(s, a, now)
 	}

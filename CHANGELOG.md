@@ -4,6 +4,17 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The claim witness can be switched on for one session, and for some kinds of output only; every turn end whose
+  claims it did not check says so.** `onedroid claims remote show|fix|releases --session [ID] --yes` turns it on for
+  that session alone, with its own consent (the key stays the home's); `off --session` turns it off for that session
+  whatever the home's setting; `default --session` drops the session's setting. `releases --only
+  release,pull-request,deploy,document` checks only turns that made those kinds (for the home or one session). A turn end
+  with claims the witness did not check ends with `claims not checked by witness (<why>)`: `witness off`, `witness off
+  for this session`, `only document turns are checked`, `no key or consent: …` or the witness's error. This replaces
+  B12's `not witnessed: no key or consent` and `not witnessed: <error>` (`not witnessed: no claims` stays). The same words
+  go into the session's record as a `witness` entry (kept on the machine: a plane is not sent it), into the saved turn
+  audit, and onto the turn on the dashboard's session page. `onedroid egress` names the sessions turned on for
+  themselves (PRODUCT.md B14).
 - **`onedroid claims bundle --sbom <folder|archive>` adds an SBOM made by Syft, and `--sign-key <cosign key>` signs the
   bundle with Cosign, both with your own installed programs and nothing sent anywhere.** Syft runs with Indie's own
   config (every network switch off: no update check, no enrichment, no go tooling, no remote licence or pom lookups)

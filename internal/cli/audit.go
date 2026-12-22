@@ -70,6 +70,10 @@ type turnAudit struct {
 	Session string      `json:"session_id"`
 	Seq     int64       `json:"sequence"`
 	Lines   []auditLine `json:"claims"`
+	// Witness (B14) is the turn end's word on the claim witness, as the record's witness entry says it: checked=<n> and
+	// the counts, or `claims not checked by witness (<why>)`. Empty when the turn end had no claims to check. The
+	// dashboard shows it on the turn.
+	Witness string `json:"witness,omitempty"`
 	// RemoteFix: the witness's findings go back to the agent with the audit's own red and orange rows (the remote check
 	// in fix mode). Cap is how many times the turn may be sent back (0: maxFixRounds). Neither is saved.
 	RemoteFix bool `json:"-"`

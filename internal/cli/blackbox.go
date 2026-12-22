@@ -64,7 +64,7 @@ func claimsSetup(s recorder.Store, settings string, askFlag *bool, stdout, stder
 	default:
 		want.ClaimsAsk = true // B12 flipped B3: a home that never chose gets the ask on
 	}
-	if want != c {
+	if want.ClaimsAsk != c.ClaimsAsk || want.ClaimsAskSet != c.ClaimsAskSet { // the only fields set above
 		if err := recorder.SaveConfig(s, want); err != nil {
 			fmt.Fprintln(stderr, "onedroid init --claude: the claims ask:", err)
 			return 1
