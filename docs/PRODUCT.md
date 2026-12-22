@@ -2198,6 +2198,69 @@ Cosign v2.6.6 and v3.1.7, network cut): both lines and a `check.py` pass; a `.sy
 in the working folder, in `$HOME` or under `$XDG_CONFIG_HOME`, changes nothing; another key's `cosign.pub` fails to
 verify on both versions; a changed `sbom.spdx.json` fails `check.py` (`K2`).
 
+### B14. The claim witness can be switched on for one session, and for one kind of output; every turn end whose claims the witness did not check says `claims not checked by witness`, in the turn-end line, in the session's record and on the dashboard.
+
+Many sessions often share one Indie home (one machine, one `$HOME`). B9's `onedroid claims remote show|fix|releases`
+is one setting for all of them: switched on for one session, every session there sends its claims and spends the
+key's credits. And a turn whose claims were not sent said nothing at all, so a reader could not tell "checked and fine"
+from "never checked".
+
+**One session.** `--session` sets the mode for one session only, as `onedroid claims ask --session` does (B3): the id
+from `$CLAUDE_CODE_SESSION_ID`, the variable Claude Code sets in every Bash call of a session, or `--session ID`.
+
+```
+onedroid claims remote releases --only document --session --yes
+onedroid claims remote off --session
+onedroid claims remote default --session
+```
+
+- `show`, `fix` or `releases` with `--session` turns the witness on for that session in that mode, with the session's
+  own consent (`--yes`, or a typed `y` in a terminal, as B9), recorded with its time for that session only. The key
+  stays the home's (`onedroid claims remote key`); without one, nothing is turned on, as B9.
+- `off --session` sends nothing from that session, whatever the home's setting.
+- `default --session` drops the session's own setting: the home's applies again.
+- A session's setting wins over the home's. `--url` and `--rounds` stay the home's and are refused with `--session`.
+- The setting is a file named after the session id under `<home>/claims-remote/sessions/`, never followed through a
+  link, so it touches no other session and survives a re-init.
+
+**One kind of output.** `releases --only <kinds>` checks only the turns that made those kinds (B12's table: `release`,
+`pull-request`, `deploy`, `document`, comma-separated). `releases` without `--only` is all four, as in B12. `--only` is
+refused with `show` and `fix`, which check every turn with claims. It works for the home (no `--session`) and for one
+session. The consent text names only the kinds chosen.
+
+**Every turn end with claims says whether the witness checked them.** A turn end whose claims block has rows ends with
+exactly one witness line under the claims: B9's and B12's when the witness answered, or
+
+```
+claims not checked by witness (<why>)
+```
+
+where `<why>` is one of:
+- `witness off`: the home's mode is off and the session has no setting of its own;
+- `witness off for this session`: `off --session`;
+- `only <kinds> turns are checked`: `releases` mode, and this turn made none of those kinds;
+- `no key or consent (onedroid claims remote key; onedroid claims remote releases --yes)`: B12's line until now,
+  `not witnessed: no key or consent`, which this changes;
+- the witness's error, as B12 (`401`, `402`, `403`, unreachable, `out of time`): B12's `not witnessed: <error>`, which
+  this changes.
+
+B12's `not witnessed: no claims` stays: that turn has no claims to check. A turn end with no claims block shows no
+witness line, as before.
+
+**Where it shows.**
+- The turn-end line goes to the terminal. Claude Code keeps it in the session's transcript, in the Stop hook's
+  `stop_hook_summary` entry.
+- The session's record gets a `witness` entry at that turn end, after the turn's last message: `checked=<n>` with the
+  counts and credits, or `not_checked` with `reason=<why>`. `onedroid show` lists it, and `onedroid sessions verify`
+  covers it as any other entry.
+- The dashboard's session page shows it on the turn, beside the claim marks: `not checked by witness: <why>`, or the
+  witness's counts.
+
+**Limits.**
+- The key and the agent key (`claims remote agent-key`) stay one per home, so the witness cannot tell which session
+  of that home sent a claim. Records name the session id.
+- A session that has ended keeps its file; `default --session ID` removes it.
+
 ## 3. Token burn and cost
 
 ### C1. In a repository that opted in, each commit gets `Valor:` lines with tokens per model and the ticket key, read from Claude Code's own transcripts.
