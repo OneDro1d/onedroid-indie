@@ -55,15 +55,7 @@ const (
 	KindSubagentStart    Kind = "subagent_start"
 	KindSubagentStop     Kind = "subagent_stop"
 	KindPermissionDenied Kind = "permission_denied"
-
-	// KindWitness (B14) is a turn end's word on the claim witness: checked=<n> with its counts, or not_checked with
-	// reason=<why>. It stays in the local record: a plane built on v0.1.0 does not know the kind, so sync leaves it out
-	// (LocalOnly).
-	KindWitness Kind = "witness"
 )
-
-// LocalOnly says whether entries of a kind stay on the machine: sync never sends them to a plane.
-func LocalOnly(k Kind) bool { return k == KindWitness }
 
 // SessionUnattributed is the session a recorder files model traffic under when the request names
 // none and no hook has named one yet (e.g. Claude Code's start-up calls).
@@ -169,7 +161,7 @@ var kinds = map[Kind]bool{
 	KindToolCall: true, KindToolResult: true, KindToolFailure: true, KindAssistantMessage: true,
 	KindConfigChange: true, KindSessionEnd: true, KindTranscript: true, KindCollectionGap: true,
 	KindPause: true, KindResume: true, KindSubagentStart: true, KindSubagentStop: true,
-	KindPermissionDenied: true, KindWitness: true,
+	KindPermissionDenied: true,
 }
 
 var toolKinds = map[Kind]bool{KindToolCall: true, KindToolResult: true, KindToolFailure: true}

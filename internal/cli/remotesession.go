@@ -4,11 +4,15 @@ package cli
 
 // remotesession.go — B14. The claim witness for one session (`onedroid claims remote … --session`), for some kinds of
 // output only (`releases --only`), and the word at every turn end whose claims it did not check:
-// `claims not checked by witness (<why>)`, in the turn-end line and as a witness entry in the session's record.
+// `claims not checked by witness (<why>)`, in the turn-end line and in the saved turn audit.
 
 import (
+	"bufio"
+	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
@@ -126,12 +130,12 @@ func blockCounts(a turnAudit) (rows, sent, answered int) {
 }
 
 // witnessTurnLines is the witness's word at a turn end: the line under the claims ("" when B9's own lines say it) and
-// the witness entry's summary for the record ("" when the turn end has no claims to check).
+// the words the saved turn audit keeps ("" when the turn end has no claims to check).
 //   - A turn end whose block has no rows: B12's `not witnessed: no claims` for a turn that made one of the kinds the
-//     setting checks, else nothing; no record entry.
-//   - The witness answered a row: B12's `witnessed (…)` line for such a turn, else none (B9's lines say it); the record
+//     setting checks, else nothing; the audit keeps no word.
+//   - The witness answered a row: B12's `witnessed (…)` line for such a turn, else none (B9's lines say it); the audit
 //     gets the counts.
-//   - Otherwise: `claims not checked by witness (<why>)`, the same in the record.
+//   - Otherwise: `claims not checked by witness (<why>)`, the same in the audit.
 func witnessTurnLines(s recorder.Store, c recorder.Config, own bool, session string, a turnAudit) (line, rec string) {
 	notes := onlyNotes(c, recorder.WitnessTurnNotes(s, session, nil))
 	rows, sent, answered := blockCounts(a)
@@ -178,7 +182,7 @@ func notCheckedWhy(s recorder.Store, c recorder.Config, own bool, notes []record
 	return "nothing was sent"
 }
 
-// checkedRecord is the witness entry's summary when the witness answered: checked=<n> and the counts and credits.
+// checkedRecord is the audit's words when the witness answered: checked=<n> and the counts and credits.
 func checkedRecord(a turnAudit) string {
 	counts := map[string]int{}
 	credits, answered := 0, 0
@@ -195,4 +199,31 @@ func checkedRecord(a turnAudit) string {
 	}
 	return fmt.Sprintf("checked=%d supported=%d not_supported=%d cannot_witness=%d credits=%d", answered,
 		counts[claimcheck.Supported], counts[claimcheck.NotSupported], counts[claimcheck.CannotWitness], credits)
+}
+
+// witnessWord is one turn end's word on the witness, from the saved turn audit.
+type witnessWord struct {
+	TS      time.Time `json:"ts"`
+	Seq     int64     `json:"sequence"`
+	Witness string    `json:"witness"`
+}
+
+// witnessWords are a session's words on the witness by the turn end's sequence number, oldest first, for `onedroid
+// show`. They come from audits/<session>.jsonl: they are not entries of the session's record and have no number there.
+func witnessWords(s recorder.Store, session string) map[int64][]witnessWord {
+	f, err := os.Open(auditFile(s, session, ".jsonl"))
+	if err != nil {
+		return nil // no turn end with claims yet
+	}
+	defer f.Close()
+	out := map[int64][]witnessWord{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 1<<20), 8<<20)
+	for sc.Scan() {
+		var w witnessWord
+		if json.Unmarshal(sc.Bytes(), &w) == nil && w.Witness != "" {
+			out[w.Seq] = append(out[w.Seq], w)
+		}
+	}
+	return out
 }

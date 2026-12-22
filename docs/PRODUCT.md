@@ -2044,7 +2044,7 @@ until it does, every such turn there shows that line.
 **With it, claims are asked for by default (B3 changed).** This release also turns the claims ask on by default on
 every install that runs `onedroid init --claude`; see B3.
 
-Source: `witnessActive` (`internal/cli/witnessturn.go:96`), `witnessTurnLines` (`internal/cli/remotesession.go:135`),
+Source: `witnessActive` (`internal/cli/witnessturn.go:96`), `witnessTurnLines` (`internal/cli/remotesession.go:139`),
 `witnessedLine` (`internal/cli/witnessturn.go:116`), `releasesConsentText` (`internal/cli/witnessturn.go:24`),
 `footerText` (`internal/cli/witnessfooter.go:97`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
 Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, earlier prompts) and
@@ -2201,7 +2201,7 @@ Cosign v2.6.6 and v3.1.7, network cut): both lines and a `check.py` pass; a `.sy
 in the working folder, in `$HOME` or under `$XDG_CONFIG_HOME`, changes nothing; another key's `cosign.pub` fails to
 verify on both versions; a changed `sbom.spdx.json` fails `check.py` (`K2`).
 
-### B14. The claim witness can be switched on for one session, and for one kind of output; every turn end whose claims the witness did not check says `claims not checked by witness`, in the turn-end line, in the session's record and on the dashboard.
+### B14. The claim witness can be switched on for one session, and for one kind of output; every turn end whose claims the witness did not check says `claims not checked by witness`, in the turn-end line, in the session's saved audit and on the dashboard.
 
 Many sessions often share one Indie home (one machine, one `$HOME`). B9's `onedroid claims remote show|fix|releases`
 is one setting for all of them: switched on for one session, every session there sends its claims and spends the
@@ -2258,34 +2258,33 @@ witness line, as before.
 **Where it shows.**
 - The turn-end line goes to the terminal. Claude Code keeps it in the session's transcript, in the Stop hook's
   `stop_hook_summary` entry.
-- The session's record gets a `witness` entry at that turn end, after the turn's last message. Its summary is the
-  line's own words, `claims not checked by witness (<why>)`, or, when the witness answered,
-  `checked=<n> supported=<n> not_supported=<n> cannot_witness=<n> credits=<n>`. `onedroid show` lists it, and
-  `onedroid sessions verify` covers it as any other entry. It stays on the machine: a plane is never sent a `witness`
-  entry (planes built on v0.1.0 refuse a kind they do not know), and sync passes it without counting it as skipped.
-- The saved turn audit (`audits/<session>.jsonl`) has the same words in `witness`, and the dashboard's session page
-  shows them on the turn, under its marks: the not-checked line as it is, or
+- The saved turn audit (`audits/<session>.jsonl`, one line per turn end with claims) keeps it in `witness`: the line's
+  own words, `claims not checked by witness (<why>)`, or, when the witness answered,
+  `checked=<n> supported=<n> not_supported=<n> cannot_witness=<n> credits=<n>`.
+- `onedroid show` prints it in the session's timeline, under the turn's last message, as a `witness` row with `-` for
+  its number.
+- The dashboard's session page shows it on the turn, under its marks: the not-checked line as it is, or
   `witness: <n> supported, <n> not supported, <n> cannot witness; <n> credits`.
 
 **Limits.**
 - The key and the agent key (`claims remote agent-key`) stay one per home, so the witness cannot tell which session
   of that home sent a claim. Records name the session id.
 - A session that has ended keeps its file; `default --session ID` removes it.
-- A plane sees a gap in a session's sequence numbers where a `witness` entry is.
+- It is not an entry of the session's record, so `onedroid sessions verify` does not cover it and a connected plane is
+  not sent it. A plane that does not know the kind would report each missing number as lost data.
 - Every session of a home with the witness off now ends each turn that has claims with `claims not checked by witness
   (witness off)`: one more line per turn, on purpose.
 - Not run against a real witness: the tests use a fake witness on 127.0.0.1, as B9's and B12's do.
 
 Source: `effectiveRemote`, `witnessTurnLines`, `notCheckedWhy`, `parseOnly` (`internal/cli/remotesession.go`),
 `stopAudit` (`internal/cli/auditstop.go`), `sessionArg`, `remoteOffOrDefault`, `remoteOn` (`internal/cli/claimsremote.go`),
-`SetSessionRemote`, `SessionRemoteState` (`internal/recorder/remotesession.go`), `RecordWitness`
-(`internal/recorder/witnessturn.go`), `KindWitness`, `LocalOnly` (`record/record.go`), `witnessView`
-(`internal/ui/audits.go`).
+`SetSessionRemote`, `SessionRemoteState` (`internal/recorder/remotesession.go`), `witnessWords`
+(`internal/cli/remotesession.go`), `showCmd` (`internal/cli/blackbox.go`), `witnessView` (`internal/ui/audits.go`).
 Tests: `internal/cli/remotesession_test.go` (`TestSessionOwnSettingSendsOnlyThatSession`,
 `TestSessionOffWinsOverTheHome`, `TestEgressNamesSessionsTurnedOnForThemselves`, `TestOnlyDocumentTurnsAreChecked`,
 `TestOnlyForTheHomeAndItsStatus`, `TestRemoteSessionArgumentsRefused`, `TestSessionSettingIsNeverReadThroughALink`,
 `TestEveryTurnEndWithClaimsSaysWhetherTheWitnessChecked`, `TestShowModeTurnWithoutReleaseKeepsB9Lines`,
-`TestParseOnlyAndKindsText`), `TestSyncKeepsWitnessEntriesLocal` (`internal/plane/plane_test.go`),
+`TestParseOnlyAndKindsText`), `TestTheWitnessWordIsNotAnEntryOfTheRecord` (same file),
 `TestDashboardShowsWhetherTheWitnessCheckedTheTurn` (`internal/ui/audits_witness_test.go`), and B12's tests with the
 new lines (`internal/cli/witnessturn_test.go`, `TestRemoteOffConnectsNowhere`).
 

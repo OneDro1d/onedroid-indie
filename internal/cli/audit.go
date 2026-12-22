@@ -70,7 +70,7 @@ type turnAudit struct {
 	Session string      `json:"session_id"`
 	Seq     int64       `json:"sequence"`
 	Lines   []auditLine `json:"claims"`
-	// Witness (B14) is the turn end's word on the claim witness, as the record's witness entry says it: checked=<n> and
+	// Witness (B14) is the turn end's word on the claim witness, as `onedroid show` prints it: checked=<n> and
 	// the counts, or `claims not checked by witness (<why>)`. Empty when the turn end had no claims to check. The
 	// dashboard shows it on the turn.
 	Witness string `json:"witness,omitempty"`

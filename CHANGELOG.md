@@ -12,8 +12,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   with claims the witness did not check ends with `claims not checked by witness (<why>)`: `witness off`, `witness off
   for this session`, `only document turns are checked`, `no key or consent: …` or the witness's error. This replaces
   B12's `not witnessed: no key or consent` and `not witnessed: <error>` (`not witnessed: no claims` stays). The same words
-  go into the session's record as a `witness` entry (kept on the machine: a plane is not sent it), into the saved turn
-  audit, and onto the turn on the dashboard's session page. `onedroid egress` names the sessions turned on for
+  go into the saved turn audit, into `onedroid show` and onto the turn on the dashboard's session page; the session's
+  signed record is unchanged. `onedroid egress` names the sessions turned on for
   themselves (PRODUCT.md B14).
 - **`onedroid claims bundle --sbom <folder|archive>` adds an SBOM made by Syft, and `--sign-key <cosign key>` signs the
   bundle with Cosign, both with your own installed programs and nothing sent anywhere.** Syft runs with Indie's own

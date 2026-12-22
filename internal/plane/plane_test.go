@@ -538,31 +538,6 @@ func TestSyncSkipsInvalidEntry(t *testing.T) {
 	}
 }
 
-// B14: a turn end's witness entry stays on the machine. A plane built on v0.1.0 does not know the kind, so sync leaves
-// it out, silently: it is not a skipped (broken) line, and the entries around it are delivered.
-func TestSyncKeepsWitnessEntriesLocal(t *testing.T) {
-	f := newFake(t)
-	home := t.TempDir()
-	Connect(home, f.srv.URL, goodCode, opts(f))
-	rec(t, home, "s1", 2)
-	w := record.Entry{Agent: "claude-code", SessionID: "s1", Kind: record.KindWitness, TSAgent: time.Now(),
-		Summary: "claims not checked by witness (witness off)"}
-	if err := (recorder.Store{Dir: home}).Append("s1", []record.Entry{w}, nil); err != nil {
-		t.Fatal(err)
-	}
-	rec(t, home, "s1", 2)
-	r, err := Sync(home, opts(f))
-	if err != nil || r.Skipped != 0 {
-		t.Fatalf("sync = %+v %v", r, err)
-	}
-	if n := f.storedCount(); n != 4 { // 5 entries in the record: all but the witness entry
-		t.Fatalf("the plane stored %d entries, want the 4 around the witness entry", n)
-	}
-	if r2, _ := Sync(home, opts(f)); r2.Skipped != 0 || f.storedCount() != 4 {
-		t.Fatalf("a second sync: %+v stored %d", r2, f.storedCount())
-	}
-}
-
 func TestDisconnect(t *testing.T) {
 	f := newFake(t)
 	home := t.TempDir()

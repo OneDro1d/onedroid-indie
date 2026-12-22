@@ -127,7 +127,7 @@ The black box for Claude Code (records every session on this machine; nothing le
   onedroid claims remote default --session [ID]
                                            drop the session's own setting: the home's applies again
                                            (every turn end whose claims the witness did not check says
-                                           "claims not checked by witness (<why>)", and the record keeps it)
+                                           "claims not checked by witness (<why>)", and onedroid show keeps it)
   onedroid claims bundle [session] [--seq N] [--out DIR] [--output FILE]... [--with-record]
                                            one turn end's block, its witness files and the files its evidence
                                            points to, as one folder in the OneDroid Evidence format (check.py reads it)

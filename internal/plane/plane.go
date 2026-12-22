@@ -709,10 +709,6 @@ func build(home string, now time.Time, o Options) (pendingFile, bool, int, error
 			if err := json.Unmarshal(line, &e); err != nil {
 				return skip("not a record entry")
 			}
-			if record.LocalOnly(e.Kind) { // stays on the machine (B14's witness entries): passed, not a skip
-				moved[base] = end
-				return true
-			}
 			// A home in "full" text mode keeps summaries longer than the wire takes. The plane gets the usual
 			// cut, 511 characters and "…", by this sync (evidence push of a --with-record folder sends the record whole).
 			if r := []rune(e.Summary); len(r) > record.MaxSummaryRunes {

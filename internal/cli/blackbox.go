@@ -504,10 +504,14 @@ func showCmd(args []string, stdout, stderr io.Writer) int {
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "SEQ\tTIME\tKIND\tTOOL\tSUMMARY")
 	both := false
+	words := witnessWords(s, ss.ID) // B14: from the saved turn audits, so these rows have no sequence number
 	for _, e := range entries {
 		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\n", e.Sequence, e.TSAgent.Local().Format("15:04:05"), e.Kind, e.ToolName, e.Summary)
 		if strings.Contains(e.Summary, " | verdict: ") && strings.Contains(e.Summary, " in the claims block") {
 			both = true
+		}
+		for _, w := range words[e.Sequence] {
+			fmt.Fprintf(tw, "-\t%s\twitness\t\t%s\n", w.TS.Local().Format("15:04:05"), w.Witness)
 		}
 	}
 	tw.Flush()

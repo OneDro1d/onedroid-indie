@@ -71,18 +71,6 @@ func witnessedTurnAtStop(s Store, g *guard, h payload, now time.Time) bool {
 	return len(witnessTurnNotes(s, h.SessionID, es, refused)) > 0
 }
 
-// RecordWitness writes a turn end's word on the claim witness into the session's record (B14): a witness entry whose
-// summary is the turn-end line's own words, so `onedroid show` and the dashboard say what the turn end said. A failure
-// is written to errors.log (the turn end still shows its line).
-func RecordWitness(s Store, session, summaryText string, now time.Time) error {
-	e := record.Entry{Agent: Agent, SessionID: session, Kind: record.KindWitness, TSAgent: now.UTC(), Summary: summary(summaryText)}
-	err := s.Append(session, []record.Entry{e}, nil)
-	if err != nil {
-		s.logError("witness entry for session "+session, err)
-	}
-	return err
-}
-
 // askReason is the Stop answer's reason for the ask: the usual text, with where to put the witness record when the turn
 // is one that made a release, a pull request, a deploy or a document.
 func askReason(s Store, g *guard, h payload, now time.Time) string {

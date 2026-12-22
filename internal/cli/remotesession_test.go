@@ -43,20 +43,48 @@ func b14Doc(t *testing.T, dir, tp string) {
 		"tool_input": map[string]any{"file_path": filepath.Join(dir, "guide.md"), "content": "# Guide\n"}})
 }
 
-// b14Witness are the session's witness entries' summaries, oldest first.
+// b14Witness are the session's words on the witness as `onedroid show` prints them, oldest first.
 func b14Witness(t *testing.T, session string) []string {
 	t.Helper()
-	es, err := recorder.SessionEntries(recorder.Store{Dir: recorder.Home()}, session)
-	if err != nil {
-		t.Fatal(err)
+	var o, e bytes.Buffer
+	if code := run([]string{"show", session}, strings.NewReader(""), &o, &e); code != 0 {
+		t.Fatalf("show: %d %s", code, e.String())
 	}
 	var out []string
-	for _, e := range es {
-		if e.Kind == record.KindWitness {
-			out = append(out, e.Summary)
+	for _, l := range strings.Split(o.String(), "\n") {
+		if f := strings.Fields(l); len(f) > 3 && f[0] == "-" && f[2] == "witness" {
+			out = append(out, strings.Join(f[3:], " "))
 		}
 	}
 	return out
+}
+
+// The word on the witness never takes a number in the session's record. A plane built on v0.1.0 does not know a new
+// kind, and Fleet stores every missing sequence number as a collection_gap, so an entry kept back from it at each turn
+// end would read as lost data. The record at a turn end is what it was before B14: it ends with the turn's last message.
+func TestTheWitnessWordIsNotAnEntryOfTheRecord(t *testing.T) {
+	for _, mode := range []string{"", "show"} { // not checked, checked
+		f := &rcFake{reply: rcSupported}
+		dir, tp, _ := rcStart(t, f, nil, mode)
+		for turn := 1; turn <= 2; turn++ {
+			wtStop(t, dir, tp, map[string]any{"last_assistant_message": block(rcRow1)})
+			es, err := recorder.SessionEntries(recorder.Store{Dir: recorder.Home()}, b14Session)
+			if err != nil || len(es) == 0 {
+				t.Fatalf("mode %q: %d entries, %v", mode, len(es), err)
+			}
+			if last := es[len(es)-1]; last.Kind != record.KindAssistantMessage {
+				t.Fatalf("mode %q turn %d: the record ends with %s %q, not the turn's last message", mode, turn, last.Kind, last.Summary)
+			}
+			for i, e := range es {
+				if i > 0 && e.Sequence != es[i-1].Sequence+1 {
+					t.Fatalf("mode %q: sequence %d follows %d", mode, e.Sequence, es[i-1].Sequence)
+				}
+			}
+			if w := b14Witness(t, b14Session); len(w) != turn {
+				t.Fatalf("mode %q turn %d: show has %q", mode, turn, w)
+			}
+		}
+	}
 }
 
 func TestSessionOwnSettingSendsOnlyThatSession(t *testing.T) {
@@ -84,7 +112,7 @@ func TestSessionOwnSettingSendsOnlyThatSession(t *testing.T) {
 		t.Fatalf("session on: rpcs=%v %v", f.rpcs, a)
 	}
 	if w := b14Witness(t, b14Session); len(w) != 2 || w[0] != wtOff || !strings.HasPrefix(w[1], "checked=1 supported=1 not_supported=0 cannot_witness=0 credits=") {
-		t.Fatalf("witness entries: %q", w)
+		t.Fatalf("show: %q", w)
 	}
 
 	// off for this session wins over its own earlier setting
@@ -253,13 +281,13 @@ func TestEveryTurnEndWithClaimsSaysWhetherTheWitnessChecked(t *testing.T) {
 	f := &rcFake{reply: rcSupported}
 	dir, tp, _ := rcStart(t, f, nil, "") // key stored, never turned on
 
-	// claims, no release: the line, the record entry and the saved audit all say it
+	// claims, no release: the line, `onedroid show` and the saved audit all say it
 	a := wtStop(t, dir, tp, map[string]any{"last_assistant_message": block(rcRow1)})
 	if !strings.HasSuffix(a["systemMessage"], "\n"+wtOff) {
 		t.Fatalf("line: %v", a)
 	}
 	if w := b14Witness(t, b14Session); len(w) != 1 || w[0] != wtOff {
-		t.Fatalf("record: %q", w)
+		t.Fatalf("show: %q", w)
 	}
 	af, err := os.Open(auditFile(recorder.Store{Dir: recorder.Home()}, b14Session, ".jsonl"))
 	if err != nil {
@@ -278,18 +306,18 @@ func TestEveryTurnEndWithClaimsSaysWhetherTheWitnessChecked(t *testing.T) {
 		t.Fatalf("saved audit: %q", last.Witness)
 	}
 
-	// no claims block: no witness line, no entry
+	// no claims block: no witness line, nothing in show
 	a = wtStop(t, dir, tp, nil)
 	if strings.Contains(a["systemMessage"], "witness") {
 		t.Fatalf("no claims: %v", a)
 	}
 	if w := b14Witness(t, b14Session); len(w) != 1 {
-		t.Fatalf("no claims wrote an entry: %q", w)
+		t.Fatalf("no claims, yet show has a word: %q", w)
 	}
 }
 
 func TestShowModeTurnWithoutReleaseKeepsB9Lines(t *testing.T) {
-	// show checks every turn with claims: B9's own lines say it, no B14 line, and the record has the counts
+	// show checks every turn with claims: B9's own lines say it, no B14 line, and `onedroid show` has the counts
 	f := &rcFake{reply: rcSupported}
 	dir, tp, _ := rcStart(t, f, nil, "show")
 	a := wtStop(t, dir, tp, map[string]any{"last_assistant_message": block(rcRow1)})
@@ -297,7 +325,7 @@ func TestShowModeTurnWithoutReleaseKeepsB9Lines(t *testing.T) {
 		t.Fatalf("show: %v", a)
 	}
 	if w := b14Witness(t, b14Session); len(w) != 1 || !strings.HasPrefix(w[0], "checked=1 supported=1") {
-		t.Fatalf("record: %q", w)
+		t.Fatalf("show: %q", w)
 	}
 }
 
