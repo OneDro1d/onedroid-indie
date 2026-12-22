@@ -40,8 +40,8 @@ func selfBinary(override string) (string, error) {
 // claimsSetup is the claims process's part of `init --claude`: the skills, the ask, and a warning
 // when this project's own settings also record (every event would be recorded twice). askFlag is the
 // developer's flag (nil: none given): a flag sets the ask and marks it chosen; without one, a chosen value is
-// kept and an unchosen one gets init's default, off (a session turns it on for itself with
-// `onedroid claims ask on --session`, as a mission skill can). Init never touches a session's ask.
+// kept and an unchosen one gets init's default, on (PRODUCT.md B3; with it off, a session turns it on for itself
+// with `onedroid claims ask on --session`, as a mission skill can). Init never touches a session's ask.
 func claimsSetup(s recorder.Store, settings string, askFlag *bool, stdout, stderr io.Writer) int {
 	written, left, err := recorder.InstallSkills(s, settings, skills.All())
 	if err != nil {

@@ -93,7 +93,7 @@ The black box for Claude Code (records every session on this machine; nothing le
   onedroid claims [session] [--json]          the claims blocks the agent wrote at its turn ends, kept as written
                                            with their sha256 (a block changed since is shown as changed)
   onedroid claims ask [on|off] [--session]    send a turn that changed something back once when it ended
-                                           without claims (off by default; init --claude --claims-ask turns it on)
+                                           without claims (init --claude turns it on; --no-claims-ask leaves it off)
   onedroid claims submit onedroid-claims.jsonl
                                            the agent hands over the claims it Wrote to that file (its reply stays
                                            prose); the rows may also come in a heredoc: <<'EOF' … EOF
@@ -463,7 +463,7 @@ func initCmd(args []string, stdout, stderr io.Writer) int {
 	budget := fs.Duration("budget", 2*time.Minute, "with --backfill: stop reading after this long")
 	claude := fs.Bool("claude", false, "add the black box's recording hooks to Claude Code's settings (not the git hooks)")
 	noAsk := fs.Bool("no-claims-ask", false, "with --claude: install without asking the agent for a claims block; kept on a later plain init (onedroid claims ask on|off changes it)")
-	yesAsk := fs.Bool("claims-ask", false, "with --claude: ask the agent for a claims block in every session (off by default: one session turns it on with `onedroid claims ask on --session`); kept on a later plain init")
+	yesAsk := fs.Bool("claims-ask", false, "with --claude: ask the agent for a claims block in every session (the default, unless you turned it off before: this flag turns it on again); kept on a later plain init")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

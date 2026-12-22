@@ -46,9 +46,9 @@ func TestInitClaudeInstallsTheClaimsProcess(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(cfg, "skills", "onedroid-claims", "SKILL.md")); !bytes.Equal(b, skills.Claims()) {
 		t.Fatal("the claims skill on disk is not the kit's")
 	}
-	// The ask is off by default
+	// --no-claims-ask leaves the ask off
 	if recorder.LoadConfig(recorder.Store{Dir: home}).ClaimsAsk {
-		t.Fatal("the ask is on after a plain init --claude: it is off by default")
+		t.Fatal("the ask is on after init --claude --no-claims-ask")
 	}
 	// again: nothing to write; --claims-ask turns the ask on for every session
 	_, out, _ = initRun(t, "init", "--claude", "--claims-ask")

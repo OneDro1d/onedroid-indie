@@ -2,7 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.33 (23 Dec 2026)
+
+With your key and consent, the claim witness now checks turns that made a release, a pull request, a deploy or a document. It can be switched on for
+one session or some kinds of output, and a turn whose claims it did not check says so. A claims bundle can carry an
+SBOM and a signature, `onedroid scope check` compares a session with an approved scope, the record names the hosts of
+curl, ssh, nmap and the like, and a "pushed" claim can be checked against GitHub. `onedroid init --claude` now turns
+the claims ask on unless you turned it off. Linux and macOS, as before; on Windows, through WSL.
 
 - **The claim witness can be switched on for one session, and for some kinds of output only; every turn end whose
   claims it did not check says so.** `onedroid claims remote show|fix|releases --session [ID] --yes` turns it on for
@@ -10,8 +16,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   whatever the home's setting; `default --session` drops the session's setting. `releases --only
   release,pull-request,deploy,document` checks only turns that made those kinds (for the home or one session). A turn end
   with claims the witness did not check ends with `claims not checked by witness (<why>)`: `witness off`, `witness off
-  for this session`, `only document turns are checked`, `no key or consent: …` or the witness's error. This replaces
-  B12's `not witnessed: no key or consent` and `not witnessed: <error>` (`not witnessed: no claims` stays). The same words
+  for this session`, `only document turns are checked`, `no key or consent: …` or the witness's error. (A turn that
+  gave no claims ends with `not witnessed: no claims`.) The same words
   go into the saved turn audit, into `onedroid show` and onto the turn on the dashboard's session page; the session's
   signed record is unchanged. `onedroid egress` names the sessions turned on for
   themselves (PRODUCT.md B14).
@@ -35,15 +41,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `kubectl apply`, `helm install|upgrade`, `docker push`, a written Markdown or `docs/` file, a page written through an
   MCP tool; a dry run of npm, goreleaser, kubectl, helm or `gh pr create`, and the agent's own notes, do not count); at the turn's end the turn is asked for claims, and with
   your key and consent they go to the witness with a private record. The turn ends with `witnessed (release: gh release
-  create v0.7.0): N supported, N not supported, N cannot witness; N credits`, or `not witnessed: no key or consent`,
-  `not witnessed: no claims` or the witness's error. `onedroid claims remote releases --yes` agrees to send only these
+  create v0.7.0): N supported, N not supported, N cannot witness; N credits`, or with
+  `claims not checked by witness (<why>)` or `not witnessed: no claims`. `onedroid claims remote releases --yes` agrees to send only these
   turns; `onedroid claims footer` prints the claims and record ids in Markdown for the pull request, release notes or
   document; `onedroid claims witness-on` lists and changes what counts (PRODUCT.md B12).
 - **The claim witness's consent text names the seal.** `onedroid claims remote show|fix|releases` now says that each
   record is also sealed in a batch anchored on Base mainnet, at least 1 credit more than the check itself (PRODUCT.md B9).
 - **Claims are asked for by default.** `onedroid init --claude` turns the claims ask on. `--no-claims-ask` or
   `onedroid claims ask off` turns it off, and a home that chose off before stays off on a later init (PRODUCT.md B3).
-
 - **`onedroid scope check` allows an nmap range or list that lies wholly inside one allowed block.**
   `nmap 192.168.1.1-254` or `nmap 10.0.0.1,2,3` against a scope with `192.168.1.0/24` and `10.0.0.0/24` no longer
   reads as a violation. A range is in scope when its lowest and highest address both lie in one allowed block; one

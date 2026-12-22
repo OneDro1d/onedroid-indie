@@ -1939,7 +1939,7 @@ Source: `githubAudit` (`internal/cli/ghcheck.go:76`), `ghAnswer` (`internal/cli/
 opened or merged, or that CI passed, are not checked against GitHub yet: they stay as before (a run elsewhere is
 unproven, not disproven).
 
-### B12. At the end of a turn that made a release, a pull request or a deploy, or wrote a document, the claim witness checks that turn's claims with a private record even when `claims remote` is off; without your key or consent the turn ends with the line `not witnessed: no key or consent`, never in silence.
+### B12. At the end of a turn that made a release, a pull request or a deploy, or wrote a document, the claim witness checks that turn's claims with a private record even when `claims remote` is off; without your key or consent the turn ends with the line `claims not checked by witness (no key or consent: …)`, never in silence.
 
 A release, a pull request, a deploy or a document is output other people rely on. Such a turn's claims are checked by the claim witness (B9) whether or not you
 switched the per-turn check on, and the output carries the claims and the witness's record, so its readers can check
@@ -2986,8 +2986,8 @@ claude-skills.json config.json machine-id passlist.key sessions`. Each hook line
 machine: `'<walk>/bin/onedroid' hook claude Stop`. So the same file cannot be copied to another machine, and the two
 hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail closed (A0).
 
-`--claims-ask` is the developer's choice, kept in their own `config.json` (T5): without it, recording works and the
-agent is not asked for claims (B3). Run again later without the flag, `init --claude` keeps the choice.
+`--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
+`--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
 Source: `internal/cli/main.go:470-486` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
