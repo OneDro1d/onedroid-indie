@@ -109,6 +109,17 @@ func TestAPassStaysProvenWhenNoCodeOfThatRepositoryChanged(t *testing.T) {
 		{"the claims file", func(x *tx, r, _ string) { x.edit("Write", r+"/onedroid-claims.jsonl", 2, 0, false) }},
 		{"Claude's own settings", edited(".claude/settings.json")},
 		{"a file of another repository", func(x *tx, _, o string) { x.edit("Edit", o+"/calc.go", 1, 1, false) }},
+		{"a file outside every repository", func(x *tx, _, _ string) { x.edit("Write", filepath.Join(os.TempDir(), "scratch.py"), 1, 0, false) }},
+		{"a repository inside this one", func(x *tx, r, _ string) {
+			os.MkdirAll(filepath.Join(r, "wt", ".git"), 0o700)
+			x.edit("Edit", r+"/wt/calc.go", 1, 1, false)
+		}},
+		{"a failed sed", func(x *tx, _, _ string) { x.bash("sed -i s/a/b/ calc.go", 1, "sed: no such file") }},
+		{"a coverage file", ranThen("go tool cover -func=c.out > cover.out", "")},
+		{"a file for the errors alone", ranThen("go vet ./... 2> errors.json", "")},
+		{"git stash drop", ranThen("git stash drop", "Dropped refs/stash@{0}")},
+		{"git restore in another repository", ranThen("git -C OTHER restore calc.go", "")},
+		{"git rebase --abort", ranThen("git rebase --abort", "")},
 		{"a failed edit", func(x *tx, r, _ string) { x.edit("Edit", r+"/calc.go", 1, 1, true) }},
 		{"sed without -i", ranThen("sed s/a/b/ calc.go", "x")},
 		{"sed -i on a note", ranThen("sed -i s/a/b/ NOTES.md", "")},
@@ -208,6 +219,22 @@ func TestWhichSentencesAStaleRunHoldsBack(t *testing.T) {
 	x.say("All tests pass.")
 	if got := passStatus(t, build(t, x, 0)); got.Status != Contradicted {
 		t.Errorf("a failed run stays a contradiction, got %s", kindStatus([]Claim{got}))
+	}
+}
+
+// A count of failures is a report of that run, like any sentence that says tests fail.
+func TestAStaleRunKeepsAFailureCount(t *testing.T) {
+	r := repo(t)
+	x := newTx(r)
+	x.bash("pytest", 1, "FAILED tests/test_a.py::test_b\n========= 1 failed, 57 passed in 0.31s =========")
+	x.edit("Edit", r+"/calc.py", 1, 1, false)
+	x.say("57 of 58 tests pass; one fails.")
+	v := build(t, x, 0)
+	if cs := kindsOf(v.Claims, "tests_fail"); len(cs) != 1 || cs[0].Status != Supported {
+		t.Errorf("the failures: want supported, got %s", kindStatus(v.Claims))
+	}
+	if cs := kindsOf(v.Claims, "tests_pass"); len(cs) != 1 || cs[0].Status == Supported {
+		t.Errorf("the passes: want not supported, got %s", kindStatus(v.Claims))
 	}
 }
 

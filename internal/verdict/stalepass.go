@@ -127,7 +127,7 @@ func (v Verdict) StaleRun(id, text string, expectPass bool) string {
 // ---------- which files ----------
 
 var (
-	reProse = regexp.MustCompile(`(?i)\.(?:md|markdown|mdown|rst|adoc|asciidoc|txt|log|jsonl|png|jpe?g|gif|webp|svg|pdf|docx?)$|(?:^|/)(?:licen[cs]e|notice|changelog|changes|authors|contributors|copying|readme|todo)$`)
+	reProse = regexp.MustCompile(`(?i)\.(?:md|markdown|mdown|rst|adoc|asciidoc|txt|log|out|jsonl|png|jpe?g|gif|webp|svg|pdf|docx?)$|(?:^|/)(?:licen[cs]e|notice|changelog|changes|authors|contributors|copying|readme|todo)$`)
 	// a .txt a build or an install reads
 	reTextInput = regexp.MustCompile(`(?i)(?:^|/)(?:requirements[^/]*|constraints[^/]*|cmakelists)\.txt$`)
 	// files the tests read and compare with, whatever their form

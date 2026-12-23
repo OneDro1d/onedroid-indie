@@ -511,7 +511,7 @@ agent, since a rerun settles it.
   says it is up to date does not count.
 - **Which files:** those in the repository the run was in: the folder it names (`-C`, `--prefix`, a `cd` before it), a path it was
   given, or else the folder the call ran in.
-- **Which files do not count:** notes, guides, changelogs, licences, pictures, logs and `.jsonl` files, and anything under
+- **Which files do not count:** notes, guides, changelogs, licences, pictures, logs, `.out` and `.jsonl` files, and anything under
   `.claude/`. The same kinds do count under `testdata`, `fixtures`, `__snapshots__` or `golden`, and so does `requirements.txt`.
 - **Not seen, so the pass stays 🟢:** files written by a script, a formatter, a generator, an install or a build; `cp`, `mv` and `rm`;
   a switch of branch and `git pull`; a change made in the same call as the run; and a change made outside this session's
