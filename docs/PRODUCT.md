@@ -489,6 +489,11 @@ this machine ("locally and in CI", "here", "also", "on my laptop") or about a ru
 "as in my last run") is checked as before. Nothing checks that the CI run
 exists: ⚪ says that Indie did not check it.
 
+"The test failed" after a run that failed and a later one that passed is 🟠, not 🔴, and the reason names both runs: it is true
+of the earlier run and false of the last one, and the sentence does not say which it means. It stays 🔴 when no earlier run
+that covers what the sentence names failed, when it is about now ("the tests fail", "still", "now"), and when it names the
+last run.
+
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
 cuts a line short). Not covered: a key written with no separator from the text around it (`abc<key>`), which the
@@ -516,7 +521,7 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
 Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,

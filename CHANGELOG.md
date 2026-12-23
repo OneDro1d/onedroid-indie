@@ -13,6 +13,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   CI" was 🟢 after a local run that passed and 🔴 after one that failed, though neither says anything about CI. It is now ⚪
   and names the place; if the last local run failed, the reason says so. A link, or CI named elsewhere in the sentence,
   exempts nothing, and "locally and in CI" or "in CI, as in my run" is checked as before (PRODUCT.md B0).
+- **"The test failed" about an earlier run is no longer marked false.** After a run that failed and a later one that passed,
+  "The test failed, so I corrected it" was 🔴, because only the last run was read. It is now 🟠 and names both runs. It stays 🔴
+  when no earlier run failed, when the sentence is about now, and when it names the last run (PRODUCT.md B0).
 
 ## v0.6.34 (23 Dec 2026)
 
