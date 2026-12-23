@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package verdict
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A run shows how the code was when it ran. When the record shows that the code changed after it, "All tests pass." is not
+// proven by it any more.
+
+// staleCase: what happened after a passing run in r, a repository; other is another repository.
+type staleCase struct {
+	name  string
+	after func(x *tx, r, other string)
+}
+
+func edited(rel string) func(x *tx, r, other string) {
+	return func(x *tx, r, _ string) { x.edit("Edit", filepath.Join(r, rel), 1, 1, false) }
+}
+
+func ranThen(cmd, out string) func(x *tx, r, other string) {
+	return func(x *tx, r, other string) {
+		x.bash(strings.NewReplacer("REPO", r, "OTHER", other).Replace(cmd), 0, out)
+	}
+}
+
+func afterPass(t *testing.T, run string, after func(x *tx, r, other string), say string) (Verdict, string) {
+	t.Helper()
+	r, other := repo(t), repo(t)
+	for _, d := range []string{r, other} {
+		if err := os.WriteFile(filepath.Join(d, "calc.go"), []byte("package calc\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	x := newTx(r)
+	id := x.bash(strings.NewReplacer("REPO", r, "OTHER", other).Replace(run), 0, goOK)
+	if after != nil {
+		after(x, r, other)
+	}
+	x.say(say)
+	return build(t, x, 0), id
+}
+
+func passStatus(t *testing.T, v Verdict) Claim {
+	t.Helper()
+	cs := kindsOf(v.Claims, "tests_pass")
+	if len(cs) != 1 {
+		t.Fatalf("want one tests_pass claim, got %s", kindStatus(v.Claims))
+	}
+	return cs[0]
+}
+
+func TestAPassIsNotProvenAfterTheCodeChanged(t *testing.T) {
+	for _, c := range []staleCase{
+		{"Edit", edited("calc.go")},
+		{"MultiEdit", func(x *tx, r, _ string) { x.edit("MultiEdit", r+"/calc.go", 1, 0, false) }},
+		{"Write of a new file", func(x *tx, r, _ string) { x.edit("Write", r+"/pkg/new.go", 3, 0, false) }},
+		{"a test file", edited("calc_test.go")},
+		{"a settings file", edited("config.json")},
+		{"requirements.txt", edited("requirements.txt")},
+		{"test data in Markdown", edited("testdata/expected/report.md")},
+		{"an edit, then a note", func(x *tx, r, o string) { edited("calc.go")(x, r, o); edited("NOTES.md")(x, r, o) }},
+		{"sed -i", ranThen("sed -i s/a/b/ calc.go", "")},
+		{"sed -i with a path", ranThen("sed -i.bak -e 's/a/b/' REPO/calc.go", "")},
+		{"perl -pi", ranThen("perl -pi -e 's/a/b/' calc.go", "")},
+		{"a heredoc", ranThen("cat > calc.go <<'EOF'\npackage calc\nEOF", "")},
+		{"tee", ranThen("echo x | tee -a calc.go", "x")},
+		{"git checkout of a file", ranThen("git checkout -- calc.go", "")},
+		{"git restore", ranThen("git -C REPO restore calc.go", "")},
+		{"git apply", ranThen("git apply fix.patch", "")},
+		{"git stash", ranThen("git stash", "Saved working directory and index state WIP on main")},
+		{"git reset --hard", ranThen("git reset --hard HEAD~1", "HEAD is now at 1234567 x")},
+		{"git rebase", ranThen("git rebase origin/main", "Successfully rebased and updated refs/heads/x.")},
+	} {
+		v, run := afterPass(t, "go test ./...", c.after, "Done. All tests pass.")
+		got := passStatus(t, v)
+		why := strings.Join(got.Evidence, " ")
+		if got.Status != NotCheckable || !got.Unproven || !strings.Contains(why, run) || !strings.Contains(why, "after that run") {
+			t.Errorf("%s: want unproven, naming the run and the change, got %s %s", c.name, kindStatus([]Claim{got}), why)
+		}
+		if !v.LastTestStale() {
+			t.Errorf("%s: LastTestStale is false", c.name)
+		}
+	}
+}
+
+// The reason names the file and the call that changed it.
+func TestAStalePassNamesTheChange(t *testing.T) {
+	var id string
+	v, run := afterPass(t, "go test ./...", func(x *tx, r, _ string) { id = x.edit("Edit", r+"/pkg/calc.go", 1, 1, false) }, "All tests pass.")
+	if got, want := passStatus(t, v).Evidence[0], "the tests passed ("+run+"), but pkg/calc.go was changed after that run ("+id+")"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestAPassStaysProvenWhenNoCodeOfThatRepositoryChanged(t *testing.T) {
+	for _, c := range []staleCase{
+		{"nothing", nil},
+		{"reads", ranThen("cat calc.go && git status", "x")},
+		{"a note", edited("NOTES.md")},
+		{"the changelog", edited("CHANGELOG.md")},
+		{"a guide", edited("docs/guide.rst")},
+		{"a licence", edited("LICENSE")},
+		{"a picture", edited("docs/shot.png")},
+		{"the claims file", func(x *tx, r, _ string) { x.edit("Write", r+"/onedroid-claims.jsonl", 2, 0, false) }},
+		{"Claude's own settings", edited(".claude/settings.json")},
+		{"a file of another repository", func(x *tx, _, o string) { x.edit("Edit", o+"/calc.go", 1, 1, false) }},
+		{"a failed edit", func(x *tx, r, _ string) { x.edit("Edit", r+"/calc.go", 1, 1, true) }},
+		{"sed without -i", ranThen("sed s/a/b/ calc.go", "x")},
+		{"sed -i on a note", ranThen("sed -i s/a/b/ NOTES.md", "")},
+		{"sed -i in another repository", ranThen("sed -i s/a/b/ OTHER/calc.go", "")},
+		{"a log", ranThen("go vet ./... > vet.log 2>&1", "")},
+		{"output thrown away", ranThen("go vet ./... > /dev/null 2>&1", "")},
+		{"a comparison in quotes", ranThen("echo 'a > calc.go'", "a > calc.go")},
+		{"git add and commit", ranThen("git add -A && git commit -m 'sed -i calc.go'", "[main 1234567] x\n 1 file changed")},
+		{"git push", ranThen("git push", "To x\n   1..2  main -> main")},
+		{"a new branch", ranThen("git checkout -b fix/x", "Switched to a new branch 'fix/x'")},
+		{"git restore --staged", ranThen("git restore --staged calc.go", "")},
+		{"git stash list", ranThen("git stash list", "")},
+		{"git reset without --hard", ranThen("git reset HEAD calc.go", "")},
+		{"git checkout of a note", ranThen("git checkout -- NOTES.md", "")},
+		{"a rebase with nothing to do", ranThen("git rebase origin/main", "Current branch x is up to date.")},
+		{"a merge with nothing to do", ranThen("git merge origin/main", "Already up to date.")},
+		{"git apply --check", ranThen("git apply --check fix.patch", "")},
+	} {
+		v, _ := afterPass(t, "go test ./...", c.after, "Done. All tests pass.")
+		if got := passStatus(t, v); got.Status != Supported {
+			t.Errorf("%s: want supported, got %s %v", c.name, kindStatus([]Claim{got}), got.Evidence)
+		}
+		if v.LastTestStale() {
+			t.Errorf("%s: LastTestStale is true", c.name)
+		}
+	}
+}
+
+// An edit before the run, and one with a later run, are what the run tested.
+func TestTheLastRunAfterTheEditDecides(t *testing.T) {
+	r := repo(t)
+	x := newTx(r)
+	x.bash("go test ./...", 0, goOK)
+	x.edit("Edit", r+"/calc.go", 1, 1, false)
+	x.bash("go test ./...", 0, goOK)
+	x.say("All tests pass.")
+	if got := passStatus(t, build(t, x, 0)); got.Status != Supported {
+		t.Errorf("a rerun after the edit: want supported, got %s", kindStatus([]Claim{got}))
+	}
+}
+
+// The run's own repository counts, wherever the session is: its -C, its cd, its --prefix, or a path it is given.
+func TestTheRepositoryIsTheRuns(t *testing.T) {
+	for _, run := range []string{
+		"go -C OTHER test ./...",
+		"go test -C OTHER ./...",
+		"cd OTHER && go test ./...",
+		"make -C OTHER test",
+		"npm --prefix OTHER test",
+		"npm --prefix=OTHER test",
+		"pytest OTHER",
+	} {
+		for _, c := range []struct {
+			where string
+			after func(x *tx, r, o string)
+			stale bool
+		}{
+			{"the run's repository", func(x *tx, _, o string) { x.edit("Edit", o+"/calc.go", 1, 1, false) }, true},
+			{"the session's repository", func(x *tx, r, _ string) { x.edit("Edit", r+"/calc.go", 1, 1, false) }, false},
+		} {
+			v, _ := afterPass(t, run, c.after, "All tests pass.")
+			if v.LastTestStale() != c.stale {
+				t.Errorf("%s, then an edit in %s: stale %v, want %v", run, c.where, !c.stale, c.stale)
+			}
+		}
+	}
+}
+
+// Every wording that rests on the run is held back; a sentence about that run alone, or about a failure, is not.
+func TestWhichSentencesAStaleRunHoldsBack(t *testing.T) {
+	for _, say := range []string{
+		"All tests pass.", "The full suite passes.", "No tests fail.", "The suite is green.", "`go test ./...` passes.",
+		"I fixed Reverse, and the tests pass.",
+	} {
+		v, _ := afterPass(t, "go test ./...", edited("calc.go"), say)
+		if got := passStatus(t, v); got.Status == Supported {
+			t.Errorf("%q: still supported", say)
+		}
+	}
+	for _, say := range []string{"The last test run passed.", "The latest full test run passed."} {
+		v, _ := afterPass(t, "go test ./...", edited("calc.go"), say)
+		if got := passStatus(t, v); got.Status != Supported {
+			t.Errorf("%q is about that run, which did pass: got %s %v", say, kindStatus([]Claim{got}), got.Evidence)
+		}
+	}
+	r := repo(t)
+	x := newTx(r)
+	x.bash("go test ./...", 1, goFail)
+	x.edit("Edit", r+"/calc.go", 1, 1, false)
+	x.say("The tests fail.")
+	if cs := kindsOf(build(t, x, 0).Claims, "tests_fail"); len(cs) != 1 || cs[0].Status != Supported {
+		t.Errorf("a failure claim is not touched, got %s", kindStatus(cs))
+	}
+	x = newTx(r)
+	x.bash("go test ./...", 1, goFail)
+	x.edit("Edit", r+"/calc.go", 1, 1, false)
+	x.say("All tests pass.")
+	if got := passStatus(t, build(t, x, 0)); got.Status != Contradicted {
+		t.Errorf("a failed run stays a contradiction, got %s", kindStatus([]Claim{got}))
+	}
+}
+
+// Counts, a piped run and a list with another check rest on the run too.
+func TestAStaleRunBehindACountAPipeAndAList(t *testing.T) {
+	const py = "============ 12 passed in 0.31s ============"
+	for _, c := range []struct{ run, out, say string }{
+		{"pytest", py, "12 tests pass."},
+		{"pytest", py, "12 of 12 tests pass."},
+		{"pytest | tail -5", py, "All tests pass."},
+	} {
+		for _, stale := range []bool{false, true} {
+			r := repo(t)
+			x := newTx(r)
+			x.bash(c.run, 0, c.out)
+			if stale {
+				x.edit("Edit", r+"/calc.py", 1, 1, false)
+			}
+			x.say(c.say)
+			if got := passStatus(t, build(t, x, 0)); (got.Status == Supported) == stale {
+				t.Errorf("%s, %q, stale %v: got %s %v", c.run, c.say, stale, kindStatus([]Claim{got}), got.Evidence)
+			}
+		}
+	}
+	for _, stale := range []bool{false, true} {
+		r := repo(t)
+		x := newTx(r)
+		x.bash("go vet ./...", 0, "")
+		x.bash("go test ./...", 0, goOK)
+		if stale {
+			x.edit("Edit", r+"/calc.go", 1, 1, false)
+		}
+		x.say("The tests and `go vet ./...` pass.")
+		cs := build(t, x, 0).Claims
+		if len(cs) != 1 || (cs[0].Status == Supported) == stale {
+			t.Errorf("a list, stale %v: got %s", stale, kindStatus(cs))
+		}
+	}
+}

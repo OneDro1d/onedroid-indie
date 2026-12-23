@@ -85,8 +85,13 @@ func passOfRun(c Claim, last Command, scope string) Claim {
 	return passOfRunKinds(c, last, scope, suiteKindsIn(c.Text))
 }
 
-// passOfRunKinds is passOfRun for a sentence about the given kinds of test.
+// passOfRunKinds is passOfRun for a sentence about the given kinds of test. A pass the code outran proves nothing.
 func passOfRunKinds(c Claim, last Command, scope string, sentenceKinds []string) Claim {
+	return staleIfChanged(readPass(c, last, scope, sentenceKinds), last)
+}
+
+// readPass reads the run itself.
+func readPass(c Claim, last Command, scope string, sentenceKinds []string) Claim {
 	// "The unit tests pass." after only `npm run test:e2e` (and the other way round): another kind of test than the one named
 	if len(sentenceKinds) > 0 && len(last.suiteKinds) > 0 && len(sharedKinds(sentenceKinds, last.suiteKinds)) == 0 {
 		return unprovenClaim(c, fmt.Sprintf("the sentence is about %s tests, but the last test run (%s) ran only %s tests: %s", strings.Join(sentenceKinds, "/"), last.ToolUseID, strings.Join(last.suiteKinds, "/"), last.Command))

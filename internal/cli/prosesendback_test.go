@@ -24,6 +24,9 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 	failedEnv := auditCall{id: "toolu_e", cmd: "env PATH=/tmp go test ./...", out: "", fail: true}
 	piped := auditCall{id: "toolu_p", cmd: "go test ./... 2>&1 | tail -2", out: "FAIL\texample.com/reverse\t0.1s\nFAIL\n"} // no failed test to count
 	vet := auditCall{id: "toolu_v", cmd: "go vet ./...", out: ""}
+	passed := auditCall{id: "toolu_a", cmd: "go test ./...", out: "ok  example.com/reverse\n"}
+	change := auditCall{id: "toolu_c", cmd: "sed -i s/a/b/ reverse.go", out: ""}
+	note := auditCall{id: "toolu_o", cmd: "sed -i s/a/b/ NOTES.md", out: ""}
 	for _, c := range []struct {
 		name     string
 		calls    []auditCall
@@ -54,6 +57,11 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 		{"here and in CI, the last run behind env exited 1", []auditCall{failedEnv}, "All tests pass locally and in CI.", "🟠", []string{psGreen}, true},
 		{"the last run showed a failure behind a pipe", []auditCall{piped}, "Nearly all the tests pass.", "🟠", []string{psGreen}, true},
 		{"another check passes, the last test run failed", []auditCall{vet, failed}, "`go vet ./...` failed before the change and passes now.", "🟠", []string{psGreen}, false},
+		{"the code changed after the run", []auditCall{passed, change}, "All tests pass.", "🟠", []string{psGreen}, true},
+		{"the code changed after a narrow run", []auditCall{narrow, change}, "All tests pass.", "🟠", []string{psGreen}, true},
+		{"a note changed after a narrow run", []auditCall{narrow, note}, "All tests pass.", "🟠", []string{psGreen}, false},
+		{"the code changed, then the tests ran", []auditCall{change, narrow}, "All tests pass.", "🟠", []string{psGreen}, false},
+		{"not about tests, the code changed after the run", []auditCall{vet, passed, change}, "`go vet` printed nothing.", "🟠", []string{psGreen}, false},
 		{"counted pass, the last run failed", []auditCall{failedEnv}, "12 of 12 tests pass.", "🟠", []string{psGreen}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
