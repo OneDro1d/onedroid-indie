@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid audit` and `onedroid audit resume` stop before Claude Code starts when the run could not finish.** Without a claim
+  witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
+  last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
+  the key later, pass `--key-later` (PRODUCT.md B10).
+- **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
 - **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
   `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).
 - **"Known limits" in PRODUCT.md names the changes after a test run that Indie does not notice.** Only B0 did.
