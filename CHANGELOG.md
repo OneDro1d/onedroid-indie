@@ -2,6 +2,15 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **"The plugin's 54 tests pass" is proven by the run that shows 54, also when it is not the last one.** It was read against the
+  last test run only. An earlier run counts when the code did not change after it, no later run failed, and its command did not
+  run again. The name is not checked (PRODUCT.md B0).
+- **The count that Python's unittest prints (`Ran 54 tests`) proves such a number too,** and the reason names it. It said that the
+  run printed no test counts.
+- **"All tests pass: 99/99." and "99 tests, all passing." are no longer proven by a run that shows 12** (PRODUCT.md B0).
+
 ## v0.6.36 (23 Dec 2026)
 
 "All tests pass" is no longer proven when the code changed after the run, or when it names a number of tests that the
