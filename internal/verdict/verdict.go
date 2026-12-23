@@ -1393,7 +1393,7 @@ func claims(text string, v Verdict, red Redact) []Claim {
 			continue // a question asserts nothing
 		}
 		shown := cutLine(s, 240)                                                                  // the text was redacted whole above
-		s = prepRound32(withoutPlannedTimeClause(lastRunAsTests(suiteAsPass(unwrapOwnQuote(s))))) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
+		s = prepRound32(withoutPlannedTimeClause(unwrapOwnQuote(lastRunAsTests(suiteAsPass(s))))) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
 		// a request ("Add tests that pass") or a promise ("I'll re-run the suite") asserts nothing: its own clause is taken
 		// out, and the rest of the sentence is read as usual (request.go)
 		if rest, ok := withoutRequests(s); ok && quotesBalanced(rest) {
