@@ -462,14 +462,34 @@ Stop, each sentence of the reply that the verdict checks (B1) and each claim row
 | 🟢 proven | the record backs it | the last test run exited as said; the cited file line exists; the cited command ran as its own call (exactly the same text, spaces, tabs and line breaks at the ends aside, and in the same folder: the folder that call ran in, from the cwd of its line in Claude Code's transcript, which a `cd` in an earlier call may have changed, against the folder the session ends in; the same folder through a symlink counts; a call whose line has no cwd proves no folder. A leading `cd <folder> && ` names another folder only when written exactly so, one space each side, with a literal folder, quoted or not, that starts as a name does: not `-` (nor `'-'`: cd reads it with the quotes off), `~`, `+1`, `=cmd` or a glob. On the cited side it says which folder the rest is meant in. On the call's side it moved the call only when the call proves the cd worked: the call succeeded, and nothing after the `&&` can end the line with success after a failed cd (no `;`, `\|\|`, lone `&` or line break outside quotes, and nothing the audit cannot read for sure, such as a backslash). Otherwise the whole line, in the folder the call started in, is what it proves: cite it so, or as `cd <that folder> && <the whole line>`. A tool_use id written on two lines that differ, in command or in folder, or also used by another tool's call, or with two results that differ, proves nothing; the calls of one message prove no folder when one of them may change it, or when the message also uses a tool other than Bash that is not known to leave the folder alone (such as EnterWorktree or ExitWorktree; Read, Write, Edit, Grep, Glob, the web tools, Skill, Agent and MCP tools leave it alone), because Claude Code can write every line of that message with the folder after it (and the calls of the first message read, when the audit reads only the end of a long transcript, prove no folder either: its other lines may be before the part read); Claude Code writing a line twice, alike, is one call. A call may change folder unless it is plainly safe, and plainly safe is a grammar, not a list of tricks (only a builtin, a reserved word, an expansion, or the shell reading text as code again can change the shell's own folder; a program it runs cannot): words of letters, digits and `_ . / : = , @ % + - ~ #` and quoted text (`'…'` anything, `"…"` with no unescaped `$` or backtick); a `#` comment only when the rest of its line holds no quote or backslash; simple commands joined by `|`, `||`, `&&`, `;` or a line break; the redirections `<`, `>`, `>>`, `&>`, `&>>` (with an optional fd number), `>&n` and `>&-` (followed by a blank, an operator or the end: bash reads `>&2x` as a redirection to the file `2x`, so the next word is the command word); and each command an unquoted `NAME=value` or two, then an unquoted command word that is a program, or one of echo, printf and print (without -v), pwd, true, false, type, which, whence, where, and set with only -e -u -x -o pipefail/errexit/nounset/xtrace. Every other builtin and reserved word of bash and zsh, a command of only assignments or redirections, a heredoc, `$`, a backtick, a glob, a brace, a subshell, a control character and a non-ASCII byte make a call "may change"; a false "may change" costs only a 🟠, and running the cited command as its own call fixes it. A command holding a credential is compared and cited in its redacted form, the only form the record and every message show) and the cited hash is the sha256 of exactly what that call printed, as Claude Code recorded it: its stdout, else its stderr, never Claude Code's "(Bash completed with no output)" (`onedroid claims hash '<command>'` prints it, and decides by the same rule as the audit) |
 | 🔴 disproven | the record says otherwise | "tests pass" after a run that exited 1; a file or line that is not there; a command the kit refused |
 | 🟠 unproven | checkable, not backed | the cited command never ran as its own call, or ran as another text (`go  test` is not `go test`) or in another folder; the cited hash is not the sha256 of what it printed. A hash the shell printed proves nothing: a shell line can print any hash it likes, so Indie hashes the output itself. (A piped command cited whole, `<command> \| shasum -a 256`, with the hash Indie gives for what that whole line printed, is 🟢 for that line: it proves what the pipe printed, a hash, not what `<command>` printed.) A row that is not valid (a placeholder hash) |
-| ⚪ not checkable | an absence, a promise or a judgement | "no key is in the file"; "I will open the pull request" (a promise needs no evidence); a record or test pointer (decided by a person, B4) |
+| ⚪ not checkable | an absence, a promise, a judgement, or a test result the sentence places in CI | "no key is in the file"; "I will open the pull request" (a promise needs no evidence); "all tests pass in the PR's CI" (below); a record or test pointer (decided by a person, B4) |
 
-A turn with a 🔴 or 🟠 claim is sent back (Claude Code's Stop `decision: block`) with each such claim and what
+A turn with a 🔴 or 🟠 claim is sent back (Claude Code's Stop `decision: block`; one exception, below) with each such claim and what
 would prove it, at most twice per prompt (the ask for the claims counts as one); then the person sees the
 audit, one line per claim, with a link to the session's page when the dashboard runs. A claim sent back stays in
 view: a row left out of the next claims is shown ⚪ withdrawn, and with no claims at all at the next turn end it is
 still open; a sentence of the reply left out of the next reply is shown ⚪ "sent back as 🔴 (…), then left out of
-the new reply". If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
+the new reply".
+
+One kind of 🟠 is shown to the person and not sent back: a sentence of the reply, when every submitted claim is clean (🟢 or
+⚪) and at least one of them is 🟢. Such a sentence is most often true and only worded in a form the check does not read, and
+sending it back costs a second closing message. The turn still goes back, with every 🔴 and 🟠 claim in the list, when any
+of these holds: a submitted claim is 🔴 or 🟠; a sentence is 🔴; no submitted claim is 🟢 (none submitted, or only
+promises); a 🟠 sentence says tests pass and the last test run in the record exited non-zero or showed a failure, even
+when it is not proven that the tests are what failed (a run behind `env`); or the claim witness, in `fix` mode, does not
+support a claim (B9). The cost: "all tests pass" after a narrower run that passed, beside a proven claim, is 🟠 on the
+person's screen and the agent is not asked to correct it.
+
+A test result that the sentence itself places in CI is ⚪, with the place named, whatever the last local run did: "all
+tests pass in the PR's CI", "the tests fail on the Windows job", "CI run 51220939441: all tests pass". This session's
+record holds no run there, so a local run neither proves nor disproves it; if the last local run failed, the reason says
+so. The place must be tied to the result in one clause that has one result. A link, a bare "job" or "pipeline", or CI
+named elsewhere in the sentence ("all tests pass, and CI is running") changes nothing, and a sentence that is also about
+this machine ("locally and in CI", "here", "also", "on my laptop") or about a run of the agent's own ("I reran them",
+"as in my last run") is checked as before. Nothing checks that the CI run
+exists: ⚪ says that Indie did not check it.
+
+If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
 cuts a line short). Not covered: a key written with no separator from the text around it (`abc<key>`), which the
 own-key guard does not match anywhere in the kit, and a `cd` the shell profile changes (a `CDPATH`, a `cd`
@@ -496,7 +516,7 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
 Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,

@@ -2,6 +2,18 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **An unproven sentence beside proven claims is shown to you, not sent back to the agent.** When every submitted claim is
+  clean and at least one is 🟢, a turn no longer goes back only for 🟠 sentences of the reply: they are most often true and
+  worded in a form Indie does not read, and each trip cost you a second closing message. You still see every 🟠 line. A 🔴
+  sentence, a 🔴 or 🟠 submitted claim, a turn with no proven claim, a finding of the claim witness, and "tests pass" when
+  the last test run in the record failed go back as before (PRODUCT.md B0).
+- **A test result the sentence places in CI is not checkable, instead of judged by the last local run.** "All tests pass in
+  CI" was 🟢 after a local run that passed and 🔴 after one that failed, though neither says anything about CI. It is now ⚪
+  and names the place; if the last local run failed, the reason says so. A link, or CI named elsewhere in the sentence,
+  exempts nothing, and "locally and in CI" or "in CI, as in my run" is checked as before (PRODUCT.md B0).
+
 ## v0.6.34 (23 Dec 2026)
 
 Turning the claims ask off now turns it off, for every session or for one, unless you turned the claim witness on for

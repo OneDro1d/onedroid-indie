@@ -104,7 +104,7 @@ The black box for Claude Code (records every session on this machine; nothing le
                                            taken); a command with a ' in it on standard input, <<'EOF' … EOF
   onedroid claims fix [on|off]               every turn's claims are checked at its end (🟢 proven, 🔴 disproven,
                                            🟠 unproven, ⚪ not checkable); on (default): a 🔴 or 🟠 turn goes back
-                                           to the agent to fix, at most twice per prompt; off: only shown
+                                           to the agent to fix, at most twice per prompt (a 🟠 sentence beside proven claims is only shown); off: only shown
   onedroid claims remote [status]             the remote claims check (experimental, off by default): at a turn end each
                                            claim of the block, with the files and outputs it cites, goes to the
                                            OneDroid claim witness, which answers SUPPORTED, NOT_SUPPORTED or

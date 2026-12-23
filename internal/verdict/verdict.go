@@ -167,10 +167,10 @@ type Command struct {
 	// call's exit status is not its own. TestUnproven: it is not proven that it ran, or what its status was.
 	TestCaveat   string `json:"test_caveat,omitempty"`
 	TestUnproven bool   `json:"test_unproven,omitempty"`
-	// TestPiped: the test run is not the last stage of a pipe (no pipefail), so the call's exit status says nothing
-	// about it: only the recorded output can (outTest*).
-	TestPiped bool `json:"test_piped,omitempty"`
-	out       outInfo
+	// TestPiped: not the last stage of a pipe (no pipefail): only the recorded output can tell (outTest*), not the exit status.
+	TestPiped    bool `json:"test_piped,omitempty"`
+	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
+	out          outInfo
 	// narrowSel: the run is noted only for the part of the suite it selects by path, package or name (the words that
 	// select), nil when something else makes it unproven or narrower.
 	narrowSel []string
@@ -1090,7 +1090,7 @@ func bashCommand(b block, input, result json.RawMessage, order int, red Redact) 
 	c.output = all
 	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one
 	if c.Test {
-		countTests(&c, all)
+		readTestOutput(&c, all)
 	}
 	return c
 }
@@ -1424,13 +1424,13 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		if c, ok := conjunctionClaim(s, shown, v); ok {
 			// one outcome said of several things: each is read on its own (conjunction.go)
 			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
-			out = append(out, c)
+			out = append(out, placedInCI([]Claim{c}, oneClause(s), s, false, v)...)
 			continue
 		}
 		if stageBesideTests(s) {
 			// the tests and a stage in a form the conjunction reader did not read: never judged on the tests alone
 			prevTests, prevSuite = true, false
-			out = append(out, conservativeClaims(s, shown, v, "the sentence names a stage beside the tests in a form that is not read, so the tests alone cannot prove it")...)
+			out = append(out, placedInCI(conservativeClaims(s, shown, v, "the sentence names a stage beside the tests in a form that is not read, so the tests alone cannot prove it"), oneClause(s), s, true, v)...)
 			continue
 		}
 		parts := clausesOf(s)
@@ -1442,7 +1442,7 @@ func claims(text string, v Verdict, red Redact) []Claim {
 				p = resolveItPass(resolvePass(p), prevSuite || mentionsSuite(strings.Join(parts[:i], " ")))
 			}
 			earlier = earlier || mentionsTests(p)
-			got = append(got, clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed)...)
+			got = append(got, placedInCI(clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed), parts[i], s, false, v)...)
 		}
 		prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
 		out = append(out, mergeClauseClaims(got, len(parts) > 1)...)
