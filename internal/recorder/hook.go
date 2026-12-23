@@ -272,7 +272,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 		}
 		dropPendingCall(s, h.SessionID, h.ToolUseID) // a refused or failed submit hands over nothing (N1)
 	case event == "PostToolUse":
-		keepClaimsWrite(s, h) // a claims file counts only once its Write ran
+		afterCall(s, h) // a claims file counts only once its Write ran, and a push once git said what it pushed: notespush.go
 	case event == "Stop" && !claimsLine.Asked:
 		// the turn has ended (a Stop that asks for claims does not end it): nothing of its claims calls is kept
 		forgetClaimsCalls(s, h.SessionID)

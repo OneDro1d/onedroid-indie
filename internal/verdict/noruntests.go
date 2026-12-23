@@ -22,7 +22,7 @@ var readOnlyProgs = map[string]bool{"git": true, "echo": true, "cat": true, "ls"
 
 // notRunning: arguments that make a command list, print or dry-run instead of running.
 var notRunning = map[string]bool{"--help": true, "-h": true, "--version": true, "-n": true, "--dry-run": true, "--listTests": true,
-	"--list-tests": true, "--collect-only": true, "--co": true, "--list": true}
+	"--list-tests": true, "--collect-only": true, "--co": true, "--list": true, "--showConfig": true, "--clearCache": true}
 
 // noTestReason is the reason a test claim cannot be checked when no recorded command is a recognised test run.
 func noTestReason(v Verdict) string {
