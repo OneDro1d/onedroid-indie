@@ -651,6 +651,12 @@ and tests are under each point.
   `TestUnittestNarrowingIsUnproven`, `TestNameFilterShortFlagStillNarrowsJestAndVitest`,
   `TestJestAndVitestFilterSpellingsStillNarrow`, `TestPytestPluginFlagDoesNotNarrowButItsFiltersDo`
   (`internal/verdict/lastrun_runner_test.go`).
+- **A test command can be written in several ways.** Options between `run` and the script (`npm run -s test`, also yarn and
+  pnpm), npx's own options (`npx --prefix plugin jest`), cargo's toolchain, options and short name (`cargo +nightly t`) and
+  `coverage run -m pytest` or `-m unittest` are read as the plain test command. npx and `npm exec` run the program in the current folder, whatever
+  `--prefix` says, so `npx jest` and `npx --prefix plugin jest` are runs of the same tests. An option Indie does not know
+  leaves the command unread: "the tests pass" is then 🟠. So does `npm run --if-present test`, because it also succeeds when
+  there is no test script. Source: `internal/verdict/runners_spelling.go`. Tests: `internal/verdict/runners_spelling_test.go`.
 - **"It printed ok" is a verdict.** "I ran X and it printed ok", "printed no errors" or "printed 0 errors" says the run
   went well, so a failed run contradicts it, as it contradicts "it passed". "It printed nothing" is about the output, not
   the outcome, and stays a plain ran-claim, since `git grep` exits 1 when nothing matches

@@ -104,7 +104,7 @@ func under(dir, p string) string {
 
 // readSuite reads the words of one test run: past the launcher, then by what the runner's arguments mean.
 func readSuite(dir string, words []string) suite {
-	s := suite{}
+	words, s := plainRunner(words), suite{}
 	prog := baseName(words[0])
 	var sel []string
 	script := false
@@ -119,10 +119,10 @@ func readSuite(dir string, words []string) suite {
 	}
 	if launchers[prog] && !script {
 		for i := 1; i < len(words); i++ {
-			if b := baseName(words[i]); rePython.MatchString(b) || b == "pytest" || b == "py.test" || b == "jest" || b == "vitest" || b == "mocha" || b == "rspec" {
+			if b := baseName(words[i]); rePython.MatchString(b) || b == "pytest" || b == "py.test" || b == "jest" || b == "vitest" || b == "mocha" || b == "rspec" || reCoverage.MatchString(b) {
 				if _, ok := testRunner(words[i:]); ok {
-					dir, _ = takePlace(dir, words[1:i])
-					words, prog = words[i:], b
+					dir, words = launcherPlace(prog, dir, words[1:i]), plainRunner(words[i:])
+					prog = baseName(words[0])
 					break
 				}
 			}
