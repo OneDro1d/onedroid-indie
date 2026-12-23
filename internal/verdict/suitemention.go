@@ -31,7 +31,7 @@ var (
 
 // notAReport: the words of s that start at byte i are a condition, a doubt or a wish (plainmention.go), or stand in a quote.
 func notAReport(s string, i int) bool {
-	before := s[:i]
+	before := withDashes(s[:i])
 	return reSuiteWhen.MatchString(before) || reSuiteAlsoWhen.MatchString(before) || reSuiteListWhen.MatchString(before) || reSuiteToldWhen.MatchString(before) || reDoubt.MatchString(before) || inAQuote(s, i)
 }
 

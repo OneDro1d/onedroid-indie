@@ -61,7 +61,7 @@ func withoutPlainMentions(s string) string {
 	var b strings.Builder
 	at := 0
 	for _, m := range reMentionTests.FindAllStringSubmatchIndex(s, -1) {
-		before, verb := s[:m[0]], strings.ToLower(s[m[2]:m[3]])
+		before, verb := withDashes(s[:m[0]]), strings.ToLower(s[m[2]:m[3]])
 		if !plainDoubt(before) && (strings.HasSuffix(verb, "ed") || !plainCondition(before, s[m[1]:])) {
 			continue
 		}
@@ -70,6 +70,12 @@ func withoutPlainMentions(s string) string {
 	}
 	return b.String() + s[at:]
 }
+
+var reSpacedHyphen = regexp.MustCompile(`(\S\s+)--?(\s)`)
+
+// withDashes writes a hyphen between two spaces as the dash it stands for. The patterns stop at a dash, where another
+// clause starts, but take a hyphen for a part of a word: "I can't confirm the timing - unit tests pass." reports.
+func withDashes(s string) string { return reSpacedHyphen.ReplaceAllString(s, "${1}–${2}") }
 
 // plainDoubt: the words before the tests take the statement back.
 func plainDoubt(before string) bool {
