@@ -55,7 +55,7 @@ var projectFlags = []string{"--project", "--workspace", "--package", "--filter",
 // reportFlags take the next word as their value, and it selects no test (go's are in goValued).
 var reportFlags = map[string]bool{"--tb": true, "-n": true, "--numprocesses": true, "-p": true, "--maxfail": true, "--durations": true, "-o": true,
 	"-c": true, "-W": true, "-r": true, "--junitxml": true, "--junit-xml": true, "--cov-report": true, "--cov-config": true, "--log-level": true, "--log-cli-level": true,
-	"--timeout": true, "--color": true, "--reporter": true, "--outputFile": true, "--cov": true, "--basetemp": true, "--log-file": true,
+	"--timeout": true, "--reporter": true, "--outputFile": true, "--cov": true, "--basetemp": true, "--log-file": true,
 	"--log-file-level": true, "--html": true, "--capture": true, "--import-mode": true, "--confcutdir": true, "--cacheDirectory": true, "--coverage.reportsDirectory": true, "--maxWorkers": true, "-w": true,
 	"--coverageDirectory": true, "--testTimeout": true, "--rootdir": true}
 
@@ -393,12 +393,12 @@ func selects(runner string, args []string) (names, paths []string) {
 			if next && goValued.valued[strings.TrimLeft(name, "-")] {
 				i++
 			}
-		case reportFlags[name]:
+		case reportFlags[name] || name == "--color" && runner == "pytest":
 			if next {
 				i++
 			}
 		default:
-			unknown = !reShortFlag.MatchString(name) && !plainFlags[name] && !strings.HasPrefix(name, "--no-")
+			unknown = !reShortFlag.MatchString(name) && !plainFlags[name] && !strings.HasPrefix(name, "--no-") && !plainForJS(runner, name)
 		}
 	}
 	return names, paths

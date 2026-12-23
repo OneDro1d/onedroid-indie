@@ -145,3 +145,8 @@ func launcherPlace(prog, dir string, opts []string) string {
 	}
 	return dir
 }
+
+// plainForJS: jest and vitest take no value for these two, so the word after one is a path. pytest's --color takes one.
+func plainForJS(runner, flag string) bool {
+	return (runner == "jest" || runner == "vitest") && (flag == "--color" || flag == "--coverage")
+}
