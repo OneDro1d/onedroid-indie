@@ -41,11 +41,12 @@ func fakeScript(t *testing.T, dir, name, body string) {
 // claudeExit), and a project folder to run in.
 func acStart(t *testing.T, python, claude string, claudeExit int) *acEnv {
 	t.Helper()
-	t.Setenv("ONEDROID_WITNESS_KEY", "")
+	t.Setenv("ONEDROID_WITNESS_KEY", "odk_stand-in") // an audit starts only with a key and onedroid on the PATH (auditready_test.go)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("VALOR_HOME", filepath.Join(home, "valor"))
 	e := &acEnv{bin: t.TempDir(), project: t.TempDir(), args: filepath.Join(t.TempDir(), "claude-args"), store: recorder.Store{Dir: filepath.Join(home, "valor")}}
+	fakeScript(t, e.bin, "onedroid", "exit 9")
 	if python != "" {
 		fakeScript(t, e.bin, "python3", `echo "`+python+`"`)
 	}
