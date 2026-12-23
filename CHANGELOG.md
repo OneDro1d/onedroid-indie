@@ -16,6 +16,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"The test failed" about an earlier run is no longer marked false.** After a run that failed and a later one that passed,
   "The test failed, so I corrected it" was 🔴, because only the last run was read. It is now 🟠 and names both runs. It stays 🔴
   when no earlier run failed, when the sentence is about now, and when it names the last run (PRODUCT.md B0).
+- **The claim witness's line no longer says SUPPORTED when it only found a quote or read a test log.** Those checks never see the
+  claim's words, but the turn end, `claims footer` and the dashboard showed `SUPPORTED (quote-found, …)` beside the claim and counted
+  it as a supported claim. They now say what was found (`the cited output contains "302"; the claim itself was not judged`), and
+  the counts keep it apart (`1 supported, 2 quotes found`), on the dashboard and in `onedroid show` also for older turns. `onedroid show` now prints the counts in the dashboard's words, not as `checked=2 supported=2 …`, and the audit report says which check's yes is about the claim. What is sent, the price and
+  the signed record are the same (PRODUCT.md B9, B12, B14).
 
 ## v0.6.34 (23 Dec 2026)
 

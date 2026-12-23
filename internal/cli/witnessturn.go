@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/witnessline"
 )
 
 // remoteModeReleases checks only the turns that made a release, a pull request, a deploy or a document.
@@ -114,7 +114,7 @@ func witnessActive(s recorder.Store, c recorder.Config, session string) (remoteS
 // witness answered a row of the block (witnessTurnLines, remotesession.go, calls it only then). Credits are the sum
 // reported for this turn's checks (a cached answer is 0).
 func witnessedLine(kind, prefix string, a turnAudit) string {
-	counts := map[string]int{}
+	var counts witnessline.Counts
 	credits, answered := 0, 0
 	why := ""
 	for _, l := range a.Lines {
@@ -124,7 +124,7 @@ func witnessedLine(kind, prefix string, a turnAudit) string {
 		}
 		credits += r.Credits
 		if r.answered() {
-			counts[r.Outcome]++
+			counts.Add(r.Method, r.Outcome)
 			answered++
 		} else if why == "" {
 			why = r.Note
@@ -137,8 +137,7 @@ func witnessedLine(kind, prefix string, a turnAudit) string {
 	if credits == 1 {
 		cr = "1 credit"
 	}
-	return fmt.Sprintf("witnessed (%s: %s): %d supported, %d not supported, %d cannot witness; %s", kind, prefix,
-		counts[claimcheck.Supported], counts[claimcheck.NotSupported], counts[claimcheck.CannotWitness], cr)
+	return fmt.Sprintf("witnessed (%s: %s): %s; %s", kind, prefix, counts.Line(), cr)
 }
 
 // witnessWhy is the witness's error as the line says it: the row's note without its "not checked" or "not sent" lead.

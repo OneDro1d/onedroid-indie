@@ -111,7 +111,7 @@ func TestSessionOwnSettingSendsOnlyThatSession(t *testing.T) {
 	if len(f.rpcs) == 0 || !strings.Contains(a["systemMessage"], "witnessed (release: gh release create v0.7.0): 1 supported") {
 		t.Fatalf("session on: rpcs=%v %v", f.rpcs, a)
 	}
-	if w := b14Witness(t, b14Session); len(w) != 2 || w[0] != wtOff || !strings.HasPrefix(w[1], "checked=1 supported=1 not_supported=0 cannot_witness=0 credits=") {
+	if w := b14Witness(t, b14Session); len(w) != 2 || w[0] != wtOff || !strings.HasPrefix(w[1], "witness: 1 supported, 0 not supported, 0 cannot witness; ") {
 		t.Fatalf("show: %q", w)
 	}
 
@@ -324,7 +324,7 @@ func TestShowModeTurnWithoutReleaseKeepsB9Lines(t *testing.T) {
 	if m := a["systemMessage"]; strings.Contains(m, notCheckedLead) || !strings.Contains(m, "Claim witness:") {
 		t.Fatalf("show: %v", a)
 	}
-	if w := b14Witness(t, b14Session); len(w) != 1 || !strings.HasPrefix(w[0], "checked=1 supported=1") {
+	if w := b14Witness(t, b14Session); len(w) != 1 || !strings.HasPrefix(w[0], "witness: 1 supported, ") {
 		t.Fatalf("show: %q", w)
 	}
 }
