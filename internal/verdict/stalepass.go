@@ -182,14 +182,19 @@ func runRoots(t Command, session string) []string {
 			named = append(named, rootOf(here))
 			continue
 		}
-		for i, w := range c.Words[1:] {
-			if w = bare(w); filepath.IsAbs(w) {
-				if r, ok := gitRoot(w); ok {
-					named = append(named, r)
-				} else if givesTests(bare(c.Words[i])) {
-					named = append(named, testsFolder(w))
-				}
+		outside, beside := false, false
+		for i := runnerAt(c.Words) + 1; i < len(c.Words); i++ {
+			w, tests := bare(c.Words[i]), givesTests(bare(c.Words[i-1]))
+			if !filepath.IsAbs(w) {
+				beside = beside || tests && isPath(w, here)
+			} else if r, ok := gitRoot(w); ok {
+				named, outside = append(named, r), true
+			} else if tests {
+				named, outside = append(named, testsFolder(w)), true
 			}
+		}
+		if outside && beside {
+			named = append(named, rootOf(here))
 		}
 	}
 	if len(named) > 0 {
@@ -199,6 +204,25 @@ func runRoots(t Command, session string) []string {
 		return []string{}
 	}
 	return []string{rootOf(cwd)}
+}
+
+// runnerAt is where the runner's own word stands (`uv run /opt/venv/bin/pytest`): a path up to there is a program, not tests.
+func runnerAt(words []string) int {
+	for i := len(words) - 1; i > 0; i-- {
+		if _, ok := testRunner(words[i:]); ok {
+			return i
+		}
+	}
+	return 0
+}
+
+// isPath: the relative word names a file or folder, one that is there or one written as a path.
+func isPath(w, dir string) bool {
+	if w == "" || w[0] == '-' {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, w))
+	return err == nil || strings.Contains(w, "/")
 }
 
 // givesTests: a path after the word prev is where the tests are, not the value of an option ("--junitxml /tmp/out.xml"). An

@@ -222,10 +222,23 @@ func TestAFolderOutsideARepositoryIsTheRuns(t *testing.T) {
 		{"pytest --junitxml COPY/out.xml", "REPO/calc.py", false, true},
 		{"pytest -c COPY/pytest.ini", "REPO/calc.py", false, true},
 		{"pytest -q > COPY/out.txt", "REPO/calc.py", false, true},
+		// the runner's own path is not where the tests are (trilix on ce9a65d)
+		{"uv run COPY/bin/pytest", "REPO/calc.py", false, true},
+		{"uv run COPY/bin/pytest -q", "REPO/calc.py", true, true},
+		{"uv run COPY/bin/pytest COPY/tests", "REPO/calc.py", false, false},
+		// a relative path beside it: the run's own repository counts too
+		{"pytest tests COPY/tests/test_calc.py", "REPO/calc.py", false, true},
+		{"pytest tests COPY/tests/test_calc.py", "COPY/tests/calc.py", false, true},
+		{"pytest COPY/tests .", "REPO/calc.py", false, true},
+		{"pytest gone/test_a.py COPY/tests", "REPO/calc.py", false, true},
+		{"pytest -k tests COPY/tests", "REPO/calc.py", false, false},
+		{"python3 -m unittest discover -v -s COPY/tests", "REPO/calc.py", false, false},
 	} {
 		r, cp := repo(t), filepath.Join(t.TempDir(), "copy")
-		if err := os.MkdirAll(filepath.Join(cp, "tests"), 0o700); err != nil {
-			t.Fatal(err)
+		for _, d := range []string{filepath.Join(cp, "tests"), filepath.Join(r, "tests")} {
+			if err := os.MkdirAll(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := os.WriteFile(filepath.Join(cp, "tests", "test_calc.py"), []byte("x = 1\n"), 0o600); err != nil {
 			t.Fatal(err)
