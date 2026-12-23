@@ -118,7 +118,16 @@ The black box for Claude Code (records every session on this machine; nothing le
                                            show: print the witness's answer per claim and where it differs from the
                                            audit's marks; fix: also send a claim it does not support back to the agent
                                            (at most N times per prompt, default 3). Needs your consent (--yes)
-  onedroid claims remote off                  send nothing again
+  onedroid claims remote releases [--only release,pull-request,deploy,document] [--yes]
+                                           only the turns that made those kinds of output (all four by default)
+  onedroid claims remote show|fix|releases … --session [ID]
+                                           the same for one session only (the id from $CLAUDE_CODE_SESSION_ID), with
+                                           its own consent; other sessions of this home are not sent
+  onedroid claims remote off [--session [ID]]  send nothing again (from that session only, with --session)
+  onedroid claims remote default --session [ID]
+                                           drop the session's own setting: the home's applies again
+                                           (every turn end whose claims the witness did not check says
+                                           "claims not checked by witness (<why>)", and onedroid show keeps it)
   onedroid claims bundle [session] [--seq N] [--out DIR] [--output FILE]... [--with-record]
                                            one turn end's block, its witness files and the files its evidence
                                            points to, as one folder in the OneDroid Evidence format (check.py reads it)

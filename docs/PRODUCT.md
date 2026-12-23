@@ -1342,10 +1342,10 @@ Source: `internal/cli/claimsremote.go:170` (the command), `internal/cli/remotech
 `internal/claimcheck/claimcheck.go` (the client), `internal/cli/audit.go` (`render`, `fixReason`),
 `internal/ui/audits.go`. Tests: `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
 `TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteOffConnectsNowhere` (`:454`),
-`TestRemoteShowAnswersEachRowAndTheDifferences` (`:490`), `TestRemoteFixSendsTheWitnessFindingBack` (`:564`),
-`TestRemoteFixIsCappedAtTheRoundsAndCachesIdenticalChecks` (`:656`), `TestRemoteRowsThatAreNotSent` (`:706`),
-`TestRemoteEvidenceIsCappedAtFiveAndWindowed` (`:740`), `TestRemote402StopsTheTurnsRemainingSends` (`:816`),
-`TestRemoteHungWitnessEndsWithinTheBudget` (`:891`), `TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey` (`:910`),
+`TestRemoteShowAnswersEachRowAndTheDifferences` (`:491`), `TestRemoteFixSendsTheWitnessFindingBack` (`:565`),
+`TestRemoteFixIsCappedAtTheRoundsAndCachesIdenticalChecks` (`:657`), `TestRemoteRowsThatAreNotSent` (`:707`),
+`TestRemoteEvidenceIsCappedAtFiveAndWindowed` (`:741`), `TestRemote402StopsTheTurnsRemainingSends` (`:817`),
+`TestRemoteHungWitnessEndsWithinTheBudget` (`:892`), `TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey` (`:911`),
 `TestRemoteCachesOnlyAnswersThatWouldNotChange` (`internal/cli/remotecache_test.go:14`),
 `TestRemoteQuotesIndexTheCanonicalText` (`internal/cli/remotequotes_test.go:16`),
 `TestDashboardShowsTheWitnessAnswerNextToIndiesMark` (`internal/ui/audits_witness_test.go:16`).
@@ -1852,7 +1852,7 @@ unless you pass `--public`, and a file audit fetches no page.
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
    either, the run is refused (exit 2) and nothing is sent.
    The check is that standard input is a character device other than the null device (`isTerminal`,
-   `internal/cli/claimsremote.go:352`). It cannot tell a person from a script that answers through a pseudo-terminal.
+   `internal/cli/claimsremote.go:497`). It cannot tell a person from a script that answers through a pseudo-terminal.
    Input from `/dev/null` is not a terminal: no question is asked, and the run is refused with the "not a terminal"
    message (`onedroid claims remote show|fix` names `--yes`). The device is recognised by what it is, not by its name:
    as standard input it is named `/dev/stdin`, not `/dev/null`. Tests: `TestTheNullDeviceIsNotATerminal`,
@@ -1987,7 +1987,7 @@ is.
 2. If a key is stored and your consent recorded, each row goes to the witness as in B9, with a private record, whatever
    the mode (`show`, `fix` or the new `releases`; with `off` nothing is sent, as consent is cleared). Nothing is sent
    back to the agent unless you chose `fix`. The signed records are kept in `claims-remote/records/` as in B9.
-3. The turn-end lines say, under the claims, and only for such a turn (any other turn shows none of them):
+3. The turn-end lines say, under the claims (B14 adds a line for any other turn whose claims were not checked):
 
 ```
 witnessed (release: gh release create v0.7.0): 2 supported, 1 not supported, 0 cannot witness; 33 credits
@@ -1995,9 +1995,12 @@ witnessed (release: gh release create v0.7.0): 2 supported, 1 not supported, 0 c
 
    the credits being the sum the witness reported for this turn's checks (a cached answer costs 0, `1 credit` in the
    singular, as B9's summary line, `remoteSummary` in `internal/cli/remotecheck.go`); or one of these, instead:
-   - `not witnessed: no key or consent (onedroid claims remote key; onedroid claims remote releases --yes)`
+   - `claims not checked by witness (witness off)`: the mode is off (B14)
+   - `claims not checked by witness (no key or consent: onedroid claims remote key, then onedroid claims remote releases --yes)`
    - `not witnessed: no claims` (the agent submitted none after it was asked)
-   - `not witnessed: <the witness's error>` (a 401, 402 or 403, unreachable, or `out of time`)
+   - `claims not checked by witness (<the witness's error>)` (a 401, 402 or 403, unreachable, or `out of time`)
+
+   Until B14 these read `not witnessed: no key or consent` and `not witnessed: <the witness's error>`.
 4. The ask tells the agent to put the claims and the witness record into what it made: the pull request's body or a
    comment, the release notes, or the document's footer. `onedroid claims footer [--session ID] [--turn N]` prints that
    part in Markdown, from the turn end's saved audit (`--turn N` is the Nth turn end that had claims; the last by
@@ -2027,7 +2030,7 @@ these turns (`--url` and `--yes` as for `show`; without `--yes` it prints the te
 text names the kinds (a release, a pull request, a deploy, a document), what is sent and what it costs, as B9's does, and
 the time you agreed is recorded. A release never implies consent: being one of these turns is not agreeing to send
 anything. `show` and `fix` include these turns already. Without a key, or without a recorded consent, nothing is sent,
-and the turn says `not witnessed: no key or consent`. In the Exec app the person's witness key comes with their sign-up;
+and the turn says `claims not checked by witness (no key or consent: …)` (B14; `not witnessed: no key or consent` until then). In the Exec app the person's witness key comes with their sign-up;
 until it does, every such turn there shows that line.
 
 **Limits.**
@@ -2041,8 +2044,8 @@ until it does, every such turn there shows that line.
 **With it, claims are asked for by default (B3 changed).** This release also turns the claims ask on by default on
 every install that runs `onedroid init --claude`; see B3.
 
-Source: `witnessActive` (`internal/cli/witnessturn.go:73`), `witnessTurnLine` (`internal/cli/witnessturn.go:91`),
-`witnessedLine` (`internal/cli/witnessturn.go:114`), `releasesConsentText` (`internal/cli/witnessturn.go:27`),
+Source: `witnessActive` (`internal/cli/witnessturn.go:96`), `witnessTurnLines` (`internal/cli/remotesession.go:139`),
+`witnessedLine` (`internal/cli/witnessturn.go:116`), `releasesConsentText` (`internal/cli/witnessturn.go:24`),
 `footerText` (`internal/cli/witnessfooter.go:97`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
 Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, earlier prompts) and
 `internal/cli/witnessturn_test.go`: `TestWitnessedLineAtAReleaseTurnInReleasesMode`,
@@ -2198,6 +2201,93 @@ Cosign v2.6.6 and v3.1.7, network cut): both lines and a `check.py` pass; a `.sy
 in the working folder, in `$HOME` or under `$XDG_CONFIG_HOME`, changes nothing; another key's `cosign.pub` fails to
 verify on both versions; a changed `sbom.spdx.json` fails `check.py` (`K2`).
 
+### B14. The claim witness can be switched on for one session, and for one kind of output; every turn end whose claims the witness did not check says `claims not checked by witness`, in the turn-end line, in the session's saved audit and on the dashboard.
+
+Many sessions often share one Indie home (one machine, one `$HOME`). B9's `onedroid claims remote show|fix|releases`
+is one setting for all of them: switched on for one session, every session there sends its claims and spends the
+key's credits. And a turn whose claims were not sent said nothing at all, so a reader could not tell "checked and fine"
+from "never checked".
+
+**One session.** `--session` sets the mode for one session only, as `onedroid claims ask --session` does (B3): the id
+from `$CLAUDE_CODE_SESSION_ID`, the variable Claude Code sets in every Bash call of a session, or `--session ID`.
+
+```
+onedroid claims remote releases --only document --session --yes
+onedroid claims remote off --session
+onedroid claims remote default --session
+```
+
+- `show`, `fix` or `releases` with `--session` turns the witness on for that session in that mode, with the session's
+  own consent (`--yes`, or a typed `y` in a terminal, as B9), recorded with its time for that session only. The key
+  stays the home's (`onedroid claims remote key`); without one, nothing is turned on, as B9.
+- `off --session` sends nothing from that session, whatever the home's setting.
+- `default --session` drops the session's own setting: the home's applies again.
+- A session's setting wins over the home's. `--url` and `--rounds` stay the home's and are refused with `--session`.
+- The setting is a file named after the session id (`<id>.json`) under `<home>/claims-remote/sessions/`, never read
+  or written through a link, so it touches no other session and survives a re-init. A setting that cannot be read
+  counts as off for that session at its turn ends (nothing is sent), and the reason goes to `errors.log`.
+- `onedroid claims remote` (the status) says, inside a session, whether that session follows the home's setting or has
+  its own; the home's `off` says how many sessions keep their own setting on; `onedroid egress` names them too.
+
+**One kind of output.** `releases --only <kinds>` checks only the turns that made those kinds (B12's table: `release`,
+`pull-request`, `deploy`, `document`, comma-separated). `releases` without `--only` is all four, as in B12. `--only` is
+refused with `show` and `fix`, which check every turn with claims. It works for the home (no `--session`) and for one
+session. The consent text names only the kinds chosen.
+
+**Every turn end with claims says whether the witness checked them.** When the witness answered, B9's lines say so
+(`Claim witness: …` under the claims), and B12's `witnessed (…)` line for a release, pull request, deploy or document
+turn. Otherwise the turn end ends with
+
+```
+claims not checked by witness (<why>)
+```
+
+where `<why>` is one of:
+- `witness off`: the home's mode is off and the session has no setting of its own;
+- `witness off for this session`: `off --session`, or a session setting that cannot be read;
+- `no key or consent: onedroid claims remote key, then onedroid claims remote releases --yes`: B12's line until now,
+  `not witnessed: no key or consent`, which this changes;
+- `only <kinds> turns are checked`: `releases` mode, and this turn made none of those kinds (`only release, pull
+  request, deploy and document turns are checked` without `--only`);
+- the witness's error, as B12 (`401`, `402`, `403`, unreachable, `out of time`): B12's `not witnessed: <error>`, which
+  this changes. B9's `Claim witness: not checked: …` line stays above it.
+
+B12's `not witnessed: no claims` stays: that turn has no claims to check. A turn end with no claims block shows no
+witness line, as before.
+
+**Where it shows.**
+- The turn-end line goes to the terminal. Claude Code keeps it in the session's transcript, in the Stop hook's
+  `stop_hook_summary` entry.
+- The saved turn audit (`audits/<session>.jsonl`, one line per turn end with claims) keeps it in `witness`: the line's
+  own words, `claims not checked by witness (<why>)`, or, when the witness answered,
+  `checked=<n> supported=<n> not_supported=<n> cannot_witness=<n> credits=<n>`.
+- `onedroid show` prints it in the session's timeline, under the turn's last message, as a `witness` row with `-` for
+  its number.
+- The dashboard's session page shows it on the turn, under its marks: the not-checked line as it is, or
+  `witness: <n> supported, <n> not supported, <n> cannot witness; <n> credits`.
+
+**Limits.**
+- The key and the agent key (`claims remote agent-key`) stay one per home, so the witness cannot tell which session
+  of that home sent a claim. Records name the session id.
+- A session that has ended keeps its file; `default --session ID` removes it.
+- It is not an entry of the session's record, so `onedroid sessions verify` does not cover it and a connected plane is
+  not sent it. A plane that does not know the kind would report each missing number as lost data.
+- Every session of a home with the witness off now ends each turn that has claims with `claims not checked by witness
+  (witness off)`: one more line per turn, on purpose.
+- Not run against a real witness: the tests use a fake witness on 127.0.0.1, as B9's and B12's do.
+
+Source: `effectiveRemote`, `witnessTurnLines`, `notCheckedWhy`, `parseOnly` (`internal/cli/remotesession.go`),
+`stopAudit` (`internal/cli/auditstop.go`), `sessionArg`, `remoteOffOrDefault`, `remoteOn` (`internal/cli/claimsremote.go`),
+`SetSessionRemote`, `SessionRemoteState` (`internal/recorder/remotesession.go`), `witnessWords`
+(`internal/cli/remotesession.go`), `showCmd` (`internal/cli/blackbox.go`), `witnessView` (`internal/ui/audits.go`).
+Tests: `internal/cli/remotesession_test.go` (`TestSessionOwnSettingSendsOnlyThatSession`,
+`TestSessionOffWinsOverTheHome`, `TestEgressNamesSessionsTurnedOnForThemselves`, `TestOnlyDocumentTurnsAreChecked`,
+`TestOnlyForTheHomeAndItsStatus`, `TestRemoteSessionArgumentsRefused`, `TestSessionSettingIsNeverReadThroughALink`,
+`TestEveryTurnEndWithClaimsSaysWhetherTheWitnessChecked`, `TestShowModeTurnWithoutReleaseKeepsB9Lines`,
+`TestParseOnlyAndKindsText`), `TestTheWitnessWordIsNotAnEntryOfTheRecord` (same file),
+`TestDashboardShowsWhetherTheWitnessCheckedTheTurn` (`internal/ui/audits_witness_test.go`), and B12's tests with the
+new lines (`internal/cli/witnessturn_test.go`, `TestRemoteOffConnectsNowhere`).
+
 ## 3. Token burn and cost
 
 ### C1. In a repository that opted in, each commit gets `Valor:` lines with tokens per model and the ticket key, read from Claude Code's own transcripts.
@@ -2269,7 +2359,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:599` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:608` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2311,7 +2401,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:905`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:914`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -2445,9 +2535,9 @@ v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) befo
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
 Source: `redact/redact.go:457` (`Redact`), `:463` (`Settle`), `:523` (`BesideMarkers`), `:510`
 (`keptJoiners`), `:590` (`Cut`), `:63` (`private-key` v4), `:81` (`aws-access-key-id` v2), `:85`
-(`slack-token` v2); `internal/recorder/guard.go:241` (`AddKey`), `:315` (`KeysToAddAgain`), `:522` (`own`),
-`:794` (`withOwn`), `:876` (`redacted`), `:915` (`hide`), `:931` (`rehide`), `:935` (`kept`), `:1261` (`Pause`),
-`:1342` (`refuseReason`), `:1361` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+(`slack-token` v2); `internal/recorder/guard.go:245` (`AddKey`), `:319` (`KeysToAddAgain`), `:526` (`own`),
+`:798` (`withOwn`), `:880` (`redacted`), `:919` (`hide`), `:935` (`rehide`), `:939` (`kept`), `:1265` (`Pause`),
+`:1346` (`refuseReason`), `:1365` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
 `internal/verdict/verdict.go:1247` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
@@ -2588,8 +2678,8 @@ Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
 To see what an alert was about: its event link opens the session's timeline at that event, with the call and
 what it returned. The text itself, with the value, is only in Claude Code's own transcript
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
-Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:780` (`findings`), `:1046` (`appendAlerts`),
-`:1171` (`SetAlertStatus`); patterns in `redact/`.
+Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:784` (`findings`), `:1050` (`appendAlerts`),
+`:1175` (`SetAlertStatus`); patterns in `redact/`.
 Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
 `TestAlertStatusIsAppended`.
 
@@ -2609,7 +2699,7 @@ Resumed cccccccc-3333-4333-8333-000000000003.
 ```
 
 The dashboard's session page has the same Pause and Resume button (UI2).
-Source: `internal/recorder/guard.go:1261` (`Pause`), `:1279` (`Resume`), `:1361` (`pauseReason`).
+Source: `internal/recorder/guard.go:1265` (`Pause`), `:1283` (`Resume`), `:1365` (`pauseReason`).
 Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`.
 
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
@@ -2753,7 +2843,7 @@ result is kept as a hash and size. When Claude Code's `settings.json` (in `CLAUD
 a full, unredacted copy of it, secrets included, as `claude-settings.backup-<time>.json` in this folder (`-rw-------`),
 for uninstall to restore from; `onedroid uninstall --purge` (or `--claude --purge`) deletes it.
 The full list of files is in the README, "What stays on your machine".
-Source: `internal/recorder/guard.go:109-129` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
+Source: `internal/recorder/guard.go:113-133` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
 Tests: `TestTextModeFullRedactsAtAnyPosition`, `TestTextModeFullHidesOwnKeyPast200` (`internal/recorder`),
 `internal/cli/textmode_test.go`.
 
@@ -2899,7 +2989,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5): without it, recording works and the
 agent is not asked for claims (B3). Run again later without the flag, `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:461-477` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+Source: `internal/cli/main.go:470-486` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -2957,7 +3047,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:572-590`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:581-599`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -2986,7 +3076,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:528,548-571`.
+folder), `internal/cli/main.go:537,557-580`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -3014,7 +3104,7 @@ wants one policy writes it in the setup note: Indie has no way to set it for oth
 only what is shown and kept on that machine.
 
 Source: `internal/cli/claimscmd.go:209` (`claimsAsk`), `internal/cli/claimsfix.go:14`, `internal/cli/claimstools.go:22`,
-`internal/cli/textcmd.go:34` (`textCmd`), `internal/recorder/guard.go:56-89` (the `config.json` fields).
+`internal/cli/textcmd.go:34` (`textCmd`), `internal/recorder/guard.go:56-93` (the `config.json` fields).
 Tests: `TestClaimsTools` (`internal/cli/claimstools_test.go:12`), `TestTextCommand` (`internal/cli/textmode_test.go:35`).
 
 ### T6. The claim witness is optional and per developer: a developer stores a key and may point Indie at their own `https://` witness with `--url`; `onedroid claims remote` and `onedroid egress` show which one is in use.
@@ -3103,13 +3193,13 @@ With no key at all, `show` and `fix` say both ways to get one: a key from https:
 or a private instance's key from its operator, given with the instance's address.
 
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
-`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:203-227` (the status), `:264`
-(which keys are stored), `:281-319` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
+`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:366`
+(which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
 `internal/cli/auditwitness.go:926` and `:949` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
 `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
-`TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:964`),
+`TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:965`),
 `TestAPrivateKeyIsRefusedOnEverySpellingOfThePublicAddress`, `TestTurnEndCheckStaysOffForAPrivateKeyOnThePublicAddress`,
 `TestAuditWitnessSendsNoPrivateKeyToThePublicAddress`, `TestRemoteKeyTakesAPrivateInstanceKey`,
 `TestAPrivateKeyNeedsItsInstancesAddress` and `TestNoKeyMessageNamesThePrivateInstanceRoute`
@@ -3130,7 +3220,7 @@ The first is what the developer sees (🟢 proven, ⚪ not checkable: B0's table
 agent, which fixes the claims by itself, at most twice per prompt. A developer who set `claims fix off` (T5) sees the
 marks and nothing is sent back.
 
-Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:97` (the `systemMessage`), `internal/cli/audit.go:121` (`auditTurn`).
+Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:103` (the `systemMessage`), `internal/cli/audit.go:125` (`auditTurn`).
 Tests: as B0 (`TestStopAuditMarksAndSendsBack`, `internal/cli/audit_test.go:122`).
 
 ### T8. Each commit carries its own author's `Valor:` line, and `onedroid report` on the shared repository totals everyone's commits per ticket and per model, with the author in `--csv` and `--json`.
@@ -3227,7 +3317,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:517-524` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:526-533` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

@@ -18,7 +18,8 @@ import (
 const (
 	wtRow4 = `{"id":"C-004","text":"it is the reverse function","kind":"rule","evidence":[{"file":"reverse.go","line":4}]}`
 
-	wtNoKey = "not witnessed: no key or consent (onedroid claims remote key; onedroid claims remote releases --yes)"
+	wtNoKey = "claims not checked by witness (no key or consent: onedroid claims remote key, then onedroid claims remote releases --yes)"
+	wtOff   = "claims not checked by witness (witness off)"
 )
 
 func wtRelease(t *testing.T, dir, tp string) {
@@ -115,12 +116,12 @@ func TestWitnessedLineCountsOneCreditSingular(t *testing.T) {
 }
 
 func TestNotWitnessedWithoutKeyOrConsent(t *testing.T) {
-	// a key and no consent
+	// a key and no consent: the witness was never turned on (B14 says so as "witness off")
 	f := &rcFake{reply: rcSupported}
 	dir, tp, _ := rcStart(t, f, nil, "")
 	wtRelease(t, dir, tp)
 	a := wtStop(t, dir, tp, map[string]any{"last_assistant_message": block(rcRow1)})
-	if !strings.Contains(a["systemMessage"], wtNoKey) {
+	if !strings.Contains(a["systemMessage"], wtOff) {
 		t.Fatalf("no consent: %v", a)
 	}
 	if len(f.rpcs) != 0 {
@@ -160,7 +161,7 @@ func TestNotWitnessedWhenTheWitnessRefusesOrIsSlow(t *testing.T) {
 	wtRelease(t, dir, tp)
 	a := wtStop(t, dir, tp, map[string]any{"last_assistant_message": block(rcRow1)})
 	m := a["systemMessage"]
-	if !strings.Contains(m, "not witnessed: ") || !strings.Contains(m, "insufficient_credits") || a["decision"] != "" {
+	if !strings.Contains(m, "\nclaims not checked by witness (claim witness refused (HTTP 402") || !strings.Contains(m, "insufficient_credits") || a["decision"] != "" {
 		t.Fatalf("402: %v", a)
 	}
 	if strings.Contains(m, rcKey) || strings.Contains(m, "witnessed (") {
@@ -174,7 +175,7 @@ func TestNotWitnessedWhenTheWitnessRefusesOrIsSlow(t *testing.T) {
 	dir, tp, _ = rcStart(t, f2, nil, "releases")
 	wtRelease(t, dir, tp)
 	a = wtStop(t, dir, tp, map[string]any{"last_assistant_message": block(rcRow1)})
-	if !strings.Contains(a["systemMessage"], "\nnot witnessed: out of time") && !strings.HasPrefix(a["systemMessage"], "not witnessed: out of time") {
+	if !strings.Contains(a["systemMessage"], "\nclaims not checked by witness (out of time)") {
 		t.Fatalf("timeout: %v", a)
 	}
 }

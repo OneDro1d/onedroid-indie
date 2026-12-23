@@ -458,8 +458,9 @@ func TestRemoteOffConnectsNowhere(t *testing.T) {
 	if len(f.claimCalls()) != 0 || len(f.rpcs) != 0 {
 		t.Fatalf("off: the witness was called: %v %v", f.rpcs, f.claimCalls())
 	}
-	if strings.Contains(a["systemMessage"], "witness") {
-		t.Errorf("off: the audit mentions the witness: %v", a)
+	// B14: the only word on the witness is that it did not check the claims
+	if m := a["systemMessage"]; !strings.HasSuffix(m, "\nclaims not checked by witness (witness off)") || strings.Count(m, "witness") != 2 {
+		t.Errorf("off: the audit should say only 'claims not checked by witness (witness off)': %v", a)
 	}
 	if _, err := os.Stat(filepath.Join(os.Getenv("VALOR_HOME"), "egress.jsonl")); err == nil {
 		t.Error("off: an egress line was written")

@@ -62,6 +62,9 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 		if on {
 			out["claim_witness"] = map[string]string{"mode": mode, "url": witnessURL}
 		}
+		if n := sessionsWithOwnRemote(recorder.Store{Dir: home}); n > 0 {
+			out["claim_witness_sessions"] = map[string]any{"sessions": n, "url": witnessURL} // B14: sessions turned on for themselves
+		}
 		if githubCheckOn(cfg) {
 			out["claims_github"] = map[string]string{"state": "on", "consent": cfg.ClaimsGitHubConsent}
 		}
@@ -82,6 +85,9 @@ func egressCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	if on {
 		fmt.Fprintf(stdout, "Also, because you turned it on (onedroid claims remote %s), the kit calls the OneDroid claim witness at %s at the end of %s, with each claim and the evidence it cites. Turn it off: onedroid claims remote off\n", mode, witnessURL, witnessedTurnsText(mode))
+	}
+	if n := sessionsWithOwnRemote(recorder.Store{Dir: home}); n > 0 {
+		fmt.Fprintf(stdout, "Also, %d session(s) turned the claim witness on for themselves (onedroid claims remote … --session): the kit calls it at %s at their turn ends, as their own setting says. Turn one off: onedroid claims remote off --session ID\n", n, witnessURL)
 	}
 	if githubCheckOn(cfg) {
 		fmt.Fprintln(stdout, "Also, because you turned it on (onedroid claims github on), the kit asks GitHub at the end of a turn where the agent says it pushed: owner/repo, the branch and the commit, with your own gh sign-in or token (logged above as \"stop github\"). Turn it off: onedroid claims github off")

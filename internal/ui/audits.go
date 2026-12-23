@@ -84,9 +84,10 @@ func (r auditRemote) line() string {
 }
 
 type auditTurn struct {
-	Seq    int64        `json:"sequence"`
-	TS     time.Time    `json:"ts"`
-	Claims []auditClaim `json:"claims"`
+	Seq     int64        `json:"sequence"`
+	TS      time.Time    `json:"ts"`
+	Claims  []auditClaim `json:"claims"`
+	Witness string       `json:"witness"` // B14: the turn end's word on the claim witness
 }
 
 // auditTurnView is one turn's audit as the session page shows it.
@@ -96,6 +97,22 @@ type auditTurnView struct {
 	Tally string
 	Lines []auditClaim
 	Bad   bool // a red or orange claim is left
+	// Witness (B14): "claims not checked by witness (<why>)", or the witness's counts; NotChecked for the former.
+	Witness    string
+	NotChecked bool
+}
+
+// witnessView is the turn's witness word as the page says it: the not-checked line as it is, and the record's
+// "checked=N supported=… credits=…" as "witness: N supported, N not supported, N cannot witness; N credits".
+func witnessView(w string) (string, bool) {
+	if w == "" || strings.HasPrefix(w, "claims not checked by witness") {
+		return w, w != ""
+	}
+	var checked, sup, not, cannot, credits int
+	if n, _ := fmt.Sscanf(w, "checked=%d supported=%d not_supported=%d cannot_witness=%d credits=%d", &checked, &sup, &not, &cannot, &credits); n != 5 {
+		return w, false
+	}
+	return fmt.Sprintf("witness: %d supported, %d not supported, %d cannot witness; %d credits", sup, not, cannot, credits), false
 }
 
 // RefreshSeconds is how often a page reloads itself (0: never).
@@ -133,6 +150,7 @@ func readAudits(dir, session string, max int, hide func(string) string) []auditT
 			v.Lines = append(v.Lines, c)
 		}
 		v.Tally = tally(t.Claims)
+		v.Witness, v.NotChecked = witnessView(hide(t.Witness))
 		out = append(out, v)
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {

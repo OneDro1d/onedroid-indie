@@ -70,8 +70,12 @@ type Config struct {
 	ClaimsRemoteRounds int `json:"claims_remote_rounds,omitempty"`
 	// ClaimsRemoteConsent: when (RFC 3339) the user agreed that claims and their evidence leave the machine; empty never.
 	ClaimsRemoteConsent string `json:"claims_remote_consent,omitempty"`
-	ClaimsGitHub        string `json:"claims_github,omitempty"`         // "on": each stop asks GitHub about push claims (cli/claimsgithub.go)
-	ClaimsGitHubConsent string `json:"claims_github_consent,omitempty"` // when (RFC 3339) the user agreed to that; empty never, nothing asked
+	// ClaimsRemoteOnly: in releases mode, the kinds of output whose turns are checked ("release", "pull request", "deploy",
+	// "document"); empty is all four (B14, `onedroid claims remote releases --only`). One session's own setting wins
+	// over it (remotesession.go).
+	ClaimsRemoteOnly    []string `json:"claims_remote_only,omitempty"`
+	ClaimsGitHub        string   `json:"claims_github,omitempty"`         // "on": each stop asks GitHub about push claims (cli/claimsgithub.go)
+	ClaimsGitHubConsent string   `json:"claims_github_consent,omitempty"` // when (RFC 3339) the user agreed to that; empty never, nothing asked
 	// AuditConsent is when (RFC 3339) the user agreed to what `onedroid audit` sends: a page's text and the claims to
 	// the claim witness, which passes claims with their evidence on to AI models, and keeps the records. Empty is never.
 	AuditConsent string `json:"audit_consent,omitempty"`
