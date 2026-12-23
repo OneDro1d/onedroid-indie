@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **"The plugin's 54 tests pass" is proven by the run that shows 54, also when it is not the last one.** It was read against the
+  last test run only. An earlier run counts when the code did not change after it, no later run failed, and the same
+  tests did not run again. The name is not checked (PRODUCT.md B0).
+- **The count that Python's unittest prints (`Ran 54 tests`) proves such a number too,** without the skipped tests and the
+  expected failures, and the reason names it. It said that the run printed no test counts.
+- **"All tests pass: 99/99." and "99 tests, all passing." are no longer proven by a run that shows 12** (PRODUCT.md B0).
 - **`onedroid witness` no longer writes the folder you give with `--dir` into the witness file.** It stood there as you typed it, and
   the bundle copies it, so a path of your machine or a client's name could be published. Files written by earlier versions may
   hold it: look at the `method` text before you publish one. A signed file cannot be corrected without a new signature.
@@ -11,6 +17,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
   last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
   the key later, pass `--key-later` (PRODUCT.md B10).
+- **`onedroid claims remote url https://...` saves the claim witness's address and changes nothing else.** While the check is on, it
+  asks for your consent to send to that address (PRODUCT.md T6).
+- **The refusal of a private instance's key ends with that command.** It pointed to `show --url`, which also turned the check on
+  at every turn's end.
 - **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
 - **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
   `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).

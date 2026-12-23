@@ -28,6 +28,10 @@ var (
 	reParenCount = regexp.MustCompile(`(?i)\b(?:tests?|suites?)(?:\s+\w+){0,3}?\s+` + passWords + `\s*\(\s*(?:[\d,]+\s*/\s*)?` + numeral + `\s*\)`)
 	// "passes (99 tests)", "without errors (99 passed, 0 failed)": the brackets say themselves that they count tests
 	reParenTests = regexp.MustCompile(`(?i)\b` + passWords + `\s*\(\s*(?:[\d,]+\s*/\s*)?` + numeral + `\s*(?:tests?\s*\)|(?:tests?\s+)?pass)`)
+	// "all tests pass: 99/99": only n of n. One number after a colon can count anything, and so can "2/2 packages".
+	reColonCount = regexp.MustCompile(`(?i)\b(?:tests?|suites?)(?:\s+\w+){0,3}?\s+` + passWords + `\s*:\s*[\d,]+\s*(?:/|\bof\b)\s*` + numeral + `\s*(?:tests?\b|pass|[.,;!]|$)`)
+	// "99 tests, all passing": only at the start, because "I added 3 tests, all passing" counts the new ones
+	reCountAll = regexp.MustCompile(`(?i)^\W*` + numeral + `\s+tests?,\s+all\s+(?:(?:are|now|of them)\s+)*` + passWords)
 
 	reShownPass = regexp.MustCompile(`\b(\d+) passed\b`)
 	// lines that count files or snapshots, not tests (Jest, Vitest)
@@ -44,10 +48,14 @@ func allCount(c Claim, clause string, v Verdict) Claim {
 		return c
 	}
 	var m []string
-	for _, re := range []*regexp.Regexp{reAllCount, reParenCount, reParenTests} {
+	for _, re := range []*regexp.Regexp{reAllCount, reParenCount, reParenTests, reColonCount} {
 		if m = re.FindStringSubmatch(clause); m != nil {
 			break
 		}
+	}
+	if m == nil {
+		// the clause is "all passing" here: the number is in the one before it
+		m = reCountAll.FindStringSubmatch(c.Text)
 	}
 	if m == nil {
 		return c

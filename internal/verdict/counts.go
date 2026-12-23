@@ -5,6 +5,7 @@ package verdict
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -118,7 +119,45 @@ func countClaims(shown, plain string, v Verdict, rep reportCtx) (Claim, bool) {
 	return Claim{}, false
 }
 
-// countOfRun checks a count against the counts of the last test run's recorded output.
+// showsCount: the passed run's whole output is recorded, and it counts n passed tests, also where Pass is not read (unittest).
+func showsCount(run Command, n int) bool {
+	if run.outLossy != "" || run.outAmbiguous != "" || cutOutput(run) {
+		return false
+	}
+	for _, k := range passedOnly(run) {
+		if k == n {
+			return true
+		}
+	}
+	return false
+}
+
+// runWithCount finds the run "the plugin's 54 tests pass" is about: the last one, or an earlier one that still stands. It
+// does not stand when a later run failed, when the code changed after it, or when the same tests ran again (samesuite.go). which says "the
+// last" or "an earlier".
+func runWithCount(v Verdict, n int) (run Command, which string, ok bool) {
+	which = "the last"
+	var again []suite
+	for i := len(v.Tests) - 1; i >= 0; i-- {
+		run := v.Tests[i]
+		if !run.OK() || showsFailure(run) {
+			break
+		}
+		suites := suitesOf(run)
+		replaced := slices.ContainsFunc(suites, func(s suite) bool {
+			return slices.ContainsFunc(again, func(later suite) bool { return sameSuite(s, later) })
+		})
+		if !replaced && run.TestStale == "" && showsCount(run, n) {
+			return run, which, true
+		}
+		again = append(again, suites...)
+		which = "an earlier"
+	}
+	return Command{}, "", false
+}
+
+// countOfRun checks a count against the counts of the last test run's recorded output, and a count of passing tests with no
+// total against the earlier runs that still stand too.
 func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 	if len(v.Tests) == 0 {
 		c.Status, c.Evidence = NotCheckable, []string{noTestReason(v)}
@@ -130,7 +169,17 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 	if pass {
 		what, got = "passing", last.Pass
 	}
+	if pass && total == 0 && !(last.Counted && got == n) {
+		if run, which, ok := runWithCount(v, n); ok {
+			c.Status = Supported
+			c.Evidence = []string{fmt.Sprintf("%s test run (%s) shows %d passing", which, run.ToolUseID, n)}
+			return c
+		}
+	}
+	seen := passedOnly(last)
 	switch {
+	case pass && total == 0 && !last.Counted && last.OK() && !showsFailure(last) && len(seen) > 0 && !cutOutput(last) && seen[0] != n:
+		return unprovenClaim(c, fmt.Sprintf("the last test run (%s) shows %d passing, not %d: the record does not prove the count", last.ToolUseID, seen[0], n))
 	case !last.Counted:
 		return unprovenClaim(c, fmt.Sprintf("the last test run (%s) printed no test counts the record can read, so the count is not proven", last.ToolUseID))
 	case last.outLossy != "" || last.outAmbiguous != "":
