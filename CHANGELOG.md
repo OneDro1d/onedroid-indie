@@ -8,7 +8,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   was asked for claims even after `onedroid claims ask off` or `init --claude --no-claims-ask`. Now it is asked only if the
   claim witness will check it (your key, your consent, and a setting that covers that kind of turn); the ask and
   `claims ask off` then say so and name the command that stops it. A home that never chose is asked as before
-  (PRODUCT.md B3, B12).
+  (PRODUCT.md B3, B12). The line `not witnessed: no claims` can still end such a turn; `claims ask off` says so.
 - **`onedroid claims ask off --session` works when the ask is on for every session.** It printed "off for session …" but
   only took back an earlier `on --session`, so with the default (on) the session was still asked. The session's own choice
   now wins, on or off, at its turn ends and in what it is told at its start; `onedroid claims ask` shows it (PRODUCT.md B3).

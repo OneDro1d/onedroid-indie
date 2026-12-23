@@ -116,8 +116,9 @@ turn that changed something with a claims block, run `onedroid claims ask on` (e
 `onedroid init --claude --claims-ask`, which also undoes an earlier off), or `onedroid claims ask on --session` inside one Claude
 Code session. `onedroid claims ask off` turns it off again (`off --session`: for this session only). One thing still
 asks: if you turned on the claim witness, a turn it will check is asked for claims, until `onedroid claims remote off`
-(`off --session` if you turned the witness on for one session). A block the agent writes on its own is
-kept either way. A turn "changed something" when it edited a file, ran a Bash command that can change
+(`off --session` if you turned the witness on for one session). A turn that made a release, a pull request, a deploy or a
+document without claims can still end with the line `not witnessed: no claims`: it is for you, not the ask coming back.
+A block the agent writes on its own is kept either way. A turn "changed something" when it edited a file, ran a Bash command that can change
 a file (`ls`, `cat`, `grep`, `git log` and `git status` do not count), or called an MCP tool whose name
 says it writes (`engram_update` counts; `slack_send_message` and `engram_search` do not).
 `onedroid claims tools` shows the words and changes them.

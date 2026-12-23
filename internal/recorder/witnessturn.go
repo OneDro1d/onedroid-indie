@@ -57,13 +57,8 @@ func witnessTurnNotes(s Store, session string, es []record.Entry, refused map[st
 	return out
 }
 
-// witnessedTurnAtStop says whether the turn that is ending made one of the kinds with a call that was not refused. The
-// transcript's refusals are read as the Stop entry will record them (they are not in the record yet).
-func witnessedTurnAtStop(s Store, g *guard, h payload, now time.Time) bool {
-	return len(notesAtStop(s, g, h, now)) > 0
-}
-
-// notesAtStop are the notes witnessedTurnAtStop counts.
+// notesAtStop are the notes of the turn that is ending, without the calls that were refused. The transcript's refusals
+// are read as the Stop entry will record them (they are not in the record yet).
 func notesAtStop(s Store, g *guard, h payload, now time.Time) []Note {
 	es, _ := sessionEntries(s, h.SessionID)
 	refused := map[string]bool{}
@@ -77,13 +72,10 @@ func notesAtStop(s Store, g *guard, h payload, now time.Time) []Note {
 }
 
 // askReason is the Stop answer's reason for the ask: the usual text, with where to put the witness record when the turn
-// is one that made a release, a pull request, a deploy or a document, and why it is asked when the ask is off.
+// is one that made a release, a pull request, a deploy or a document, and the commands that stop such an ask.
 func askReason(s Store, g *guard, h payload, now time.Time) string {
-	if witnessedTurnAtStop(s, g, h, now) {
-		if on, chosen := AskInForce(s, LoadConfig(s), h.SessionID); chosen && !on {
-			return WitnessAskText + askOffNote(s, h.SessionID)
-		}
-		return WitnessAskText
+	if notes := notesAtStop(s, g, h, now); len(notes) > 0 {
+		return witnessAsk(s, h.SessionID, notes)
 	}
 	return claims.AskText
 }

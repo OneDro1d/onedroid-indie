@@ -13,6 +13,10 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
 
+// askOffLineStays is what `claims ask off` says of B12's line, so nobody reads that line as the ask coming back.
+const askOffLineStays = "A turn that made a release, a pull request, a deploy or a document and has no claims can still end with `" +
+	witnessNoClaims + "`: a line for you, not the ask coming back."
+
 func init() { recorder.WitnessWillCheck = witnessWillCheck }
 
 // witnessWillCheck is witnessActive's answer for a turn that is still ending, from the notes the Stop hook read: the
