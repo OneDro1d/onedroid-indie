@@ -350,14 +350,14 @@ Any program that can run a command can start a check: another Claude Code sessio
    answers through a pseudo-terminal passes it. Do not do that: the first consent has to be a person's, and a public
    run that no person confirms should say so, with `--confirm-public`.
 2. **A claim witness key is in that store** (`onedroid claims remote key`), or in `ONEDROID_WITNESS_KEY`, on an account
-   with enough credits. **The key is not checked before Claude Code starts:** without one, the run does all of Claude's
-   work, at its full cost, and stops only at the witness step, with exit 2. Check first with `onedroid claims remote`.
-   With a key added later, `onedroid audit witness RUN` and `onedroid audit report RUN` finish such a run.
+   with enough credits. Make one at https://evidence.onedroid.ai/account/api-keys. Without a key nothing is started, and
+   the exit is 2. To add the key later, start with `--key-later`: the run stops at the witness step, and
+   `onedroid audit witness RUN` and `onedroid audit report RUN` finish it. **Not checked before the start:** that the key is
+   valid and its account has credits.
 3. **`claude` (Claude Code, signed in), `python3` 3.12 or newer, and `onedroid` are on the PATH**, whichever agent
-   calls. Only that `claude` and `python3` are there, and python's version, is checked before the start: not that Claude
-   Code is signed in, nor that `onedroid` is on the PATH, which the run's last two steps need. The check runs in a
-   Claude Code session with Claude Opus 5.5 sub-agents, on that machine's Claude login or API key, and with that user's
-   Claude Code settings and hooks. The caller's own model does none of it.
+   calls. If one is missing, nothing is started, and the exit is 2. **Not checked before the start:** that Claude Code is
+   signed in. The check runs in a Claude Code session with Claude Opus 5.5 sub-agents, on that machine's Claude login or
+   API key, and with none of that user's Claude Code settings, hooks or plugins. The caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`). A run without it and without a terminal has not been
    tested with a real audit.
 
