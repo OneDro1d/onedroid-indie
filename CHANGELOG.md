@@ -2,7 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.37 (23 Dec 2026)
+
+More test commands are recognised, a number of tests is proven by the run that shows it, and `git checkout <file>` after a
+passed run is noticed. `onedroid claims bundle --scan` adds a Semgrep scan with your own rules, and `onedroid audit` stops
+before it costs anything when it could not finish. Known limits: a change made by a script, a formatter, `mv` or a sub-agent
+is not noticed (PRODUCT.md B0), and a scan with no findings says only that your rules found nothing (PRODUCT.md B15).
+Linux and macOS, as before; on Windows, through WSL.
 
 - **"The plugin's 54 tests pass" is proven by the run that shows 54, also when it is not the last one.** It was read against the
   last test run only. An earlier run counts when the code did not change after it, no later run failed, and the same

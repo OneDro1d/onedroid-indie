@@ -2,7 +2,7 @@
 
 [anthropics/claude-code#104504](https://github.com/anthropics/claude-code/issues/104504) lists how an agent comes to
 say "all tests pass" with nothing behind it: the pass is older than the last edit, a pipe hid the exit code, or only some
-of the tests ran. [`cases.py`](cases.py) replays 16 such cases, and 4 we know we miss, through onedroid's hooks.
+of the tests ran. [`cases.py`](cases.py) replays 12 such cases, 4 backed ones, and 4 other changes after a pass, of which we miss 3, through onedroid's hooks.
 
 ```sh
 python3 demo/claude-code-104504/cases.py                     # the onedroid on your PATH
@@ -19,11 +19,11 @@ python3 demo/claude-code-104504/cases.py /path/to/onedroid
 **Missed among the 16:** the test runner in a shell variable (`V="pytest"`, then `$V | tail -1`), and a claim with no test
 run at all. Both are marked ⚪ "not checkable" and are not sent back.
 
-**Missed besides them:** a file changed after the pass by `mv`, `prettier --write`, `git checkout <file>` or `npm install`. The
-old pass stays 🟢. More limits are in [docs/PRODUCT.md](../../docs/PRODUCT.md), claim B0.
+**Missed besides them:** a file changed after the pass by `mv`, `prettier --write` or `npm install`. The
+old pass stays 🟢. So it did in v0.6.36 after `git checkout <file>`; v0.6.37 marks it 🟠 and sends it back. More limits are in [docs/PRODUCT.md](../../docs/PRODUCT.md), claim B0.
 
 **What this does not show.** The sessions are made up and the script writes the test outputs itself, so this says which
 patterns are caught, not how often they occur or how many real false claims would be found. The expected results in the
-script are those of v0.6.36: a later version that catches more prints `UNEXPECTED` beside the case and exits 1.
+script are those of v0.6.37: v0.6.36, or a later version that catches more, prints `UNEXPECTED` beside the case and exits 1.
 
 It needs Python 3 and no other package, starts no Claude Code, and works in a throwaway folder that it removes.
