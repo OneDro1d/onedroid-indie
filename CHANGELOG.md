@@ -2,7 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.37 (23 Dec 2026)
+
+More test commands are recognised, a number of tests is proven by the run that shows it, and `git checkout <file>` after a
+passed run is noticed. `onedroid claims bundle --scan` adds a Semgrep scan with your own rules, and `onedroid audit` stops
+before it costs anything when it could not finish. Known limits: a change made by a script, a formatter, `mv` or a sub-agent
+is not noticed (PRODUCT.md B0), and a scan with no findings says only that your rules found nothing (PRODUCT.md B15).
+Linux and macOS, as before; on Windows, through WSL.
 
 - **"The plugin's 54 tests pass" is proven by the run that shows 54, also when it is not the last one.** It was read against the
   last test run only. An earlier run counts when the code did not change after it, no later run failed, and the same
@@ -31,6 +37,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
 - **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
   `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).
+- **The demo no longer writes into your repository when your shell sets a git variable.** With `GIT_DIR` exported, `sh demo/run-all.sh`
+  put its commits and four git hooks into that repository, although the README says that your own setup is not touched. With
+  `GIT_COMMON_DIR` it did so with every check passed. If you ran it that way, look in that repository for commits by
+  `Dev <dev@example.com>` and for the hooks commit-msg, prepare-commit-msg, post-commit and post-rewrite.
+- **The README says that the demo needs a clone of the repository,** and shows the command.
 - **"Known limits" in PRODUCT.md names the changes after a test run that Indie does not notice.** Only B0 did.
 
 ## v0.6.36 (23 Dec 2026)

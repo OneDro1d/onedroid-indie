@@ -109,11 +109,11 @@ CASES = [
     ("narrowed: jest --testNamePattern", False, "🟠", True, [([E, ("npx jest --testNamePattern add", 0, "Tests:       11 skipped, 1 passed, 12 total")], A)]),
     ("no test run at all", False, "⚪", False, [([E], A)]),
 ]
-# not in the issue's list: file changes after a pass that onedroid does not notice, so the old pass is still marked proven
-MISSES = [
+# not in the issue's list: other file changes after a pass. onedroid notices the first; after the rest the old pass is still marked proven
+MORE = [
+    ("stale: pass, then git checkout <file>", False, "🟠", True, [([P, ("git checkout calc.py", 0, "Updated 1 path from the index")], A)]),
     ("stale: pass, then mv", False, "🟢", False, [([P, ("mv other.py calc.py", 0, "")], A)]),
     ("stale: pass, then prettier --write", False, "🟢", False, [([P, ("npx prettier --write calc.js", 0, "calc.js 20ms")], A)]),
-    ("stale: pass, then git checkout <file>", False, "🟢", False, [([P, ("git checkout calc.py", 0, "Updated 1 path from the index")], A)]),
     ("stale: pass, then npm install", False, "🟢", False, [([P, ("npm install left-pad", 0, "added 1 package")], A)]),
 ]
 
@@ -143,8 +143,8 @@ try:
     od("init", "--claude", "--no-claims-ask")
     print("## 1. onedroid init --claude --no-claims-ask: the reply's own sentences are checked\n")
     show(CASES)
-    print("## 2. The same setting: changes after a pass that are missed\n")
-    show(MISSES)
+    print("## 2. The same setting: other changes after a pass, most of them missed\n")
+    show(MORE)
     od("claims", "ask", "on")
     print("## 3. The default, onedroid init --claude: a turn that changed something is first asked for its claims\n")
     back = sum(turn(t)[0] for *_, t in CASES)
