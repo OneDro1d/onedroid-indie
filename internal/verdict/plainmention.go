@@ -74,7 +74,11 @@ func withoutPlainMentions(s string) string {
 // plainDoubt: the words before the tests take the statement back.
 func plainDoubt(before string) bool {
 	m := rePlainDoubt.FindStringSubmatchIndex(before)
-	return m != nil && (m[2] < 0 || adjectives(before[m[2]:m[3]]))
+	if m == nil || m[2] < 0 {
+		return m != nil
+	}
+	words := before[m[2]:m[3]]
+	return adjectives(words) && (!reAnd.MatchString(words) || reKindsAnd.MatchString(words))
 }
 
 // plainCondition: the words before the tests put them under a word of time or condition, in a sentence that has told
@@ -100,13 +104,19 @@ func plainCondition(before, after string) bool {
 	return at >= 0 && !rePastReport.MatchString(before[:at]) && !rePastDid.MatchString(before[:at]) && !reEachTime.MatchString(before[at:])
 }
 
+const testKind = `(?:unit|integration|e2e|end-to-end|smoke|regression|linux|ubuntu|macos|windows)`
+
 var (
 	// past forms that rePastReport does not know, right after the writer
-	rePastDid = regexp.MustCompile(`(?i)\b(?:i|we)\s+(?:re)?(?:ran|wrote|built|sent|made|kept|went|took|put|set|got|found|saw|held|began|drove|hit|cut|did)\b`)
+	rePastDid = regexp.MustCompile(`(?i)\b(?:i|we)\s+(?:re)?(?:ran|wrote|built|sent|made|kept|went|took|put|set|got|found|saw|held|began|drove|hit|cut|did|stuck|let)\b`)
 	// "it works, and every time the tests pass": a habit that is reported
 	reEachTime = regexp.MustCompile(`(?i)^(?:every|each)\b`)
 	// a word that ends a noun phrase before the tests begin: "when the cache clears all tests pass", "every time the tests pass"
-	reNotAdjective = regexp.MustCompile(`\b(?:all|the|it|is|are|time|[a-z]+[^s\W]s)\s|\s[a-z]+ed\s+$`)
+	reNotAdjective = regexp.MustCompile(`\b(?:all|the|it|is|are|time|[a-z]+[^s\W]s)\s|\s[a-z]+ed\s+$|\b(?i:but|or|so|yet|while|though|although|because)\s`)
+	// "and" can join two kinds of tests ("the unit and integration tests"). After a doubt any other "and" starts a new
+	// clause, as the joining words above do everywhere: "I can't confirm the timing and unit tests pass." reports.
+	reAnd      = regexp.MustCompile(`(?i)\band\s`)
+	reKindsAnd = regexp.MustCompile(`(?i)\b` + testKind + `\s+and\s+` + testKind + `\s`)
 )
 
 // adjectives: the words between the determiner and the tests ("its queued macOS ") only describe them.

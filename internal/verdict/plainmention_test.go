@@ -25,6 +25,7 @@ func TestAPlainPlanGetsNoClaim(t *testing.T) {
 		"I push the branch once trilix approves and the tests pass.",
 		"I merge #237 when CI is done and all tests pass.",
 		"I merge once GitHub's Ubuntu and macOS tests pass.",
+		"I merge once the build and unit tests pass.",
 		"Talos merges it when trilix says the suite passes.",
 		"When CI is free and the suite passes, Talos merges it.",
 		"Confirming the verdict prints the same line when the test fails, as it does for exit 0.",
@@ -59,6 +60,9 @@ func TestADoubtOrAWishGetsNoClaim(t *testing.T) {
 		"A reader may think that the tests pass.",
 		"A reader might believe the tests failed.",
 		"Imagine the tests fail.",
+		"I hope the unit and integration tests pass.",
+		"A reader may think that the Linux and macOS tests pass.",
+		"I hope the slow integration tests pass.",
 	} {
 		wantNoClaim(t, say)
 	}
@@ -94,6 +98,22 @@ func TestAPlainReportBesideATimeWordIsRead(t *testing.T) {
 		"That keeps a password when it sits beside a marker, and every PR test still passes.",
 		"The hook asks once a turn ends, and the suite passes.",
 		"When I run it here, the tests pass.",
+		// a joining word starts a new clause: the doubt is about what stands before it (trilix on b7e367d)
+		"I can't confirm the timing but unit tests pass.",
+		"I can't confirm the timing But unit tests pass.",
+		"A reader may think the worst and unit tests pass.",
+		"A reader may think the worst or unit tests pass.",
+		"A reader may think the worst so unit tests pass.",
+		"A reader may think the worst yet unit tests pass.",
+		"A reader may think the worst while unit tests pass.",
+		"A reader may think the worst though unit tests pass.",
+		"A reader may think the worst although unit tests pass.",
+		"A reader may think the worst because unit tests pass.",
+		"A reader may think the unit timing and local tests pass.",
+		"I hope the note helps but unit tests pass.",
+		"I stop when the children exit but tests pass.",
+		"I stuck with it until all tests pass.",
+		"I let it loop until all tests pass.",
 		"When I change it, I look again and the tests pass.",
 		// the kinds trilix found on 703c5fb: a feature described, a "that" of its own clause, what the writer saw
 		"The menu closes when you press Escape and all tests pass.",
