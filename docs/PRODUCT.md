@@ -2051,7 +2051,9 @@ witnessed (release: gh release create v0.7.0): 2 supported, 1 not supported, 0 c
 4. The ask tells the agent to put the claims and the witness record into what it made: the pull request's body or a
    comment, the release notes, or the document's footer. `onedroid claims footer [--session ID] [--turn N]` prints that
    part in Markdown, from the turn end's saved audit (`--turn N` is the Nth turn end that had claims; the last by
-   default). It holds no path of your machine and no key:
+   default). It adds no path of your machine and no key. But it prints your
+   claims' own words and, since v0.6.35, the quote of a quote check, cut to 120 characters. Registered keys and known
+   credentials are taken out; a path, a host name or an address in them is not. Read it before you publish it:
 
 ```
 ## Claims and witness record
@@ -2093,7 +2095,7 @@ every install that runs `onedroid init --claude`; see B3.
 
 Source: `witnessActive` (`internal/cli/witnessturn.go:96`), `witnessTurnLines` (`internal/cli/remotesession.go:139`),
 `witnessedLine` (`internal/cli/witnessturn.go:116`), `releasesConsentText` (`internal/cli/witnessturn.go:24`),
-`footerText` (`internal/cli/witnessfooter.go:109`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
+`footerText` (`internal/cli/witnessfooter.go:110`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
 Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, earlier prompts) and
 `internal/cli/witnessturn_test.go`: `TestWitnessedLineAtAReleaseTurnInReleasesMode`,
 `TestWitnessedLineCountsOneCreditSingular`, `TestNotWitnessedWithoutKeyOrConsent`,
@@ -3384,6 +3386,8 @@ Each is stated by the product or its docs, not found by this page.
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
+- **Indie does not yet notice code edited after the test run.** "All tests pass" is judged by the last test run in the
+  record, also when a file changed after it (B0).
 - **The split of a claim into parts reads words, not meaning,** and the cost line printed before a check counts claims
   up to `--max`, not their parts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke

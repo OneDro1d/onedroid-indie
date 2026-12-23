@@ -79,7 +79,8 @@ One JSON object per line. Never break an object over several lines (a broken obj
   quote"), not the text of your row, and the person reads "the cited output contains …; the claim itself was not
   judged": choose a quote that shows the claim, not a bare number. `quote` needs a `command` or `test` pointer, cannot be on the same row as
   `expect`, and any other value is a row problem. A quote never replaces the hash: a wrong hash is still 🟠.
-  Never put a secret in a quote.
+  Never put a secret in a quote. `onedroid claims footer` prints the quote, and that text often goes into a public
+  pull request: do not quote a path, a host name or an address you would not publish.
 - Never write a placeholder hash ("not-computed", "TBD"): a row that is not valid is unproven.
 - Do not write record pointers (`{"record":…}`): you cannot know the sequence of a row of the session
   record, and a guessed pointer is worse than none. Point to the file or the command instead.
