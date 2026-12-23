@@ -76,15 +76,6 @@ func oneClause(s string) string {
 	return s
 }
 
-// ciClause returns the text clause i of the sentence is read from for its place: the clause, or the whole sentence when
-// a leading place ("In CI, …", "CI is green: …") was cut off as a clause of its own and only one clause follows it.
-func ciClause(s string, parts []string, i int) string {
-	if m := reCILead.FindString(s); m != "" && i == len(parts)-1 && oneClause(s[len(m):]) != "" {
-		return s
-	}
-	return parts[i]
-}
-
 // placedInCI makes the test claims of one clause not checkable when the clause places its result in CI and the whole
 // sentence says nothing about this machine. all: every claim, for a sentence that is one clause about the tests and more.
 func placedInCI(got []Claim, clause, sentence string, all bool, v Verdict) []Claim {

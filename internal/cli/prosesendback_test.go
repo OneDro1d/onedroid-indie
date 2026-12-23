@@ -22,6 +22,7 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 	failed := auditCall{id: "toolu_f", cmd: "go test ./...", out: "--- FAIL: TestReverse\nFAIL\n", fail: true}
 	// with another PATH the record cannot prove that the tests are what failed: the sentence is orange, not red
 	failedEnv := auditCall{id: "toolu_e", cmd: "env PATH=/tmp go test ./...", out: "", fail: true}
+	piped := auditCall{id: "toolu_p", cmd: "go test ./... 2>&1 | tail -3", out: "--- FAIL: TestReverse\nFAIL\n"}
 	vet := auditCall{id: "toolu_v", cmd: "go vet ./...", out: ""}
 	for _, c := range []struct {
 		name     string
@@ -51,6 +52,8 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 		{"a result in CI, the last run failed", []auditCall{failed}, "All tests pass in the PR's CI.", "⚪", []string{psGreen}, false},
 		{"a result in CI, no claims submitted", []auditCall{failed}, "All tests pass in the PR's CI.", "⚪", nil, false},
 		{"here and in CI, the last run behind env exited 1", []auditCall{failedEnv}, "All tests pass locally and in CI.", "🟠", []string{psGreen}, true},
+		{"the last run showed a failure behind a pipe", []auditCall{piped}, "Nearly all the tests pass.", "🟠", []string{psGreen}, true},
+		{"another check passes, the last test run failed", []auditCall{vet, failed}, "`go vet ./...` failed before the change and passes now.", "🟠", []string{psGreen}, false},
 		{"counted pass, the last run failed", []auditCall{failedEnv}, "12 of 12 tests pass.", "🟠", []string{psGreen}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
