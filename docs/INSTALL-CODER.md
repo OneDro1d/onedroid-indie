@@ -414,7 +414,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/sessions/<id>.ended` | an empty marker, present once the session ended or was flagged as ended without a SessionEnd |
 | `~/.valor/sessions/<id>.sigs` | one signed line per append, over the bytes it added to both files: `onedroid sessions verify <id>` ([SIGNING.md](SIGNING.md); integrity only) |
 | `~/.valor/claims/<id>.jsonl` | the claims blocks the agent wrote at its turn ends, kept whole (**text**), one line per turn end |
-| `~/.valor/claims-ask/<id>` | an empty file: that session turned the claims ask on for itself (`claims ask on --session`) |
+| `~/.valor/claims-ask/<id>` | that session's own claims ask: an empty file for on (`claims ask on --session`), `off` for off (`claims ask off --session`) |
 | `~/.valor/claims-remote/` | only after `onedroid claims remote key` or `show|fix`: `key` (your claim witness key, one line, mode 0600, never printed), `records/<id>.json` (the signed records the witness returned) and `cache/` (its answers by claim and evidence) |
 | `~/.valor/audits/<id>.jsonl` | each turn end's claim audit: each claim's **text**, its mark and the reason; `<id>.rounds.json` counts the send-backs of the current prompt's turn |
 | `~/.valor/ui.json`, `ui.log`, `ui.lock`, `ui.start.lock` | the background dashboard's address and process, what it printed, and the locks that keep two starts from racing; no text of yours |

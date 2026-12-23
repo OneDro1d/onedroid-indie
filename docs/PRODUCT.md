@@ -993,7 +993,21 @@ and `internal/cli/initclaims_test.go`.
 every session. ...`. `init --claude --no-claims-ask` or `onedroid claims ask off` turns it off. A choice made before is
 kept: a home where `--no-claims-ask` or `claims ask off` was given stays off on a later plain init (`Claims ask: kept as
 you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:45`).
-Tests: `TestInitClaudeTurnsTheClaimsAskOnByDefault` and `TestInitNoClaimsAskAndClaimsAskOffStayOff`
+
+**Off means off, with one exception you agreed to.** With the ask turned off no turn is asked, also one that made a
+release, a pull request, a deploy or a document (B12), unless the claim witness will check that turn: a key is stored, you
+consented, and the setting (the session's own, else the home's) covers that kind. Such a turn is asked, the ask says why,
+and `claims ask off` prints `Still asked: ...`; both name the command that stops it: `onedroid claims remote off`, or
+`off --session` when the witness was turned on for that session. In v0.6.33 every such turn was asked,
+whatever the setting.
+
+**One session.** `onedroid claims ask off --session` turns the ask off for that session, also when it is on for every
+session, and `on --session` turns it on for that one when it is off; the session's own choice wins, at its turn ends and
+in what it is told at its start. In v0.6.33 and before, `off --session` only took back an earlier `on --session`.
+Source: `askNeeded` and `AskInForce` (`internal/recorder/askneeded.go`), `witnessWillCheck` (`internal/cli/askoff.go`).
+Tests: `internal/cli/askoffwins_test.go`, `internal/cli/asksessionoff_test.go`, `internal/recorder/askneeded_test.go`.
+
+Tests of the default: `TestInitClaudeTurnsTheClaimsAskOnByDefault` and `TestInitNoClaimsAskAndClaimsAskOffStayOff`
 (`internal/cli/initclaimsdefault_test.go`).
 
 What "changed something" means (`internal/recorder/worktools.go`, `onedroid claims tools`):
@@ -1979,7 +1993,8 @@ is kept only as a hash (`internal/recorder/hook.go`), so the decision is noted w
 is.
 
 **What happens at that turn's end.**
-1. The turn is asked for claims, as if the claims ask were on, so there is something to witness (`witnessedTurnAtStop`,
+1. The turn is asked for claims, also in a home that never chose the ask, so there is something to witness; a person who
+   turned the ask off is asked only if the witness will check the turn (B3) (`witnessedTurnAtStop`,
    `internal/recorder/witnessturn.go:62`, used by `claimsAtStop`). A claims block it already submitted or wrote is used
    as it is. A call Claude Code refused before it ran (a deny rule, a "No" in the permission dialog, another hook's block;
    Indie reads these from the transcript at the turn's end) does not make the turn count, and neither does a call of an

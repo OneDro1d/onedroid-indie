@@ -10,7 +10,7 @@ records every Claude Code session on your machine in a signed, append-only recor
 AI token cost of each ticket into your commit messages (opt-in per repository); and it turns an
 agent's claims and test runs into evidence a person can check. It checks the claims the agent hands
 over at the turn end; `onedroid init --claude` has it asked for them at every turn that changed
-something (`onedroid claims ask off` stops that, see the quick start). Everything runs locally: nothing leaves your machine unless you
+something (`onedroid claims ask off` stops that, `off --session` for one session, see the quick start). Everything runs locally: nothing leaves your machine unless you
 run a command that sends it, or turn on the optional claim witness check, which sends each claim
 with the files and command outputs it cites to the witness.
 
@@ -114,7 +114,9 @@ A session without one leaves `onedroid claims` and `onedroid witness` nothing to
 witness` then exits 1 with "holds no kept claims block" and says how to turn claims on. To have the agent end a
 turn that changed something with a claims block, run `onedroid claims ask on` (every session; or
 `onedroid init --claude --claims-ask`, which also undoes an earlier off), or `onedroid claims ask on --session` inside one Claude
-Code session. `onedroid claims ask off` turns it off again. A block the agent writes on its own is
+Code session. `onedroid claims ask off` turns it off again (`off --session`: for this session only). One thing still
+asks: if you turned on the claim witness, a turn it will check is asked for claims, until `onedroid claims remote off`
+(`off --session` if you turned the witness on for one session). A block the agent writes on its own is
 kept either way. A turn "changed something" when it edited a file, ran a Bash command that can change
 a file (`ls`, `cat`, `grep`, `git log` and `git status` do not count), or called an MCP tool whose name
 says it writes (`engram_update` counts; `slack_send_message` and `engram_search` do not).

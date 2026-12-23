@@ -185,7 +185,7 @@ func claimsAtStop(s Store, g *guard, h payload, now time.Time) (ClaimsLine, stri
 		tally := fmt.Sprintf(" | claims: %d (%d valid) %s, block %s", b.Rows, b.Valid, where, b.SHA256[:12])
 		return l, tally, nil
 	}
-	if c := LoadConfig(s); !h.StopHookActive && (((c.ClaimsAsk || SessionAsk(s, h.SessionID)) && turnDidWork(s, c, h.SessionID)) || witnessedTurnAtStop(s, g, h, now)) {
+	if !h.StopHookActive && askNeeded(s, g, h, now) { // askneeded.go
 		if a, err := json.Marshal(map[string]string{"decision": "block", "reason": askReason(s, g, h, now)}); err == nil {
 			l.Asked = true
 			return l, " | claims: none, asked for a block", a

@@ -392,7 +392,7 @@ func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 		if len(args) > 1 {
 			store := recorder.Store{Dir: recorder.Home()}
 			in, payload := stdin, []byte(nil)
-			if args[1] == "Stop" && stdin != nil {
+			if (args[1] == "Stop" || args[1] == "SessionStart") && stdin != nil {
 				// kept for the turn audit, which reads the payload after the recorder has written the turn end
 				payload, _ = io.ReadAll(io.LimitReader(stdin, 64<<20+1))
 				in = bytes.NewReader(payload)
@@ -402,7 +402,7 @@ func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 			if args[1] == "Stop" && lost == nil {
 				answer = stopAudit(store, payload, answer, started, time.Now())
 			}
-			if args[1] == "SessionStart" && len(answer) == 0 && recorder.LoadConfig(store).ClaimsAsk {
+			if args[1] == "SessionStart" && len(answer) == 0 && askAtSessionStart(store, payload) {
 				// told at each session start (a resume, /clear or compaction is a new context), so it hands over its claims unasked
 				answer, _ = json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{
 					"hookEventName": "SessionStart", "additionalContext": claims.SessionText}})

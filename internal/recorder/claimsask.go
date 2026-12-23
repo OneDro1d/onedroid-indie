@@ -2,10 +2,10 @@
 
 package recorder
 
-// claimsask.go — the claims ask for one session. The machine-wide ask (Config.ClaimsAsk) is off
-// by default; a session turns the ask on for itself with `onedroid claims ask on --session`, as a mission
-// skill can at its start. The choice is an empty file named after the session id under <home>/claims-ask/, so it
-// survives a re-init (init never touches the folder) and touches no other session.
+// claimsask.go — the claims ask for one session, over the machine-wide one (Config.ClaimsAsk): `onedroid claims ask
+// on --session`, as a mission skill can at its start, or `off --session`. The choice is a file named after the session id
+// under <home>/claims-ask/ (empty for on, as it always was; "off" for off), so it survives a re-init (init never touches
+// the folder) and touches no other session.
 
 import (
 	"errors"
@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // reSessionID is what a Claude Code session id looks like (a UUID today): letters, digits and dashes, nothing that
@@ -52,10 +53,7 @@ func SetSessionAsk(s Store, id string, on bool) error {
 	if !ValidSessionID(id) {
 		return ErrBadSessionID
 	}
-	d, err := askDir(s, on)
-	if !on && errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
+	d, err := askDir(s, true)
 	if err != nil {
 		return err
 	}
@@ -64,52 +62,72 @@ func SetSessionAsk(s Store, id string, on bool) error {
 	switch {
 	case err == nil && !fi.Mode().IsRegular():
 		return fmt.Errorf("%s is not a regular file: refused", p)
-	case err == nil && on:
-		return nil // already on
-	case err == nil:
-		return os.Remove(p)
-	case !errors.Is(err, os.ErrNotExist):
+	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return err
-	case !on:
-		return nil // already off
 	}
-	return writeAtomic(p, nil)
+	if on {
+		return writeAtomic(p, nil)
+	}
+	return writeAtomic(p, []byte(askOffWord+"\n"))
 }
 
-// SessionAskState reports whether the session turned the ask on for itself: its regular file in a real claims-ask
-// folder. An error is a folder or file that could not be read, or an entry with the session's name that is
+// askOffWord is what the file of a session that turned the ask off holds.
+const askOffWord = "off"
+
+// SessionAskState is the session's own choice: on, or off, and whether it made one (its regular file in a real claims-ask
+// folder). An error is a folder or file that could not be read, or an entry with the session's name that is
 // not a regular file: the caller says so.
-func SessionAskState(s Store, id string) (bool, error) {
+func SessionAskState(s Store, id string) (on, chosen bool, err error) {
 	if !ValidSessionID(id) {
-		return false, nil
+		return false, false, nil
 	}
 	d, err := askDir(s, false)
 	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	p := filepath.Join(d, id)
 	fi, err := os.Lstat(p)
 	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if !fi.Mode().IsRegular() {
 		// Said like an unreadable folder, never a plain off.
-		return false, fmt.Errorf("%s is not a regular file, so it does not count", p)
+		return false, false, fmt.Errorf("%s is not a regular file, so it does not count", p)
 	}
-	return true, nil
+	if fi.Size() == 0 {
+		return true, true, nil
+	}
+	if fi.Size() > 16 {
+		return false, false, fmt.Errorf("%s holds neither nothing (on) nor %q, so it does not count", p, askOffWord)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return false, false, err
+	}
+	if strings.TrimSpace(string(b)) != askOffWord {
+		return false, false, fmt.Errorf("%s holds neither nothing (on) nor %q, so it does not count", p, askOffWord)
+	}
+	return false, true, nil
 }
 
-// SessionAsk is SessionAskState for the Stop hook: an error counts as off and is written to errors.log, never silent.
-func SessionAsk(s Store, id string) bool {
-	on, err := SessionAskState(s, id)
+// sessionAsk is SessionAskState for the hooks: an error is no choice (the home's setting holds) and is written to
+// errors.log, never silent.
+func sessionAsk(s Store, id string) (on, chosen bool) {
+	on, chosen, err := SessionAskState(s, id)
 	if err != nil {
 		s.logError("claims ask for session "+id, err)
 	}
+	return on, chosen
+}
+
+// SessionAsk says whether the session turned the ask on for itself.
+func SessionAsk(s Store, id string) bool {
+	on, _ := sessionAsk(s, id)
 	return on
 }

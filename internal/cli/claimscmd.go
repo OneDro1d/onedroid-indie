@@ -249,6 +249,7 @@ func claimsAsk(s recorder.Store, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "Claims ask: on for session %s. A turn of it that changed something (a file edit, a Bash command that can change a file, an MCP tool that writes: see onedroid claims tools) and ended without a claims block is sent back once to add one. Other sessions are not asked. Turn it off: onedroid claims ask off --session.\n", session)
 		} else {
 			fmt.Fprintf(stdout, "Claims ask: off for session %s.\n", session)
+			askOffWitnessLine(s, session, stdout)
 		}
 		return 0
 	case value != "":
@@ -263,14 +264,17 @@ func claimsAsk(s recorder.Store, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "Claims ask: on, for every session. A turn that changed something (a file edit, a Bash command that can change a file, an MCP tool that writes: see onedroid claims tools) and ended without a claims block is sent back once to add one.")
 	} else {
 		fmt.Fprintln(stdout, "Claims ask: off. A block the agent writes is still kept; none is asked for. One session: onedroid claims ask on --session. Every session: onedroid claims ask on.")
+		askOffWitnessLine(s, "", stdout)
 	}
 	if id := os.Getenv(sessionEnv); id != "" {
-		on, err := recorder.SessionAskState(s, id)
+		on, chosen, err := recorder.SessionAskState(s, id)
 		switch {
 		case err != nil:
-			fmt.Fprintf(stdout, "Claims ask for this session (%s): cannot be read, so the Stop hook treats it as off (%v).\n", id, err)
+			fmt.Fprintf(stdout, "Claims ask for this session (%s): cannot be read, so the setting above holds (%v).\n", id, err)
 		case on:
 			fmt.Fprintf(stdout, "Claims ask: on for this session (%s).\n", id)
+		case chosen:
+			fmt.Fprintf(stdout, "Claims ask: off for this session (%s).\n", id)
 		}
 	}
 	return 0

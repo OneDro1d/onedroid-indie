@@ -4,7 +4,7 @@ package recorder
 
 // witnessturn.go — B12, the turn that made a release, a pull request, a deploy or a document. The PreToolUse hook noted
 // each such call (witnessnote.go). At the turn's end the Stop hook counts the notes of THIS turn (since the last prompt),
-// leaving out any call that was refused before it ran, and a turn with one is asked for claims as if the ask were on.
+// leaving out any call that was refused before it ran, and a turn with one is asked for claims (askneeded.go says when).
 
 import (
 	"time"
@@ -60,21 +60,29 @@ func witnessTurnNotes(s Store, session string, es []record.Entry, refused map[st
 // witnessedTurnAtStop says whether the turn that is ending made one of the kinds with a call that was not refused. The
 // transcript's refusals are read as the Stop entry will record them (they are not in the record yet).
 func witnessedTurnAtStop(s Store, g *guard, h payload, now time.Time) bool {
+	return len(notesAtStop(s, g, h, now)) > 0
+}
+
+// notesAtStop are the notes witnessedTurnAtStop counts.
+func notesAtStop(s Store, g *guard, h payload, now time.Time) []Note {
 	es, _ := sessionEntries(s, h.SessionID)
 	refused := map[string]bool{}
 	if len(TurnKinds(s, h.SessionID, turnStart(es))) == 0 {
-		return false
+		return nil
 	}
 	for _, e := range transcriptRefusals(s, g, "Stop", h, now) {
 		refused[e.ToolUseID] = true
 	}
-	return len(witnessTurnNotes(s, h.SessionID, es, refused)) > 0
+	return witnessTurnNotes(s, h.SessionID, es, refused)
 }
 
 // askReason is the Stop answer's reason for the ask: the usual text, with where to put the witness record when the turn
-// is one that made a release, a pull request, a deploy or a document.
+// is one that made a release, a pull request, a deploy or a document, and why it is asked when the ask is off.
 func askReason(s Store, g *guard, h payload, now time.Time) string {
 	if witnessedTurnAtStop(s, g, h, now) {
+		if on, chosen := AskInForce(s, LoadConfig(s), h.SessionID); chosen && !on {
+			return WitnessAskText + askOffNote(s, h.SessionID)
+		}
 		return WitnessAskText
 	}
 	return claims.AskText
