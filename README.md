@@ -61,18 +61,17 @@ the right archive, check it, put `onedroid` on your `PATH`, Go and Homebrew prer
 [docs/PRODUCT.md](docs/PRODUCT.md#a00-indie-installs-on-linux-and-macos-with-go-install-homebrew-or-a-checked-release-archive-on-windows-it-runs-in-wsl),
 and a workflow runs them on every release. Then `onedroid version`.
 
-## See it work first: three scenarios
-
-The scenarios are scripts in this repository, so they need a clone, also when `onedroid` is already installed:
+## See it work first: `onedroid demo`
 
 ```sh
-git clone --depth 1 https://github.com/OneDro1d/onedroid-indie
-sh onedroid-indie/demo/run-all.sh
+onedroid demo
 ```
 
-They run in throwaway folders: an agent that says the tests pass
-when they failed, a credential in a prompt and a tool call, and the token cost of two commits. Each
-check prints PASS or FAIL. No Claude Code login is needed and your own setup is not touched; see
+It replays three scenarios in a new folder of their own: an agent that says the tests pass
+when they failed, a credential in a prompt and a tool call, and the token cost of two commits. You see the
+caught sentence with Indie's answer, then PASS or FAIL for each scenario. No Claude Code login is needed, no tokens are
+spent and your own setup is not touched. It needs `sh` and `git`. The folder is kept, and the last line printed removes it.
+In a release without this command, run `sh demo/run-all.sh` from a clone of this repository. See
 [demo/README.md](demo/README.md), which also shows how to try the same with a real session. To show
 it to others in a real Claude Code session, scene by scene with the exact prompts:
 [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).

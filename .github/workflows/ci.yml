@@ -45,6 +45,9 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/onedroid" ./cmd/onedroid
           ONEDROID="$RUNNER_TEMP/onedroid" sh demo/run-all.sh
+          mkdir "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP/empty"
+          "$RUNNER_TEMP/onedroid" demo
 
       # Reachable vulnerabilities in the standard library and dependencies fail the build.
       - name: govulncheck
