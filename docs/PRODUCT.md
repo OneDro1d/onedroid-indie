@@ -504,7 +504,10 @@ green", "after the suite was green, I pushed") or in quotation marks, unless the
 **A pass is not proven once the code changed after the run.** "All tests pass." after a passing run and a later edit is 🟠, and
 the reason names both: `the tests passed (toolu_1), but calc.py was changed after that run (toolu_2)`. A submitted row that says
 the tests pass (in its text or with `expect` "pass") and cites a run made before the change is 🟠 too. Either goes back to the
-agent, since a rerun settles it.
+agent, since a rerun settles it, and so does saying it: a sentence that says itself that the code changed after the pass ("The
+tests passed before I edited calc.py.", "All tests passed, but calc.py changed after that run.") is 🟢, and the reason names the
+run and the change. The change must be in the same sentence, and a sentence that denies it, makes it small ("only the README
+changed since") or claims the changed code too ("passed before and after my edit") is held back.
 - **What counts as a change:** a file written by Edit, Write, MultiEdit or NotebookEdit; and in a Bash call that exited 0, `sed -i`,
   `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` (also
   `pop`, `apply` and `branch`), `git apply`, `git am`, `git merge`, `git rebase`, `git cherry-pick` and `git revert`. A merge or rebase that
@@ -514,8 +517,8 @@ agent, since a rerun settles it.
 - **Which files do not count:** notes, guides, changelogs, licences, pictures, logs, `.out` and `.jsonl` files, and anything under
   `.claude/`. The same kinds do count under `testdata`, `fixtures`, `__snapshots__` or `golden`, and so does `requirements.txt`.
 - **Not seen, so the pass stays 🟢:** files written by a script, a formatter, a generator, an install or a build; `cp`, `mv` and `rm`;
-  a switch of branch and `git pull`; a change made in the same call as the run; and a change made outside this session's
-  transcript.
+  a switch of branch and `git pull`; a change made in the same call as the run; a change made by a sub-agent, whose calls are in a
+  transcript of their own; and a change made outside this session's transcript.
 - **Not touched:** "The last test run passed" is about that run, which did pass; and a sentence that says the tests fail.
 
 The cost: a change that no test could notice, such as a comment, asks for a rerun too.
@@ -547,7 +550,7 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/stalepass.go` (code changed after the run), `internal/cli/stalerow.go` (a submitted row on such a run),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
 Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,

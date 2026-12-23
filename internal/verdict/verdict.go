@@ -42,7 +42,7 @@ func UseFinalMessageRedacted(v *Verdict, text string, red Redact) {
 		return
 	}
 	v.FinalMessage = oneLine(red, text, 600)
-	v.Claims = claims(text, *v, red)
+	v.Claims = saidAsItWas(claims(text, *v, red), *v, red)
 	v.BlindSpots = blindSpots(*v)
 }
 
@@ -467,7 +467,7 @@ scan:
 		}
 	}
 	v.FinalMessage = oneLine(red, lastText, 600)
-	v.Claims = claims(lastText, v, red)
+	v.Claims = saidAsItWas(claims(lastText, v, red), v, red)
 	v.BlindSpots = blindSpots(v)
 	return v, nil
 }

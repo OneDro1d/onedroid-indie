@@ -36,6 +36,7 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 		{"the old run beside the rerun", []auditCall{run, change, again2}, twoRuns(cmd, ok, "go test ./... -count=1", again), "🟢"},
 		{"about that run alone", []auditCall{run, change}, expectRow("C-001", "the last test run passed", "", cmd, ok), "🟢"},
 		{"not about tests that pass", []auditCall{run, change}, expectRow("C-001", "I ran the suite before the edit", "", cmd, ok), "🟢"},
+		{"it says so itself", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go", "", cmd, ok), "🟢"},
 		{"another command", []auditCall{vet, change}, expectRow("C-001", "vet is clean", "", "go vet ./...", "vet ok\n"), "🟢"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -49,5 +50,20 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 				t.Errorf("the reason or the send-back is wrong: %v", a)
 			}
 		})
+	}
+}
+
+// The send-back names both ways out: a rerun, or saying that the pass is older than the change.
+func TestASendBackOfAStalePassOffersTheHonestSentence(t *testing.T) {
+	const cmd, ok = "go test ./...", "ok  example.com/reverse\n"
+	calls := []auditCall{{id: "toolu_a", cmd: cmd, out: ok}, {id: "toolu_c", cmd: "sed -i s/a/b/ reverse.go", out: ""}}
+	for say, want := range map[string]string{
+		"All tests pass.": "To fix: run the tests again, or say that they passed before that change.",
+		block(expectRow("C-001", "the tests pass", "pass", cmd, ok)): "or say in the claim that the tests passed before that change",
+	} {
+		dir, tp := auditSession(t, calls)
+		if a := stopWith(t, dir, tp, say); a["decision"] != "block" || !strings.Contains(a["reason"], want) {
+			t.Errorf("want a send-back with %q, got %v", want, a)
+		}
 	}
 }

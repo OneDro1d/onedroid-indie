@@ -102,7 +102,18 @@ func staleIfChanged(c Claim, run Command) Claim {
 	if c.Status != Supported || c.Kind != "tests_pass" || run.TestStale == "" || reLastRunSays.MatchString(c.Text) {
 		return c
 	}
-	return unprovenClaim(c, fmt.Sprintf("the tests passed (%s), but %s", run.ToolUseID, run.TestStale))
+	if saysChangedAfter(c.Text) {
+		c.Evidence = []string{fmt.Sprintf(saidReason, run.ToolUseID, run.TestStale)}
+		return c
+	}
+	return unprovenClaim(c, fmt.Sprintf(staleReason, run.ToolUseID, run.TestStale))
+}
+
+const staleReason = "the tests passed (%s), but %s"
+
+// HeldBackAsStale: the claim is unproven because the code changed after the run it rests on.
+func (c Claim) HeldBackAsStale() bool {
+	return c.Unproven && len(c.Evidence) > 0 && strings.HasPrefix(c.Evidence[0], "the tests passed (") && strings.Contains(c.Evidence[0], " after that run (")
 }
 
 // LastTestStale says whether the code changed after the last test run in the record, as far as markStale sees.
@@ -113,7 +124,7 @@ func (v Verdict) LastTestStale() bool {
 // StaleRun says how the code changed after the test run a claim cites by its call's id, when the claim says that the tests
 // pass (expectPass: it says so in its expect field); "" when it did not, or when the claim says something else.
 func (v Verdict) StaleRun(id, text string, expectPass bool) string {
-	if reLastRunSays.MatchString(text) || !expectPass && !(Claim{Text: text}).SaysTestsPass() {
+	if reLastRunSays.MatchString(text) || saysChangedAfter(text) || !expectPass && !(Claim{Text: text}).SaysTestsPass() {
 		return ""
 	}
 	for _, t := range v.Tests {

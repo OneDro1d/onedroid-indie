@@ -10,10 +10,14 @@ package cli
 import "github.com/OneDro1d/onedroid-indie/internal/verdict"
 
 // sentenceLine is the audit line of a reply sentence, noting whether it says tests pass while the last test run in the
-// record did not, or while the code changed after it: that sentence, when red or orange, always goes back.
+// record did not, or while the code changed after it: that sentence, when red or orange, always goes back,
+// unless it says of the change itself.
 func sentenceLine(v *verdict.Verdict, c verdict.Claim) auditLine {
 	l := replyLine(c)
-	l.passAfterFail = c.SaysTestsPass() && (v.LastTestFailed() || v.LastTestStale())
+	if c.HeldBackAsStale() {
+		l.Prove = "run the tests again, or say that they passed before that change"
+	}
+	l.passAfterFail = c.SaysTestsPass() && (v.LastTestFailed() || v.LastTestStale() && !c.SaysChangedAfter())
 	return l
 }
 
