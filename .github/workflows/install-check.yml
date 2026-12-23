@@ -40,12 +40,22 @@ on:
       - .github/scripts/doc-blocks.sh
       - docs/PRODUCT.md
       - README.md
+  # A push to a branch with a pull request has the pull_request run; a push run beside it did the same work twice. The
+  # paths do not apply to a tag: every release tag starts a run.
   push:
+    branches: [main]
+    tags: ['v*']
     paths:
       - .github/workflows/install-check.yml
       - .github/scripts/doc-blocks.sh
       - docs/PRODUCT.md
       - README.md
+
+# A newer push to a pull request cancels its older run (macOS runners are few). Every other run has a group of its own,
+# so a run for main, for a tag or by dispatch is never cancelled and never waits.
+concurrency:
+  group: install-check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -151,6 +161,7 @@ jobs:
 
   # Every leg fails the run, the Homebrew one included. A run on a push or a pull request installs the published
   # release, so its Homebrew leg tests the cask of that release (v0.6.1's cask did not load on macOS; fixed from v0.6.2).
+  # The archive commands have no leg here: the macOS upgrade leg below runs the same blocks and checks both versions.
   macos:
     needs: expected
     runs-on: macos-latest
@@ -158,8 +169,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - method: archive
-            blocks: macos-gh macos-archive
           - method: go-install
             blocks: macos-go go-install go-path
           - method: homebrew
@@ -235,7 +244,7 @@ jobs:
   # The documented archive commands also upgrade: a user runs them for the previous release, then again with no tag,
   # and must get the expected one. v0.6.26's tag-push run found that this failed (the old archive stayed beside the new
   # one, and `gh attestation verify onedroid_*…` got two files), fixed in docs/PRODUCT.md by #180. Linux in a fresh
-  # container, macOS on the runner: the same blocks as the archive legs, run twice.
+  # container, macOS on the runner: the archive blocks, run twice. On macOS this is the archive commands' only leg.
   upgrade:
     needs: expected
     strategy:
