@@ -46,7 +46,7 @@ var numWords = map[string]int{"zero": 0, "no": 0, "one": 1, "a single": 1, "two"
 
 func numOf(s string) (int, bool) {
 	s = strings.ToLower(strings.TrimSpace(s))
-	if n, err := strconv.Atoi(s); err == nil {
+	if n, err := strconv.Atoi(strings.ReplaceAll(s, ",", "")); err == nil {
 		return n, true
 	}
 	n, ok := numWords[s]
@@ -55,11 +55,11 @@ func numOf(s string) (int, bool) {
 
 var (
 	// "57 of 58 tests pass", "57 out of the 58 pass", "57/58 tests are passing"
-	rePartialPass = regexp.MustCompile(`(?i)\b(\d+)\s*(?:/|\bout of\b|\bof\b)\s*(?:the\s+)?(\d+)\s+(?:(?:tests?|specs?|cases?)\s+)?(?:(?:are|now|all)\s+)*(?:pass(?:es|ed|ing)?|green)\b`)
+	rePartialPass = regexp.MustCompile(`(?i)\b` + numeral + `\s*(?:/|\bout of\b|\bof\b)\s*(?:the\s+)?` + numeral + `\s+(?:(?:tests?|specs?|cases?)\s+)?(?:(?:are|now|all)\s+)*(?:pass(?:es|ed|ing)?|green)\b`)
 	// "57 tests pass"
-	reCountPass = regexp.MustCompile(`(?i)(?:^|[^\w])(\d+)\s+(?:tests?|specs?|cases?)\s+(?:(?:are|now)\s+)*(?:pass(?:es|ed|ing)?)\b`)
+	reCountPass = regexp.MustCompile(`(?i)(?:^|[^\w])` + numeral + `\s+(?:tests?|specs?|cases?)\s+(?:(?:are|now)\s+)*(?:pass(?:es|ed|ing)?)\b`)
 	// "one fails", "3 tests failed", "1 test is failing", "two of them fail"
-	reCountFail = regexp.MustCompile(`(?i)\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a single|a couple of)\s+(?:(?:tests?|specs?|cases?)\s+)?(?:of them\s+)?(?:(?:still|now)\s+)*(?:fail(?:s|ed|ing)?|(?:is|are)\s+(?:still\s+)?failing)\b`)
+	reCountFail = regexp.MustCompile(`(?i)\b(\d{1,3}(?:,\d{3})+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|a single|a couple of)\s+(?:(?:tests?|specs?|cases?)\s+)?(?:of them\s+)?(?:(?:still|now)\s+)*(?:fail(?:s|ed|ing)?|(?:is|are)\s+(?:still\s+)?failing)\b`)
 )
 
 // partialPassCount: the clause counts the tests that pass out of a larger total ("57 of 58 tests pass"): n of total. A count
@@ -69,8 +69,8 @@ func partialPassCount(plain string) (n, total int, ok bool) {
 	if m == nil {
 		return 0, 0, false
 	}
-	n, _ = strconv.Atoi(m[1])
-	total, _ = strconv.Atoi(m[2])
+	n, _ = numOf(m[1])
+	total, _ = numOf(m[2])
 	return n, total, n < total
 }
 
@@ -92,8 +92,8 @@ func countPassOf(plain string) (int, bool) {
 	if reAllBefore.MatchString(plain[:loc[2]]) {
 		return 0, false
 	}
-	n, err := strconv.Atoi(plain[loc[2]:loc[3]])
-	return n, err == nil
+	n, ok := numOf(plain[loc[2]:loc[3]])
+	return n, ok
 }
 
 var reAllBefore = regexp.MustCompile(`(?i)(?:\b(?:all|every|only)|\d+\s*(?:/|\bof\b|\bout of\b)\s*(?:the\s+)?)\s*$`)

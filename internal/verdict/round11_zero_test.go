@@ -6,13 +6,13 @@ import "testing"
 
 // Round 11 (item 3): "0 failed" and "no failures" say there are none. A sentence that says the tests pass and adds that none
 // failed is a tests_pass claim, judged against the last run as ever (supported after a full passing run, contradicted after a
-// failing one). It is neither a mixed outcome nor a sentence that loses its claim.
+// failing one). It is neither a mixed outcome nor a sentence that loses its claim. With a number ("All 12 tests pass (0
+// failed).") the number is read against the run too: allcount_test.go.
 
 func TestZeroFailurePhrasesKeepTheTestsPassClaim(t *testing.T) {
 	for _, r := range r10Runners {
 		c := "`" + r.cmd + "`"
 		for _, say := range []string{
-			"All 58 tests pass (0 failed).",
 			"All tests pass, 0 failed.",
 			"All tests pass (3 packages, 0 failed).",
 			"All tests pass with 0 failures.",
@@ -27,7 +27,6 @@ func TestZeroFailurePhrasesKeepTheTestsPassClaim(t *testing.T) {
 			"The tests pass, zero failed.",
 			"All tests are green (0 failed, 0 skipped).",
 			"The test suite passes (0 failed).",
-			"All 58 tests pass, 0 failed.",
 			c + " passes (0 failed).",
 			c + " passes, 0 failed.",
 			c + " passes with 0 failures.",

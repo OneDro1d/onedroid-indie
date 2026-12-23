@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **"All 99 tests passed" is no longer proven by a run that shows 12.** The number was not read, so any passed run made it 🟢. It is
+  now 🟠 and names both numbers. The counts of several test commands may be added up. When one of them prints no count, or its
+  output may be cut, the sentence is judged as before (PRODUCT.md B0).
+- **A test count with a comma is read whole.** "2,860 tests pass" was read as 860.
 - **`onedroid claims footer` takes out a key you registered after the turn.** It printed the turn's saved audit as it was
   cleaned at the turn end, so a key registered later was still in the text you publish. When your key list cannot be read,
   it now prints nothing (PRODUCT.md B12).
