@@ -498,8 +498,8 @@ last run.
 passes". A bare "all green" or "everything passes" names no suite and gets no mark: it is most often about something else,
 such as install checks or CI jobs. "The last test run failed" and "the last test run passed" are checked against that run.
 These wordings get no mark in a condition ("Talos merges it when the suite is green", "when CI passes and the suite is
-green", "after the suite was green, I pushed") or in quotation marks, unless the whole sentence is the quote. Known limit:
-"the suite passes" itself is still read in both places.
+green", "after the suite was green, I pushed") or in quotation marks, unless the whole sentence is the quote.
+"The suite passes" and "the tests fail" get no mark either right after a word of time or condition ("I push it when the suite passes"), in the present tense only: "pushed after the suite passed" reports a run and is checked. After "and" they are read ("the menu closes when you press Escape and all tests pass"), except in a sentence about shipping ("I merge it when CI is done and all tests pass"). No such wording gets a mark in a doubt or a wish ("I cannot claim that the suite is green", "I hope the tests pass"). Known limits: a quoted "all tests pass" is read as the writer's own words unless the text around it says otherwise, and "I added an if guard and the suite is green" gets no mark, since the earlier "if" is taken for a condition.
 
 **A pass is not proven once the code changed after the run.** "All tests pass." after a passing run and a later edit is 🟠, and
 the reason names both: `the tests passed (toolu_1), but calc.py was changed after that run (toolu_2)`. A submitted row that says
@@ -550,7 +550,7 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/plainmention.go` (the same for "the suite passes"), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
 Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
