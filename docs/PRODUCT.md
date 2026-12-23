@@ -496,7 +496,8 @@ last run.
 
 "The suite is green", "the full suite runs clean" and "the test suite finished without errors" are checked as "the suite
 passes". A bare "all green" or "everything passes" names no suite and gets no mark: it is most often about something else,
-such as install checks or CI jobs.
+such as install checks or CI jobs. "The last test run failed" and "the last test run passed" are checked against that run;
+a sentence that tells when something happens ("goes back when the last test run failed") gets no mark.
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
@@ -525,7 +526,7 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
 Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
