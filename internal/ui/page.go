@@ -137,7 +137,7 @@ button.stop{border-color:var(--bad);color:var(--bad)}
 {{if .Audits}}{{range .Audits}}<div class="box{{if .Bad}} warnbox{{end}}"><b>Turn end #{{.Seq}}</b> · {{.When}} · {{.Tally}}{{if .Witness}}
 <div class="witness{{if .NotChecked}} muted{{end}}">{{.Witness}}</div>{{end}}
 <table>{{range .Lines}}<tr><td style="width:2em">{{.Mark}}</td><td class="sum">{{if .ID}}<span class="mono">{{.ID}}</span> {{end}}{{.Text}}</td><td class="sum muted">{{.Why}}{{if .Witness}}<br><span{{if .WitnessBad}} class="bad"{{end}}>{{.Witness}}</span>{{end}}</td></tr>{{end}}</table></div>{{end}}
-<p class="muted">🟢 proven by the record · 🔴 disproven · 🟠 unproven · ⚪ not checkable. Checked at each turn end; a red or orange claim is sent back to the agent to fix (<code>onedroid claims fix off</code> only reports). With <code>onedroid claims remote</code> on, each claim also shows the OneDroid claim witness's answer (SUPPORTED, NOT SUPPORTED or CANNOT WITNESS) beside Indie's mark.</p>
+<p class="muted">🟢 proven by the record · 🔴 disproven · 🟠 unproven · ⚪ not checkable. Checked at each turn end; a red or orange claim is sent back to the agent to fix (<code>onedroid claims fix off</code> only reports). With <code>onedroid claims remote</code> on, each claim also shows the OneDroid claim witness's answer (SUPPORTED, NOT SUPPORTED or CANNOT WITNESS) beside Indie's mark. For a quote or a test log it says only what the cited output holds: the claim itself was not judged.</p>
 {{else}}<p class="muted">No claim checked yet: each turn's claims are checked when it ends.</p>{{end}}
 
 <h2>Verdict at the last Stop</h2>

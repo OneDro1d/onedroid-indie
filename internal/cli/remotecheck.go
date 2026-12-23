@@ -37,6 +37,7 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/claims"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
+	"github.com/OneDro1d/onedroid-indie/internal/witnessline"
 )
 
 // remoteBudget is the whole time the remote check may take at one turn end (a variable so a test can shorten it).
@@ -64,8 +65,9 @@ type remoteInfo struct {
 	Why string `json:"why,omitempty"`
 
 	// Method is "tests.pass" or "quote.in-source" when the row went to one of the witness's mechanical checks, else empty
-	// (judge.supports).
+	// (judge.supports). Quote is what a quote.in-source check looked for, cut.
 	Method string `json:"method,omitempty"`
+	Quote  string `json:"quote,omitempty"`
 	// Failing are the first names of the failing tests a tests.pass answer gave (cut), FailingMore how many more there were.
 	Failing     []string `json:"failing,omitempty"`
 	FailingMore int      `json:"failing_more,omitempty"`
@@ -106,13 +108,18 @@ func (r *remoteInfo) answered() bool { return r != nil && r.Outcome != "" }
 // outcomeName is the outcome as a person reads it: NOT_SUPPORTED is "NOT SUPPORTED".
 func outcomeName(o string) string { return strings.ReplaceAll(o, "_", " ") }
 
-// text is the row's witness line: "witness: SUPPORTED (judged-supports, cached)", or "witness: not sent: …".
-func (r *remoteInfo) text() string {
+// text is the row's witness line: "witness: SUPPORTED (judged-supports, cached)", or "witness: not sent: …". A mechanical
+// check's says what it found instead: it did not read the claim (witnessline.Found).
+func (r *remoteInfo) text() string { return r.textWith(quoted) }
+
+// textWith is text with the quote shown by show.
+func (r *remoteInfo) textWith(show func(string) string) string {
 	if !r.answered() {
 		return "witness: " + r.Note
 	}
 	var parts []string
-	if d := firstNonEmpty(r.Finding, r.Reason); d != "" {
+	found := witnessline.Found(r.Method, r.Outcome, r.Finding, show(r.Quote))
+	if d := firstNonEmpty(r.Finding, r.Reason); d != "" && found == "" {
 		parts = append(parts, d)
 	}
 	if r.Method != "" {
@@ -130,11 +137,19 @@ func (r *remoteInfo) text() string {
 	if r.Note != "" {
 		parts = append(parts, r.Note)
 	}
-	s := "witness: " + outcomeName(r.Outcome)
+	s := "witness: " + firstNonEmpty(found, outcomeName(r.Outcome))
 	if len(parts) > 0 {
 		s += " (" + strings.Join(parts, ", ") + ")"
 	}
 	return s
+}
+
+// quoted is a kept quote in quotation marks, "" for none.
+func quoted(q string) string {
+	if q == "" {
+		return ""
+	}
+	return `"` + q + `"`
 }
 
 func firstNonEmpty(a, b string) string {
@@ -180,7 +195,7 @@ func (a turnAudit) cap() int {
 // remoteSummary is the one line about the witness at the end of the audit: the counts per outcome, the credits spent, and
 // where it differs from Indie's own marks. A service problem is one line and nothing more.
 func (a turnAudit) remoteSummary() string {
-	counts := map[string]int{}
+	var counts witnessline.Counts
 	var notSent, notChecked, credits int
 	var firstProblem string
 	var diffs []string
@@ -194,10 +209,13 @@ func (a turnAudit) remoteSummary() string {
 		credits += r.Credits
 		switch {
 		case r.answered():
-			counts[r.Outcome]++
+			counts.Add(r.Method, r.Outcome)
+			kind := witnessline.Kind(r.Method, r.Outcome)
 			switch {
+			case l.Mark == markGreen && r.Outcome == claimcheck.NotSupported && kind != "":
+				diffs = append(diffs, fmt.Sprintf("%s (Indie %s, %s)", l.ID, l.Mark, kind))
 			case l.Mark == markGreen && r.Outcome == claimcheck.NotSupported,
-				(l.Mark == markRed || l.Mark == markOrange) && r.Outcome == claimcheck.Supported:
+				(l.Mark == markRed || l.Mark == markOrange) && r.Outcome == claimcheck.Supported && kind == "": // a found quote does not speak for the claim
 				diffs = append(diffs, fmt.Sprintf("%s (Indie %s, witness %s)", l.ID, l.Mark, outcomeName(r.Outcome)))
 			}
 		case strings.HasPrefix(r.Note, notCheckedPrefix):
@@ -212,20 +230,14 @@ func (a turnAudit) remoteSummary() string {
 	if !seen {
 		return ""
 	}
-	answered := counts[claimcheck.Supported] + counts[claimcheck.NotSupported] + counts[claimcheck.CannotWitness]
+	answered := counts.Answered()
 	if answered == 0 && notChecked > 0 {
 		return "Claim witness: " + firstProblem
 	}
 	if answered == 0 {
 		return fmt.Sprintf("Claim witness: nothing was sent (%d row(s) not sent)", notSent)
 	}
-	var parts []string
-	for _, o := range []string{claimcheck.Supported, claimcheck.NotSupported, claimcheck.CannotWitness} {
-		if counts[o] > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", counts[o], outcomeName(o)))
-		}
-	}
-	s := "Claim witness: " + strings.Join(parts, ", ")
+	s := "Claim witness: " + counts.Summary()
 	if notSent > 0 {
 		s += fmt.Sprintf("; %d not sent", notSent)
 	}
@@ -246,7 +258,9 @@ func (a turnAudit) remoteSummary() string {
 // witnessReason is what the agent is told of the witness's answer for a line sent back.
 func witnessReason(r *remoteInfo) string {
 	s := fmt.Sprintf("Claim witness: %s", outcomeName(r.Outcome))
-	if d := firstNonEmpty(r.Finding, r.Reason); d != "" {
+	if found := witnessline.Found(r.Method, r.Outcome, r.Finding, quoted(r.Quote)); found != "" {
+		s = "Claim witness: " + found + " (" + r.Method + ")"
+	} else if d := firstNonEmpty(r.Finding, r.Reason); d != "" {
 		if r.Method != "" {
 			d += ", " + r.Method
 		}
@@ -441,7 +455,7 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 		claim.Label = fmt.Sprintf("%s #%d %s", session, stopSeq, row.ID)
 		key := remoteCacheKey(rs.url, *claim)
 		if c, ok := readRemoteCache(s, key); ok {
-			c.Cached, c.Credits, c.Note = true, 0, note
+			c.Cached, c.Credits, c.Note, c.Quote = true, 0, note, sentQuote(*claim, clean)
 			set(i, c)
 			continue
 		}
@@ -533,7 +547,7 @@ func checkOne(ctx context.Context, s recorder.Store, client *claimcheck.Client, 
 		RecordID: res.RecordID, Credits: res.Credits, Quotes: remoteQuotes(res, j.claim, clean),
 		Why: remoteWhy(firstNonEmpty(res.Finding, res.Reason), res.RelianceRequests, res.Judgment)}
 	if j.claim.Method == quoteInSourceMethod {
-		r.Method = quoteInSourceMethod // shown on the line like tests.pass; there are no failing names to keep
+		r.Method, r.Quote = quoteInSourceMethod, sentQuote(j.claim, clean)
 	}
 	if j.claim.Method == testsPassMethod {
 		r.Method = testsPassMethod
@@ -548,6 +562,15 @@ func checkOne(ctx context.Context, s recorder.Store, client *claimcheck.Client, 
 	keepRemoteRecord(s, res)
 	saveRemoteCache(s, j.key, r)
 	return r
+}
+
+// sentQuote is the quote a quote.in-source claim looks for, on one line and cut, as the answer's line shows it; else "".
+func sentQuote(c claimcheck.Claim, clean func(string) string) string {
+	q, _ := c.Params["quote"].(string)
+	if c.Method != quoteInSourceMethod {
+		return ""
+	}
+	return cutRunes(strings.Join(strings.Fields(clean(q)), " "), 120)
 }
 
 func codeSuffix(code string) string {

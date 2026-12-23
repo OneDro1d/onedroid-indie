@@ -49,7 +49,7 @@ func TestRemoteQuoteSendsQuoteInSource(t *testing.T) {
 		t.Errorf("model options sent with a mechanical method: %v", c.Opts)
 	}
 	m := a["systemMessage"]
-	for _, want := range []string{"witness: SUPPORTED (quote-found, quote.in-source)", "; 1 credit"} {
+	for _, want := range []string{`witness: the cited output contains "commit 47923d2f0a the tip"; the claim itself was not judged (quote.in-source)`, "; 1 credit"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("message lacks %q:\n%s", want, m)
 		}

@@ -725,7 +725,7 @@ func (a turnAudit) render(link string) string {
 			fmt.Fprintf(&b, "\n     %s", shorten(l.Why, 140))
 		}
 		if l.Remote != nil {
-			limit := 200
+			limit := 260 // room for a quote
 			if len(l.Remote.Failing) > 0 {
 				limit = 400 // room for the names of up to five failing tests
 			}

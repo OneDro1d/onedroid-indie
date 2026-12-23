@@ -645,7 +645,7 @@ func (d *reportData) limitsNodes() []reportNode {
 		"Read: the pages the run saved (sources/ in the run folder), as the run fetched them, and the public repo when there is one. " +
 			"Not read: pages behind a sign-in, pages in other languages than the ones fetched, and pages outside the source list. " +
 			"A claim made only there is not in this report, and its absence is not a finding.",
-		"A witness yes (SUPPORTED) means the evidence shows the claim, not that the evidence is true. No verdict or outcome here says a claim is true or false.",
+		"A witness yes (SUPPORTED) from judge.supports means the evidence shows the claim, not that the evidence is true. A yes from any other check (such as quote.in-source or match.text) is about the page it names; that check does not judge the claim. No verdict or outcome here says a claim is true or false.",
 		"Models: " + models + ".",
 		reportOneRoundMsg,
 	})}}

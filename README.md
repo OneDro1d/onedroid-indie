@@ -89,7 +89,7 @@ optional private claim witness, removal): [Set up Indie for a team's repository]
   `onedroid claims fix off` only reports.
 - **Optionally, the OneDroid claim witness** (experimental, off by default; `onedroid claims remote`): with your key
   (made at https://evidence.onedroid.ai/account/api-keys) and your consent, each claim of the block, with the files and outputs it cites, goes to the witness at the turn
-  end, which answers SUPPORTED, NOT_SUPPORTED or CANNOT_WITNESS. `show` prints its answers beside Indie's marks;
+  end, which answers SUPPORTED, NOT_SUPPORTED or CANNOT_WITNESS (for a quote or a test log it says only what that output holds, not that the claim is true). `show` prints its answers beside Indie's marks;
   `fix` also sends a claim it does not support back to the agent. A claim about a test run with a readable log costs
   1 credit (no AI model); any other claim goes through OpenRouter to AI models the witness selects and costs 1 credit
   plus each model run's listed price ([price list](https://evidence.onedroid.ai/api/witness/price)). Optionally,

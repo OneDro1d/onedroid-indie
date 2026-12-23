@@ -12,7 +12,7 @@ func TestAuditRemoteLineNamesTheMethodAndTheFailingTests(t *testing.T) {
 	r := auditRemote{Outcome: "NOT_SUPPORTED", Finding: "tests-failed", Method: "tests.pass", Cached: true,
 		Failing: []string{"example.com/rev.TestA", "example.com/rev.Test" + strings.Repeat("Long", 20)}, FailingMore: 3}
 	got := r.line()
-	for _, want := range []string{"witness: NOT SUPPORTED (tests-failed, tests.pass, failing: example.com/rev.TestA, example.com/rev.TestLong", "and 3 more", "cached"} {
+	for _, want := range []string{"witness: the cited test log shows failing tests, not a pass; the claim itself was not judged (tests.pass, failing: example.com/rev.TestA, example.com/rev.TestLong", "and 3 more", "cached"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("line %q lacks %q", got, want)
 		}
