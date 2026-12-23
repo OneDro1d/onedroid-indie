@@ -81,7 +81,7 @@ func TestAskOffSaysTheWitnessStillAsks(t *testing.T) {
 	const stop = "onedroid claims remote off"
 	dir, tp, _ := rcStart(t, &rcFake{reply: rcSupported}, nil, "releases", "--only", "document")
 	_, out, _ := initRun(t, "claims", "ask", "off")
-	if !strings.Contains(out, "Still asked") || !strings.Contains(out, "(document)") || !strings.Contains(out, stop) {
+	if !strings.Contains(out, "Still asked") || !strings.Contains(out, "a turn that made a document, ") || !strings.Contains(out, stop) {
 		t.Fatalf("claims ask off with the witness on: %q", out)
 	}
 	b14Doc(t, dir, tp)

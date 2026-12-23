@@ -93,7 +93,9 @@ The black box for Claude Code (records every session on this machine; nothing le
   onedroid claims [session] [--json]          the claims blocks the agent wrote at its turn ends, kept as written
                                            with their sha256 (a block changed since is shown as changed)
   onedroid claims ask [on|off] [--session]    send a turn that changed something back once when it ended
-                                           without claims (init --claude turns it on; --no-claims-ask leaves it off); --session: this session's own choice wins; off: only a turn the claim witness will check is still asked
+                                           without claims (init --claude turns it on; --no-claims-ask leaves it off);
+                                           --session: this session's own choice wins; off: only a turn the claim witness
+                                           will check is still asked
   onedroid claims submit onedroid-claims.jsonl
                                            the agent hands over the claims it Wrote to that file (its reply stays
                                            prose); the rows may also come in a heredoc: <<'EOF' … EOF

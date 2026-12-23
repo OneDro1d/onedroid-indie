@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
@@ -46,11 +47,23 @@ func initAskOffLines(s recorder.Store, stdout io.Writer) {
 	askOffWitnessLine(s, "", stdout)
 }
 
+// madeText is "a document", "a release or a document", "a release, a pull request, a deploy or a document".
+func madeText(kinds []string) string {
+	var out []string
+	for _, k := range kinds {
+		out = append(out, "a "+k)
+	}
+	if n := len(out); n > 1 {
+		return strings.Join(out[:n-1], ", ") + " or " + out[n-1]
+	}
+	return strings.Join(out, "")
+}
+
 // askOffWitnessLine tells a person whose ask is off that the witness they agreed to still has its turns asked.
 func askOffWitnessLine(s recorder.Store, session string, stdout io.Writer) {
 	c, _ := effectiveRemote(s, recorder.LoadConfig(s), session)
 	if _, ok := witnessKeyAndConsent(s, c); !ok {
 		return
 	}
-	fmt.Fprintf(stdout, "Still asked: a turn that made one of these, because the claim witness is on for it (%s). Stop that: %s\n", kindsText(onlyKinds(c)), recorder.WitnessOffCommand(s, session))
+	fmt.Fprintf(stdout, "Still asked: a turn that made %s, because the claim witness is on for it. Stop that: %s\n", madeText(onlyKinds(c)), recorder.WitnessOffCommand(s, session))
 }

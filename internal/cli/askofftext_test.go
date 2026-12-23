@@ -96,10 +96,37 @@ func TestInitWithTheAskOffSaysTheWitnessStillAsks(t *testing.T) {
 				if strings.Contains(o, still) != tc.want {
 					t.Errorf("%s: says %q: %v, want %v:\n%s", which, still, !tc.want, tc.want, o)
 				}
-				if tc.want && (!strings.Contains(o, "(document)") || !strings.Contains(o, "onedroid claims remote off")) {
+				if tc.want && (!strings.Contains(o, "a turn that made a document, ") || !strings.Contains(o, "onedroid claims remote off")) {
 					t.Errorf("%s does not name the kinds and the command that stops it:\n%s", which, o)
 				}
 			}
 		})
+	}
+}
+
+// The sentence names the kinds the witness checks, each with its article.
+func TestStillAskedNamesTheKinds(t *testing.T) {
+	for want, only := range map[string][]string{
+		"a turn that made a release, a pull request, a deploy or a document, ": nil,
+		"a turn that made a release or a document, ":                           {"--only", "release,document"},
+	} {
+		rcStart(t, &rcFake{reply: rcSupported}, nil, "releases", only...)
+		if _, out, _ := initRun(t, "claims", "ask", "off"); !strings.Contains(out, "Still asked: "+want) {
+			t.Errorf("want %q in %q", want, out)
+		}
+	}
+}
+
+// Every line of the help for `claims ask` fits like its neighbours: it wraps.
+func TestClaimsAskHelpWraps(t *testing.T) {
+	_, _, help := call()
+	i, j := strings.Index(help, "onedroid claims ask [on|off]"), strings.Index(help, "onedroid claims submit")
+	if i < 0 || j < i {
+		t.Fatal("no claims ask in the help")
+	}
+	for _, l := range strings.Split(help[i:j], "\n") {
+		if len(l) > 125 {
+			t.Errorf("%d characters: %s", len(l), l)
+		}
 	}
 }
