@@ -77,7 +77,7 @@ func claimsSetup(s recorder.Store, settings string, askFlag *bool, stdout, stder
 	if ask {
 		fmt.Fprintln(stdout, "Claims ask: on, for every session. When a turn changed something (a file edit, a Bash command that can change a file, an MCP tool that writes: see onedroid claims tools) and ends without a claims block, the agent is asked once to submit its claims. Each claim is then checked at every turn end (🟢 🔴 🟠 ⚪), and a disproven or unproven one is sent back for the agent to fix. Turn the ask off: onedroid claims ask off. Only report, never send back: onedroid claims fix off.")
 	} else {
-		fmt.Fprintln(stdout, "Claims ask: off. A block the agent writes is still kept (onedroid claims); none is asked for. One session turns it on for itself with `onedroid claims ask on --session`; every session with `onedroid claims ask on`.")
+		initAskOffLines(s, stdout)
 	}
 	if cwd, err := os.Getwd(); err == nil {
 		if dup := recorder.ProjectRecordingHooks(cwd, settings); len(dup) > 0 {

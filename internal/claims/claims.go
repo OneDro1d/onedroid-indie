@@ -418,7 +418,7 @@ func Rows(raw string) []Claim {
 // and an example live in the onedroid-claims skill that `init --claude` installs.
 const AskText = "OneDroid Indie: Write this turn's claims to onedroid-claims.jsonl (one JSON object per line, no record pointers; " +
 	"the onedroid-claims skill has the format), run `onedroid claims submit onedroid-claims.jsonl`, then end with one line saying what you did. " +
-	"Off: onedroid claims ask off, or onedroid claims ask off --session for this session only"
+	AskOffText
 
 // SessionText is what the agent is told at each session start (startup, resume, /clear, compaction: each a new
 // context) with the claims ask on, so it hands over its

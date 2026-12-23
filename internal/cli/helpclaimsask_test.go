@@ -35,11 +35,15 @@ func TestClaimsAskDefaultIsWhatTheTextsSay(t *testing.T) {
 	_, _, flags := initRun(t, "init", "-h")
 	for _, c := range []struct{ name, text, from, to, want string }{
 		{"help: claims ask", help, "onedroid claims ask [on|off]", "onedroid claims submit", "init --claude turns it on; --no-claims-ask leaves it off"},
+		{"help: claims ask, one session", help, "onedroid claims ask [on|off]", "onedroid claims submit", "this session's own choice wins"},
+		{"help: claims ask, the exception", help, "onedroid claims ask [on|off]", "onedroid claims submit", "only a turn the claim witness will check is still asked"},
 		{"init -h: -claims-ask", flags, "\n  -claims-ask", "\n  -", "the default"},
 		{"README: first paragraphs", readme, "# OneDroid Indie", "## Install", "`onedroid claims ask off` stops that"},
 		{"README: quick start", readme, "claims are not asked for.**", "`onedroid claims tools`", "`onedroid claims ask off` turns it off"},
 		{"README: proof of work", readme, "### 3. Proof of work", "```sh", "`onedroid claims ask off` turns it off"},
 		{"QUESTIONS: row 9", questions, "| 9 |", "| 10 |", "`--no-claims-ask` or `onedroid claims ask off`"},
+		{"QUESTIONS: row 9, the exception", questions, "| 9 |", "| 10 |", "a turn the claim witness will check"},
+		{"README: the session's file", readme, "`claims-ask/<session>`", "`claude-skills.json`", "`off`"},
 	} {
 		i := strings.Index(c.text, c.from)
 		if i < 0 {

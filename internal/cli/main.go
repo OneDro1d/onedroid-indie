@@ -93,7 +93,7 @@ The black box for Claude Code (records every session on this machine; nothing le
   onedroid claims [session] [--json]          the claims blocks the agent wrote at its turn ends, kept as written
                                            with their sha256 (a block changed since is shown as changed)
   onedroid claims ask [on|off] [--session]    send a turn that changed something back once when it ended
-                                           without claims (init --claude turns it on; --no-claims-ask leaves it off)
+                                           without claims (init --claude turns it on; --no-claims-ask leaves it off); --session: this session's own choice wins; off: only a turn the claim witness will check is still asked
   onedroid claims submit onedroid-claims.jsonl
                                            the agent hands over the claims it Wrote to that file (its reply stays
                                            prose); the rows may also come in a heredoc: <<'EOF' … EOF
@@ -392,7 +392,7 @@ func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 		if len(args) > 1 {
 			store := recorder.Store{Dir: recorder.Home()}
 			in, payload := stdin, []byte(nil)
-			if args[1] == "Stop" && stdin != nil {
+			if (args[1] == "Stop" || args[1] == "SessionStart") && stdin != nil {
 				// kept for the turn audit, which reads the payload after the recorder has written the turn end
 				payload, _ = io.ReadAll(io.LimitReader(stdin, 64<<20+1))
 				in = bytes.NewReader(payload)
@@ -402,7 +402,7 @@ func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 			if args[1] == "Stop" && lost == nil {
 				answer = stopAudit(store, payload, answer, started, time.Now())
 			}
-			if args[1] == "SessionStart" && len(answer) == 0 && recorder.LoadConfig(store).ClaimsAsk {
+			if args[1] == "SessionStart" && len(answer) == 0 && askAtSessionStart(store, payload) {
 				// told at each session start (a resume, /clear or compaction is a new context), so it hands over its claims unasked
 				answer, _ = json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{
 					"hookEventName": "SessionStart", "additionalContext": claims.SessionText}})

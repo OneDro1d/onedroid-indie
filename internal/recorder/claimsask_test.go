@@ -42,7 +42,7 @@ func TestSessionAskIsARegularFileOnly(t *testing.T) {
 		t.Fatal("a directory named like the session counted as on")
 	}
 	// The status says why, like an unreadable folder, never a plain "off".
-	if on, err := SessionAskState(s, askID); on || err == nil || !strings.Contains(err.Error(), "is not a regular file") {
+	if on, _, err := SessionAskState(s, askID); on || err == nil || !strings.Contains(err.Error(), "is not a regular file") {
 		t.Fatalf("a directory named like the session: on %v, err %v", on, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(s.Dir, "errors.log")); !strings.Contains(string(b), "is not a regular file") {
@@ -73,7 +73,7 @@ func TestSessionAskUnreadableIsSaid(t *testing.T) {
 	dir := filepath.Join(s.Dir, "claims-ask")
 	os.Chmod(dir, 0o000)
 	t.Cleanup(func() { os.Chmod(dir, 0o700) })
-	on, err := SessionAskState(s, askID)
+	on, _, err := SessionAskState(s, askID)
 	if on || err == nil {
 		t.Fatalf("an unreadable folder: on %v, err %v", on, err)
 	}

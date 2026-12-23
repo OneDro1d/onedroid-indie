@@ -131,8 +131,8 @@ func TestAskTextIsOneShortLine(t *testing.T) {
 	}
 }
 
-// `init --claude --claims-ask` turns the ask on for every session, which `ask off --session` does not undo: the
-// ask names the switch that turns it off everywhere, and the per-session one.
+// `init --claude` turns the ask on for every session: the ask names the switch that turns it off everywhere, and the
+// one for this session only.
 func TestAskTextNamesBothOffSwitches(t *testing.T) {
 	for _, want := range []string{"onedroid claims ask off,", "onedroid claims ask off --session"} {
 		if !strings.Contains(AskText, want) {
