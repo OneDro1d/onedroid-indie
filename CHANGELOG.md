@@ -9,6 +9,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   tests did not run again. The name is not checked (PRODUCT.md B0).
 - **The count that Python's unittest prints (`Ran 54 tests`) proves such a number too,** without the skipped tests and the
   expected failures, and the reason names it. It said that the run printed no test counts.
+- **More ways to write a test command are read as test runs:** `npm run -s test`, `npx --prefix plugin jest`, `cargo t`,
+  `cargo +nightly test`, `coverage run -m pytest`, `xvfb-run pytest` and `python3 -m tox`. "The tests pass" stayed 🟠 after them, also when they failed.
 - **"All tests pass: 99/99." and "99 tests, all passing." are no longer proven by a run that shows 12** (PRODUCT.md B0).
 - **`onedroid witness` no longer writes the folder you give with `--dir` into the witness file.** It stood there as you typed it, and
   the bundle copies it, so a path of your machine or a client's name could be published. Files written by earlier versions may
