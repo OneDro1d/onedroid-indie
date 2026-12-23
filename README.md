@@ -1,13 +1,16 @@
 # OneDroid Indie
 
+See which of your agent's claims its session record proves and which it disproves; the disproven and unproven ones go
+back to the agent to fix before the turn ends.
+
 OneDroid Indie is the free, open-source (Apache-2.0) edition of OneDroid, for testing agentic
 systems. It is one binary, `onedroid`, for developers and small teams who use Claude Code and want
 to know what their agents did, what that cost, and whether the work they claimed holds up. It
 records every Claude Code session on your machine in a signed, append-only record; it writes the
 AI token cost of each ticket into your commit messages (opt-in per repository); and it turns an
 agent's claims and test runs into evidence a person can check. It checks the claims the agent hands
-over at the turn end; asking the agent for them at every turn that changed something is off by
-default (`onedroid claims ask on`, see the quick start). Everything runs locally: nothing leaves your machine unless you
+over at the turn end; `onedroid init --claude` has it asked for them at every turn that changed
+something (`onedroid claims ask off` stops that, see the quick start). Everything runs locally: nothing leaves your machine unless you
 run a command that sends it, or turn on the optional claim witness check, which sends each claim
 with the files and command outputs it cites to the witness.
 
@@ -60,7 +63,7 @@ it to others in a real Claude Code session, scene by scene with the exact prompt
 ## Quick start: record your Claude Code sessions
 
 ```sh
-onedroid init --claude --claims-ask   # the recording hooks, and the agent's claims checked at every turn end
+onedroid init --claude                # the recording hooks, and the agent's claims checked at every turn end
 onedroid ui                           # one link to the dashboard; it runs in the background and refreshes itself
 # start a new Claude Code session and work as usual
 ```
@@ -104,13 +107,13 @@ for the repository you start `onedroid ui` in, or each `--repo PATH`). **Tests**
 pass lists from `onedroid test` (per scenario pass, fail or harness error, k of N, and whether the
 signature verifies) and the run records the runner keeps.
 
-**Without `--claims-ask`, claims are not asked for.** Recording needs nothing more, but nothing makes the agent
+**With `onedroid init --claude --no-claims-ask`, claims are not asked for.** Recording needs nothing more, but nothing makes the agent
 hand over claims: it may on its own (the installed claims skill suggests it), or not; what it hands over is
 still checked at the turn end.
 A session without one leaves `onedroid claims` and `onedroid witness` nothing to show: `onedroid
 witness` then exits 1 with "holds no kept claims block" and says how to turn claims on. To have the agent end a
 turn that changed something with a claims block, run `onedroid claims ask on` (every session; or
-`onedroid init --claude --claims-ask`), or `onedroid claims ask on --session` inside one Claude
+`onedroid init --claude --claims-ask`, which also undoes an earlier off), or `onedroid claims ask on --session` inside one Claude
 Code session. `onedroid claims ask off` turns it off again. A block the agent writes on its own is
 kept either way. A turn "changed something" when it edited a file, ran a Bash command that can change
 a file (`ls`, `cat`, `grep`, `git log` and `git status` do not count), or called an MCP tool whose name
@@ -286,8 +289,8 @@ How a commit is counted, the ticket key, prices and the hook details:
 
 ### 3. Proof of work
 
-OneDroid checks the claims an agent hands over at the turn end. Asking the agent for them at every
-turn that changed something is off by default; with `onedroid claims ask on` (see the quick start), an
+OneDroid checks the claims an agent hands over at the turn end. `onedroid init --claude` turns on asking
+the agent for them (`onedroid claims ask off` turns it off, see the quick start): an
 agent ends a turn that changed something with a claims block, and a person (or a service) checks
 each claim against the evidence and signs a decision. Test runs become signed records too.
 

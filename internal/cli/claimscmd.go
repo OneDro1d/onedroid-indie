@@ -204,7 +204,7 @@ const sessionEnv = "CLAUDE_CODE_SESSION_ID"
 
 const askUsage = "usage: onedroid claims ask [on|off] [--session [ID]]   (--session: this session only, the id from $" + sessionEnv + ")"
 
-// claimsAsk shows or sets the ask: for every session (the machine-wide setting, off by default), or with --session for
+// claimsAsk shows or sets the ask: for every session (the machine-wide setting; init --claude turns it on), or with --session for
 // one session (a mission skill can run `onedroid claims ask on --session` at its start).
 func claimsAsk(s recorder.Store, args []string, stdout, stderr io.Writer) int {
 	var value, session string
