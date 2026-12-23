@@ -22,9 +22,14 @@ func edited(rel string) func(x *tx, r, other string) {
 	return func(x *tx, r, _ string) { x.edit("Edit", filepath.Join(r, rel), 1, 1, false) }
 }
 
+// inBash puts folders into a command as Bash takes them: an unquoted backslash of a Windows path would be lost.
+func inBash(name1, dir1, name2, dir2 string) *strings.Replacer {
+	return strings.NewReplacer(name1, filepath.ToSlash(dir1), name2, filepath.ToSlash(dir2))
+}
+
 func ranThen(cmd, out string) func(x *tx, r, other string) {
 	return func(x *tx, r, other string) {
-		x.bash(strings.NewReplacer("REPO", r, "OTHER", other).Replace(cmd), 0, out)
+		x.bash(inBash("REPO", r, "OTHER", other).Replace(cmd), 0, out)
 	}
 }
 
@@ -37,7 +42,7 @@ func afterPass(t *testing.T, run string, after func(x *tx, r, other string), say
 		}
 	}
 	x := newTx(r)
-	id := x.bash(strings.NewReplacer("REPO", r, "OTHER", other).Replace(run), 0, goOK)
+	id := x.bash(inBash("REPO", r, "OTHER", other).Replace(run), 0, goOK)
 	if after != nil {
 		after(x, r, other)
 	}
@@ -225,7 +230,7 @@ func TestAFolderOutsideARepositoryIsTheRuns(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(cp, "tests", "test_calc.py"), []byte("x = 1\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		in := strings.NewReplacer("REPO", r, "COPY", cp)
+		in := inBash("REPO", r, "COPY", cp)
 		x := newTx(r)
 		x.bash(in.Replace(c.run), 0, py)
 		x.edit("Edit", in.Replace(c.edit), 1, 1, false)
