@@ -542,7 +542,7 @@ shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99
 - **A later run of the same tests takes the place of the earlier one,** also when it is written differently: `pytest`, then
   `python3 -m pytest -q | tail -1`; `npm test`, then `yarn run test`; `cd plugin && pytest`, then `pytest plugin`. An earlier run
   stands only when the later one is clearly of other tests: another runner, or the same one with another folder, path, package,
-  script or name. When Indie cannot tell (`cd "$DIR"`), it takes them for the same, so a true number can be 🟠. `make test` and
+  script or name. When Indie cannot tell (`cd "$DIR"`, or a word after an option it does not know), it takes them for the same, so a true number can be 🟠. `make test` and
   `pytest`, or `npm test` and `npx jest`, are two runners to it, also when the one runs the other.
 - **When the number is not checked,** and the sentence is judged as "all tests pass": one of the commands printed no count (`go test`
   without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or the number is written in
