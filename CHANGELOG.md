@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **`onedroid witness` no longer writes the folder you give with `--dir` into the witness file.** It stood there as you typed it, and
+  the bundle copies it, so a path of your machine or a client's name could be published. Files written by earlier versions may
+  hold it: look at the `method` text before you publish one. A signed file cannot be corrected without a new signature.
+
 ## v0.6.36 (23 Dec 2026)
 
 "All tests pass" is no longer proven when the code changed after the run, or when it names a number of tests that the
