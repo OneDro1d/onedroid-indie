@@ -199,6 +199,38 @@ func TestSubmitWithNoHashToGiveTakesNothing(t *testing.T) {
 	}
 }
 
+// The answer is also right for the rarer rows: a problem in another row, a row with no valid id, a newer run in another
+// folder, a call whose result is not there yet, and the heredoc form.
+func TestWhatTheSubmitSaysOfAFilledHash(t *testing.T) {
+	dir, _ := auditSession(t, []auditCall{
+		{id: "toolu_a", cmd: "ls", out: "f\n"},
+		{id: "toolu_b", cmd: "ls", out: "g\n", cwd: "sub"},
+	})
+	code, got := submitRows(t, dir, `{"id":"one","text":"x","kind":"process","evidence":[{"command":"ls"}]}`)
+	for _, want := range []string{"0 valid", "line 1: `ls`, record #2, output_sha256 " + sha("f\n"), "(a later run of it, record #4, ran in "} {
+		if code != 0 || !strings.Contains(got, want) {
+			t.Errorf("a problem beside a filled hash: %d %q, want %q", code, got, want)
+		}
+	}
+	in := map[string]any{"command": "sleep 9"}
+	cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_n", "cwd": dir, "tool_input": in})
+	tp, _ := filepath.Glob(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects", "*", "*.jsonl"))
+	line, _ := json.Marshal(map[string]any{"type": "assistant", "cwd": dir, "message": map[string]any{"role": "assistant", "content": []any{
+		map[string]any{"type": "tool_use", "id": "toolu_n", "name": "Bash", "input": in}}}})
+	b, _ := os.ReadFile(tp[0])
+	os.WriteFile(tp[0], append(append(b, line...), '\n'), 0o600)
+	fullCmds, fullCmdsLeftOut = map[string]map[string]string{}, map[string]bool{} // a new process reads the transcript afresh
+	code, got = submitRows(t, dir, noHashRow("C-001", "slept", "sleep 9"))
+	if code == 0 || !strings.Contains(got, "ran, but its result is not in Claude Code's transcript") || !strings.Contains(got, "Write the whole file anew") {
+		t.Errorf("a call with no result yet: %d %q", code, got)
+	}
+	var o, e bytes.Buffer
+	if code := run([]string{"claims", "submit"}, strings.NewReader(noHashRow("C-001", "x", "never")), &o, &e); code == 0 ||
+		!strings.Contains(e.String(), "submit all the rows again") || strings.Contains(e.String(), "Write the whole file") {
+		t.Errorf("the heredoc form: %d %q", code, e.String())
+	}
+}
+
 // Outside a session there is no record to take a hash from: said once per claim, never a guess.
 func TestSubmitFillsNothingOutsideASession(t *testing.T) {
 	dir, _ := auditSession(t, []auditCall{{id: "toolu_a", cmd: "date", out: "one\n"}})

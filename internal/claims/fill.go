@@ -27,12 +27,9 @@ func FillHashes(raw string, hash func(NoHash) (string, bool)) string {
 	}
 	lines := strings.Split(raw, "\n")
 	for _, g := range groups(raw) {
-		if g.last > g.first {
-			continue
-		}
 		var c Claim
 		if json.Unmarshal([]byte(g.line), &c) != nil {
-			continue
+			continue // not JSON, or the first line of an object over several
 		}
 		if !reID.MatchString(c.ID) {
 			c.ID = ""

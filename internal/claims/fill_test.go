@@ -19,6 +19,7 @@ func TestFillHashesPutsInOnlyWhatIsMissing(t *testing.T) {
 		{"spaces, a blank line, CRLF", " {\"evidence\" : [ { \"command\" : \"a\" } ] } \r\n\n{\"evidence\":[{\"command\":\"é\"}]}\r",
 			" {\"evidence\" : [ { \"command\" : \"a\" " + put + "} ] } \r\n\n{\"evidence\":[{\"command\":\"é\"" + put + "}]}\r"},
 		{"the last evidence counts", `{"evidence":[{"command":"a"}],"evidence":[{"command":"b"}]}`, `{"evidence":[{"command":"a"}],"evidence":[{"command":"b"` + put + `}]}`},
+		{"the field in capitals, as its readers take it", `{"Evidence":[{"command":"a"}]}`, `{"Evidence":[{"command":"a"` + put + `}]}`},
 		{"a written hash", `{"evidence":[{"command":"a","output_sha256":"x"}]}`, ""},
 		{"an empty hash", `{"evidence":[{"command":"a","output_sha256":""}]}`, ""},
 		{"another field beside it", `{"evidence":[{"command":"a","note":"b"}]}`, ""},
