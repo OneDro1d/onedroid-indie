@@ -2384,6 +2384,98 @@ Tests: `internal/cli/remotesession_test.go` (`TestSessionOwnSettingSendsOnlyThat
 `TestDashboardShowsWhetherTheWitnessCheckedTheTurn` (`internal/ui/audits_witness_test.go`), and B12's tests with the
 new lines (`internal/cli/witnessturn_test.go`, `TestRemoteOffConnectsNowhere`).
 
+### B15. `onedroid claims bundle --scan <folder> --scan-rules <file|folder>` adds the result of a Semgrep scan with your own rules; it runs the Semgrep you installed, with its network features off, and names what was not scanned. (not yet shown)
+
+A release's claims bundle (B5) can also carry the result of a code scan. Indie does not scan code itself and carries no
+scanner and no rules: it runs [Semgrep](https://github.com/semgrep/semgrep) when it is on your `PATH`, with rules you
+name, and only when you ask.
+
+```sh
+onedroid claims bundle <session> --seq N --out bundle --scan ./src --scan-rules ./rules
+```
+
+**The run.** Indie runs, with no shell:
+
+```
+semgrep scan --config <rules, absolute path> --metrics off --disable-version-check --disable-nosem --no-rewrite-rule-ids --json --verbose <folder, absolute path>
+```
+
+- `--metrics off --disable-version-check`: with `--metrics off` alone Semgrep still contacts `semgrep.dev`; with both
+  flags, and rules from your disk, it tried no connection.
+- `--scan-rules` is required and must be a file or folder on this machine. Indie turns it into an absolute path before
+  Semgrep sees it: Semgrep takes a name such as `p/python` as a rule pack of its registry, even when a folder of that
+  name exists. Registry packs are never used: they need the network, and their licence (Semgrep Rules License v1.0) is
+  not an open source one.
+- `--disable-nosem`: a `# nosemgrep` comment in the code does not hide a finding.
+- `--verbose` makes Semgrep list the files it skipped, and why.
+- The environment Indie gives Semgrep is yours without any `SEMGREP_*`, `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable:
+  `SEMGREP_RULES=p/python`, for one, fetches that pack. Indie adds `SEMGREP_SETTINGS_FILE` and `SEMGREP_LOG_FILE`, both
+  in a temporary folder it removes afterwards.
+- Semgrep must be 1.60.0 or newer (the oldest version tested).
+
+**What goes into the bundle.** One content file, `scan.json`, which Indie writes itself; the manifest names it with its
+sha256, so `check.py` fails if it is changed afterwards (B6). It holds only:
+- Semgrep's version and the sha256 of the rules;
+- per finding: the rule id, the severity, the path relative to the scanned folder, the start and end line;
+- per file not scanned: the relative path and Semgrep's reason; per file read only in part: the relative path.
+
+Semgrep's own JSON is never copied: it can hold the matched source text, so a secret too, and absolute paths. The
+fields above are a fixed list, so `message`, `lines`, `metavars`, the text of `errors`, and any field a later Semgrep
+adds, stay out. The rules are not copied either, because their licence may forbid passing them on.
+
+The sha256 of a rules file is that of its bytes. For a folder it is the sha256 of a text with one line per file under
+it, `<sha256 of the file>  <path relative to the folder, with />` and a newline, sorted by path in byte order; every
+file counts, whatever its ending. It is taken before and after the scan, and must be the same.
+
+**Line.** The bundle line gains `scan: scan.json (Semgrep <version>, rules sha256 <hash>, <N> findings in <K> files;
+<S> files not scanned: <reasons>; <P> files read only in part)`; a part whose count is 0 is left out, but `<N> findings`
+is always there. It never says "clean", "passed" or "secure". Findings do not make the command fail: it reports, it does
+not judge. The B12 footer (`onedroid claims footer`) gains the same line when the turn's bundle has a scan.
+
+Asked for and not possible, the command exits 1 and writes nothing:
+- `scan: semgrep not found on PATH`;
+- `scan: semgrep <version> is older than 1.60.0`, `scan: semgrep version <version> cannot be compared with 1.60.0`;
+- `scan: --scan needs --scan-rules`, `scan: --scan-rules needs --scan`;
+- `scan: --scan must be a folder on this machine`;
+- `scan: --scan-rules must be a file or folder on this machine` (also for `auto`, a URL or a registry name);
+- `scan: --scan-rules holds a link: <path>`, `scan: --scan-rules holds a file name with a newline`;
+- `scan: the rules changed during the scan`;
+- `scan: semgrep exited <code>`, `scan: semgrep reported <n> errors`, `scan: semgrep's output could not be read`: the
+  text of Semgrep's own message is not repeated, because it can quote source;
+- `scan: semgrep scanned 0 files` (Semgrep itself exits 0 and reports 0 findings on an empty folder).
+
+**What leaves the machine.** Nothing: `onedroid egress` lists the run as `ran semgrep (no network features)`, with the
+time, and "The kit opened no connections" (P1) stays true.
+
+**Limits.**
+- The scan finds only what your rules look for. 0 findings says nothing about the rest.
+- Files that git ignores are not scanned, and Semgrep does not list them as skipped, so neither does Indie.
+- Files over 1 MB are not scanned; a `.semgrepignore` in the folder leaves files out. Both kinds are listed.
+- A value that stands in a file name or in a rule id is written to `scan.json`.
+
+Tests (to be written first): a fake `semgrep` on `PATH` records its argv and environment, which are asserted; each
+refusal above gives its line, exit 1 and no bundle; a planted value and the absolute path of the folder, put in every
+free-text field of the fake's JSON, are nowhere in the bundle; a field the fake adds stays out; a changed `scan.json`
+fails `check.py`; the sha256 of a rules folder equals one computed outside Indie. `scripts/egress-test.sh` gains rows
+that run the real Semgrep with the network cut, with a listener that must log 0 attempts, and a default `semgrep` run by
+hand as the control that must log some. The fake is a shell script, so those tests are skipped on Windows.
+
+Tested so far by hand only, not through Indie (23 Dec 2026, Linux, no route out, `HTTPS_PROXY` and `HTTP_PROXY` pointing
+at a listener that logs each attempt; it sees only programs that honour those variables):
+
+| Run | Exit | Connection attempts |
+|---|---|---|
+| own rule file, no flags (1.190.0) | 0 | 4, `semgrep.dev:443` |
+| own rule file, `--metrics off` only (1.190.0) | 0 | 4, `semgrep.dev:443` |
+| own rule file, both flags (1.60.0, 1.100.0, 1.130.0, 1.160.0, 1.190.0) | 0 | 0 |
+| `--config p/python`, both flags (1.190.0) | 2 | 4 |
+| the same, with a local folder `p/python` (1.190.0) | 2 | 4 |
+| that folder by absolute path, both flags (1.190.0) | 0 | 0 |
+| `SEMGREP_RULES=p/python`, no `--config`, both flags (1.190.0) | 2 | 4 |
+
+The full command line above gave the same 3 findings, exit 0 and 0 attempts on all five versions. With a planted value
+and a rule whose message quotes it, the value was in Semgrep's own JSON on all five, and so were absolute paths.
+
 ## 3. Token burn and cost
 
 ### C1. In a repository that opted in, each commit gets `Valor:` lines with tokens per model and the ticket key, read from Claude Code's own transcripts.
@@ -3460,6 +3552,7 @@ Each is stated by the product or its docs, not found by this page.
 | B8 basic pack and signed pass list | not yet shown | needs real Claude Code sessions and tokens; unit tests only |
 | C6 PR comment | not yet shown | needs a GitHub repository |
 | P4 Enterprise connect | not yet shown | needs a plane |
+| B15 Semgrep scan | not yet shown | specified first; code follows in its own pull request |
 | UI3 | tests only | no command shows it; the test does |
 | P3 `--purge` | not run | only `uninstall --claude` was run |
 | Claude Code actually calling the hooks | not shown | needs a live session; covered indirectly by A0 and D4 |
