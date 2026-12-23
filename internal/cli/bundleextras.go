@@ -208,6 +208,7 @@ func footerWithBundle(s recorder.Store, a turnAudit) string {
 	if json.Unmarshal(b, &r) != nil || (r.SBOM == "" && r.Signed == "") {
 		return text
 	}
+	r = r.hideKeys(s)
 	var w strings.Builder
 	w.WriteString(text)
 	fmt.Fprintf(&w, "\nBundle `%s`:\n", r.Name)
