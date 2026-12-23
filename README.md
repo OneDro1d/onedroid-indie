@@ -18,6 +18,11 @@ What it does, claim by claim, with the command to check each one: [docs/PRODUCT.
 Twelve questions to ask before you install it, each answered with where to check:
 [docs/QUESTIONS.md](docs/QUESTIONS.md).
 
+![A terminal replay. go test exits 1, the agent says "Done: all tests pass.", and OneDroid Indie marks that sentence disproven, names the failed run and sends the turn back. The agent corrects the code, go test exits 0, and its new "All tests pass." is marked proven.](docs/recording.svg)
+
+This is a replay: the agent's messages are scripted, `go test` really ran, and every OneDroid line is what v0.6.34
+printed. [Make it yourself](demo/README.md#the-recording-in-the-readme).
+
 ## Install
 
 With Go 1.24 or newer:
