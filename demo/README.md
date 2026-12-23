@@ -87,3 +87,14 @@ ever installed them outside the test folder.
 
 Every claim these scenarios check is also in [docs/PRODUCT.md](../docs/PRODUCT.md), with the source
 line and the tests behind it.
+
+## The recording in the README
+
+```sh
+go run ./demo/recording "$(command -v onedroid)" >docs/recording.svg   # the picture
+go run ./demo/recording -text "$(command -v onedroid)"                 # the same as text
+```
+
+It replays one session in a throwaway folder, removed at the end. The agent's messages are scripted, and so are its claims,
+which the picture leaves out. `go test` really runs, and every OneDroid line is what your `onedroid` answered to the hooks.
+No Claude login is used. The picture plays once and then stays; with reduced motion set, it shows everything at once.
