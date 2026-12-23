@@ -249,7 +249,8 @@ Code calls the hooks: `onedroid doctor` says that. Native Windows is refused; us
 
 Source: `internal/cli/democmd.go` (`demoCmd`), `demo/embed.go` (`Scripts`), `demo/run-all.sh`.
 Tests: `TestDemoRunsFromTheBinaryAlone` (the home and the starting folder are compared before and after),
-`TestDemoNamesWhatIsMissing`, `TestDemoExitsOneWhenACheckFails`, `TestDemoHoldsTheScriptsItRuns`
+`TestDemoNamesWhatIsMissing`, `TestDemoExitsOneWhenACheckFails`, `TestDemoThatDoesNotRunToItsEndExitsTwo`,
+`TestDemoHoldsTheScriptsItRuns`
 (`internal/cli/democmd_test.go`).
 
 ### A0. `onedroid init --claude` adds 11 recording hooks to Claude Code's settings, keeps your own, and the two hooks that can refuse are installed to fail closed.

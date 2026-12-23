@@ -95,7 +95,15 @@ func TestDemoRunsFromTheBinaryAlone(t *testing.T) {
 		}
 	}
 	// the PATH without the folder of go, so a scenario that needed it would fail; git and the shell's tools stay
-	var path []string
+	// first on it, another onedroid that only fails: the demo must show the program that was started, not that one
+	other := filepath.Join(root, "other")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "onedroid"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := []string{other}
 	for _, p := range filepath.SplitList(os.Getenv("PATH")) {
 		if _, err := os.Stat(filepath.Join(p, "go")); err != nil {
 			path = append(path, p)
@@ -255,5 +263,24 @@ func TestDemoHoldsTheScriptsItRuns(t *testing.T) {
 	}
 	if code := run([]string{"demo", "--help"}, nil, &out, &errOut); code != 0 || !strings.Contains(out.String(), "usage: onedroid demo") {
 		t.Errorf("--help: exit %d, %q", code, out.String())
+	}
+}
+
+// A shell that stops the scripts before their end is neither a pass nor a failed check.
+func TestDemoThatDoesNotRunToItsEndExitsTwo(t *testing.T) {
+	root := t.TempDir()
+	od := demoBinary(t, root)
+	path := filepath.Join(root, "path")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "sh"), []byte("#!/bin/sh\nexit 3\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(od, "demo")
+	cmd.Env = []string{"PATH=" + path + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root}
+	out, err := cmd.CombinedOutput()
+	if code := exitOf(t, err); code != 2 || !strings.Contains(string(out), "did not run to their end") {
+		t.Errorf("exit %d, want 2 and the reason: %s", code, out)
 	}
 }
