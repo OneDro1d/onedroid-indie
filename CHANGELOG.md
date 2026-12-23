@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The demo's third scenario no longer fails when a port is in use or the machine is busy.** It took the dashboard's port from
+  its own process number and waited two seconds. The dashboard now picks a free port, and the scenario waits up to 20 seconds
+  for the address it prints. If none comes, it says so and shows what the dashboard printed.
 - **A command that a sentence only names is no longer 🔴.** "I ran my check again and one point is still there: after `pytest --cov
   src/app`, an old count can stay green." and "Rather than run a fresh `npm ci`, I'll reuse the other worktree." were
   disproven, because no such run is in the record. Neither says that there was one. They are 🟠 now. "I ran `npm ci`" without a run
