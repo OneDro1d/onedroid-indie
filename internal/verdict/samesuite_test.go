@@ -4,6 +4,7 @@ package verdict
 
 import (
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -101,6 +102,19 @@ func TestTheSameTestsRunAgainReplaceTheEarlierRun(t *testing.T) {
 		{"pytest tests/", "pytest -x ./tests"},
 		{"pytest", "pytest --some-plugin-flag value"},
 		{"go test -v ./...", "go test -coverprofile out/c.out -v ./..."},
+		{"pytest", "pytest --cov src/app"},
+		{"pytest", "pytest --basetemp /tmp/x"},
+		{"pytest", "pytest --log-file run.log"},
+		{"pytest", "pytest --html report.html"},
+		{"pytest tests", "pytest --cov src/app tests"},
+		{"npx jest", "npx jest --cacheDirectory /tmp/c"},
+		{"npx vitest run", "npx vitest run --coverage.reportsDirectory /tmp/c"},
+		{"pytest", "pytest --some-plugin a/b"},
+		{"pytest tests", "pytest --some-plugin tests"},
+		{"pytest tests/a", "pytest --some-plugin x tests/b"},
+		{"npx jest", "npx jest --reporters default ./my-reporter.js"},
+		{"npx jest", "npx jest --verbose false"},
+		{"npx jest", "npx jest --verbose true"},
 		{"pytest .", "pytest"},
 		{"pytest a.py b.py", "pytest b.py a.py"},
 		{"pytest -k slow", "pytest -q -k slow"},
@@ -187,6 +201,13 @@ func TestOtherTestsDoNotReplaceTheEarlierRun(t *testing.T) {
 		{"python -m unittest discover -s core", "python -m unittest discover -s plugin"},
 		{"python -m unittest discover --start-directory core", "python -m unittest discover --start-directory plugin"},
 		{"pytest", "pytest --verbose tests/a"},
+		{"pytest --cov src/a tests/a", "pytest --cov src/b tests/b"},
+		{"pytest", "pytest --no-header tests/a"},
+		{"pytest", "pytest --some-plugin --tb short tests/a"},
+		{"pytest", "pytest --cov-branch tests/a"},
+		{"pytest", "pytest --some-plugin=x tests/a"},
+		{"npx jest", "npx jest --runInBand src/a"},
+		{"pytest a", "pytest --some-plugin x -k b a"},
 		{"npm test", "npm --prefix web test"},
 		{"go test -v ./a", "go test -v -count 1 ./b"},
 		{"go -C a test -v ./...", "go -C b test -v ./..."},
@@ -263,5 +284,23 @@ func TestNoCommandLineStopsTheComparison(t *testing.T) {
 	}
 	for _, line := range []string{"yarn -C test", "hatch run -C test", "python3 -C -m pytest", "cargo test --manifest-path"} {
 		suitesOf(Command{Command: line})
+	}
+}
+
+// Each listed flag is known, and known to take the next word or not.
+func TestEachReportFlagIsRead(t *testing.T) {
+	for _, f := range strings.Fields(`--cov --basetemp --log-file --log-file-level --html --capture --import-mode --confcutdir --cacheDirectory
+		--coverage.reportsDirectory --tb --numprocesses --maxfail --durations --junitxml --junit-xml --cov-report --cov-config --log-level
+		--log-cli-level --timeout --color --reporter --outputFile --maxWorkers --coverageDirectory --testTimeout --rootdir`) {
+		if names, paths := selects("pytest", []string{f, "a/b", "tests"}); len(names) != 0 || !slices.Equal(paths, []string{"tests"}) {
+			t.Errorf("%s a/b tests: got %v %v", f, names, paths)
+		}
+	}
+	for _, f := range strings.Fields(`--verbose --quiet --exitfirst --showlocals --strict-markers --strict-config --cov-append --cov-branch --cache-clear
+		--full-trace --disable-warnings --setup-show --self-contained-html --failed-first --new-first --runInBand --ci --forceExit
+		--detectOpenHandles --passWithNoTests --run --no-header`) {
+		if names, paths := selects("pytest", []string{f, "tests"}); len(names) != 0 || !slices.Equal(paths, []string{"tests"}) {
+			t.Errorf("%s tests: got %v %v", f, names, paths)
+		}
 	}
 }

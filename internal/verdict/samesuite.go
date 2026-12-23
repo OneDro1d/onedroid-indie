@@ -55,8 +55,18 @@ var projectFlags = []string{"--project", "--workspace", "--package", "--filter",
 // reportFlags take the next word as their value, and it selects no test (go's are in goValued).
 var reportFlags = map[string]bool{"--tb": true, "-n": true, "--numprocesses": true, "-p": true, "--maxfail": true, "--durations": true, "-o": true,
 	"-c": true, "-W": true, "-r": true, "--junitxml": true, "--junit-xml": true, "--cov-report": true, "--cov-config": true, "--log-level": true, "--log-cli-level": true,
-	"--timeout": true, "--color": true, "--reporter": true, "--reporters": true, "--outputFile": true, "--maxWorkers": true, "-w": true,
+	"--timeout": true, "--color": true, "--reporter": true, "--outputFile": true, "--cov": true, "--basetemp": true, "--log-file": true,
+	"--log-file-level": true, "--html": true, "--capture": true, "--import-mode": true, "--confcutdir": true, "--cacheDirectory": true, "--coverage.reportsDirectory": true, "--maxWorkers": true, "-w": true,
 	"--coverageDirectory": true, "--testTimeout": true, "--rootdir": true}
+
+// plainFlags take no value and select no test; so do the flags that start with --no-.
+var plainFlags = map[string]bool{"--verbose": true, "--quiet": true, "--exitfirst": true, "--showlocals": true, "--strict-markers": true,
+	"--strict-config": true, "--cov-append": true, "--cov-branch": true, "--cache-clear": true, "--full-trace": true, "--disable-warnings": true,
+	"--setup-show": true, "--self-contained-html": true, "--failed-first": true, "--new-first": true, "--runInBand": true, "--ci": true,
+	"--forceExit": true, "--detectOpenHandles": true, "--passWithNoTests": true, "--run": true}
+
+// unknownPlace stands for a path when a word may be a path or the value of a flag that is not known (unread is true for it).
+const unknownPlace = "$"
 
 // bareFlags select tests and take no value: the word after one is a path.
 var bareFlags = map[string]bool{"-short": true, "--short": true, "--lf": true, "--last-failed": true, "-o": true, "--onlyChanged": true, "--only-changed": true,
@@ -343,21 +353,21 @@ func selects(runner string, args []string) (names, paths []string) {
 	if runner == "script" {
 		flags = append(flags, "-w") // npm's --workspace; for jest it is --maxWorkers
 	}
-	skip := false // the word before is a long flag that is not known: this one may be its value
+	unknown := false // a long flag before is not known: the words after it may be its values
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
-			skip = false
+			unknown = false
 			continue
 		}
 		if !strings.HasPrefix(a, "-") || a == "-" {
-			if p := path.Clean(a); !(skip && !strings.ContainsAny(a, "/.:")) {
-				paths = append(paths, p)
+			if unknown || a == "true" || a == "false" { // yargs reads `--verbose false` as a flag and its value
+				a = unknownPlace
 			}
-			skip = false
+			paths = append(paths, path.Clean(a))
 			continue
 		}
-		skip = false
+		unknown = false
 		name, val, hasVal := strings.Cut(a, "=")
 		sel := ""
 		for _, f := range flags {
@@ -388,7 +398,7 @@ func selects(runner string, args []string) (names, paths []string) {
 				i++
 			}
 		default:
-			skip = !reShortFlag.MatchString(name)
+			unknown = !reShortFlag.MatchString(name) && !plainFlags[name] && !strings.HasPrefix(name, "--no-")
 		}
 	}
 	return names, paths
