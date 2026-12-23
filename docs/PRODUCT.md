@@ -535,11 +535,17 @@ shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99
   each crate), or their sum. After `pytest` (54) and `npx jest` (45), "All 99 tests pass" and "All 54 tests pass" are 🟢. The
   runs of one command are not added up.
 - **A number without "all"** ("the plugin's 54 tests pass") is read against the last run, and then against each earlier run of
-  another command, alone: 🟢 when one shows exactly that number, its output is whole, the code did not change after it, and no
-  run after it failed. Python's unittest counts too (`Ran 54 tests`), with or without its skipped tests. The name is not checked: any such run that shows 54 proves "the plugin's 54 tests".
+  other tests, alone: 🟢 when one shows exactly that number, its output is whole, the code did not change after it, and no
+  run after it failed. Python's unittest counts too (`Ran 54 tests`, then `OK`), without the skipped tests and the expected failures;
+  its `FAILED` line is a failed run, whatever the exit code. The name is not checked: any such run that shows 54 proves "the plugin's 54 tests".
+- **A later run of the same tests takes the place of the earlier one,** also when it is written differently (`pytest`, then
+  `python3 -m pytest -q | tail -1`): the same runner, in the same folder, with the same paths and the same flags that select tests.
+  When Indie cannot tell, it takes them for the same, so a true number can be 🟠. `make test` and `pytest` are two runners to it.
 - **When the number is not checked,** and the sentence is judged as "all tests pass": one of the commands printed no count (`go test`
   without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or the number is written in
   a way that is not read: with a word before "tests" ("all 99 unit tests"), or alone after a colon ("All tests pass: 99.").
+- **Limits.** "All 16 tests pass" is 🟢 for a unittest run of 16 of which 2 were skipped. A number that counts something else can be 🟠:
+  "- 3 tests, all passing." about three new tests, or "All tests pass: 2/2." about two suites, after a run of 12.
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it

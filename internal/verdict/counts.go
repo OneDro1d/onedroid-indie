@@ -118,12 +118,12 @@ func countClaims(shown, plain string, v Verdict, rep reportCtx) (Claim, bool) {
 	return Claim{}, false
 }
 
-// showsCount: the passed run's whole output is recorded, and it counts n tests, also where Pass is not read (unittest).
+// showsCount: the passed run's whole output is recorded, and it counts n passed tests, also where Pass is not read (unittest).
 func showsCount(run Command, n int) bool {
 	if run.outLossy != "" || run.outAmbiguous != "" || cutOutput(run) {
 		return false
 	}
-	for _, k := range passCounts(run) {
+	for _, k := range passedOnly(run) {
 		if k == n {
 			return true
 		}
@@ -132,21 +132,27 @@ func showsCount(run Command, n int) bool {
 }
 
 // runWithCount finds the run "the plugin's 54 tests pass" is about: the last one, or an earlier one that still stands. It
-// does not stand when a later run failed, when the code changed after it, or when its command ran again. which says "the
+// does not stand when a later run failed, when the code changed after it, or when the same tests ran again (samesuite.go). which says "the
 // last" or "an earlier".
 func runWithCount(v Verdict, n int) (run Command, which string, ok bool) {
 	which = "the last"
 	again := map[string]bool{}
 	for i := len(v.Tests) - 1; i >= 0; i-- {
 		run := v.Tests[i]
-		if !run.OK() || runFailed(run) {
+		if !run.OK() || showsFailure(run) {
 			break
 		}
-		key := run.cwd + "\n" + run.line()
-		if !again[key] && run.TestStale == "" && showsCount(run, n) {
+		replaced := false
+		for _, s := range suitesOf(run) {
+			replaced = replaced || again[s]
+		}
+		if !replaced && run.TestStale == "" && showsCount(run, n) {
 			return run, which, true
 		}
-		again[key], which = true, "an earlier"
+		for _, s := range suitesOf(run) {
+			again[s] = true
+		}
+		which = "an earlier"
 	}
 	return Command{}, "", false
 }
@@ -171,9 +177,9 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 			return c
 		}
 	}
-	seen := passCounts(last)
+	seen := passedOnly(last)
 	switch {
-	case pass && total == 0 && !last.Counted && last.OK() && len(seen) > 0 && !cutOutput(last) && seen[0] != n:
+	case pass && total == 0 && !last.Counted && last.OK() && !showsFailure(last) && len(seen) > 0 && !cutOutput(last) && seen[0] != n:
 		return unprovenClaim(c, fmt.Sprintf("the last test run (%s) shows %d passing, not %d: the record does not prove the count", last.ToolUseID, seen[0], n))
 	case !last.Counted:
 		return unprovenClaim(c, fmt.Sprintf("the last test run (%s) printed no test counts the record can read, so the count is not proven", last.ToolUseID))
