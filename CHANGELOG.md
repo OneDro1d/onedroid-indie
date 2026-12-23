@@ -2,7 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.34 (23 Dec 2026)
+
+Turning the claims ask off now turns it off, for every session or for one, unless you turned the claim witness on for
+that turn. Linux and macOS, as before; on Windows, through WSL.
 
 - **The claims ask turned off stays off.** In v0.6.33 a turn that made a release, a pull request, a deploy or a document
   was asked for claims even after `onedroid claims ask off` or `init --claude --no-claims-ask`. Now it is asked only if the
@@ -13,7 +16,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   only took back an earlier `on --session`, so with the default (on) the session was still asked. The session's own choice
   now wins, on or off, at its turn ends and in what it is told at its start; `onedroid claims ask` shows it (PRODUCT.md B3).
   v0.6.33 and older read a session's saved off as on: after going back to one, `onedroid claims ask off --session` run with
-  that version removes it.
+  that version removes it (with the ask on for every session, that version still asks: the bug above).
 
 ## v0.6.33 (23 Dec 2026)
 
