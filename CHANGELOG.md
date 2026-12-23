@@ -2,7 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.36 (23 Dec 2026)
+
+"All tests pass" is no longer proven when the code changed after the run, or when it names a number of tests that the
+runs do not show. More ways to say it are checked, plans and doubts no longer are, and `onedroid claims footer` takes out
+a key you registered after the turn.
+Linux and macOS, as before; on Windows, through WSL.
 
 - **"All 99 tests passed" is no longer proven by a run that shows 12.** The number was not read, so any passed run made it 🟢. It is
   now 🟠 and names both numbers. The counts of several test commands may be added up. When one of them prints no count, or its
