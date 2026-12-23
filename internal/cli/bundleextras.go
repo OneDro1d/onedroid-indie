@@ -181,6 +181,7 @@ type bundleExtrasRecord struct {
 	Seq     int64  `json:"sequence"`
 	Name    string `json:"name"` // the bundle folder's name, no path
 	SBOM    string `json:"sbom,omitempty"`
+	Scan    string `json:"scan,omitempty"`
 	Signed  string `json:"signed,omitempty"`
 }
 
@@ -196,7 +197,7 @@ func writeBundleExtras(home string, r bundleExtrasRecord) error {
 	return os.WriteFile(bundleExtrasPath(home, r.Session, r.Seq), append(b, '\n'), 0o600)
 }
 
-// footerWithBundle is footerText plus, when the turn's bundle has an SBOM or a signature, those lines and the verify
+// footerWithBundle is footerText plus, when the turn's bundle has an SBOM, a scan or a signature, those lines and the verify
 // command. It prints the bundle's name, never a path of this machine.
 func footerWithBundle(s recorder.Store, a turnAudit) string {
 	text := footerText(a)
@@ -205,7 +206,7 @@ func footerWithBundle(s recorder.Store, a turnAudit) string {
 		return text
 	}
 	var r bundleExtrasRecord
-	if json.Unmarshal(b, &r) != nil || (r.SBOM == "" && r.Signed == "") {
+	if json.Unmarshal(b, &r) != nil || (r.SBOM == "" && r.Scan == "" && r.Signed == "") {
 		return text
 	}
 	r = r.hideKeys(s)
@@ -214,6 +215,9 @@ func footerWithBundle(s recorder.Store, a turnAudit) string {
 	fmt.Fprintf(&w, "\nBundle `%s`:\n", r.Name)
 	if r.SBOM != "" {
 		fmt.Fprintf(&w, "- %s\n", r.SBOM)
+	}
+	if r.Scan != "" {
+		fmt.Fprintf(&w, "- %s\n", r.Scan)
 	}
 	if r.Signed != "" {
 		fmt.Fprintf(&w, "- %s\n", r.Signed)

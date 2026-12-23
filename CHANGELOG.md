@@ -10,6 +10,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The count that Python's unittest prints (`Ran 54 tests`) proves such a number too,** without the skipped tests and the
   expected failures, and the reason names it. It said that the run printed no test counts.
 - **"All tests pass: 99/99." and "99 tests, all passing." are no longer proven by a run that shows 12** (PRODUCT.md B0).
+- **`onedroid witness` no longer writes the folder you give with `--dir` into the witness file.** It stood there as you typed it, and
+  the bundle copies it, so a path of your machine or a client's name could be published. Files written by earlier versions may
+  hold it: look at the `method` text before you publish one. A signed file cannot be corrected without a new signature.
+- **`onedroid claims bundle --scan <folder> --scan-rules <file|folder>` adds the result of a Semgrep scan to the bundle.** It runs
+  the Semgrep you installed (1.60.0 or newer) with your own rules, its network features off, and writes `scan.json`: the
+  findings by rule, file and line, the paths Semgrep says it skipped, and the files it read only in part. The matched source text
+  is never copied. It reports and does not judge: findings do not fail the command, and 0 findings says only that your rules found
+  nothing. Not every file left out is listed, and rules with `mode: join` are refused (PRODUCT.md B15).
 - **`onedroid audit` and `onedroid audit resume` stop before Claude Code starts when the run could not finish.** Without a claim
   witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
   last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add

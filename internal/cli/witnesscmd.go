@@ -122,9 +122,9 @@ func witnessCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	if *method == "" {
 		if len(viaTranscript) == 0 {
-			*method = "the kit showed each claim with its evidence pointers (file lines from " + *dir + ", the session record's rows, and for a command pointer the tool calls it matched in the record, saying where it found none); the witness decided"
+			*method = "the kit showed each claim with its evidence pointers (file lines from the folder given with --dir, the session record's rows, and for a command pointer the tool calls it matched in the record, saying where it found none); the witness decided"
 		} else {
-			*method = "the kit showed each claim with its evidence pointers (file lines from " + *dir + "; session record entries, saying where it found none, except that for " +
+			*method = "the kit showed each claim with its evidence pointers (file lines from the folder given with --dir; session record entries, saying where it found none, except that for " +
 				strings.Join(viaTranscript, ", ") + " the command evidence came from Claude Code's transcript on this machine, not the signed record); the witness decided"
 		}
 	}

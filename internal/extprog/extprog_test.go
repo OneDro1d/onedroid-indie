@@ -65,8 +65,8 @@ func TestSyftConfigTurnsEveryNetworkSwitchOff(t *testing.T) {
 	}
 }
 
-func TestOnlySyftAndCosign(t *testing.T) {
+func TestOnlyTheThreePrograms(t *testing.T) {
 	if _, err := Find("git"); err == nil {
-		t.Error("only syft and cosign may be found")
+		t.Error("only syft, cosign and semgrep may be found")
 	}
 }
