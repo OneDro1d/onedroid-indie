@@ -30,6 +30,7 @@ func TestFillHashesPutsInOnlyWhatIsMissing(t *testing.T) {
 		{"a pointer in the text", `{"text":"{\"command\":\"a\"}","evidence":[]}`, ""},
 		{"not in the evidence", `{"note":{"command":"a"},"evidence":[]}`, ""},
 		{"evidence that is no list", `{"evidence":{"command":"a"}}`, ""},
+		{"a pointer inside evidence that is no list", `{"evidence":{"x":{"command":"a"}}}`, ""},
 		{"not JSON", `{"evidence":[{"command":"a"}]`, ""},
 		{"text after the object", `{"evidence":[{"command":"a"}]}}`, ""},
 		{"an object over two lines", "{\"evidence\":[\n{\"command\":\"a\"}]}", ""},
