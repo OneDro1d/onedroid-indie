@@ -1793,10 +1793,10 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		// "if the tests fail, I'll stop", "as if it said a test failed": a plan or a mention is not read (#104)
 		if rep.suites {
 			if c, named := labelledFailClaim(shown, tPlain, v); named {
-				return append(out, c)
+				return append(out, earlierFailure(c, s, v))
 			}
 		}
-		out = append(out, testsFailClaim(shown, v))
+		out = append(out, earlierFailure(testsFailClaim(shown, v), s, v))
 		return out
 	case isStage:
 		// "`npm run build` fails": about that stage, not about the tests; judged against the latest run of that exact command
