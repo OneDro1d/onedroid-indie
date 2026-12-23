@@ -40,11 +40,11 @@ on:
       - .github/scripts/doc-blocks.sh
       - docs/PRODUCT.md
       - README.md
-  # A push to a branch with a pull request has the pull_request run; a push run beside it did the same work twice. The
-  # paths do not apply to a tag: every release tag starts a run.
+  # A push to a branch with a pull request has the pull_request run; a push run beside it did the same work twice. A
+  # release tag starts none: release.yml dispatches one when the release is published, and a run at the push did the
+  # same work a second time, on a release that was not there yet.
   push:
     branches: [main]
-    tags: ['v*']
     paths:
       - .github/workflows/install-check.yml
       - .github/scripts/doc-blocks.sh
@@ -52,7 +52,7 @@ on:
       - README.md
 
 # A newer push to a pull request cancels its older run (macOS runners are few). Every other run has a group of its own,
-# so a run for main, for a tag or by dispatch is never cancelled and never waits.
+# so a run for main or by dispatch is never cancelled and never waits.
 concurrency:
   group: install-check-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -65,9 +65,8 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  # The release the install must name: the dispatched version, the pushed tag, or the latest. A run for a named release
-  # (release.yml's dispatch, one by hand, or a tag push) tries the install up to 15 times, because the release, the
-  # module proxy and the tap may not show it yet.
+  # The release the install must name: the dispatched version, or the latest. A run for a named release (release.yml's
+  # dispatch, or one by hand) tries the install up to 15 times, because the module proxy and the tap may not show it yet.
   expected:
     runs-on: ubuntu-latest
     outputs:
@@ -85,16 +84,10 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != latest ]; then
             tag="$INPUT_VERSION"
             attempts=15
-          elif [ "$EVENT" = push ] && [ "${GITHUB_REF#refs/tags/v}" != "$GITHUB_REF" ]; then
-            # a release tag push (release.yml releases tags v*) starts this run while release.yml is still publishing:
-            # "latest" is still the release before it (v0.6.25's run expected 0.6.24 and failed after installing
-            # 0.6.25). The tag is the release to expect. Any other tag falls through to "latest", as before.
-            tag="${GITHUB_REF#refs/tags/}"
-            attempts=15
           fi
           if [ -z "$tag" ]; then tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName); fi
-          # previous: the release before the expected one, for the upgrade legs. Releases list newest first; on a tag
-          # push the new release may not be published yet, and then the newest published one is the previous.
+          # previous: the release before the expected one, for the upgrade legs. Releases list newest first; when the
+          # expected one is not in the list (a run by hand before it is published), the newest one is the previous.
           list=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')
           if printf '%s\n' "$list" | grep -qx "$tag"; then
             previous=$(printf '%s\n' "$list" | awk -v t="$tag" 'f { print; exit } $0 == t { f = 1 }')

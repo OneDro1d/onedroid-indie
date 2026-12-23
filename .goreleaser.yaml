@@ -101,7 +101,7 @@ homebrew_casks:
       name: homebrew-tap
     directory: Casks
     homepage: https://github.com/OneDro1d/onedroid-indie
-    description: What each ticket cost in AI tokens (OneDroid Indie)
+    description: Check which of your agent's claims its session record proves (OneDroid Indie)
     commit_msg_template: "onedroid {{ .Tag }}"
     hooks:
       post:
@@ -118,7 +118,7 @@ homebrew_casks:
 # winget:
 #   - name: onedroid
 #     publisher: OneDroid.ai
-#     short_description: What each ticket cost in AI tokens (OneDroid Indie)
+#     short_description: Check which of your agent's claims its session record proves (OneDroid Indie)
 #     license: Apache-2.0
 #     ids: [onedroid]
 #     repository:

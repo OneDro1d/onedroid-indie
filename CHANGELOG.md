@@ -4,6 +4,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`brew info onedroid` says what Indie does.** Its description still named only the token cost of a ticket.
 - **"The suite is green" is checked like "the suite passes".** It got no mark, also after a failed run, and neither did "runs
   clean" or "finished without errors". A bare "all green" or "everything passes" still gets none: it is most often about
   something other than tests (PRODUCT.md B0).
