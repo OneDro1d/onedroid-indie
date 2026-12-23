@@ -118,15 +118,24 @@ func countClaims(shown, plain string, v Verdict, rep reportCtx) (Claim, bool) {
 	return Claim{}, false
 }
 
-// showsCount: the run's whole output is recorded, and it counts n tests that pass.
+// showsCount: the passed run's whole output is recorded, and it counts n tests, also where Pass is not read (unittest).
 func showsCount(run Command, n int) bool {
-	return run.Counted && run.outLossy == "" && run.outAmbiguous == "" && run.Pass == n
+	if run.outLossy != "" || run.outAmbiguous != "" || cutOutput(run) {
+		return false
+	}
+	for _, k := range passCounts(run) {
+		if k == n {
+			return true
+		}
+	}
+	return false
 }
 
-// runWithCount finds the run "the plugin's 54 tests pass" is about when the last one shows another number: an earlier run
-// that shows it and still stands. It does not when a later run failed, when the code changed after it, or when its command
-// ran again.
-func runWithCount(v Verdict, n int) (Command, bool) {
+// runWithCount finds the run "the plugin's 54 tests pass" is about: the last one, or an earlier one that still stands. It
+// does not stand when a later run failed, when the code changed after it, or when its command ran again. which says "the
+// last" or "an earlier".
+func runWithCount(v Verdict, n int) (run Command, which string, ok bool) {
+	which = "the last"
 	again := map[string]bool{}
 	for i := len(v.Tests) - 1; i >= 0; i-- {
 		run := v.Tests[i]
@@ -134,12 +143,12 @@ func runWithCount(v Verdict, n int) (Command, bool) {
 			break
 		}
 		key := run.cwd + "\n" + run.line()
-		if !again[key] && run.TestStale == "" && !cutOutput(run) && showsCount(run, n) {
-			return run, true
+		if !again[key] && run.TestStale == "" && showsCount(run, n) {
+			return run, which, true
 		}
-		again[key] = true
+		again[key], which = true, "an earlier"
 	}
-	return Command{}, false
+	return Command{}, "", false
 }
 
 // countOfRun checks a count against the counts of the last test run's recorded output, and a count of passing tests with no
@@ -155,10 +164,10 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 	if pass {
 		what, got = "passing", last.Pass
 	}
-	if pass && total == 0 && !showsCount(last, n) {
-		if run, ok := runWithCount(v, n); ok {
+	if pass && total == 0 && !(last.Counted && got == n) {
+		if run, which, ok := runWithCount(v, n); ok {
 			c.Status = Supported
-			c.Evidence = []string{fmt.Sprintf("an earlier test run (%s) shows %d passing (%d passed, %d failed)", run.ToolUseID, n, run.Pass, run.Fail)}
+			c.Evidence = []string{fmt.Sprintf("%s test run (%s) shows %d passing", which, run.ToolUseID, n)}
 			return c
 		}
 	}

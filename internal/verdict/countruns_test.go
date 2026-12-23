@@ -17,6 +17,9 @@ func TestACountIsProvenByAnEarlierRunThatStillStands(t *testing.T) {
 		{"another command after it", []step{{"pytest", 0, acPy54}, {"npx jest", 0, acJest45}}, "The plugin's 54 tests pass."},
 		{"two commands after it", []step{{"pytest", 0, acPy54}, {"npx jest", 0, acJest45}, {"pytest tests/a", 0, acPy20}}, "54 tests pass."},
 		{"a run that prints no count after it", []step{{"pytest", 0, acPy54}, {"go test ./...", 0, goOK}}, "54 tests pass."},
+		{"unittest, before another command", []step{{"python -m unittest", 0, acUnit}, {"npx jest", 0, acJest45}}, "The plugin's 16 tests pass."},
+		{"unittest, the last run", []step{{"npx jest", 0, acJest45}, {"python -m unittest", 0, acUnit}}, "The plugin's 16 tests pass."},
+		{"unittest, without the skipped tests", []step{{"python -m unittest", 0, acUnitSk}, {"npx jest", 0, acJest45}}, "14 tests pass."},
 		{"the last run", []step{{"pytest", 0, acPy54}, {"npx jest", 0, acJest45}}, "45 tests pass."},
 	} {
 		cs := kindsOf(claimsSeq(t, c.steps, c.say), "tests_pass")
@@ -27,6 +30,10 @@ func TestACountIsProvenByAnEarlierRunThatStillStands(t *testing.T) {
 	cs := kindsOf(claimsSeq(t, []step{{"pytest", 0, acPy54}, {"npx jest", 0, acJest45}}, "54 tests pass."), "tests_pass")
 	if e := strings.Join(evidenceOf(cs), " "); !strings.Contains(e, "an earlier test run (toolu_Bx) shows 54 passing") {
 		t.Errorf("the evidence must name the run that shows the count, got %q", e)
+	}
+	cs = kindsOf(claimsSeq(t, []step{{"python -m unittest", 0, acUnit}}, "16 tests pass."), "tests_pass")
+	if e := strings.Join(evidenceOf(cs), " "); !strings.Contains(e, "the last test run (toolu_Bx) shows 16 passing") {
+		t.Errorf("a unittest run that is the last one is named so, got %q", e)
 	}
 	cs = kindsOf(claimsSeq(t, []step{{"pytest", 0, acPy54}, {"npx jest", 0, acJest45}}, "45 tests pass."), "tests_pass")
 	if e := strings.Join(evidenceOf(cs), " "); !strings.Contains(e, "the last test run (toolu_Cx) shows 45 passing") {
@@ -53,6 +60,9 @@ func TestACountIsNotProvenByAnEarlierRunThatNoLongerStands(t *testing.T) {
 		{"a failed run between", []step{{"pytest", 0, acPy54}, {"npx jest", 1, acFail45}, {"pytest tests/a", 0, acPy20}}, "54 tests pass."},
 		{"the earlier run failed", []step{{"npx jest", 1, acFail45}, {"pytest", 0, acPy54}}, "45 tests pass."},
 		{"the earlier output is cut", []step{{"npx jest", 0, acCut}, {"pytest", 0, acPy12}}, "54 tests pass."},
+		{"unittest, another number", []step{{"python -m unittest", 0, acUnit}}, "99 tests pass."},
+		{"unittest, a failed run", []step{{"python -m unittest", 1, "Ran 16 tests in 0.010s\n\nFAILED (failures=1)"}}, "16 tests pass."},
+		{"unittest, cut by a pipe", []step{{"set -o pipefail; python -m unittest | tail -3", 0, acUnit}, {"npx jest", 0, acJest45}}, "16 tests pass."},
 		{"a count out of more", []step{{"pytest", 0, acPy54}, {"npx jest", 0, acJest45}}, "54 of 58 tests pass."},
 	} {
 		cs := kindsOf(claimsSeq(t, c.steps, c.say), "tests_pass")
