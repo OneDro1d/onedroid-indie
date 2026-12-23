@@ -142,5 +142,5 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 	}
 	c.Status = Supported
 	c.Evidence = []string{fmt.Sprintf("the last test run (%s) shows %d %s (%d passed, %d failed)", last.ToolUseID, got, what, last.Pass, last.Fail)}
-	return c
+	return staleIfChanged(c, last)
 }
