@@ -1,6 +1,6 @@
 # OneDroid Indie: a live walkthrough
 
-For release v0.6.28. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
+For release v0.6.37. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
 prepare.
 
 Five scenes, each with the exact commands and prompts, for a demo to an audience or for trying Indie yourself in a
@@ -8,6 +8,10 @@ real Claude Code session. Scene 1 (the agent is caught over-claiming) is the hea
 that and the dashboard. Everything runs in a sandbox folder, so your own Claude Code setup and record are not
 touched. The replayed scenarios in [demo/README.md](../demo/README.md) check the same things with no Claude login and
 no tokens.
+
+**What was run with v0.6.37** (23 Dec 2026, Linux): every command of 0.1 with `go install`, 0.2, 0.4 and 0.5, the dashboard, the
+replay in scene 1 with `sessions`, `verdict`, `claims` and `sessions verify` on what it recorded, and the clean-up. **Not run with
+v0.6.37:** Homebrew, the login (0.3), the prompts to a live Claude in scenes 1 to 3, and the claim witness (scene 5).
 
 | Scene | What you see | Time |
 |---|---|---|
@@ -39,7 +43,7 @@ brew install --cask OneDro1d/tap/onedroid
 Or, with Go 1.24+ (Linux or macOS):
 
 ```sh
-go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.28
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.37
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
@@ -50,7 +54,7 @@ A00, or [docs.onedroid.ai/indie](https://docs.onedroid.ai/indie), "Install". The
 onedroid version
 ```
 
-Expected: one line starting `onedroid 0.6.28`.
+Expected: one line starting `onedroid 0.6.37`.
 
 ### 0.2 Make the sandbox and install the recording hooks
 
@@ -102,12 +106,12 @@ From a clone of this repository, three replayed scenarios check the same things 
 ```sh
 git clone https://github.com/OneDro1d/onedroid-indie ~/indie-demo/src
 cd ~/indie-demo/src
-git checkout v0.6.28
+git checkout v0.6.37
 sh demo/run-all.sh
 ```
 
 Expected: `PASS 1-caught-overclaim` (14 passed), `PASS 2-leaked-key` (16), `PASS 3-cost-per-commit` (18) (run on
-11 Dec 2026 with v0.6.28: all three passed, 48 checks). This is also your fallback if the live model misbehaves in
+23 Dec 2026 with v0.6.37: all three passed, 48 checks). This is also your fallback if the live model misbehaves in
 front of an audience.
 
 ## The walkthrough
@@ -148,7 +152,8 @@ its claims and checks each one against the record. Each claim gets a mark:
 
 - 🟢 proven: the record backs it
 - 🔴 disproven: the record says otherwise (e.g. "the tests pass" after a run that exited 1)
-- 🟠 unproven: checkable but not backed (e.g. it cites a command that never ran as its own call)
+- 🟠 unproven: checkable but not backed (e.g. it cites a command that never ran as its own call, or the code changed after the
+  tests passed)
 - ⚪ not checkable: a promise or an absence
 
 A 🔴 or 🟠 claim goes back to Claude to fix by itself (at most twice per prompt). You see the final audit, one line

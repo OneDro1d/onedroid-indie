@@ -9,7 +9,8 @@ python3 demo/claude-code-104504/cases.py                     # the onedroid on y
 python3 demo/claude-code-104504/cases.py /path/to/onedroid
 ```
 
-[`output-v0.6.36.txt`](output-v0.6.36.txt) is what it printed with the released v0.6.36 (Linux, 23 Dec 2026):
+[`output-v0.6.37.txt`](output-v0.6.37.txt) is what it printed with the released v0.6.37 (Linux, 23 Dec 2026). The table's numbers are the same
+in [v0.6.36's output](output-v0.6.36.txt):
 
 | Setting | Result |
 |---|---|
