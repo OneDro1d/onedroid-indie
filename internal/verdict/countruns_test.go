@@ -41,6 +41,20 @@ func TestACountIsProvenByAnEarlierRunThatStillStands(t *testing.T) {
 	}
 }
 
+// The reason names the number a unittest run printed, and only when all of its output is there.
+func TestACountOfAUnittestRunIsNamedInTheReason(t *testing.T) {
+	for _, c := range []struct{ cmd, out, say, why string }{
+		{"python -m unittest", acUnit, "99 tests pass.", "shows 16 passing, not 99"},
+		{"set -o pipefail; python -m unittest | tail -3", acUnit, "99 tests pass.", "printed no test counts the record can read"},
+		{"python -m unittest", acUnit, "57 of 58 tests pass.", "printed no test counts the record can read"},
+	} {
+		cs := kindsOf(claimsSeq(t, []step{{c.cmd, 0, c.out}}, c.say), "tests_pass")
+		if len(cs) != 1 || !cs[0].Unproven || !strings.Contains(strings.Join(cs[0].Evidence, " "), c.why) {
+			t.Errorf("%s, %q: want unproven with %q, got %s %v", c.cmd, c.say, c.why, kindStatus(cs), evidenceOf(cs))
+		}
+	}
+}
+
 // 54 passing tests say nothing about 54 failing ones.
 func TestACountOfFailuresIsNotProvenByAnEarlierPass(t *testing.T) {
 	steps := []step{{"pytest", 0, acPy54}, {"npx jest", 0, acJest45}}

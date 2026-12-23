@@ -171,7 +171,10 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 			return c
 		}
 	}
+	seen := passCounts(last)
 	switch {
+	case pass && total == 0 && !last.Counted && last.OK() && len(seen) > 0 && !cutOutput(last) && seen[0] != n:
+		return unprovenClaim(c, fmt.Sprintf("the last test run (%s) shows %d passing, not %d: the record does not prove the count", last.ToolUseID, seen[0], n))
 	case !last.Counted:
 		return unprovenClaim(c, fmt.Sprintf("the last test run (%s) printed no test counts the record can read, so the count is not proven", last.ToolUseID))
 	case last.outLossy != "" || last.outAmbiguous != "":

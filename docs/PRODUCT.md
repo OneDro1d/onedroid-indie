@@ -536,7 +536,7 @@ shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99
   runs of one command are not added up.
 - **A number without "all"** ("the plugin's 54 tests pass") is read against the last run, and then against each earlier run of
   another command, alone: 🟢 when one shows exactly that number, its output is whole, the code did not change after it, and no
-  run after it failed. The name is not checked: any such run that shows 54 proves "the plugin's 54 tests".
+  run after it failed. Python's unittest counts too (`Ran 54 tests`), with or without its skipped tests. The name is not checked: any such run that shows 54 proves "the plugin's 54 tests".
 - **When the number is not checked,** and the sentence is judged as "all tests pass": one of the commands printed no count (`go test`
   without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or the number is written in
   a way that is not read: with a word before "tests" ("all 99 unit tests"), or alone after a colon ("All tests pass: 99.").
