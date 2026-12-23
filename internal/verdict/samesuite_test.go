@@ -121,6 +121,7 @@ func TestTheSameTestsRunAgainReplaceTheEarlierRun(t *testing.T) {
 		{"npx vitest run src/a", "npx vitest run --coverage src/a"},
 		{"pytest tests", "pytest --color yes tests"},
 		{"npm test -- src/a", "npm test -- --color src/a"},
+		{"npm test", "npm test -- --color src/a"},
 		{"pytest -k slow", "pytest -q -k slow"},
 		{"pytest -k slow", "pytest -k=slow"},
 		{"cd plugin && pytest", "cd plugin && pytest -q"},
