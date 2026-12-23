@@ -37,6 +37,11 @@ Linux and macOS, as before; on Windows, through WSL.
 - **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
 - **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
   `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).
+- **The demo no longer writes into your repository when your shell sets a git variable.** With `GIT_DIR` exported, `sh demo/run-all.sh`
+  put its commits and four git hooks into that repository, although the README says that your own setup is not touched. With
+  `GIT_COMMON_DIR` it did so with every check passed. If you ran it that way, look in that repository for commits by
+  `Dev <dev@example.com>` and for the hooks commit-msg, prepare-commit-msg, post-commit and post-rewrite.
+- **The README says that the demo needs a clone of the repository,** and shows the command.
 - **"Known limits" in PRODUCT.md names the changes after a test run that Indie does not notice.** Only B0 did.
 
 ## v0.6.36 (23 Dec 2026)

@@ -9,6 +9,13 @@
 
 set -u
 
+# A git variable of the shell that starts this (GIT_DIR for a dotfiles repository, or what git sets inside a hook) would send
+# the demo's commits, hooks and checkpoints into that repository. All go, but for where git's own programs are; the ones the
+# demo needs are set below.
+for v in $(env | sed -n -e '/^GIT_EXEC_PATH=/d' -e 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
+	unset "$v"
+done
+
 OD=${ONEDROID:-onedroid}
 if ! command -v "$OD" >/dev/null 2>&1; then
 	echo "onedroid not found. Install it (README, Install) or set ONEDROID=/path/to/onedroid." >&2
