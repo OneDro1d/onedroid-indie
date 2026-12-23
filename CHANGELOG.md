@@ -6,6 +6,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **"All 99 tests passed" is no longer proven by a run that shows 12.** The number was not read, so any passed run made it 🟢. It is
   now 🟠 and names both numbers. A run that prints no count, or whose output may be cut, is judged as before (PRODUCT.md B0).
+- **`onedroid claims footer` takes out a key you registered after the turn.** It printed the turn's saved audit as it was
+  cleaned at the turn end, so a key registered later was still in the text you publish. When your key list cannot be read,
+  it now prints nothing (PRODUCT.md B12).
 - **"The suite is green" is checked like "the suite passes".** It got no mark, also after a failed run, and neither did "runs
   clean" or "finished without errors". A bare "all green" or "everything passes" still gets none: it is most often about
   something other than tests (PRODUCT.md B0).
