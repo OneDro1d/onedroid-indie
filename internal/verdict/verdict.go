@@ -1424,13 +1424,13 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		if c, ok := conjunctionClaim(s, shown, v); ok {
 			// one outcome said of several things: each is read on its own (conjunction.go)
 			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
-			out = append(out, c)
+			out = append(out, placedInCI([]Claim{c}, oneClause(s), s, false, v)...)
 			continue
 		}
 		if stageBesideTests(s) {
 			// the tests and a stage in a form the conjunction reader did not read: never judged on the tests alone
 			prevTests, prevSuite = true, false
-			out = append(out, conservativeClaims(s, shown, v, "the sentence names a stage beside the tests in a form that is not read, so the tests alone cannot prove it")...)
+			out = append(out, placedInCI(conservativeClaims(s, shown, v, "the sentence names a stage beside the tests in a form that is not read, so the tests alone cannot prove it"), oneClause(s), s, true, v)...)
 			continue
 		}
 		parts := clausesOf(s)
@@ -1442,7 +1442,7 @@ func claims(text string, v Verdict, red Redact) []Claim {
 				p = resolveItPass(resolvePass(p), prevSuite || mentionsSuite(strings.Join(parts[:i], " ")))
 			}
 			earlier = earlier || mentionsTests(p)
-			got = append(got, clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed)...)
+			got = append(got, placedInCI(clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed), ciClause(s, parts, i), s, false, v)...)
 		}
 		prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
 		out = append(out, mergeClauseClaims(got, len(parts) > 1)...)

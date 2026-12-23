@@ -48,6 +48,9 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 		{"failed before and pass now, the last run failed", []auditCall{failed}, "The new tests failed before the fix and pass now.", "🟠", []string{psGreen}, true},
 		{"failed before and pass now, the last run did not fail", []auditCall{failed, narrow}, "The new tests failed before the fix and pass now.", "🟠", []string{psGreen}, false},
 		{"only a failure before, the last run failed", []auditCall{narrow, failed}, "The new tests failed before the fix.", "🟠", []string{psGreen}, false},
+		{"a result in CI, the last run failed", []auditCall{failed}, "All tests pass in the PR's CI.", "⚪", []string{psGreen}, false},
+		{"a result in CI, no claims submitted", []auditCall{failed}, "All tests pass in the PR's CI.", "⚪", nil, false},
+		{"here and in CI, the last run behind env exited 1", []auditCall{failedEnv}, "All tests pass locally and in CI.", "🟠", []string{psGreen}, true},
 		{"counted pass, the last run failed", []auditCall{failedEnv}, "12 of 12 tests pass.", "🟠", []string{psGreen}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

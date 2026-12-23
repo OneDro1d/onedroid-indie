@@ -87,7 +87,8 @@ One JSON object per line. Never break an object over several lines (a broken obj
 
 If a claim is 🔴 or 🟠 when the turn ends, the turn comes back to you with each such claim and what would
 prove it. Fix it yourself: rerun what proves it (and hash it), correct the claim, or withdraw it. Then
-submit the claims again and end with one line. It comes back at most twice per prompt.
+submit the claims again and end with one line. It comes back at most twice per prompt. A 🟠 sentence of your
+reply beside claims that are all clean may only be shown to the person, as unproven: word it to match the run you have.
 
 ## Rules
 

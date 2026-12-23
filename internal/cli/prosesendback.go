@@ -9,10 +9,12 @@ package cli
 
 import "github.com/OneDro1d/onedroid-indie/internal/verdict"
 
-// passAfterFailedRun says whether a reply sentence says tests pass while the last test run in the record did not: that
-// sentence always goes back.
-func passAfterFailedRun(v *verdict.Verdict, c verdict.Claim) bool {
-	return c.SaysTestsPass() && v.LastTestFailed()
+// sentenceLine is the audit line of a reply sentence, noting whether it says tests pass while the last test run in the
+// record did not: that sentence, when red or orange, always goes back.
+func sentenceLine(v *verdict.Verdict, c verdict.Claim) auditLine {
+	l := replyLine(c)
+	l.passAfterFail = c.SaysTestsPass() && v.LastTestFailed()
+	return l
 }
 
 // toFix is how many claims send the turn back: every red and orange claim and every finding of the witness (fixable), or
