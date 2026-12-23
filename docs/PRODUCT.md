@@ -2499,7 +2499,8 @@ at a listener that logs each attempt; it sees only programs that honour those va
 The full command line above gave the same 3 findings, exit 0 and 0 attempts on all five versions. With a planted value
 and a rule whose message quotes it, the value was in Semgrep's own JSON on all five, and so were absolute paths.
 What this text says of skipped files, start folders, warnings and time-outs was seen on the same five versions, on small
-folders made for it. A rule that does not load ended with exit 2 or 7 there; the gatekeeper saw exit 0 on 1.190.0 with one.
+folders made for it. A rule that does not load ended with exit 2 or 7, but on 1.100.0, 1.130.0, 1.160.0 and 1.190.0 with exit 0
+when a scanned file was also read only in part.
 
 ## 3. Token burn and cost
 
