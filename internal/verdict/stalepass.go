@@ -404,6 +404,9 @@ func editedInPlace(words []string) []string {
 
 var reGitNothing = regexp.MustCompile(`(?i)\bup[ -]to[ -]date\b|No local changes to save`)
 
+// reGitPaths: what git prints when a checkout of files changed some; for a switch of branch it prints "Switched to".
+var reGitPaths = regexp.MustCompile(`(?m)^Updated [1-9]\d* paths? from (the index|\w+)`)
+
 // gitChanges says what a git command changed in the working tree: files it names, or, in all, the command itself when
 // it changes files it does not name. A switch of branch and a pull are not counted: they are how finished work is left.
 func gitChanges(words []string, output string) (files []string, all string) {
@@ -439,7 +442,32 @@ func gitChanges(words []string, output string) (files []string, all string) {
 	name := "git " + sub
 	switch sub {
 	case "checkout":
-		return afterDashes(), ""
+		if f := afterDashes(); f != nil {
+			return f, ""
+		}
+		// "git checkout calc.go" and "git checkout main" look alike: git says which one changed files
+		m := reGitPaths.FindStringSubmatch(output)
+		if m == nil {
+			return nil, ""
+		}
+		var paths []string
+		for _, a := range bareAll(args) {
+			if !strings.HasPrefix(a, "-") {
+				paths = append(paths, a)
+			}
+		}
+		if m[1] != "the index" && len(paths) > 0 {
+			paths = paths[1:] // the commit they come from
+		}
+		for _, p := range paths {
+			if !isProse(p) {
+				return nil, name
+			}
+		}
+		if len(paths) == 0 {
+			return nil, name
+		}
+		return nil, ""
 	case "restore":
 		if has("--staged", "-S") && !has("--worktree", "-W") {
 			return nil, ""
