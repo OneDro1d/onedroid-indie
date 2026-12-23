@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A submitted claim that says all tests pass is now 🔴 when the test run it cites failed.** It was 🟢, because the command had
+  run and the hash was right. The same words in the reply were 🔴 already. A claim with `expect` "pass" is read the same way.
+  A claim about one test, a part of the tests or the failure itself keeps its mark (PRODUCT.md B0).
 - **The demo's third scenario no longer fails when a port is in use or the machine is busy.** It took the dashboard's port from
   its own process number and waited two seconds. The dashboard now picks a free port, and the scenario waits up to 20 seconds
   for the address it prints. If none comes, it says so and shows what the dashboard printed.
