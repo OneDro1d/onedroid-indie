@@ -2293,7 +2293,7 @@ PASS  egress: no kit connections yet     exit 0
 Tested so far by hand only, with the network cut (21 Dec 2026): the flags' behaviour on Cosign v2.2.4, v2.6.6 and
 v3.1.7 and Syft v1.58.0; a bundle signed with the line above by v2.6.6 and by v3.1.7 checked by both versions with the
 verify line above (each `Verified OK`, each failing once `manifest.json` changed); the hint equal to the base64
-SHA-256 of the DER public key for both. Through Indie, by the gatekeeper's own test (21 Dec 2026, Syft v1.58.0,
+SHA-256 of the DER public key for both. Through Indie, in a second, separate test (21 Dec 2026, Syft v1.58.0,
 Cosign v2.6.6 and v3.1.7, network cut): both lines and a `check.py` pass; a `.syft.yaml` that excludes everything,
 in the working folder, in `$HOME` or under `$XDG_CONFIG_HOME`, changes nothing; another key's `cosign.pub` fails to
 verify on both versions; a changed `sbom.spdx.json` fails `check.py` (`K2`).
@@ -3281,7 +3281,7 @@ The key was stored (`Claim witness key stored in <walk>/dev-c/valor/claims-remot
 or logged.`). The first two `show`s were refused with exit 1 and changed nothing, each with:
 
 ```
-onedroid claims remote show: the key is not an odk_ key, so it is a private Evidence instance's, and the address is on OneDroid's public witness (evidence.onedroid.ai): give the instance's address with --url (the key is never sent to evidence.onedroid.ai). Nothing was changed.
+onedroid claims remote show: this key belongs to a private Evidence instance (it does not start with odk_), but the address is OneDroid's public witness, and such a key is never sent to evidence.onedroid.ai. Nothing was changed. Set the instance's address: onedroid claims remote show --url https://...
 ```
 
 The third printed the consent text naming `https://witness.example.internal/mcp` and `Claims remote check: show

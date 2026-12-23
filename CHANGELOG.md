@@ -8,6 +8,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
   last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
   the key later, pass `--key-later` (PRODUCT.md B10).
+- **The refusal of a private instance's key says what to do last, as one command.** It named the option in the middle of the
+  reason, between two notes in brackets.
 - **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
 
 ## v0.6.36 (23 Dec 2026)

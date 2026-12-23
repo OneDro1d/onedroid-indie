@@ -41,7 +41,7 @@ func TestAPrivateKeyIsRefusedOnEverySpellingOfThePublicAddress(t *testing.T) {
 	}
 	for _, u := range publicSpellings {
 		code, out, errs := rcRun(t, "", "show", "--url", u, "--yes")
-		if code != 1 || !strings.Contains(errs, "never sent to evidence.onedroid.ai") {
+		if code != 1 || !strings.Contains(errs, "never sent to evidence.onedroid.ai") || !strings.Contains(errs, "Nothing was changed. Set the instance's address: onedroid claims remote show --url https://...") {
 			t.Errorf("show --url %s with a private key: want exit 1 and the refusal, got %d %s %s", u, code, out, errs)
 		}
 		if _, st, _ := rcRun(t, "", "status"); !strings.Contains(st, "Claims remote check: off") || !strings.Contains(st, "address: https://evidence.onedroid.ai/mcp") {
@@ -113,7 +113,7 @@ func TestAuditWitnessSendsNoPrivateKeyToThePublicAddress(t *testing.T) {
 			if code := e.witness(t); code != 2 {
 				t.Fatalf("exit %d, want 2\n%s", code, e.stderr.String())
 			}
-			if !strings.Contains(e.stderr.String(), "never sent to evidence.onedroid.ai") || !strings.Contains(e.stderr.String(), "nothing was sent") {
+			if !strings.Contains(e.stderr.String(), "never sent to evidence.onedroid.ai") || !strings.Contains(e.stderr.String(), "so nothing was sent. Set the instance's address: onedroid claims remote show --url https://...") {
 				t.Fatalf("stderr %q", e.stderr.String())
 			}
 			if len(f.tools()) != 0 || f.prices != 0 {

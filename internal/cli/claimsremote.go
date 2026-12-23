@@ -119,7 +119,7 @@ func publicWitnessRefusal(key, addr string) string {
 		return ""
 	}
 	host := witnessHost(claimcheck.DefaultURL)
-	return fmt.Sprintf("the key is not an odk_ key, so it is a private Evidence instance's, and the address is on OneDroid's public witness (%s): give the instance's address with --url (the key is never sent to %s)", host, host)
+	return "this key belongs to a private Evidence instance (it does not start with odk_), but the address is OneDroid's public witness, and such a key is never sent to " + host
 }
 
 // onPublicWitnessHost says whether addr is on the host of OneDroid's public witness (claimcheck.DefaultURL), by host,
@@ -437,7 +437,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		return 1
 	}
 	if why := publicWitnessRefusal(key, remoteURL(c)); why != "" {
-		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed.\n", mode, why)
+		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed. Set the instance's address: onedroid claims remote %s --url https://...\n", mode, why, mode)
 		return 1
 	}
 	text := consentFor(mode, remoteURL(c), kinds)
