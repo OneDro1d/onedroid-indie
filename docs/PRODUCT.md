@@ -185,6 +185,11 @@ eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
 brew install --cask OneDro1d/tap/onedroid
 ```
 
+On macOS, the cask removes the quarantine flag (`com.apple.quarantine`) from the two programs it installs, `onedroid`
+and `valor`: they are not notarised by Apple, so Gatekeeper would otherwise block their first run. Homebrew checks the
+download against the sha256 in [the cask](https://github.com/OneDro1d/homebrew-tap/blob/main/Casks/onedroid.rb). That
+shows it is the file we published, not that Apple checked it.
+
 The cask of v0.6.1 did not install on macOS with the current Homebrew (`Cask 'onedroid' is unreadable: undefined local
 variable or method 'staged_path'`); the workflow below found it, and the cask is fixed from v0.6.2.
 

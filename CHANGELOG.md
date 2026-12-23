@@ -11,6 +11,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **`onedroid claims footer` takes out a key you registered after the turn.** It printed the turn's saved audit as it was
   cleaned at the turn end, so a key registered later was still in the text you publish. When your key list cannot be read,
   it now prints nothing (PRODUCT.md B12).
+- **`brew info onedroid` says what Indie does.** Its description still named only the token cost of a ticket.
+- **The install instructions say that the Homebrew cask removes the macOS quarantine flag, and why** (README, PRODUCT.md
+  A00). Only docs/RELEASE.md said it.
 - **"The suite is green" is checked like "the suite passes".** It got no mark, also after a failed run, and neither did "runs
   clean" or "finished without errors". A bare "all green" or "everything passes" still gets none: it is most often about
   something other than tests (PRODUCT.md B0).
