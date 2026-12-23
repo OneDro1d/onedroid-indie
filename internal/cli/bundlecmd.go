@@ -141,7 +141,7 @@ func gatherClaims(s recorder.Store, o claimsOpts, stderr io.Writer) (recorder.Cl
 // (claims-standard SPEC.md, draft 0.5 section 12):
 //
 //	onedroid claims bundle [session] [--seq N] [--out DIR] [--dir D] [--primary NAME] [--identity ID]
-//	                       [--output FILE]... [--with-record] [--allow-unsigned] [--sbom T] [--sign-key K]
+//	                       [--output FILE]... [--with-record] [--allow-unsigned] [--sbom T] [--sign-key K] [--scan DIR --scan-rules R]
 //
 // The folder is <out>/<session>-<seq>; it is never rewritten. The format's checker reads it:
 // python3 -I check.py <folder>.
@@ -159,6 +159,9 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 	fs.Var(&outputs, "output", "a command's or test's output a pointer names by sha256 (repeatable)")
 	sbom := fs.String("sbom", "", "run Syft (on your PATH, network features off) over this folder or archive: sbom.spdx.json joins the bundle")
 	signKey := fs.String("sign-key", "", "run Cosign (on your PATH, no transparency log) with this private key over manifest.json")
+	scan := &bundleScan{}
+	fs.StringVar(&scan.folder, "scan", "", "run Semgrep (on your PATH, network features off) over this folder with the rules of --scan-rules: scan.json joins the bundle")
+	fs.StringVar(&scan.rules, "scan-rules", "", "your own Semgrep rules for --scan, a file or folder on this machine")
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -171,7 +174,7 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(rest) > 1 {
-		fmt.Fprintln(stderr, "usage: onedroid claims bundle [session] [--seq N] [--out DIR] [--dir D] [--primary NAME] [--identity ID] [--output FILE]... [--with-record] [--allow-unsigned] [--sbom T] [--sign-key K]")
+		fmt.Fprintln(stderr, "usage: onedroid claims bundle [session] [--seq N] [--out DIR] [--dir D] [--primary NAME] [--identity ID] [--output FILE]... [--with-record] [--allow-unsigned] [--sbom T] [--sign-key K] [--scan DIR --scan-rules R]")
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, "onedroid claims bundle:", err); return 1 }
@@ -179,6 +182,11 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 	s := recorder.Store{Dir: recorder.Home()}
 	extras := &bundleExtras{sbom: *sbom, signKey: *signKey, home: s.Dir}
 	if err := extras.preflight(); err != nil {
+		return fail(err)
+	}
+	fs.Visit(func(f *flag.Flag) { scan.asked = scan.asked || f.Name == "scan" || f.Name == "scan-rules" })
+	scan.x = extras
+	if err := scan.preflight(); err != nil {
 		return fail(err)
 	}
 	line, in, err := gatherClaims(s, claimsOpts{rest: rest, seq: *seq, dir: *dir, identity: *identity, withRecord: *withRecord,
@@ -214,16 +222,26 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 	}
 
 	folder := filepath.Join(*out, fmt.Sprintf("%s-%d", sessionDirName(session), line.Sequence))
-	var sbomLine, signedLine string
-	if extras.sbom != "" {
+	var sbomLine, scanLine, signedLine string
+	in.Extra = map[string][]byte{}
+	if extras.sbom != "" || scan.asked {
 		if _, err := os.Stat(folder); err == nil {
 			return fail(fmt.Errorf("%s already exists: a bundle is never rewritten (remove it, or choose another --out)", folder))
 		}
+	}
+	if extras.sbom != "" {
 		data, l, err := extras.runSyft(folder)
 		if err != nil {
 			return fail(err)
 		}
-		in.Extra, sbomLine = map[string][]byte{"sbom.spdx.json": data}, l
+		in.Extra["sbom.spdx.json"], sbomLine = data, l
+	}
+	if scan.asked {
+		data, l, err := scan.run()
+		if err != nil {
+			return fail(err)
+		}
+		in.Extra[scanFile], scanLine = data, l
 	}
 	res, err := claimrecord.Build(in)
 	if err != nil {
@@ -240,13 +258,13 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 		}
 		signedLine = l
 	}
-	if extras.wanted() {
-		r := bundleExtrasRecord{Session: session, Seq: line.Sequence, Name: filepath.Base(folder), SBOM: sbomLine}
+	if extras.wanted() || scan.asked {
+		r := bundleExtrasRecord{Session: session, Seq: line.Sequence, Name: filepath.Base(folder), SBOM: sbomLine, Scan: scanLine}
 		if signedLine != "" {
 			r.Signed = strings.ReplaceAll(signedLine, folder+".sigstore.json", r.Name+".sigstore.json")
 		}
 		if err := writeBundleExtras(s.Dir, r); err != nil {
-			fmt.Fprintln(stderr, "onedroid claims bundle: the footer will lack the SBOM and signature lines:", err)
+			fmt.Fprintln(stderr, "onedroid claims bundle: the footer will lack the SBOM, scan and signature lines:", err)
 		}
 	}
 	m := res.Manifest
@@ -260,6 +278,9 @@ func claimsBundle(args []string, stdout, stderr io.Writer) int {
 	}
 	if sbomLine != "" {
 		fmt.Fprintln(stdout, "  "+sbomLine)
+	}
+	if scanLine != "" {
+		fmt.Fprintln(stdout, "  "+scanLine)
 	}
 	if signedLine != "" {
 		fmt.Fprintln(stdout, "  "+signedLine)

@@ -85,7 +85,7 @@ func TestClaimsFooterHidesALateKeyInTheBundleLines(t *testing.T) {
 	hint := "key 47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
 	write := func(name, syft string) {
 		if err := writeBundleExtras(s.Dir, bundleExtrasRecord{Session: fkSession, Seq: 7, Name: name,
-			SBOM: "SBOM: sbom.spdx.json (Syft " + syft + ", 3 packages)", Signed: "signed: " + name + ".sigstore.json (Cosign v2.6.6, " + hint + ", no transparency log)"}); err != nil {
+			SBOM: "SBOM: sbom.spdx.json (Syft " + syft + ", 3 packages)", Scan: "scan: scan.json (Semgrep " + syft + ", 0 findings in 0 files)", Signed: "signed: " + name + ".sigstore.json (Cosign v2.6.6, " + hint + ", no transparency log)"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -97,7 +97,7 @@ func TestClaimsFooterHidesALateKeyInTheBundleLines(t *testing.T) {
 		t.Errorf("footer: %d %s: the bundle's lines must stay:\n%s", code, errs, out)
 	}
 	write("release-"+fkKey, fkKey)
-	if code, out, errs := fkFooter(t); code != 0 || strings.Contains(out, fkKey) || !strings.Contains(out, "SBOM: sbom.spdx.json") {
+	if code, out, errs := fkFooter(t); code != 0 || strings.Contains(out, fkKey) || !strings.Contains(out, "SBOM: sbom.spdx.json") || !strings.Contains(out, "scan: scan.json") {
 		t.Errorf("footer: %d %s: the bundle's lines print a key that is registered now:\n%s", code, errs, out)
 	}
 }
