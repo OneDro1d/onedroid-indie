@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A command that a sentence only names is no longer 🔴.** "I ran my check again and one point is still there: after `pytest --cov
+  src/app`, an old count can stay green." and "Rather than run a fresh `npm ci`, I'll reuse the other worktree." were
+  disproven, because no such run is in the record. Neither says that there was one. They are 🟠 now. "I ran `npm ci`" without a run
+  stays 🔴 (PRODUCT.md B0).
+
 ## v0.6.37 (23 Dec 2026)
 
 More test commands are recognised, a number of tests is proven by the run that shows it, and `git checkout <file>` after a
