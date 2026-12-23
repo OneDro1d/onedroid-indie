@@ -5,8 +5,9 @@ package cli
 // `onedroid claims footer [--session ID] [--turn N]` (B12): the claims of a turn end with Indie's mark, the claim
 // witness's answer and the record id of each, as Markdown, to put into a pull request, release notes or a document, with
 // the command that verifies a record offline. It reads the turn ends the session's audit file kept (audits/<session>.jsonl:
-// one line per turn end that had claims); --turn N is the Nth of them, the last by default. It prints no path of this
-// machine and no key: the text goes into a public place.
+// one line per turn end that had claims); --turn N is the Nth of them, the last by default. It adds no path of this
+// machine and no key: the text goes into a public place. But a claim's text and its quote are printed as the agent wrote
+// them, with keys and credentials taken out, and they can hold a path, a host name or an address.
 
 import (
 	"bufio"

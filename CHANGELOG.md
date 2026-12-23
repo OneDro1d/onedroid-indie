@@ -2,7 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.35 (23 Dec 2026)
+
+Fewer turns go back for a sentence that is only unproven, a result placed in CI or an earlier failed run is no longer
+judged by the wrong run, and the claim witness's line says what a mechanical check found instead of SUPPORTED. Known
+limit: Indie does not yet notice code edited after the test run.
+Linux and macOS, as before; on Windows, through WSL.
 
 - **An unproven sentence beside proven claims is shown to you, not sent back to the agent.** When every submitted claim is
   clean and at least one is 🟢, a turn no longer goes back only for 🟠 sentences of the reply: they are most often true and
@@ -21,6 +26,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   it as a supported claim. They now say what was found (`the cited output contains "302"; the claim itself was not judged`), and
   the counts keep it apart (`1 supported, 2 quotes found`), on the dashboard and in `onedroid show` also for older turns. `onedroid show` now prints the counts in the dashboard's words, not as `checked=2 supported=2 …`, and the audit report says which check's yes is about the claim. What is sent, the price and
   the signed record are the same (PRODUCT.md B9, B12, B14).
+- **The docs say what `onedroid claims footer` prints.** It prints your claims' own words and, new in this version, the quote
+  of a quote check. Registered keys and known credentials are taken out; a path, a host name or an address in them is not, so
+  read it before you publish it. The claims skill tells the agent so (PRODUCT.md B12).
 
 ## v0.6.34 (23 Dec 2026)
 
