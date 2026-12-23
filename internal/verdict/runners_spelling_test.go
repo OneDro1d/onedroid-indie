@@ -36,6 +36,13 @@ func TestOtherSpellingsOfATestCommandAreTestRuns(t *testing.T) {
 		{"cargo --color always test", spellCargoOK, spellCargoFail},
 		{"cargo --color=always -q test", spellCargoOK, spellCargoFail},
 		{"cargo +stable nextest run", spellCargoOK, spellCargoFail},
+		{"xvfb-run pytest", pyOK, "1 failed, 2 passed in 0.1s"},
+		{"xvfb-run -a -s x npx --yes jest", spellJestOK, spellJestFail},
+		{"python3 -m tox", pyOK, "1 failed, 2 passed in 0.1s"},
+		{"python3 -m nox", pyOK, "1 failed, 2 passed in 0.1s"},
+		{"node node_modules/jest/bin/jest.js", spellJestOK, spellJestFail},
+		{"node --experimental-vm-modules node_modules/.bin/jest", spellJestOK, spellJestFail},
+		{"node ./node_modules/vitest/vitest.mjs run", spellJestOK, spellJestFail},
 		{"coverage run -m pytest", pyOK, "1 failed, 2 passed in 0.1s"},
 		{"coverage run --branch --source src -m pytest -q", pyOK, "1 failed, 2 passed in 0.1s"},
 		{"coverage run --source=src -p --module pytest", pyOK, "1 failed, 2 passed in 0.1s"},
@@ -62,7 +69,9 @@ func TestOtherSpellingsThatRunNoTests(t *testing.T) {
 		"cargo", "cargo +nightly", "cargo +nightly build", "cargo t --no-run", "cargo --list test", "cargo --color", "cargo tree",
 		"coverage", "coverage run", "coverage run -m", "coverage run -m mypkg", "coverage run app.py -m pytest", "coverage run pytest", "coverage run --help -m pytest",
 		"coverage run -h -m pytest", "coverage report -m pytest", "coverage run --source -m pytest", "coverage run --unknown -m pytest",
-		"coverage run -m pytest --collect-only", "python3 -m coverage report -m pytest", "python3 -m coverage", "coverage-badge run -m pytest",
+		"coverage run -m pytest --collect-only",
+		"xvfb-run", "xvfb-run -a", "xvfb-run make build", "xvfb-run --unknown pytest", "python3 -m tox --version", "python3 -m nox --list",
+		"node", "node --no-warnings", "node jest.js", "node jest/bin/jest.js", "node node_modules/jest/bin/jest.js.map", "node src/jest/bin/jest.js.map", "node --unknown node_modules/.bin/jest", "node server.js node_modules/.bin/jest", "python3 -m coverage report -m pytest", "python3 -m coverage", "coverage-badge run -m pytest",
 		"python3 -m mypkg run -m pytest", "npm", "npm run", "npm exec -s test", "yarn run -s",
 	} {
 		if _, ok := testRunner(strings.Fields(cmd)); ok {
@@ -75,7 +84,8 @@ func TestOtherSpellingsKeepWhatTheySelect(t *testing.T) {
 	for _, cmd := range []string{
 		"npm run -s -w web test", "npm run -s test -- -t cart", "pnpm run --filter web test", "npx --prefix plugin jest -t cart",
 		"cargo t cart", "cargo +nightly test cart", "cargo --locked t -p core",
-		"coverage run -m pytest -k cart", "coverage run --branch -m pytest tests/test_a.py", "coverage run -m unittest pkg.test_mod",
+		"coverage run -m pytest -k cart",
+		"xvfb-run -a pytest -k cart", "python3 -m tox -e py312", "node node_modules/jest/bin/jest.js -t cart", "coverage run --branch -m pytest tests/test_a.py", "coverage run -m unittest pkg.test_mod",
 	} {
 		if notes, ok := testRunner(strings.Fields(cmd)); !ok || len(notes) == 0 {
 			t.Errorf("%q: want a narrowed test run, got %v %v", cmd, ok, notes)
@@ -113,6 +123,11 @@ func TestSpellingsAreTheSameSuite(t *testing.T) {
 		{"npx jest", "npx --prefix plugin jest"},
 		{"npx jest", "npm --prefix plugin exec jest"},
 		{"npx jest", "npx -p jest jest"},
+		{"pytest tests", "xvfb-run -a pytest tests"},
+		{"npx jest", "xvfb-run npx --yes jest"},
+		{"tox", "python3 -m tox"},
+		{"npx jest", "node node_modules/jest/bin/jest.js"},
+		{"npx vitest run", "node node_modules/vitest/vitest.mjs run"},
 	} {
 		if !sameSuite(read(p[0]), read(p[1])) {
 			t.Errorf("%q and %q are the same tests: %+v %+v", p[0], p[1], read(p[0]), read(p[1]))
@@ -138,6 +153,9 @@ func TestSpellingsAreTheSameSuite(t *testing.T) {
 func TestEachLauncherOptionIsRead(t *testing.T) {
 	for _, c := range []struct{ before, valued, plain, after string }{
 		{"npx", "--prefix -p --package --loglevel", "-y --yes --no --no-install -q --quiet -s --silent", "jest"},
+		{"xvfb-run", "-e --error-file -f --auth-file -n --server-num -p --xauth-protocol -s --server-args -w --wait",
+			"-a --auto-servernum -l --listen-tcp", "pytest"},
+		{"node", "", "--experimental-vm-modules --no-warnings --inspect --inspect-brk --expose-gc", "node_modules/.bin/jest"},
 		{"cargo", "--color --config", "-q --quiet -v -vv --verbose --locked --offline --frozen", "test"},
 		{"coverage run", "--concurrency --context --data-file --include --omit --save-signal --source --debug --rcfile",
 			"-a --append --branch -L --pylib -p --parallel-mode --timid", "-m pytest"},

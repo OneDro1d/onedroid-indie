@@ -653,7 +653,8 @@ and tests are under each point.
   (`internal/verdict/lastrun_runner_test.go`).
 - **A test command can be written in several ways.** Options between `run` and the script (`npm run -s test`, also yarn and
   pnpm), npx's own options (`npx --prefix plugin jest`), cargo's toolchain, options and short name (`cargo +nightly t`) and
-  `coverage run -m pytest` or `-m unittest` are read as the plain test command. npx and `npm exec` run the program in the current folder, whatever
+  `coverage run -m pytest` or `-m unittest` are read as the plain test command. So are `xvfb-run pytest`, `python3 -m tox` and
+  `node node_modules/jest/bin/jest.js`. npx and `npm exec` run the program in the current folder, whatever
   `--prefix` says, so `npx jest` and `npx --prefix plugin jest` are runs of the same tests. An option Indie does not know
   leaves the command unread: "the tests pass" is then 🟠. So does `npm run --if-present test`, because it also succeeds when
   there is no test script. Source: `internal/verdict/runners_spelling.go`. Tests: `internal/verdict/runners_spelling_test.go`.

@@ -14,6 +14,9 @@ import (
 
 var reCoverage = regexp.MustCompile(`^coverage[\d.-]*$`)
 
+// reNodeScript: the program of a test runner under node_modules.
+var reNodeScript = regexp.MustCompile(`(?:^|/)node_modules/(?:\.bin/(jest|vitest)|(jest)/bin/jest\.js|(vitest)/vitest\.mjs)$`)
+
 // options: the options of a launcher that change nothing about which tests run. The value says whether the next word is theirs.
 type options map[string]bool
 
@@ -41,6 +44,12 @@ func (o options) skip(words []string) int {
 var npxOptions = options{"--prefix": true, "-p": true, "--package": true, "--loglevel": true, "-y": false, "--yes": false, "--no": false,
 	"--no-install": false, "-q": false, "--quiet": false, "-s": false, "--silent": false}
 
+var xvfbOptions = options{"-e": true, "--error-file": true, "-f": true, "--auth-file": true, "-n": true, "--server-num": true, "-p": true,
+	"--xauth-protocol": true, "-s": true, "--server-args": true, "-w": true, "--wait": true, "-a": false, "--auto-servernum": false,
+	"-l": false, "--listen-tcp": false}
+
+var nodeOptions = options{"--experimental-vm-modules": false, "--no-warnings": false, "--inspect": false, "--inspect-brk": false, "--expose-gc": false}
+
 var cargoOptions = options{"--color": true, "--config": true, "-q": false, "--quiet": false, "-v": false, "-vv": false, "--verbose": false,
 	"--locked": false, "--offline": false, "--frozen": false}
 
@@ -66,6 +75,16 @@ func plainRunner(words []string) []string {
 			n++
 		}
 		return slices.Concat(words[:1], rest[n:])
+	case prog == "xvfb-run":
+		if n := xvfbOptions.skip(rest); n >= 0 {
+			return plainRunner(rest[n:])
+		}
+	case prog == "node":
+		if n := nodeOptions.skip(rest); n >= 0 && n < len(rest) {
+			if m := reNodeScript.FindStringSubmatch(rest[n]); m != nil {
+				return slices.Concat([]string{m[1] + m[2] + m[3]}, rest[n+1:])
+			}
+		}
 	case prog == "cargo":
 		if strings.HasPrefix(rest[0], "+") {
 			rest = rest[1:] // the toolchain
@@ -83,6 +102,8 @@ func plainRunner(words []string) []string {
 		return coveredModule(words, "python3", rest)
 	case rePython.MatchString(prog) && len(rest) > 1 && rest[0] == "-m" && rest[1] == "coverage":
 		return coveredModule(words, words[0], rest[2:])
+	case rePython.MatchString(prog) && len(rest) > 1 && rest[0] == "-m" && (rest[1] == "tox" || rest[1] == "nox"):
+		return rest[1:]
 	}
 	return words
 }
