@@ -10,6 +10,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The count that Python's unittest prints (`Ran 54 tests`) proves such a number too,** without the skipped tests and the
   expected failures, and the reason names it. It said that the run printed no test counts.
 - **"All tests pass: 99/99." and "99 tests, all passing." are no longer proven by a run that shows 12** (PRODUCT.md B0).
+- **`onedroid audit` and `onedroid audit resume` stop before Claude Code starts when the run could not finish.** Without a claim
+  witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
+  last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
+  the key later, pass `--key-later` (PRODUCT.md B10).
+- **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
+- **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
+  `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).
+- **"Known limits" in PRODUCT.md names the changes after a test run that Indie does not notice.** Only B0 did.
 
 ## v0.6.36 (23 Dec 2026)
 
