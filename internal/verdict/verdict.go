@@ -1062,7 +1062,7 @@ var (
 	// Test runner summaries.
 	reGoFail   = regexp.MustCompile(`(?m)^--- FAIL: `)
 	reGoPass   = regexp.MustCompile(`(?m)^--- PASS: `)
-	rePyCounts = regexp.MustCompile(`(\d+) passed|(\d+) failed`)
+	rePyCounts = regexp.MustCompile(`\b(\d+) passed|\b(\d+) failed`) // not "round1 failed"
 	reJestTot  = regexp.MustCompile(`Tests:\s+(?:(\d+) failed, )?(?:\d+ skipped, )?(\d+) passed`)
 )
 
@@ -1097,7 +1097,7 @@ func bashCommand(b block, input, result json.RawMessage, order int, red Redact) 
 	c.output = all
 	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one
 	if c.Test {
-		readTestOutput(&c, all)
+		readTestOutput(withoutScript(&c), all)
 	}
 	return c
 }
@@ -1113,7 +1113,7 @@ func countTests(c *Command, out string) {
 		c.Counted = true
 		return
 	}
-	if ms := rePyCounts.FindAllStringSubmatch(out, -1); len(ms) > 0 {
+	if ms := rePyCounts.FindAllStringSubmatch(reANSI.ReplaceAllString(out, " "), -1); len(ms) > 0 {
 		for _, m := range ms {
 			if m[1] != "" {
 				c.Pass, _ = strconv.Atoi(m[1])

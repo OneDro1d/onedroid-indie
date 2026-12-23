@@ -317,6 +317,7 @@ func TestRemoteTestsFailedNamesAreInTheHookLine(t *testing.T) {
 	names[1] = "example.com/rev.Test" + strings.Repeat("Long", 40) // a long name is cut
 	f := &rcFake{reply: func(c rcCall) rcReply { return rcTestsAnswer("NOT_SUPPORTED", "tests-failed", "tests-failed", names) }}
 	dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_t1", cmd: rcGoCmd, out: out, fail: true}}, "show")
+	run([]string{"claims", "fix", "off"}, nil, io.Discard, io.Discard) // Indie's own mark is red too, and would send it back
 	a := stopWith(t, dir, tp, block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, out)))
 	m := a["systemMessage"]
 	for _, want := range []string{"witness: the cited test log shows failing tests, not a pass; the claim itself was not judged (tests.pass", "example.com/rev.TestA", "example.com/rev.TestE", "2 more"} {
@@ -377,6 +378,7 @@ func TestRemoteCachedTestsFailedKeepsItsNames(t *testing.T) {
 	out, names := failingRun()
 	f := &rcFake{reply: func(c rcCall) rcReply { return rcTestsAnswer("NOT_SUPPORTED", "tests-failed", "tests-failed", names) }}
 	dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_t1", cmd: rcGoCmd, out: out, fail: true}}, "show")
+	run([]string{"claims", "fix", "off"}, nil, io.Discard, io.Discard) // Indie's own mark is red too, and would send it back
 	row := block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, out))
 	stopWith(t, dir, tp, row)
 	a := stopWith(t, dir, tp, row)

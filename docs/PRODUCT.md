@@ -561,7 +561,7 @@ between calls would need this rule changed. A call a sub-agent of the session ma
 session: it ran, and Claude Code recorded what it printed. `CLAUDE_CODE_SESSION_ID` is the agent's to set, so
 `onedroid claims hash` can read another session's record; the turn audit still checks the cited command against
 this session's own calls. **A submitted row may leave the hash out** (`{"command":"..."}` or `{"test":"..."}`, nothing else in the pointer): `onedroid claims submit` puts in the hash `onedroid claims hash` would give, of the newest run at that moment, and the audit checks the row as if the agent had written it, so a pass older than a code change stays 🟠. The answer names each hash and its record number. With no hash to give for one pointer, it says for which claim and why, and receives none of the rows. A hash that is written is never changed: it can cite an older run, and a wrong one is 🟠. What was put in is kept beside the rows (`hash_filled` in `onedroid claims --json`: line, evidence, record number) and shown by `onedroid claims`; bundles and witnesses get the rows with the hashes, and are not told which ones Indie put in. A block in the reply is not filled in. Limits: a `test` pointer is looked up as a command, so a bare test name gets no hash; the note is not signed.
-`onedroid claims fix off` only reports. A turn with no claim adds nothing. Seen live in an interactive Claude Code 2.1.327 session (Sonnet, 19 Nov), first turn sent back twice:
+**A submitted row that says all tests pass is read against the run it cites:** its text says that all tests, the tests or the suite pass, or it has `expect` "pass". When that test run failed, the row is 🔴 and the reason names the run. It is 🟠 when the call exited 0 and its output shows failed tests, or when the call failed and it is not proven that the tests did. A row that cites the failed run beside a later passed one keeps its mark: that is the red step before the green one. So does a row about one test, a part of the tests or the failure itself, and a command that is no test run. Not read, so such a row stays 🟢 on a failed run: "`go test` passes", "the unit tests pass", and other words for a pass than these. `onedroid claims fix off` only reports. A turn with no claim adds nothing. Seen live in an interactive Claude Code 2.1.327 session (Sonnet, 19 Nov), first turn sent back twice:
 the agent reran `go test` plainly, withdrew the claim it could not prove, resubmitted, and the turn ended with:
 
 ```
@@ -577,10 +577,10 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/plainmention.go` (the same for "the suite passes"), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/plainmention.go` (the same for "the suite passes"), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run), `internal/verdict/failedrow.go` and `internal/cli/failedrow.go` (a submitted row on a failed run),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/cli/claimsfill.go` and `internal/claims/fill.go` (the hash left out), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
-Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
+Tests: `TestARowThatSaysAllPassOnAFailedRun` (`internal/cli/failedrow_test.go`), `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
 `TestStopAuditReadsSubmittedClaims` (`internal/cli/audit_test.go`), `TestSubmittedRows`
 (`internal/recorder/claimsubmit_test.go`), `TestSubmitFillsInTheHashOfTheNewestRun` (`internal/cli/claimsfill_test.go`), `TestHashRunIsNotTheLastTestRun`, `TestTeeBeforeHashKeepsTheOutput`
 (`internal/verdict/hashrun_test.go`).
@@ -656,8 +656,15 @@ and tests are under each point.
   `coverage run -m pytest` or `-m unittest` are read as the plain test command. So are `xvfb-run pytest`, `python3 -m tox` and
   `node node_modules/jest/bin/jest.js`. npx and `npm exec` run the program in the current folder, whatever
   `--prefix` says, so `npx jest` and `npx --prefix plugin jest` are runs of the same tests. An option Indie does not know
-  leaves the command unread: "the tests pass" is then 🟠. So does `npm run --if-present test`, because it also succeeds when
-  there is no test script. Source: `internal/verdict/runners_spelling.go`. Tests: `internal/verdict/runners_spelling_test.go`.
+  leaves the command unread: "the tests pass" is then 🟠. Source: `internal/verdict/runners_spelling.go`. Tests:
+  `internal/verdict/runners_spelling_test.go`.
+- **A command that ran no test proves no pass.** `npm test --if-present` (also pnpm, and in the other places npm takes the
+  option) exits 0 when there is no test script. A pass is 🟠 unless the output shows a test result; a failed run is still 🔴.
+  `jest --showConfig` and `jest --clearCache` are no test runs, also behind `npm test --`. In `python3 app.py -m pytest` the
+  words after `app.py` are the script's own, so it is no test run either. Known limits: in a call with several commands, the
+  result of another command counts as the shown result. `npm run test:unit` is read as a run of the tests, so "All tests pass."
+  is 🟢 after it although other test scripts may exist; `make test-unit` is read as a part (🟠). Source:
+  `internal/verdict/norun.go`. Tests: `internal/verdict/norun_test.go`.
 - **"It printed ok" is a verdict.** "I ran X and it printed ok", "printed no errors" or "printed 0 errors" says the run
   went well, so a failed run contradicts it, as it contradicts "it passed". "It printed nothing" is about the output, not
   the outcome, and stays a plain ran-claim, since `git grep` exits 1 when nothing matches
@@ -697,6 +704,17 @@ and tests are under each point.
   `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`),
   `TestMoreRunsPlacedElsewhereAreUnprovenNotContradicted`, `TestLocalWordingIsNotTakenForARunElsewhere`
   (`internal/verdict/ranelsewhere2_test.go`).
+- **A command that the sentence only names is unproven, not disproven, when no run of it is in the record.** Two forms are read:
+  - Something else ran, and the command stands after a colon and directly behind "after", "when", "with", "for" or "if": "I
+    ran my check again and one point is still there: after `pytest --cov src/app`, an old count can stay green."
+  - The command was set aside, directly behind "rather than run" or "instead of running": "Rather than run a fresh `npm ci`,
+    I'll reuse the other worktree." When the sentence names the same command again, it is judged as before.
+
+  "I ran the linter: `make lint`" and "I ran the linter again with `make lint`" stay 🔴 without such a run. Other ways to name a
+  command without having run it can still be 🔴 (`internal/verdict/ranother.go:22`, called at
+  `internal/verdict/claimcmds.go:775`). Tests: `TestACommandNamedInALaterPartIsNotDisproven`,
+  `TestACommandTheSentenceSaysRanIsStillDisproven`, `TestACommandTheSentenceSetsAsideIsNotDisproven`
+  (`internal/verdict/ranother_test.go`).
 - **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
   test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
   "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,
@@ -1292,8 +1310,8 @@ service is one line and never blocks or fails the hook, and never sends the agen
 
 **A claim about a test run goes to a cheaper, mechanical check.** A row may carry `expect`, `"pass"` or `"fail"`: what
 the test output it cites should show. It is allowed only on a row with a `command` or `test` pointer (anything else is a
-row problem: `expect needs a command or test output pointer`), it is never inferred from the row's text, and Indie's own
-marks are the same with or without it. For such a row, Indie walks its `command` and `test` pointers in order and takes
+row problem: `expect needs a command or test output pointer`), it is never inferred from the row's text. For Indie's own
+marks, `"pass"` says that the tests pass, as such words in the text do (B0); `"fail"` changes no mark. For such a row, Indie walks its `command` and `test` pointers in order and takes
 the first whose recorded output, in whole and redacted as above (no `$ <command>` line in front, no tail cut, and
 without the `Exit code N` line Claude Code puts first in the output of a command that exited non-zero), is at most
 100 KB and in a format the witness's `tests.pass` method reads: `go test -json` (every non-empty line a JSON object with
@@ -2083,6 +2101,24 @@ count. A push whose destination cannot be read (a remote or branch from a shell 
 A turn whose only document writes are to these files is not witnessed as a document turn. These are notes an agent
 keeps for itself in nearly every turn, not output other people rely on, and witnessing them would cost credits on
 almost every turn of a notepad session.
+
+**A push that changes only the agent's notes is not a release.** Notes are the four files above in any folder, and files ending `.md`,
+`.mdx`, `.rst`, `.adoc` or `.txt` under a `.claude/`, `memory/` or `handoffs/` folder: `src/memory/pool.go` and
+`.claude/settings.json` stay a release. A path you added with `witness-on add` counts whatever its ending (`sessions/`), and one
+you removed does not count. Whether the push did so is read after it ran, from the line git prints
+(`a1b2c3d..e4f5a6b  main -> main`): the files of the two commits are compared by reading the repository's own object files, and
+no git program is run. The push stays a release when:
+- any other file differs between the two commits, or nothing does (an empty commit is often pushed to start a deploy);
+- the command does something else that counts, pushes twice, or sends git's output through anything but `tail`;
+- git's output is missing (`-q`), or shows a forced push, a tag, a new branch or more than one ref;
+- the remote is not `origin`, or an object cannot be read, as after `git gc` packed it.
+
+Only the first and the last commit are compared: a source file that is added and removed again in one push counts as
+unchanged. (`internal/witnesson/notespush.go:40`, called from `internal/recorder/notespush.go:20`.) Tests:
+`TestAPushOfOnlyWorkingFilesIsNoRelease`, `TestAnyOtherPushIsStillARelease`, `TestAPushOfWorkingFilesInOtherForms`,
+`TestAPushIsReadWithTheHomesListAndOnlyFromBash`, `TestAPushIsReadWithThePathsThePersonChose`
+(`internal/recorder/notespush_test.go`),
+`TestNotesPushStopsAtItsBounds` (`internal/witnesson/notespush_test.go`).
 
 `onedroid claims witness-on` lists the kinds and the exclusions; `onedroid claims witness-on add|remove <command
 prefix|tool name|word|path>` changes either list for this home, as `onedroid claims tools` does for what counts as
