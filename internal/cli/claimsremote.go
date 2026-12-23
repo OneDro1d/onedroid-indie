@@ -119,7 +119,7 @@ func publicWitnessRefusal(key, addr string) string {
 		return ""
 	}
 	host := witnessHost(claimcheck.DefaultURL)
-	return fmt.Sprintf("the key is not an odk_ key, so it is a private Evidence instance's, and the address is on OneDroid's public witness (%s): give the instance's address with --url (the key is never sent to %s)", host, host)
+	return "this key belongs to a private Evidence instance (it does not start with odk_), but the address is OneDroid's public witness, and such a key is never sent to " + host
 }
 
 // onPublicWitnessHost says whether addr is on the host of OneDroid's public witness (claimcheck.DefaultURL), by host,
@@ -185,11 +185,11 @@ func claimsRemote(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 	case remoteModeOff, remoteDefault:
 		return remoteOffOrDefault(s, args[0], args[1:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, remoteUsage)
-	return 2
+	// url, or a word that is none of them
+	return remoteURLCmd(s, args, stdin, stdout, stderr)
 }
 
-const remoteUsage = "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes] | off [--session [ID]] | default --session [ID]"
+const remoteUsage = "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes] | url ADDRESS [--yes] | off [--session [ID]] | default --session [ID]"
 
 // remoteDefault drops one session's own setting: the home's applies again (B14).
 const remoteDefault = "default"
@@ -437,7 +437,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		return 1
 	}
 	if why := publicWitnessRefusal(key, remoteURL(c)); why != "" {
-		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed.\n", mode, why)
+		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed. %s\n", mode, why, setInstanceURL)
 		return 1
 	}
 	text := consentFor(mode, remoteURL(c), kinds)

@@ -530,15 +530,25 @@ afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 The cost: a change that no test could notice, such as a comment, asks for a rerun too.
 
 **A number of tests is checked too.** "All 99 tests passed." after a run that printed `12 passed` is 🟠: `the last test run (toolu_1)
-shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99 tests pass" and "All tests pass (99/99)". Brackets count
-only right after the words that say the tests pass: in "I fixed the bug (2/2) and all tests pass" they count something else.
+shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99 tests pass", "All tests pass (99/99)",
+"All tests pass: 99/99" and, at the start of a sentence, "99 tests, all passing". Brackets count only right after the words that say the tests pass: in "I fixed the bug (2/2) and all tests pass" they count something else.
 - **Which counts prove it.** That of any passed run with no code change after it, of one of its summary lines (cargo prints one for
   each crate), or their sum. After `pytest` (54) and `npx jest` (45), "All 99 tests pass" and "All 54 tests pass" are 🟢. The
   runs of one command are not added up.
+- **A number without "all"** ("the plugin's 54 tests pass") is read against the last run, and then against each earlier run of
+  other tests, alone: 🟢 when one shows exactly that number, its output is whole, the code did not change after it, and no
+  run after it failed. Python's unittest counts too (`Ran 54 tests`, then `OK`), without the skipped tests and the expected failures;
+  its `FAILED` line is a failed run, whatever the exit code. The name is not checked: any such run that shows 54 proves "the plugin's 54 tests".
+- **A later run of the same tests takes the place of the earlier one,** also when it is written differently: `pytest`, then
+  `python3 -m pytest -q | tail -1`; `npm test`, then `yarn run test`; `cd plugin && pytest`, then `pytest plugin`. An earlier run
+  stands only when the later one is clearly of other tests: another runner, or the same one with another folder, path, package,
+  script or name. When Indie cannot tell (`cd "$DIR"`, or a word after an option it does not know), it takes them for the same, so a true number can be 🟠. `make test` and
+  `pytest`, or `npm test` and `npx jest`, are two runners to it, also when the one runs the other.
 - **When the number is not checked,** and the sentence is judged as "all tests pass": one of the commands printed no count (`go test`
   without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or the number is written in
-  a way that is not read: with a word before "tests" ("all 99 unit tests"), after a colon ("All tests pass: 99/99."), or before a
-  comma ("99 tests, all passing.").
+  a way that is not read: with a word before "tests" ("all 99 unit tests"), or alone after a colon ("All tests pass: 99.").
+- **Limits.** "All 16 tests pass" is 🟢 for a unittest run of 16 of which 2 were skipped. A number that counts something else can be 🟠:
+  "- 3 tests, all passing." about three new tests, or "All tests pass: 2/2." about two suites, after a run of 12.
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
@@ -2294,7 +2304,7 @@ PASS  egress: no kit connections yet     exit 0
 Tested so far by hand only, with the network cut (21 Dec 2026): the flags' behaviour on Cosign v2.2.4, v2.6.6 and
 v3.1.7 and Syft v1.58.0; a bundle signed with the line above by v2.6.6 and by v3.1.7 checked by both versions with the
 verify line above (each `Verified OK`, each failing once `manifest.json` changed); the hint equal to the base64
-SHA-256 of the DER public key for both. Through Indie, by the gatekeeper's own test (21 Dec 2026, Syft v1.58.0,
+SHA-256 of the DER public key for both. Through Indie, in a second, separate test (21 Dec 2026, Syft v1.58.0,
 Cosign v2.6.6 and v3.1.7, network cut): both lines and a `check.py` pass; a `.syft.yaml` that excludes everything,
 in the working folder, in `$HOME` or under `$XDG_CONFIG_HOME`, changes nothing; another key's `cosign.pub` fails to
 verify on both versions; a changed `sbom.spdx.json` fails `check.py` (`K2`).
@@ -3431,8 +3441,8 @@ homes and `onedroid claims remote key --remove` in dev-a; `onedroid egress` name
 
 A private Evidence instance (a witness an organisation runs for itself) makes its own API keys: 43 letters, digits, `-`
 and `_`, never starting `odk_`. Its operator hands each developer one. `claims remote key` stores such a key too, and
-Indie never sends a key that does not start `odk_` to OneDroid's public witness: `show` and `fix` refuse it until the
-instance's address is given with `--url`, the turn-end check stays off, and `onedroid audit witness` sends nothing. The
+Indie never sends a key that does not start `odk_` to OneDroid's public witness: `show`, `fix` and `releases` refuse it until the
+instance's address is given with `--url`, or saved before with `claims remote url`, the turn-end check stays off, and `onedroid audit witness` sends nothing. The
 host decides, not the spelling: a trailing slash or dots, another path, a port or upper case on `evidence.onedroid.ai`
 is still the public witness. The same holds for a key in `ONEDROID_WITNESS_KEY`. dev-c, with the key its operator gave
 it (a placeholder of the same shape here):
@@ -3449,8 +3459,13 @@ The key was stored (`Claim witness key stored in <walk>/dev-c/valor/claims-remot
 or logged.`). The first two `show`s were refused with exit 1 and changed nothing, each with:
 
 ```
-onedroid claims remote show: the key is not an odk_ key, so it is a private Evidence instance's, and the address is on OneDroid's public witness (evidence.onedroid.ai): give the instance's address with --url (the key is never sent to evidence.onedroid.ai). Nothing was changed.
+onedroid claims remote show: this key belongs to a private Evidence instance (it does not start with odk_), but the address is OneDroid's public witness, and such a key is never sent to evidence.onedroid.ai. Nothing was changed. Save the instance's address, then run your command again: onedroid claims remote url https://...
 ```
+
+`claims remote url` saves the address and changes nothing else: the mode, `--only`, `--rounds` and a session's own setting
+stay. While the check is off it asks nothing, because nothing is sent. While it is on, for the home or for a session,
+it prints the consent text with the new address and needs a yes (`--yes`, or typed). Followed like this,
+`onedroid claims remote releases --only deploy` is refused, then the address is saved, and the same command then works as written.
 
 The third printed the consent text naming `https://witness.example.internal/mcp` and `Claims remote check: show
 (consent recorded ...)`; `onedroid claims remote` then showed that address and `key: set (file)`. The last key was
@@ -3463,14 +3478,16 @@ Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:
 `privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:366`
 (which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:384`,
 `internal/cli/auditwitness.go:926` and `:949` (the witness step's key and address),
-`internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`.
+`internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`,
+`internal/cli/remoteurl.go` (`claims remote url`).
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),
 `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
 `TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:965`),
 `TestAPrivateKeyIsRefusedOnEverySpellingOfThePublicAddress`, `TestTurnEndCheckStaysOffForAPrivateKeyOnThePublicAddress`,
 `TestAuditWitnessSendsNoPrivateKeyToThePublicAddress`, `TestRemoteKeyTakesAPrivateInstanceKey`,
 `TestAPrivateKeyNeedsItsInstancesAddress` and `TestNoKeyMessageNamesThePrivateInstanceRoute`
-(`internal/cli/privatekey_test.go:36`, `:62`, `:99`, `:131`, `:163`, `:200`).
+(`internal/cli/privatekey_test.go:36`, `:62`, `:99`, `:131`, `:163`, `:200`); `TestTheRefusalsCommandChangesOnlyTheAddress`,
+`TestTheAddressNeedsConsentOnlyWhileACheckIsOn` and `TestTheAddressCommandRefuses` (`internal/cli/remoteurl_test.go`).
 
 ### T7. At the end of a turn that changed something, each developer sees one line per claim with a mark, in their own Claude Code, and a disproven or unproven claim goes back to their agent.
 

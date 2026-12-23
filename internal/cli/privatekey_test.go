@@ -41,7 +41,7 @@ func TestAPrivateKeyIsRefusedOnEverySpellingOfThePublicAddress(t *testing.T) {
 	}
 	for _, u := range publicSpellings {
 		code, out, errs := rcRun(t, "", "show", "--url", u, "--yes")
-		if code != 1 || !strings.Contains(errs, "never sent to evidence.onedroid.ai") {
+		if code != 1 || !strings.Contains(errs, "never sent to evidence.onedroid.ai") || !strings.Contains(errs, "Nothing was changed. "+setInstanceURL) {
 			t.Errorf("show --url %s with a private key: want exit 1 and the refusal, got %d %s %s", u, code, out, errs)
 		}
 		if _, st, _ := rcRun(t, "", "status"); !strings.Contains(st, "Claims remote check: off") || !strings.Contains(st, "address: https://evidence.onedroid.ai/mcp") {
@@ -113,7 +113,7 @@ func TestAuditWitnessSendsNoPrivateKeyToThePublicAddress(t *testing.T) {
 			if code := e.witness(t); code != 2 {
 				t.Fatalf("exit %d, want 2\n%s", code, e.stderr.String())
 			}
-			if !strings.Contains(e.stderr.String(), "never sent to evidence.onedroid.ai") || !strings.Contains(e.stderr.String(), "nothing was sent") {
+			if !strings.Contains(e.stderr.String(), "never sent to evidence.onedroid.ai") || !strings.Contains(e.stderr.String(), "so nothing was sent. "+setInstanceURL) {
 				t.Fatalf("stderr %q", e.stderr.String())
 			}
 			if len(f.tools()) != 0 || f.prices != 0 {
@@ -169,8 +169,8 @@ func TestAPrivateKeyNeedsItsInstancesAddress(t *testing.T) {
 	}
 	for _, mode := range []string{"show", "fix"} {
 		code, out, errs := rcRun(t, "", mode, "--yes")
-		if code != 1 || !strings.Contains(errs, "--url") || !strings.Contains(errs, "evidence.onedroid.ai") {
-			t.Errorf("%s with a private key and the public address: want exit 1 naming --url, got %d %s %s", mode, code, out, errs)
+		if code != 1 || !strings.Contains(errs, setInstanceURL) || !strings.Contains(errs, "evidence.onedroid.ai") {
+			t.Errorf("%s with a private key and the public address: want exit 1 naming the command, got %d %s %s", mode, code, out, errs)
 		}
 		if strings.Contains(out+errs, pkKey) {
 			t.Errorf("%s printed the key", mode)
@@ -188,7 +188,7 @@ func TestAPrivateKeyNeedsItsInstancesAddress(t *testing.T) {
 	home2 := filepath.Join(t.TempDir(), "valor")
 	t.Setenv("VALOR_HOME", home2)
 	t.Setenv("ONEDROID_WITNESS_KEY", pkKey)
-	if code, _, errs := rcRun(t, "", "show", "--yes"); code != 1 || !strings.Contains(errs, "--url") {
+	if code, _, errs := rcRun(t, "", "show", "--yes"); code != 1 || !strings.Contains(errs, setInstanceURL) {
 		t.Errorf("show with a private key from the environment and the public address: %d %s", code, errs)
 	}
 	if code, out, errs := rcRun(t, "", "show", "--url", "https://witness.example.internal/mcp", "--yes"); code != 0 {

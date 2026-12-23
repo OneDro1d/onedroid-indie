@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+)
+
+// setInstanceURL ends every refusal of publicWitnessRefusal: what to do, and the command.
+const setInstanceURL = "Save the instance's address, then run your command again: onedroid claims remote url https://..."
+
+// remoteURLCmd is `onedroid claims remote url ADDRESS [--yes]`: it saves the claim witness's address and nothing else. The
+// mode, its options and each session's own setting stay. While a check is on, claims would go to another witness than
+// the one agreed to, so it asks like `show` does. Any other word gets the usage of `claims remote`.
+func remoteURLCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if args[0] != "url" {
+		fmt.Fprintln(stderr, remoteUsage)
+		return 2
+	}
+	fs := flag.NewFlagSet("claims remote url", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	yes := fs.Bool("yes", false, "agree to what is sent to the new address, without asking")
+	addr, rest := "", args[1:]
+	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		addr, rest = strings.TrimSpace(rest[0]), rest[1:]
+	}
+	if err := fs.Parse(rest); err != nil || addr == "" && fs.NArg() != 1 || addr != "" && fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "usage: onedroid claims remote url https://host/path [--yes]")
+		return 2
+	}
+	if addr == "" {
+		addr = strings.TrimSpace(fs.Arg(0))
+	}
+	if _, err := claimcheck.New(claimcheck.Options{URL: addr, Key: "odk_check"}); err != nil {
+		fmt.Fprintf(stderr, "onedroid claims remote url: %v. Nothing was changed.\n", err)
+		return 2
+	}
+	if key, _ := remoteKey(s); key != "" {
+		if why := publicWitnessRefusal(key, addr); why != "" {
+			fmt.Fprintf(stderr, "onedroid claims remote url: %s. Nothing was changed. %s\n", why, setInstanceURL)
+			return 1
+		}
+	}
+	c := recorder.LoadConfig(s)
+	mode, sessions := remoteMode(c), sessionsWithOwnRemote(s)
+	if (mode != "" || sessions > 0) && addr != remoteURL(c) {
+		text := consentText(addr)
+		if mode != "" {
+			text = consentFor(mode, addr, c.ClaimsRemoteOnly)
+		}
+		if sessions > 0 {
+			text += fmt.Sprintf("%d session(s) with their own setting send to this address too.\n", sessions)
+		}
+		fmt.Fprint(stdout, text)
+		if !*yes {
+			if !isTerminal(stdin) {
+				fmt.Fprintf(stderr, "onedroid claims remote url: the check is on, so claims would go to this address. Nothing was changed. Agree to the above with --yes: onedroid claims remote url %s --yes\n", addr)
+				return 1
+			}
+			fmt.Fprint(stdout, "Send to this address? [y/N] ")
+			ans, _ := bufio.NewReader(stdin).ReadString('\n')
+			if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
+				fmt.Fprintln(stderr, "onedroid claims remote url: nothing was changed")
+				return 1
+			}
+		}
+		if mode != "" {
+			c.ClaimsRemoteConsent = time.Now().UTC().Format(time.RFC3339)
+		}
+	}
+	c.ClaimsRemoteURL = addr
+	if addr == claimcheck.DefaultURL {
+		c.ClaimsRemoteURL = ""
+	}
+	if err := recorder.SaveConfig(s, c); err != nil {
+		fmt.Fprintln(stderr, "onedroid claims remote url:", err)
+		return 1
+	}
+	if mode == "" {
+		mode = remoteModeOff
+	}
+	fmt.Fprintf(stdout, "Claim witness address: %s. Only the address changed; the remote claims check of this home stays: %s.\n", addr, mode)
+	return 0
+}

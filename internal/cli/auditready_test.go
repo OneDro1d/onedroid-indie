@@ -47,6 +47,7 @@ func arCases() []arCase {
 		}
 	}
 	whereToGetIt := []string{"no claim witness key", "https://evidence.onedroid.ai/account/api-keys", "onedroid claims remote key", keyEnv, "--key-later"}
+	toThePublicOne := []string{"this key belongs to a private Evidence instance", "so nothing was started. " + setInstanceURL}
 	return []arCase{
 		{"no key", noKey, nil, whereToGetIt},
 		{"a key of spaces", func(t *testing.T, _ *acEnv) { t.Setenv(keyEnv, "  ") }, nil, whereToGetIt},
@@ -55,8 +56,8 @@ func arCases() []arCase {
 		{"no key, --key-later", noKey, []string{"--key-later"}, nil},
 		{"no onedroid", noOnedroid, nil, []string{"onedroid is needed and is not on PATH"}},
 		{"no onedroid, --key-later", noOnedroid, []string{"--key-later"}, []string{"onedroid is needed and is not on PATH"}},
-		{"a private instance's key, the public witness", func(t *testing.T, _ *acEnv) { t.Setenv(keyEnv, "instance-key") }, nil, []string{"not an odk_ key"}},
-		{"the same with --key-later", func(t *testing.T, _ *acEnv) { t.Setenv(keyEnv, "instance-key") }, []string{"--key-later"}, []string{"not an odk_ key"}},
+		{"a private instance's key, the public witness", func(t *testing.T, _ *acEnv) { t.Setenv(keyEnv, "instance-key") }, nil, toThePublicOne},
+		{"the same with --key-later", func(t *testing.T, _ *acEnv) { t.Setenv(keyEnv, "instance-key") }, []string{"--key-later"}, toThePublicOne},
 		{"a private instance's key and address", func(t *testing.T, e *acEnv) {
 			t.Setenv(keyEnv, "instance-key")
 			cfg := recorder.LoadConfig(e.store)
