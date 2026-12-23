@@ -2081,8 +2081,8 @@ witnessed (release: gh release create v0.7.0): 2 supported, 1 not supported, 0 c
    comment, the release notes, or the document's footer. `onedroid claims footer [--session ID] [--turn N]` prints that
    part in Markdown, from the turn end's saved audit (`--turn N` is the Nth turn end that had claims; the last by
    default). It adds no path of your machine and no key. But it prints your
-   claims' own words and, since v0.6.35, the quote of a quote check, cut to 120 characters. Registered keys and known
-   credentials are taken out; a path, a host name or an address in them is not. Read it before you publish it:
+   claims' own words and, since v0.6.35, the quote of a quote check, cut to 120 characters. The keys registered when you run it and known
+   credentials are taken out (if your key list cannot be read, it prints nothing; of a key registered after the turn, a text cut short can keep the first part); a path, a host name or an address in them is not. Read it before you publish it:
 
 ```
 ## Claims and witness record
@@ -2129,7 +2129,7 @@ Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, ea
 `internal/cli/witnessturn_test.go`: `TestWitnessedLineAtAReleaseTurnInReleasesMode`,
 `TestWitnessedLineCountsOneCreditSingular`, `TestNotWitnessedWithoutKeyOrConsent`,
 `TestReleaseTurnWithoutClaimsIsAskedThenNotWitnessed`, `TestNotWitnessedWhenTheWitnessRefusesOrIsSlow`,
-`TestReleasesModeConsentTextAndStatus`, `TestClaimsFooterPrintsClaimsMarksAnswersAndRecords`.
+`TestReleasesModeConsentTextAndStatus`, `TestClaimsFooterPrintsClaimsMarksAnswersAndRecords`; `internal/cli/footerkeys_test.go`: a key registered after the turn.
 
 ### B13. `onedroid claims bundle --sbom <folder|archive>` adds a software bill of materials made by Syft, and `--sign-key <cosign key>` signs the bundle with Cosign; both use programs you installed, with their network features off.
 
@@ -2233,7 +2233,7 @@ repository holding a `.syft.yaml` with `enrich: [all]` (below).
 
 Source: `internal/extprog/extprog.go:46` (`SyftArgs`), `:51` (`CosignArgs`), `:58` (`SyftEnv`), `:67` (`CosignEnv`, the only
 place that starts either program), `internal/cli/bundleextras.go:34` (`preflight`: program found, Cosign version read),
-`:81` (`runSyft`), `:127` (`sign`), `:201` (`footerWithBundle`), `:225` (`printPrograms`), `internal/egress/programs.go`
+`:81` (`runSyft`), `:127` (`sign`), `:201` (`footerWithBundle`), `:226` (`printPrograms`), `internal/egress/programs.go`
 (the run log, `programs.jsonl`, apart from `egress.jsonl`: a run is not a connection).
 Tests: `internal/cli/bundleextras_test.go` (`TestBundleSbomAndSignRunFakePrograms` `:91`: the argv, environment and working
 directory the fake `syft` and `cosign` recorded, Syft's config file, the manifest's sha256 of the SBOM, the two files beside the
