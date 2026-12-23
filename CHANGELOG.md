@@ -11,6 +11,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The refusal of a private instance's key says what to do last, as one command.** It named the option in the middle of the
   reason, between two notes in brackets.
 - **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
+- **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
+  `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).
+- **"Known limits" in PRODUCT.md names the changes after a test run that Indie does not notice.** Only B0 did.
 
 ## v0.6.36 (23 Dec 2026)
 
