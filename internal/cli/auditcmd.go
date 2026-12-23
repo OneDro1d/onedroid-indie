@@ -26,10 +26,10 @@ import (
 
 // `onedroid audit`: audit the claims a page or a file makes, with the argus-claims plugin and the OneDroid claim witness.
 //
-//	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print [--max-usd X]] [--effort LEVEL] [--questions FILE]
+//	onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print [--max-usd X]] [--effort LEVEL] [--questions FILE] [--key-later]
 //	onedroid audit witness RUN [--resend page-not-loaded] [--resend unreachable] [--dry-run]   the witness calls for a finished run (auditwitness.go)
 //	onedroid audit report RUN        audit-report.md and audit-report.html of a run (auditreport.go)
-//	onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended]   start Claude Code again on a run that stopped
+//	onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended] [--key-later]   start Claude Code again on a run that stopped
 //
 // --max-credits caps the witness credits only. --max-usd is passed on as claude's --max-budget-usd, which Claude Code
 // honours only in print mode, so --max-usd without --print is refused. It is not a hard limit: Claude Code compares its
@@ -42,10 +42,10 @@ import (
 // The skill ends by calling the other two forms.
 
 const (
-	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print [--max-usd X]] [--effort LEVEL] [--questions FILE]\n" +
+	auditUsageLine = "usage: onedroid audit <url|file> [<url|file> ...] [--publisher P] [--run ID] [--max N] [--importance high|medium|low] [--public [--confirm-public]] [--share-days N] [--max-credits N] [--print [--max-usd X]] [--effort LEVEL] [--questions FILE] [--key-later]\n" +
 		"       onedroid audit witness RUN [--resend page-not-loaded] [--resend unreachable] [--dry-run]\n" +
 		"       onedroid audit report RUN\n" +
-		"       onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended]\n"
+		"       onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended] [--key-later]\n"
 
 	auditRunsFolder     = "argus-claims-runs"
 	auditDefaultShare   = 30
@@ -263,6 +263,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 	maxUSD := fs.String("max-usd", "", "with --print: the most Claude Code may spend on this run's model calls, in US dollars (claude --max-budget-usd); not a hard limit")
 	effort := fs.String("effort", auditDefaultEffort, "the Claude Code effort of the session and of every agent it launches: "+strings.Join(plugins.Efforts, ", "))
 	questionsFile := fs.String("questions", "", fmt.Sprintf("a text file of the questions you want answered, one to a line, at most %d: the claims that answer them come first; a question ending (\"exact words\") pins those words: they must be on a page, and are always listed and checked first", auditMaxQuestions))
+	keyLater := fs.Bool("key-later", false, auditKeyLaterHelp)
 	var rest []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -345,7 +346,7 @@ func auditStart(s recorder.Store, args []string, stdin io.Reader, stdout, stderr
 		}
 	}
 
-	claude, code := auditTools(stderr)
+	claude, code := auditReady(s, *keyLater, stderr)
 	if code != 0 {
 		return code
 	}
@@ -474,7 +475,7 @@ func auditFinished(runDir, id string, before reportStamp, stderr io.Writer) int 
 	return auditExitIncomplete
 }
 
-// auditResume is `onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended]`: it starts Claude Code again on a run that stopped (its leases
+// auditResume is `onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended] [--key-later]`: it starts Claude Code again on a run that stopped (its leases
 // ran out, a permission was missing, the session ended), from the step the run's own status names. It needs the run's
 // folder and settings under ./argus-claims-runs, and the consent given when the run was started; it asks nothing new.
 // --max-usd is the budget of this session only: what is left of the run's budget is the caller's to work out.
@@ -484,6 +485,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 	printMode := fs.Bool("print", false, "run Claude Code headless (claude -p)")
 	maxUSD := fs.String("max-usd", "", "with --print: the most Claude Code may spend in this session, in US dollars (claude --max-budget-usd); not a hard limit")
 	regrade := fs.Bool("regrade-ended", false, auditRegradeFlagHelp)
+	keyLater := fs.Bool("key-later", false, auditKeyLaterHelp)
 	effortFlag := fs.String("effort", "", "the Claude Code effort of the session and its agents (default: the effort the run was started with, else "+auditDefaultEffort+")")
 	var rest []string
 	for len(args) > 0 {
@@ -497,7 +499,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 		}
 	}
 	if len(rest) != 1 || !reAuditRunID.MatchString(rest[0]) {
-		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended]")
+		fmt.Fprintln(stderr, "usage: onedroid audit resume RUN-ID [--print [--max-usd X]] [--effort LEVEL] [--regrade-ended] [--key-later]")
 		return 2
 	}
 	if code := checkMaxUSD(*maxUSD, *printMode, stderr); code != 0 {
@@ -533,7 +535,7 @@ func auditResume(s recorder.Store, args []string, stdin io.Reader, stdout, stder
 		fmt.Fprintf(stderr, "onedroid audit resume: --effort is one of %s, not %q\n", strings.Join(plugins.Efforts, ", "), effort)
 		return 2
 	}
-	claude, code := auditTools(stderr)
+	claude, code := auditReady(s, *keyLater, stderr)
 	if code != 0 {
 		return code
 	}

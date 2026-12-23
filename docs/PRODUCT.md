@@ -514,7 +514,8 @@ tests passed before I edited calc.py.", "All tests passed, but calc.py changed a
 is only shown and is not sent back. Known limit: this is read from its words, so "passed before I edited calc.py, and again
 afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 - **What counts as a change:** a file written by Edit, Write, MultiEdit or NotebookEdit; and in a Bash call that exited 0, `sed -i`,
-  `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` (also
+  `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git checkout <file>` when git
+  prints that it updated a path, `git restore`, `git reset --hard`, `git stash` (also
   `pop`, `apply` and `branch`), `git apply`, `git am`, `git merge`, `git rebase`, `git cherry-pick` and `git revert`. A merge or rebase that
   says it is up to date does not count.
 - **Which files:** those in the repository the run was in: the folder it names (`-C`, `--prefix`, a `cd` before it), a path it was
@@ -522,7 +523,7 @@ afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 - **Which files do not count:** notes, guides, changelogs, licences, pictures, logs, `.out` and `.jsonl` files, and anything under
   `.claude/`. The same kinds do count under `testdata`, `fixtures`, `__snapshots__` or `golden`, and so does `requirements.txt`.
 - **Not seen, so the pass stays 🟢:** files written by a script, a formatter, a generator, an install or a build; `cp`, `mv` and `rm`;
-  a switch of branch and `git pull`; a change made in the same call as the run; a change made by a sub-agent, whose calls are in a
+  a switch of branch, `git checkout -q <file>` and `git pull`; a change made in the same call as the run; a change made by a sub-agent, whose calls are in a
   transcript of their own; and a change made outside this session's transcript.
 - **Not touched:** "The last test run passed" is about that run, which did pass; and a sentence that says the tests fail.
 
@@ -1937,7 +1938,7 @@ unless you pass `--public`, and a file audit fetches no page.
 
 **From another agent or a script.** Any program that can run a command can start a check. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
-   `internal/cli/auditcmd.go:692`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
+   `internal/cli/auditcmd.go:694`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
    `~/.valor`: `Home`, `internal/recorder/store.go:40`), so another user or another `VALOR_HOME` needs its own. With none
    on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
@@ -1950,18 +1951,21 @@ unless you pass `--public`, and a file audit fetches no page.
    `TestTheNullDeviceUnderAnotherNameIsNotATerminal`, `TestClaimsRemoteFromTheNullDeviceNamesYes`
    (`internal/cli/notatty_test.go`).
 2. **A claim witness key**, in that store (`onedroid claims remote key`) or in `ONEDROID_WITNESS_KEY`, which wins over
-   the file (`remoteKey`, `internal/cli/claimsremote.go:76`), on an account with enough credits. `onedroid audit witness`
-   refuses without one (`internal/cli/auditwitness.go:928`). Nothing looks for the key before Claude Code starts, so a
-   run without one does all of Claude's work first and then stops at the witness step with exit 2. `onedroid claims
-   remote` says whether a key is set. Once it is, `onedroid audit witness RUN` and `onedroid audit report RUN` finish
-   the run.
-3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:660`)
-   checks that the first two are there, and python's version. It does not check that Claude Code is signed in, nor
-   `onedroid`, which the plugin's steps 11 and 12 call by name (`plugins/argus-claims/skills/run/SKILL.md:51,54`). The check
+   the file (`remoteKey`, `internal/cli/claimsremote.go:76`), on an account with enough credits. `onedroid audit` and `onedroid audit
+   resume` look for it before Claude Code starts (`auditReady`, `internal/cli/auditready.go:27`). Without one they exit 2,
+   and nothing is asked, written or started. A private instance's key while the address is still the public witness's is
+   refused there too. `--key-later` starts without a key: the run stops at the witness step
+   (`internal/cli/auditwitness.go:928`), and once a key is stored, `onedroid audit witness RUN` and `onedroid audit report
+   RUN` finish it. Not checked: that the key is valid and that its account has credits.
+3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:662`)
+   checks the first two and python's version, and `auditReady` checks `onedroid`, which the plugin's steps 11 and 12 call
+   by name (`plugins/argus-claims/skills/run/SKILL.md:51,54`). One that is missing: exit 2, nothing started. Not checked:
+   that Claude Code is signed in, and that the `onedroid` on the PATH is this version. Tests of both conditions:
+   `internal/cli/auditready_test.go`. The check
    runs in a Claude Code session with Claude Opus 5.5 sub-agents (`plugins/argus-claims/agents`), on that machine's
    Claude login or API key, whichever agent called it: the caller's own model does none of it.
 4. **Pass `--print`**, so that Claude Code runs headless (`claude -p`; `claudeCommand`,
-   `internal/cli/auditcmd.go:620`). A run without it and without a terminal has not been
+   `internal/cli/auditcmd.go:622`). A run without it and without a terminal has not been
    tested with a real check.
 
 The first real run, on https://onedroid.ai/privacy (30 Nov 2026, witness step and report):
@@ -3576,6 +3580,8 @@ Each is stated by the product or its docs, not found by this page.
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
+- **Some changes after a test run are not noticed,** so "all tests pass" stays proven: one made by a script, a formatter, a
+  build, `cp`, `mv`, `rm` or a sub-agent, or outside the session (B0).
 - **The split of a claim into parts reads words, not meaning,** and the cost line printed before a check counts claims
   up to `--max`, not their parts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
