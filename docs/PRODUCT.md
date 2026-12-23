@@ -535,8 +535,9 @@ only right after the words that say the tests pass: in "I fixed the bug (2/2) an
   each crate), or their sum. After `pytest` (54) and `npx jest` (45), "All 99 tests pass" and "All 54 tests pass" are 🟢. The
   runs of one command are not added up.
 - **When the number is not checked,** and the sentence is judged as "all tests pass": one of the commands printed no count (`go test`
-  without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or a word stands before "tests"
-  ("all 99 unit tests").
+  without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or the number is written in
+  a way that is not read: with a word before "tests" ("all 99 unit tests"), after a colon ("All tests pass: 99/99."), or before a
+  comma ("99 tests, all passing.").
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
