@@ -286,7 +286,7 @@ func isTestTask(s string) bool { return s == "test" || strings.HasSuffix(s, ":te
 // (or why it is not proven to have run them). A tool run that lists, prints, dry-runs, compiles only or skips the
 // tests is not a test run.
 func testRunner(words []string) ([]string, bool) {
-	if len(words) == 0 {
+	if words = plainRunner(words); len(words) == 0 {
 		return nil, false
 	}
 	var args, notes []string
