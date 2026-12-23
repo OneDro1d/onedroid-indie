@@ -167,10 +167,10 @@ type Command struct {
 	// call's exit status is not its own. TestUnproven: it is not proven that it ran, or what its status was.
 	TestCaveat   string `json:"test_caveat,omitempty"`
 	TestUnproven bool   `json:"test_unproven,omitempty"`
-	// TestPiped: the test run is not the last stage of a pipe (no pipefail), so the call's exit status says nothing
-	// about it: only the recorded output can (outTest*).
-	TestPiped bool `json:"test_piped,omitempty"`
-	out       outInfo
+	// TestPiped: not the last stage of a pipe (no pipefail): only the recorded output can tell (outTest*), not the exit status.
+	TestPiped    bool `json:"test_piped,omitempty"`
+	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
+	out          outInfo
 	// narrowSel: the run is noted only for the part of the suite it selects by path, package or name (the words that
 	// select), nil when something else makes it unproven or narrower.
 	narrowSel []string
@@ -1090,7 +1090,7 @@ func bashCommand(b block, input, result json.RawMessage, order int, red Redact) 
 	c.output = all
 	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one
 	if c.Test {
-		countTests(&c, all)
+		readTestOutput(&c, all)
 	}
 	return c
 }

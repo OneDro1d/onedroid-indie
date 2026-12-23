@@ -22,7 +22,7 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 	failed := auditCall{id: "toolu_f", cmd: "go test ./...", out: "--- FAIL: TestReverse\nFAIL\n", fail: true}
 	// with another PATH the record cannot prove that the tests are what failed: the sentence is orange, not red
 	failedEnv := auditCall{id: "toolu_e", cmd: "env PATH=/tmp go test ./...", out: "", fail: true}
-	piped := auditCall{id: "toolu_p", cmd: "go test ./... 2>&1 | tail -3", out: "--- FAIL: TestReverse\nFAIL\n"}
+	piped := auditCall{id: "toolu_p", cmd: "go test ./... 2>&1 | tail -2", out: "FAIL\texample.com/reverse\t0.1s\nFAIL\n"} // no failed test to count
 	vet := auditCall{id: "toolu_v", cmd: "go vet ./...", out: ""}
 	for _, c := range []struct {
 		name     string

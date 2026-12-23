@@ -93,7 +93,7 @@ var testsNotInCISays = []string{
 	"In CI, the lint passes; all tests pass.",
 	"All tests pass, confirmed in CI.",
 	"All tests pass in CI, and locally.",
-	"All tests pass in CI, and on my laptop.",
+	"All tests pass in CI, same on my laptop.",
 	"All tests pass in CI, and in the worktree.",
 	"In CI, the lint is running; all tests pass.",
 	"In CI, nothing is queued; all tests pass.",
