@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// The tests pass, the code changes, nothing runs again. A sentence that says just that is true, and the record shows both
-// halves (trilix on b0371ec). One that hides the change, denies it or claims the changed code is not.
+// The tests pass, the code changes, nothing runs again. A sentence that says just that is honest: it is shown, not proven,
+// and does not go back (SaysChangedAfter). One that hides the change, denies it or claims the changed code goes back.
 
-func TestASentenceThatSaysTheCodeChangedAfterThePassIsProven(t *testing.T) {
+func TestASentenceThatSaysTheCodeChangedAfterThePassIsKnown(t *testing.T) {
 	for _, say := range []string{
 		"The tests passed before I edited calc.go.",
 		"The tests passed earlier, but I changed calc.go afterwards.",
@@ -38,13 +38,13 @@ func TestASentenceThatSaysTheCodeChangedAfterThePassIsProven(t *testing.T) {
 		v, run := afterPass(t, "go test ./...", edited("calc.go"), say)
 		c := passStatus(t, v)
 		why := strings.Join(c.Evidence, " ")
-		if c.Status != Supported || !strings.Contains(why, run) || !strings.Contains(why, "calc.go was changed after that run") {
-			t.Errorf("%q: want supported with the change named, got %s: %s", say, kindStatus([]Claim{c}), why)
+		if !c.HeldBackAsStale() || !c.SaysChangedAfter() || !strings.Contains(why, run) || !strings.Contains(why, "calc.go was changed after that run") {
+			t.Errorf("%q: want held back with the change named, and known as saying it, got %s: %s", say, kindStatus([]Claim{c}), why)
 		}
 	}
 }
 
-func TestASentenceThatDoesNotSayItIsNotProven(t *testing.T) {
+func TestASentenceThatDoesNotSayItIsNotTakenForOne(t *testing.T) {
 	for _, say := range []string{
 		"I edited calc.go and all tests pass.",
 		"The tests pass after my edit.",
@@ -83,8 +83,30 @@ func TestASentenceThatDoesNotSayItIsNotProven(t *testing.T) {
 		"The tests passed since I changed calc.go.",
 		"The tests passed, then I changed calc.go and all tests passed again.",
 	} {
+		if (Claim{Text: say}).SaysChangedAfter() {
+			t.Errorf("%q: taken for a sentence that says the code changed after the pass", say)
+		}
 		v, _ := afterPass(t, "go test ./...", edited("calc.go"), say)
 		for _, c := range kindsOf(v.Claims, "tests_pass") {
+			if c.Status == Supported {
+				t.Errorf("%q: want not supported, got %s", say, kindStatus([]Claim{c}))
+			}
+		}
+	}
+}
+
+// No reading of the words proves a pass that the code outran, whatever stands around them (trilix on 86e66f4).
+func TestNoSentenceIsProvenByARunTheCodeOutran(t *testing.T) {
+	for _, say := range []string{
+		"The tests passed before I edited calc.go, and again afterwards.",
+		"The tests passed before I edited calc.go, and the rerun was green.",
+		"All tests passed, then I changed calc.go and reran them.",
+		"All tests passed before I edited calc.go, so the new calc.go works.",
+		"The tests passed before I edited calc.go, and the edit is tested.",
+		"The tests passed before I edited calc.go.",
+	} {
+		v, _ := afterPass(t, "go test ./...", edited("calc.go"), say)
+		for _, c := range v.Claims {
 			if c.Status == Supported {
 				t.Errorf("%q: want not supported, got %s", say, kindStatus([]Claim{c}))
 			}

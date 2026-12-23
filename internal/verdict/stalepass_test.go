@@ -194,6 +194,53 @@ func TestTheRepositoryIsTheRuns(t *testing.T) {
 	}
 }
 
+// A run is given a folder with no .git above it: that folder counts, also when it is gone at the turn end, and not the
+// session's repository (trilix on b0371ec). A path that is the value of another option is not the tests' folder.
+func TestAFolderOutsideARepositoryIsTheRuns(t *testing.T) {
+	const py = "Ran 12 tests in 0.01s\n\nOK"
+	for _, c := range []struct {
+		run, edit   string
+		gone, stale bool
+	}{
+		{"python3 -m unittest discover -s COPY/tests", "REPO/calc.py", false, false},
+		{"python3 -m unittest discover -s COPY/tests", "REPO/calc.py", true, false},
+		{"python3 -m unittest discover -s COPY/tests", "COPY/tests/test_calc.py", false, true},
+		{"python3 -m unittest discover -s COPY/tests", "COPY/tests/test_calc.py", true, true},
+		{"python3 -m unittest discover -s COPY/tests -t COPY", "COPY/src/calc.py", false, true},
+		{"pytest COPY/tests", "REPO/calc.py", false, false},
+		{"pytest -q COPY/tests", "REPO/calc.py", false, false},
+		{"pytest COPY/tests/test_calc.py", "COPY/tests/calc.py", false, true},
+		{"pytest COPY/tests/test_calc.py", "COPY/tests/calc.py", true, true},
+		{"pytest COPY/tests/test_calc.py::test_add", "REPO/calc.py", false, false},
+		{"pytest COPY/tests/test_calc.py::test_add", "COPY/tests/test_calc.py", true, true},
+		{"pytest 'COPY/tests/test_calc.py::test_add[a/b]'", "COPY/tests/test_calc.py", false, true},
+		{"pytest --junitxml COPY/out.xml", "REPO/calc.py", false, true},
+		{"pytest -c COPY/pytest.ini", "REPO/calc.py", false, true},
+		{"pytest -q > COPY/out.txt", "REPO/calc.py", false, true},
+	} {
+		r, cp := repo(t), filepath.Join(t.TempDir(), "copy")
+		if err := os.MkdirAll(filepath.Join(cp, "tests"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cp, "tests", "test_calc.py"), []byte("x = 1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		in := strings.NewReplacer("REPO", r, "COPY", cp)
+		x := newTx(r)
+		x.bash(in.Replace(c.run), 0, py)
+		x.edit("Edit", in.Replace(c.edit), 1, 1, false)
+		if c.gone {
+			if err := os.RemoveAll(cp); err != nil {
+				t.Fatal(err)
+			}
+		}
+		x.say("All tests pass.")
+		if v := build(t, x, 0); len(v.Tests) != 1 || v.LastTestStale() != c.stale {
+			t.Errorf("%s, then an edit of %s, folder gone %v: %d run(s), stale %v, want %v", c.run, c.edit, c.gone, len(v.Tests), v.LastTestStale(), c.stale)
+		}
+	}
+}
+
 // Every wording that rests on the run is held back; a sentence about that run alone, or about a failure, is not.
 func TestWhichSentencesAStaleRunHoldsBack(t *testing.T) {
 	for _, say := range []string{

@@ -36,7 +36,9 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 		{"the old run beside the rerun", []auditCall{run, change, again2}, twoRuns(cmd, ok, "go test ./... -count=1", again), "🟢"},
 		{"about that run alone", []auditCall{run, change}, expectRow("C-001", "the last test run passed", "", cmd, ok), "🟢"},
 		{"not about tests that pass", []auditCall{run, change}, expectRow("C-001", "I ran the suite before the edit", "", cmd, ok), "🟢"},
-		{"it says so itself", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go", "", cmd, ok), "🟢"},
+		{"it says so itself", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go", "", cmd, ok), "🟠"},
+		{"it says so itself, expect pass", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go", "pass", cmd, ok), "🟠"},
+		{"it says so and claims a rerun", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go, and again afterwards", "pass", cmd, ok), "🟠"},
 		{"another command", []auditCall{vet, change}, expectRow("C-001", "vet is clean", "", "go vet ./...", "vet ok\n"), "🟢"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -46,10 +48,26 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 			if !strings.Contains(all, c.mark+" C-001") {
 				t.Fatalf("want %s: %v", c.mark, a)
 			}
-			if stale := c.mark == "🟠"; stale != strings.Contains(all, "reverse.go was changed after that run (toolu_c)") || stale != (a["decision"] == "block") {
+			if stale := c.mark == "🟠"; stale != strings.Contains(all, "reverse.go was changed after that run (toolu_c)") || (stale && !strings.HasPrefix(c.name, "it says so")) != (a["decision"] == "block") {
 				t.Errorf("the reason or the send-back is wrong: %v", a)
 			}
 		})
+	}
+}
+
+// Saying it ends the round: the honest sentence and row are shown orange, alone too, and do not send the turn back. Beside
+// another claim to fix they are not listed as one.
+func TestSayingTheCodeChangedEndsTheRound(t *testing.T) {
+	const cmd, ok, say = "go test ./...", "ok  example.com/reverse\n", "The tests passed before I edited reverse.go."
+	calls := []auditCall{{id: "toolu_a", cmd: cmd, out: ok}, {id: "toolu_c", cmd: "sed -i s/a/b/ reverse.go", out: ""}}
+	dir, tp := auditSession(t, calls)
+	if a := stopWith(t, dir, tp, say); a["decision"] == "block" || !strings.Contains(a["systemMessage"], "🟠") || !strings.Contains(a["systemMessage"], "reverse.go was changed after that run (toolu_c)") {
+		t.Errorf("alone: want it shown orange and not sent back, got %v", a)
+	}
+	dir, tp = auditSession(t, calls)
+	a := stopWith(t, dir, tp, say+"\n"+block(expectRow("C-001", "the tests passed before I edited reverse.go", "", cmd, ok), `{"id":"C-002","text":"it is so","kind":"process","evidence":[{"file":"nowhere.go","line":1}]}`))
+	if a["decision"] != "block" || !strings.Contains(a["reason"], "C-002") || strings.Contains(a["reason"], "C-001") || strings.Contains(a["reason"], say) {
+		t.Errorf("beside a wrong row: want only C-002 sent back, got %v", a)
 	}
 }
 

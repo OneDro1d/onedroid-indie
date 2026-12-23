@@ -504,16 +504,16 @@ green", "after the suite was green, I pushed") or in quotation marks, unless the
 **A pass is not proven once the code changed after the run.** "All tests pass." after a passing run and a later edit is 🟠, and
 the reason names both: `the tests passed (toolu_1), but calc.py was changed after that run (toolu_2)`. A submitted row that says
 the tests pass (in its text or with `expect` "pass") and cites a run made before the change is 🟠 too. Either goes back to the
-agent, since a rerun settles it, and so does saying it: a sentence that says itself that the code changed after the pass ("The
-tests passed before I edited calc.py.", "All tests passed, but calc.py changed after that run.") is 🟢, and the reason names the
-run and the change. The change must be in the same sentence, and a sentence that denies it, makes it small ("only the README
-changed since") or claims the changed code too ("passed before and after my edit") is held back.
+agent, since a rerun settles it, and so does saying it: a sentence or row that says itself that the code changed after the pass ("The
+tests passed before I edited calc.py.", "All tests passed, but calc.py changed after that run.") stays 🟠 with the same reason, but
+is only shown and is not sent back. Known limit: this is read from its words, so "passed before I edited calc.py, and again
+afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 - **What counts as a change:** a file written by Edit, Write, MultiEdit or NotebookEdit; and in a Bash call that exited 0, `sed -i`,
   `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` (also
   `pop`, `apply` and `branch`), `git apply`, `git am`, `git merge`, `git rebase`, `git cherry-pick` and `git revert`. A merge or rebase that
   says it is up to date does not count.
 - **Which files:** those in the repository the run was in: the folder it names (`-C`, `--prefix`, a `cd` before it), a path it was
-  given, or else the folder the call ran in.
+  given, or else the folder the call ran in. An absolute path with no repository above it stands for itself, so after a run on `<copy>/tests` an edit in `<copy>/src` is not seen.
 - **Which files do not count:** notes, guides, changelogs, licences, pictures, logs, `.out` and `.jsonl` files, and anything under
   `.claude/`. The same kinds do count under `testdata`, `fixtures`, `__snapshots__` or `golden`, and so does `requirements.txt`.
 - **Not seen, so the pass stays 🟢:** files written by a script, a formatter, a generator, an install or a build; `cp`, `mv` and `rm`;

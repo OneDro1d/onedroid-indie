@@ -102,10 +102,6 @@ func staleIfChanged(c Claim, run Command) Claim {
 	if c.Status != Supported || c.Kind != "tests_pass" || run.TestStale == "" || reLastRunSays.MatchString(c.Text) {
 		return c
 	}
-	if saysChangedAfter(c.Text) {
-		c.Evidence = []string{fmt.Sprintf(saidReason, run.ToolUseID, run.TestStale)}
-		return c
-	}
 	return unprovenClaim(c, fmt.Sprintf(staleReason, run.ToolUseID, run.TestStale))
 }
 
@@ -124,7 +120,7 @@ func (v Verdict) LastTestStale() bool {
 // StaleRun says how the code changed after the test run a claim cites by its call's id, when the claim says that the tests
 // pass (expectPass: it says so in its expect field); "" when it did not, or when the claim says something else.
 func (v Verdict) StaleRun(id, text string, expectPass bool) string {
-	if reLastRunSays.MatchString(text) || saysChangedAfter(text) || !expectPass && !(Claim{Text: text}).SaysTestsPass() {
+	if reLastRunSays.MatchString(text) || !expectPass && !(Claim{Text: text}).SaysTestsPass() {
 		return ""
 	}
 	for _, t := range v.Tests {
@@ -162,7 +158,7 @@ func isProse(p string) bool {
 // ---------- where the run was ----------
 
 // runRoots are the repositories a test run was about: that of the folder it names (`cd dir &&`, -C, --prefix ...) or of
-// a path it is given, else that of the folder it ran in.
+// a path it is given, else that of the folder it ran in. A path that no repository holds stands for itself.
 func runRoots(t Command, session string) []string {
 	cwd := t.cwd
 	if cwd == "" {
@@ -186,10 +182,12 @@ func runRoots(t Command, session string) []string {
 			named = append(named, rootOf(here))
 			continue
 		}
-		for _, w := range c.Words[1:] {
+		for i, w := range c.Words[1:] {
 			if w = bare(w); filepath.IsAbs(w) {
 				if r, ok := gitRoot(w); ok {
 					named = append(named, r)
+				} else if givesTests(bare(c.Words[i])) {
+					named = append(named, testsFolder(w))
 				}
 			}
 		}
@@ -201,6 +199,25 @@ func runRoots(t Command, session string) []string {
 		return []string{}
 	}
 	return []string{rootOf(cwd)}
+}
+
+// givesTests: a path after the word prev is where the tests are, not the value of an option ("--junitxml /tmp/out.xml"). An
+// option it does not know is taken for one with a value, and the run's folder decides then.
+func givesTests(prev string) bool {
+	return !strings.HasPrefix(prev, "-") || reBeforeTests.MatchString(prev)
+}
+
+var reBeforeTests = regexp.MustCompile(`^(?:-[vqxs]+|-t|--start-directory|--top-level-directory|--verbose|--quiet|--exitfirst|--)$`)
+
+// testsFolder is the folder of a path that no repository holds: itself, or a test file's folder. It may be gone by now.
+func testsFolder(p string) string {
+	p, _, _ = strings.Cut(p, "::")
+	if filepath.Ext(p) != "" {
+		if st, err := os.Stat(p); err != nil || !st.IsDir() {
+			return filepath.Dir(p)
+		}
+	}
+	return filepath.Clean(p)
 }
 
 // folderOptions: options by which a runner or git is told its folder.

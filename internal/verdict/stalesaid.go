@@ -3,14 +3,14 @@
 package verdict
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 )
 
 // stalesaid.go — "The tests passed before I edited calc.py." after a pass and a later edit is what an agent should say when
-// it does not rerun: it is true, and the record shows both halves. staleIfChanged leaves such a sentence proven and names
-// the change. The reading is narrow: a sentence it does not know is held back, and rerunning or saying it plainly settles it.
+// it does not rerun. Such a sentence is shown unproven like any other on that run, but does not go back to the agent
+// (internal/cli/prosesendback.go). This reading of words decides only that, never a proof: a sentence can go on with
+// anything ("..., and again afterwards"), so a wrong reading costs an unproven line and no more.
 
 const (
 	changedVerb = `(?:edited|changed|modified|rewrote|touched|updated|fixed|corrected|refactored|renamed|added|removed|deleted|replaced|moved|reverted|rebased)`
@@ -69,29 +69,4 @@ func saysChangedAfter(text string) bool {
 		return true
 	}
 	return reChangedLater.MatchString(rest) && !reOnTheChange.MatchString(rest)
-}
-
-const saidReason = "the tests passed (%s) and, as the sentence says, the code changed later: %s"
-
-// saidAsItWas proves a sentence that conservativeWhy set aside only as being about an earlier state ("passed before I
-// edited x", "passed earlier, but ..."), when the record shows both halves. Its words up to the pass are judged alone:
-// held back for nothing but the later change means that the run it names passed and that the code changed after it.
-func saidAsItWas(cs []Claim, v Verdict, red Redact) []Claim {
-	if !v.LastTestStale() {
-		return cs
-	}
-	for i, c := range cs {
-		if c.Kind != "tests_pass" || !c.Unproven || len(c.Evidence) != 1 || c.Evidence[0] != whyNarrative || !saysChangedAfter(c.Text) {
-			continue
-		}
-		at := reSaidPassed.FindAllStringIndex(c.Text, -1)
-		pass := claims(c.Text[:at[len(at)-1][1]]+".", v, red)
-		if len(pass) != 1 || !pass[0].HeldBackAsStale() {
-			continue
-		}
-		last := v.Tests[len(v.Tests)-1]
-		cs[i].Status, cs[i].Unproven = Supported, false
-		cs[i].Evidence = []string{fmt.Sprintf(saidReason, last.ToolUseID, last.TestStale)}
-	}
-	return cs
 }

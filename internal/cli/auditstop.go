@@ -145,7 +145,7 @@ type fixRounds struct {
 func (a turnAudit) fixableLines() []auditLine {
 	var open []auditLine
 	for _, l := range a.Lines {
-		if ((l.Mark == markRed || l.Mark == markOrange) && ((l.Source == "block" && l.ID != "") || l.Source == "reply")) || a.witnessFix(l) {
+		if (l.wrong() && ((l.Source == "block" && l.ID != "") || l.Source == "reply")) || a.witnessFix(l) {
 			open = append(open, l)
 		}
 	}

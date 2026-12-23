@@ -61,8 +61,8 @@ type auditLine struct {
 	Prove  string `json:"prove,omitempty"` // what would prove it (red and orange)
 	Source string `json:"source"`          // "reply" or "block"
 	// Remote: the claim witness's answer for this block row, or why it was not checked (remotecheck.go); nil: check off.
-	Remote        *remoteInfo `json:"remote,omitempty"`
-	passAfterFail bool        // the sentence says tests pass, the last test run failed (prosesendback.go); not saved
+	Remote                   *remoteInfo `json:"remote,omitempty"`
+	passAfterFail, onlyShown bool        // what prosesendback.go notes on the line; not saved
 }
 
 // turnAudit is a turn end's audit.
@@ -91,9 +91,9 @@ func (a turnAudit) count(mark string) int {
 }
 
 func (a turnAudit) fixable() int {
-	n := a.count(markRed) + a.count(markOrange)
+	n := 0 // the lines to fix (prosesendback.go)
 	for _, l := range a.Lines {
-		if l.Mark != markRed && l.Mark != markOrange && a.witnessFix(l) {
+		if l.wrong() || a.witnessFix(l) {
 			n++
 		}
 	}
@@ -766,7 +766,7 @@ func (a turnAudit) fixReason(round int) string {
 	room := maxSendBack - 300
 	size, wrote, left := len([]rune(b.String())), 0, 0
 	for _, l := range a.Lines {
-		if l.Mark != markRed && l.Mark != markOrange && !a.witnessFix(l) {
+		if !l.wrong() && !a.witnessFix(l) {
 			continue
 		}
 		if left > 0 {
