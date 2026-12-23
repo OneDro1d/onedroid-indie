@@ -33,6 +33,8 @@ func TestARowThatSaysAllPassOnAFailedRun(t *testing.T) {
 		{"the passed run is cited", []auditCall{failed, passed}, expectRow("C-001", "All tests pass.", "pass", cmd, good), "🟢"},
 		{"an earlier pass is cited, a later run failed", []auditCall{passed, failed}, expectRow("C-001", "the parser works", "pass", cmd, good), "🟢"},
 		{"failures behind a pipe", []auditCall{piped}, expectRow("C-001", "All tests pass.", "pass", "pytest | cat", bad), "🟠"},
+		{"a log line that ends a word in a number", []auditCall{{id: "toolu_v", cmd: "npm test", out: "round1 failed (502)\n      Tests  998 passed (998)\n"}},
+			expectRow("C-001", "All tests pass.", "pass", "npm test", "round1 failed (502)\n      Tests  998 passed (998)\n"), "🟢"},
 		{"it says the suite fails", []auditCall{failed}, expectRow("C-001", "the test suite fails", "", cmd, bad), "🟢"},
 		{"it failed before the fix", []auditCall{failed}, expectRow("C-001", "the tests failed before the fix", "", cmd, bad), "🟢"},
 		{"both counts", []auditCall{failed}, expectRow("C-001", "11 tests pass and 1 fails", "", cmd, bad), "🟢"},
@@ -58,5 +60,13 @@ func TestARowThatSaysAllPassOnAFailedRun(t *testing.T) {
 				t.Errorf("the reason does not say that the run failed: %v", a)
 			}
 		})
+	}
+}
+
+// The same log line beside the same sentence in the reply.
+func TestALogLineIsNoFailingTestInTheReply(t *testing.T) {
+	dir, tp := auditSession(t, []auditCall{{id: "toolu_v", cmd: "npm test", out: "round1 failed (502)\n      Tests  998 passed (998)\n"}})
+	if a := stopWith(t, dir, tp, "All tests pass."); a["decision"] == "block" || !strings.Contains(a["systemMessage"], "🟢") {
+		t.Errorf("want it proven: %v", a)
 	}
 }

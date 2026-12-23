@@ -83,3 +83,21 @@ func TestFailedRunOfTheCitedRuns(t *testing.T) {
 		}
 	}
 }
+
+// A number that ends a word is no count: "round1 failed" is a log line of a run that passed.
+func TestACountIsANumberOfItsOwn(t *testing.T) {
+	for out, want := range map[string][2]int{
+		"Intents round1 failed (502) upstream boom\n Test Files  50 passed (50)\n      Tests  998 passed (998)\n": {998, 0},
+		"step_2 failed, retrying\n12 passed in 0.10s\n":                                                           {12, 0},
+		"=== 1 failed, 11 passed in 0.10s ===\n":                                                                  {11, 1},
+		"      Tests  2 failed | 10 passed (12)\n":                                                                {10, 2},
+		"\x1b[31m\x1b[1m1 failed\x1b[0m, \x1b[32m11 passed\x1b[0m in 0.10s\n":                                     {11, 1},
+		"\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[32m998 passed\x1b[39m\x1b[22m (998)\n":                           {998, 0},
+	} {
+		var c Command
+		countTests(&c, out)
+		if !c.Counted || c.Pass != want[0] || c.Fail != want[1] {
+			t.Errorf("%q: %d passed, %d failed, want %v", out, c.Pass, c.Fail, want)
+		}
+	}
+}
