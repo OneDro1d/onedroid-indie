@@ -16,6 +16,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   asked for claims. Source or settings in such a folder (`src/memory/pool.go`) still make it a release. Indie now compares the
   two commits git names after the push. Anything it cannot read, a forced push, a tag or an empty commit is a release as
   before (PRODUCT.md B12).
+- **"All tests pass" is no longer proven by a command that ran no test.** It was 🟢 after `npm test --if-present` in a package without a
+  test script, after `npx jest --showConfig` and `npx jest --clearCache`, and after `python3 app.py -m pytest`, where pytest is
+  only an argument of `app.py`. With `--if-present` it is 🟢 when the output shows a test result. `npm run --if-present test` that
+  failed is now 🔴; it was not read (PRODUCT.md B0).
 
 ## v0.6.37 (23 Dec 2026)
 

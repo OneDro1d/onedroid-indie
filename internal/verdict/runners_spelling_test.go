@@ -63,7 +63,7 @@ func TestOtherSpellingsOfATestCommandAreTestRuns(t *testing.T) {
 
 func TestOtherSpellingsThatRunNoTests(t *testing.T) {
 	for _, cmd := range []string{
-		"npm run -s build", "npm run --help test", "npm run -s", "npm run --if-present test", "yarn run --help test", "pnpm run --help test",
+		"npm run -s build", "npm run --help test", "npm run -s", "yarn run --help test", "pnpm run --help test",
 		"pnpm run -h test", "npm run -- test",
 		"npx --prefix plugin eslint .", "npx --help jest", "npx --prefix", "npx --yes", "npx -c jest", "npx --workspace web jest",
 		"cargo", "cargo +nightly", "cargo +nightly build", "cargo t --no-run", "cargo --list test", "cargo --color", "cargo tree",

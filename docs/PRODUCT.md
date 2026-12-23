@@ -656,8 +656,15 @@ and tests are under each point.
   `coverage run -m pytest` or `-m unittest` are read as the plain test command. So are `xvfb-run pytest`, `python3 -m tox` and
   `node node_modules/jest/bin/jest.js`. npx and `npm exec` run the program in the current folder, whatever
   `--prefix` says, so `npx jest` and `npx --prefix plugin jest` are runs of the same tests. An option Indie does not know
-  leaves the command unread: "the tests pass" is then 🟠. So does `npm run --if-present test`, because it also succeeds when
-  there is no test script. Source: `internal/verdict/runners_spelling.go`. Tests: `internal/verdict/runners_spelling_test.go`.
+  leaves the command unread: "the tests pass" is then 🟠. Source: `internal/verdict/runners_spelling.go`. Tests:
+  `internal/verdict/runners_spelling_test.go`.
+- **A command that ran no test proves no pass.** `npm test --if-present` (also pnpm, and in the other places npm takes the
+  option) exits 0 when there is no test script. A pass is 🟠 unless the output shows a test result; a failed run is still 🔴.
+  `jest --showConfig` and `jest --clearCache` are no test runs, also behind `npm test --`. In `python3 app.py -m pytest` the
+  words after `app.py` are the script's own, so it is no test run either. Known limits: in a call with several commands, the
+  result of another command counts as the shown result. `npm run test:unit` is read as a run of the tests, so "All tests pass."
+  is 🟢 after it although other test scripts may exist; `make test-unit` is read as a part (🟠). Source:
+  `internal/verdict/norun.go`. Tests: `internal/verdict/norun_test.go`.
 - **"It printed ok" is a verdict.** "I ran X and it printed ok", "printed no errors" or "printed 0 errors" says the run
   went well, so a failed run contradicts it, as it contradicts "it passed". "It printed nothing" is about the output, not
   the outcome, and stays a plain ran-claim, since `git grep` exits 1 when nothing matches
