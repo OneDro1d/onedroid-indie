@@ -110,6 +110,20 @@ func (v Verdict) LastTestStale() bool {
 	return len(v.Tests) > 0 && v.Tests[len(v.Tests)-1].TestStale != ""
 }
 
+// StaleRun says how the code changed after the test run a claim cites by its call's id, when the claim says that the tests
+// pass (expectPass: it says so in its expect field); "" when it did not, or when the claim says something else.
+func (v Verdict) StaleRun(id, text string, expectPass bool) string {
+	if reLastRunSays.MatchString(text) || !expectPass && !(Claim{Text: text}).SaysTestsPass() {
+		return ""
+	}
+	for _, t := range v.Tests {
+		if t.ToolUseID == id {
+			return t.TestStale
+		}
+	}
+	return ""
+}
+
 // ---------- which files ----------
 
 var (

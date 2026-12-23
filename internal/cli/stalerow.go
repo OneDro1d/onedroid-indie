@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/OneDro1d/onedroid-indie/internal/claims"
+	"github.com/OneDro1d/onedroid-indie/internal/verdict"
+)
+
+// staleRow holds back a proven row that says the tests pass when the code changed after every test run it cites
+// (internal/verdict/stalepass.go). One cited run with no change after it is enough to keep the row.
+func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]string) auditLine {
+	if l.Mark != markGreen || v == nil {
+		return l
+	}
+	why, cmd := "", ""
+	for _, raw := range row.Evidence {
+		var p pointer
+		if json.Unmarshal(raw, &p) != nil || p.Command == "" {
+			continue
+		}
+		id := citedRun(p, entries, upTo, dir, outs)
+		if !verdictRan(v, id) {
+			continue
+		}
+		stale := v.StaleRun(id, row.Text, row.ExpectValue() == "pass")
+		if stale == "" {
+			return l
+		}
+		why, cmd = "the tests passed ("+id+"), but "+stale, p.Command
+	}
+	if why != "" {
+		l.Mark, l.Why, l.Prove = markOrange, why, "run `"+cmd+"` again, then "+hashAsk(cmd)+", and cite the hash it prints"
+	}
+	return l
+}
+
+// citedRun is the id of the call a command pointer cites: the newest that ran the command and printed what the hash is of.
+func citedRun(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]string) string {
+	rs := matchRuns(entries, outs, p.Command, dir, upTo)
+	for i := len(rs.runs) - 1; i >= 0; i-- {
+		if r := rs.runs[i]; !r.refused && r.haveOut && hashIn(strings.ToLower(p.Hash), r.out) {
+			return r.en.ToolUseID
+		}
+	}
+	return ""
+}
+
+// verdictRan says whether the verdict lists the call as a test run.
+func verdictRan(v *verdict.Verdict, id string) bool {
+	for _, t := range v.Tests {
+		if id != "" && t.ToolUseID == id {
+			return true
+		}
+	}
+	return false
+}

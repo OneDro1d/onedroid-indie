@@ -152,7 +152,7 @@ func auditTurn(s recorder.Store, session string, stopSeq int64, dir string, v *v
 	outs := transcriptOutputs(session)
 	clean := memo(scrubber(s)) // before anything is cut short: a cut secret no longer matches
 	for _, row := range claims.CheckedRows(*cl.Block) {
-		a.Lines = append(a.Lines, blockLine(row, entries, stopSeq, dir, outs, clean))
+		a.Lines = append(a.Lines, staleRow(blockLine(row, entries, stopSeq, dir, outs, clean), row, v, entries, stopSeq, dir, outs))
 	}
 	return a
 }
