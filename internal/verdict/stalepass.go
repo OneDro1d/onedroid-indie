@@ -270,7 +270,7 @@ func cdTo(words []string, from string) (string, bool) {
 // joinDir is d seen from the folder from; a folder the shell would work out ($X, ~) is not known, and from is kept.
 func joinDir(from, d string) string {
 	switch {
-	case d == "" || d == "-" || strings.ContainsAny(d, "$`~*"):
+	case d == "" || d == "-" || d[0] == '~' || strings.ContainsAny(d, "$`*"):
 		return from
 	case filepath.IsAbs(d):
 		return filepath.Clean(d)

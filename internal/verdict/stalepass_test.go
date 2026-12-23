@@ -199,6 +199,33 @@ func TestTheRepositoryIsTheRuns(t *testing.T) {
 	}
 }
 
+// A shell works out a "~" only at the start of a word: "RUNNER~1", a short Windows name, is a folder like any other.
+func TestATildeInsideAPathIsPartOfIt(t *testing.T) {
+	for _, c := range []struct {
+		run, then string
+		stale     bool
+	}{
+		{"cd DIR && go test ./...", "sed -i s/a/b/ DIR/calc.go", true},
+		{"npm --prefix=DIR test", "sed -i s/a/b/ DIR/calc.go", true},
+		{"npm --prefix=DIR test", "sed -i s/a/b/ calc.go", false},
+		{"go test ./...", "git -C DIR restore calc.go", false},
+		{"cd ~/x~1 && go test ./...", "sed -i s/a/b/ calc.go", true},
+	} {
+		dir := filepath.Join(t.TempDir(), "RUNNER~1")
+		if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		in := inBash("DIR", dir, "OTHER", dir)
+		x := newTx(repo(t))
+		x.bash(in.Replace(c.run), 0, goOK)
+		x.bash(in.Replace(c.then), 0, "")
+		x.say("All tests pass.")
+		if v := build(t, x, 0); len(v.Tests) != 1 || v.LastTestStale() != c.stale {
+			t.Errorf("%s, then %s: %d run(s), stale %v, want %v", c.run, c.then, len(v.Tests), v.LastTestStale(), c.stale)
+		}
+	}
+}
+
 // A run is given a folder with no .git above it: that folder counts, also when it is gone at the turn end, and not the
 // session's repository (trilix on b0371ec). A path that is the value of another option is not the tests' folder.
 func TestAFolderOutsideARepositoryIsTheRuns(t *testing.T) {
