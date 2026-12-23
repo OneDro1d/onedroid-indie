@@ -997,7 +997,7 @@ you set it`), and a home that never chose gets the ask on. Source: `claimsSetup`
 **Off means off, with one exception you agreed to.** With the ask turned off no turn is asked, also one that made a
 release, a pull request, a deploy or a document (B12), unless the claim witness will check that turn: a key is stored, you
 consented, and the setting (the session's own, else the home's) covers that kind. Such a turn is asked, the ask says why,
-and `claims ask off` prints `Still asked: ...`; both name the command that stops it: `onedroid claims remote off`, or
+and `claims ask off` and `init --claude` print `Still asked: ...`; all name the command that stops it: `onedroid claims remote off`, or
 `off --session` when the witness was turned on for that session. In v0.6.33 every such turn was asked, whatever the setting.
 A turn not asked can still end with `not witnessed: no claims` (B12): a line for you, not the ask; `claims ask off` says so.
 

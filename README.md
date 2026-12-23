@@ -182,8 +182,8 @@ The full guide, with credentials, pause, checkpoints and the plane:
     another witness record on a claims block, one line per claim. **It holds text the witness
     wrote**: a note per claim, and the text of a claim the agent should have made. With `--key`,
     `<name>.jsonl.sig`, `signatures.json` and `allowed_signers` sit beside it (a signature, hashes and
-    the signer's public key). `claims-ask/<session>` (an empty file) marks a session that asked for
-    claims blocks for itself.
+    the signer's public key). `claims-ask/<session>` is that session's own claims ask: an
+    empty file for on, `off` for off.
   - `claude-skills.json`: the paths and hashes of the two skills `init --claude` installed, so
     uninstall removes only those. `claude-install.json`: what `init --claude` changed in Claude
     Code's settings, so `uninstall --claude` undoes exactly that. Neither holds your text.

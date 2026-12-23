@@ -40,6 +40,12 @@ func askAtSessionStart(s recorder.Store, payload []byte) bool {
 	return on
 }
 
+// initAskOffLines is what `init --claude` says in a home whose ask is off.
+func initAskOffLines(s recorder.Store, stdout io.Writer) {
+	fmt.Fprintln(stdout, "Claims ask: off. A block the agent writes is still kept (onedroid claims); none is asked for. One session turns it on for itself with `onedroid claims ask on --session`; every session with `onedroid claims ask on`.")
+	askOffWitnessLine(s, "", stdout)
+}
+
 // askOffWitnessLine tells a person whose ask is off that the witness they agreed to still has its turns asked.
 func askOffWitnessLine(s recorder.Store, session string, stdout io.Writer) {
 	c, _ := effectiveRemote(s, recorder.LoadConfig(s), session)

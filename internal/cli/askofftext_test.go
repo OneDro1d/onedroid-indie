@@ -69,3 +69,37 @@ func TestAskOffSaysTheNotWitnessedLineStays(t *testing.T) {
 		}
 	}
 }
+
+// `init --claude` in a home whose ask is off says the same as `claims ask off`: the claim witness still has its turns
+// asked, and what stops that. With the witness off, or the ask on, it does not.
+func TestInitWithTheAskOffSaysTheWitnessStillAsks(t *testing.T) {
+	const still = "Still asked"
+	for _, tc := range []struct {
+		name   string
+		remote []string
+		flags  []string
+		want   bool
+	}{
+		{"--no-claims-ask, witness on", []string{"releases", "--only", "document"}, []string{"--no-claims-ask"}, true},
+		{"--no-claims-ask, no witness", []string{""}, []string{"--no-claims-ask"}, false},
+		{"--claims-ask, witness on", []string{"releases", "--only", "document"}, []string{"--claims-ask"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rcStart(t, &rcFake{reply: rcSupported}, nil, tc.remote[0], tc.remote[1:]...)
+			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir()) // never the real Claude Code settings
+			code, out, errs := initRun(t, append([]string{"init", "--claude"}, tc.flags...)...)
+			if code != 0 {
+				t.Fatalf("init: %d %s", code, errs)
+			}
+			_, again, _ := initRun(t, "init", "--claude") // a later plain init keeps the choice, and says the same
+			for which, o := range map[string]string{"init": out, "a later plain init": again} {
+				if strings.Contains(o, still) != tc.want {
+					t.Errorf("%s: says %q: %v, want %v:\n%s", which, still, !tc.want, tc.want, o)
+				}
+				if tc.want && (!strings.Contains(o, "(document)") || !strings.Contains(o, "onedroid claims remote off")) {
+					t.Errorf("%s does not name the kinds and the command that stops it:\n%s", which, o)
+				}
+			}
+		})
+	}
+}
