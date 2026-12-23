@@ -2249,7 +2249,7 @@ repository holding a `.syft.yaml` with `enrich: [all]` (below).
 
 Source: `internal/extprog/extprog.go:46` (`SyftArgs`), `:51` (`CosignArgs`), `:58` (`SyftEnv`), `:67` (`CosignEnv`, the only
 place that starts either program), `internal/cli/bundleextras.go:34` (`preflight`: program found, Cosign version read),
-`:81` (`runSyft`), `:127` (`sign`), `:201` (`footerWithBundle`), `:226` (`printPrograms`), `internal/egress/programs.go`
+`:81` (`runSyft`), `:127` (`sign`), `:202` (`footerWithBundle`), `:230` (`printPrograms`), `internal/egress/programs.go`
 (the run log, `programs.jsonl`, apart from `egress.jsonl`: a run is not a connection).
 Tests: `internal/cli/bundleextras_test.go` (`TestBundleSbomAndSignRunFakePrograms` `:91`: the argv, environment and working
 directory the fake `syft` and `cosign` recorded, Syft's config file, the manifest's sha256 of the SBOM, the two files beside the
@@ -2384,7 +2384,7 @@ Tests: `internal/cli/remotesession_test.go` (`TestSessionOwnSettingSendsOnlyThat
 `TestDashboardShowsWhetherTheWitnessCheckedTheTurn` (`internal/ui/audits_witness_test.go`), and B12's tests with the
 new lines (`internal/cli/witnessturn_test.go`, `TestRemoteOffConnectsNowhere`).
 
-### B15. `onedroid claims bundle --scan <folder> --scan-rules <file|folder>` adds the result of a Semgrep scan with your own rules; it runs the Semgrep you installed, with its network features off, and names the files Semgrep says it skipped. (not yet shown)
+### B15. `onedroid claims bundle --scan <folder> --scan-rules <file|folder>` adds the result of a Semgrep scan with your own rules; it runs the Semgrep you installed, with its network features off, and names the files Semgrep says it skipped.
 
 A release's claims bundle (B5) can also carry the result of a code scan. Indie does not scan code itself and carries no
 scanner and no rules: it runs [Semgrep](https://github.com/semgrep/semgrep) when it is on your `PATH`, with rules you
@@ -2413,13 +2413,16 @@ semgrep scan --config <rules, absolute path> --metrics off --disable-version-che
 - The environment Indie gives Semgrep is yours without any `SEMGREP_*`, `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable:
   `SEMGREP_RULES=p/python`, for one, fetches that pack. Indie adds `SEMGREP_SETTINGS_FILE` and `SEMGREP_LOG_FILE`, both
   in a temporary folder it removes afterwards.
-- Semgrep must be 1.60.0 or newer (the oldest version tested).
+- Semgrep must be 1.60.0 or newer (the oldest version tested). Indie asks with `semgrep --version --disable-version-check`, in the
+  same folder and environment: `semgrep --version` alone contacts `semgrep.dev`.
+- Both paths are the real ones: when the folder or the rules you name are a link, Indie gives Semgrep what the link points to.
 
 **What goes into the bundle.** One content file, `scan.json`, which Indie writes itself; the manifest names it with its
 sha256, so `check.py` fails if it is changed afterwards (B6). It holds only:
 - Semgrep's version and the sha256 of the rules;
 - per finding: the rule id, the severity, the path relative to the scanned folder, the start and end line;
-- per path not scanned: the relative path and Semgrep's reason. A path can be a whole folder;
+- per path not scanned: the relative path and Semgrep's reason. A path can be a whole folder. A reason or a severity that is not
+  one word (letters and `_`) is written as `other`;
 - per file read only in part: the relative path; per rule that ran out of time on a file: the rule id and the relative path;
 - per other warning: the relative path, if it has one.
 
@@ -2428,6 +2431,7 @@ A path goes into one list by these rules, because Semgrep can name one file in `
 - in `scanned`, with a `Timeout` warning: that rule ran out of time on it;
 - in `scanned`, with a `PartialParsing` warning, or in `skipped` too with no `Timeout` for it: read only in part. A file can have
   both a timeout and a part that was not read; then it is in both lists;
+- any other warning, also a `Timeout` or `PartialParsing` for a file that is not in `scanned`: another warning;
 - a path outside the scanned folder is not written.
 
 Semgrep's own JSON is never copied: it can hold the matched source text, so a secret too, and absolute paths. The
@@ -2449,9 +2453,10 @@ Asked for and not possible, the command exits 1 and writes nothing:
 - `scan: --scan needs --scan-rules`, `scan: --scan-rules needs --scan`;
 - `scan: --scan must be a folder on this machine`;
 - `scan: --scan-rules must be a file or folder on this machine` (also for `auto`, a URL or a registry name);
-- `scan: --scan-rules holds a link: <path>`, `scan: --scan-rules holds a file name with a newline`;
+- `scan: --scan-rules holds a link: <path>`, `scan: --scan-rules holds a file name with a newline`,
+  `scan: --scan-rules holds something that is not a file or folder: <path>` (a pipe, for one);
 - `scan: the rules changed during the scan`;
-- `scan: semgrep exited <code>`, `scan: semgrep reported <n> errors`, `scan: semgrep's output could not be read`: the
+- `scan: semgrep could not be run: <why>`, `scan: semgrep exited <code>`, `scan: semgrep reported <n> errors`, `scan: semgrep's output could not be read`: the
   text of Semgrep's own message is not repeated, because it can quote source. Only an entry of `errors` with level `error`
   counts here, also when the exit is 0: a rule that does not load is one, and the findings of the other rules would look
   like the whole result. An entry with level `warn` does not refuse; it is in the line, as above;
@@ -2473,17 +2478,39 @@ time, and "The kit opened no connections" (P1) stays true.
   paths not scanned can be lower than the number of files.
 - A value that stands in a file name or in a rule id is written to `scan.json`.
 
-Tests (to be written first): a fake `semgrep` on `PATH` records its argv and environment, which are asserted; each
-refusal above gives its line, exit 1 and no bundle; a planted value and the absolute path of the folder, put in every
-free-text field of the fake's JSON, are nowhere in the bundle; a field the fake adds stays out; a changed `scan.json`
-fails `check.py`; the sha256 of a rules folder equals one computed outside Indie; the fake is started in the scanned folder,
-also when Indie is not; a file in `scanned`, `skipped` and `errors` at once is counted once, as read in part; a `Timeout` is
-named with its rule and is not counted as read in part; an unknown warning is counted; an `error` entry refuses at exit 0, and
-a `warn` entry does not; a skipped folder is counted as one path. `scripts/egress-test.sh` gains rows
-that run the real Semgrep with the network cut, with a listener that must log 0 attempts, and a default `semgrep` run by
-hand as the control that must log some. The fake is a shell script, so those tests are skipped on Windows.
+Source: `internal/extprog/semgrep.go` (the command lines and the environment), `internal/cli/bundlescan.go` (the flags' checks,
+the run, the rules' sha256, `scan.json` and the line).
 
-Tested so far by hand only, not through Indie (23 Dec 2026, Linux, no route out, `HTTPS_PROXY` and `HTTP_PROXY` pointing
+Tests: `internal/cli/bundlescan_test.go`. A fake `semgrep` on `PATH` records its argv, environment and folder, which are
+asserted (`TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff`, with the manifest's sha256, the footer and the egress line);
+each refusal above gives its line, exit 1 and no bundle (`TestBundleScanRefusals`); a planted value in every free-text field of
+the fake's JSON, and the absolute path of the folder, are nowhere in the bundle (`TestBundleScanCopiesNoTextOfTheSource`); a file
+in `scanned`, `skipped` and `errors` at once goes into the lists above (`TestBundleScanPutsEachPathInItsList`); the sha256 of a
+rules folder is one computed with `sha256sum` (`TestBundleScanRulesFolder`); a changed `scan.json` fails `check.py`
+(`TestBundleScanChangedAfterwardsFailsTheChecker`, run where `ONEDROID_CHECK_PY` names it). The fake is a shell script, so these
+are skipped on Windows. The real Semgrep runs in the network-cut rows of `scripts/egress-test.sh` (skipped, not failed, when
+`semgrep`, `python3` or `ssh-keygen` is not on `PATH`).
+
+Shown (23 Dec 2026): `sh scripts/egress-test.sh <onedroid>` with Semgrep 1.60.0, 1.100.0, 1.130.0, 1.160.0 and 1.190.0 on
+`PATH`, one after the other, in a network namespace with no DNS and no route, with `SEMGREP_RULES=p/python` set and the listener
+described in B13. The folder has a finding behind a `# nosemgrep` comment, a file with a syntax error and a `tests/` folder. The
+version call and both runs are under the listener. The same on all five, but for the version (B13's rows were
+skipped: no `syft` or `cosign` on that `PATH`):
+
+```
+PASS  claims bundle --scan: a rule that does not load exit 1
+PASS  refused by what Semgrep reports    exit 0
+PASS  refused: nothing written           exit 0
+PASS  claims bundle --scan (1.190.0)     exit 0
+PASS  scan: semgrep tried no connection (0) exit 0
+PASS  scan line: findings, skipped, read in part exit 0
+PASS  the bundle holds no matched text and no path of the scan exit 0
+PASS  egress: ran semgrep (no network features) exit 0
+PASS  control: semgrep by hand tries a connection (4) exit 0
+67 passed, 0 failed
+```
+
+By hand, not through Indie (23 Dec 2026, Linux, no route out, `HTTPS_PROXY` and `HTTP_PROXY` pointing
 at a listener that logs each attempt; it sees only programs that honour those variables):
 
 | Run | Exit | Connection attempts |
@@ -3578,7 +3605,6 @@ Each is stated by the product or its docs, not found by this page.
 | B8 basic pack and signed pass list | not yet shown | needs real Claude Code sessions and tokens; unit tests only |
 | C6 PR comment | not yet shown | needs a GitHub repository |
 | P4 Enterprise connect | not yet shown | needs a plane |
-| B15 Semgrep scan | not yet shown | specified first; code follows in its own pull request |
 | UI3 | tests only | no command shows it; the test does |
 | P3 `--purge` | not run | only `uninstall --claude` was run |
 | Claude Code actually calling the hooks | not shown | needs a live session; covered indirectly by A0 and D4 |

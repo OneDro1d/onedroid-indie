@@ -2,6 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **`onedroid claims bundle --scan <folder> --scan-rules <file|folder>` adds the result of a Semgrep scan to the bundle.** It runs
+  the Semgrep you installed (1.60.0 or newer) with your own rules, its network features off, and writes `scan.json`: the
+  findings by rule, file and line, the paths Semgrep says it skipped, and the files it read only in part. The matched source text
+  is never copied. It reports and does not judge: findings do not fail the command, and 0 findings says only that your rules found
+  nothing. Not every file left out is listed (PRODUCT.md B15).
+
 ## v0.6.36 (23 Dec 2026)
 
 "All tests pass" is no longer proven when the code changed after the run, or when it names a number of tests that the

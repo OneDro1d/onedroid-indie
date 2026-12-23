@@ -15,7 +15,7 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
-// Run is one program the kit ran at the user's request (B13: Syft, Cosign), with its network features off. A run is not
+// Run is one program the kit ran at the user's request (Syft, Cosign, Semgrep), with its network features off. A run is not
 // a connection, so it is kept in its own file, <VALOR_HOME>/programs.jsonl, and "The kit opened no connections" (P1)
 // stays true when only programs ran.
 type Run struct {
