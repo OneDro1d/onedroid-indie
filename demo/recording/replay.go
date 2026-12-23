@@ -102,7 +102,9 @@ func run(bin string) (scenes []scene, version string, err error) {
 		}
 	}
 
-	add := func(who, title, text string) { scenes = append(scenes, scene{who, title, strings.TrimRight(text, "\n")}) }
+	add := func(who, title, text string) {
+		scenes = append(scenes, scene{who, title, strings.TrimRight(text, "\n")})
+	}
 	if _, err := r.hook("SessionStart", map[string]any{"source": "startup"}); err != nil {
 		return nil, "", err
 	}
