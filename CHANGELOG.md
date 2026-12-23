@@ -11,6 +11,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   after a failed run went unseen (PRODUCT.md B0).
 - **Both get no mark in a condition or a quote.** "Talos merges it when the suite is green" is a rule, and a sentence about
   the words "the suite is green" is not a report of a run (PRODUCT.md B0).
+- **"All tests pass" is no longer proven when the code changed after the run.** The tests pass, the agent edits the code again and says
+  "All tests pass." without a new run: that was 🟢. It is now 🟠, names the run and the changed file, and goes back to the agent. So is a
+  submitted claim that cites such a run. A note, a changelog or a file of another repository does not count. PRODUCT.md B0 lists
+  what Indie sees as a change and what it does not, such as files written by a script or a formatter.
 
 ## v0.6.35 (23 Dec 2026)
 
