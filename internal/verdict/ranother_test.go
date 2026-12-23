@@ -48,3 +48,32 @@ func TestACommandTheSentenceSaysRanIsStillDisproven(t *testing.T) {
 		}
 	}
 }
+
+// "Rather than run X" says that X did not run: no run in the record is what the sentence itself says.
+func TestACommandTheSentenceSetsAsideIsNotDisproven(t *testing.T) {
+	for _, say := range []string{
+		"Rather than run a fresh `npm ci`, I'll reuse the other worktree: it already has its packages.",
+		"I reused the other worktree rather than running `npm ci`.",
+		"Instead of running `npm ci` I reused the other worktree.",
+		"I copied the packages instead of re-running `npm ci`.",
+	} {
+		for _, c := range ranKinds(t, "bash gates.sh", say) {
+			if c.Status == Contradicted {
+				t.Errorf("%q: a command set aside is contradicted: %s", say, c.Evidence)
+			}
+		}
+	}
+	for _, say := range []string{
+		"Rather than wait, I ran `npm ci`.",
+		"Instead of guessing I ran `npm ci`.",
+		"Rather than run the build, I ran `npm ci`.",
+		"I ran `npm ci` rather than the build.",
+		"Rather than run it by hand, I ran a script with `npm ci`.",
+		"Rather than running `npm ci` twice, I ran `npm ci` once.",
+	} {
+		cs := ranKinds(t, "bash gates.sh", say)
+		if len(cs) != 1 || cs[0].Status != Contradicted {
+			t.Errorf("%q: want one contradicted claim, got %s", say, kindStatus(cs))
+		}
+	}
+}
