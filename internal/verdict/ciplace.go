@@ -16,7 +16,7 @@ import (
 const (
 	ciDet = `(?:(?i:the|its|their|your|that|same|latest|last|first|second|new|green|[\w#-]+['’]s|PR|main)\s+){0,3}`
 	// "CI" and "GitHub" in that case only. A run or job id is five digits or more ("run 2" is a local rerun).
-	ciCore = `(?:(?:CI|GitHub(?:\s+Actions)?)(?:\s+(?i:runs?|jobs?|checks?|builds?|legs?|pipeline|workflow))?(?:\s+#?\d{5,})?` +
+	ciCore = `(?:(?:CI|GitHub(?:\s+Actions)?)(?:\s+(?i:runs?|jobs?|checks?|builds?|legs?|pipeline|workflow)){0,2}(?:\s+#?\d{5,})?` +
 		`|(?i:linux|macos|mac|windows|ubuntu|wsl)\s+(?:CI\s+)?(?i:jobs?|legs?|runners?)|(?i:(?:workflow\s+)?(?:run|job)\s+#?\d{5,}))\b`
 )
 
@@ -36,6 +36,10 @@ var (
 	reCIAlsoHere = regexp.MustCompile(`(?i)\b(?:locally|local|here|also|too|both|as\s+well|not\s+(?:only|just)|everywhere)\b` +
 		`|\b(?:my|this|our)\s+(?:own\s+)?(?:machine|laptop|box|computer|host|server|session|checkout|worktree|workspace|pod|shell|terminal|sandbox|container)\b` +
 		`|\band\s+(?:in|on|under|at|with)\b`)
+	// the sentence is also about a run of the speaker's own, which is one of this session: "I reran them", "as in my last
+	// run", "I ran them myself". Any "ran" counts, whoever ran it: the check then stays, which is the safe side.
+	reCIOwnRun = regexp.MustCompile(`(?i)\b(?:re-?)?ran\b|\b(?:I|we)(?:['’]ve|\s+have)?\s+(?:\w+\s+)?(?:(?:re-?)?run|tested|tried)\b` +
+		`|\b(?:my|our)\s+(?:\w+\s+){0,2}(?:re-?)?runs?\b|\b(?:myself|ourselves)\b`)
 )
 
 // ciPlaceOf returns the words of a one-clause text that place its test result in CI, "" for none.
@@ -77,16 +81,17 @@ func oneClause(s string) string {
 }
 
 // placedInCI makes the test claims of one clause not checkable when the clause places its result in CI and the whole
-// sentence says nothing about this machine. all: every claim, for a sentence that is one clause about the tests and more.
+// sentence says nothing about this machine or a run of the speaker's own. all: every claim, for a sentence that is one clause about the tests and more.
 func placedInCI(got []Claim, clause, sentence string, all bool, v Verdict) []Claim {
 	place := ciPlaceOf(clause)
-	if place == "" || reCIAlsoHere.MatchString(sentence) {
+	if place == "" || reCIAlsoHere.MatchString(sentence) || reCIOwnRun.MatchString(sentence) {
 		return got
 	}
 	why := fmt.Sprintf("the sentence places the test run in CI (%q); the record of this session does not show runs there", place)
 	if v.LastTestFailed() {
+		// first: a long reason is cut on the screen
 		last := v.Tests[len(v.Tests)-1]
-		why += fmt.Sprintf("; the last test run of this session failed (%s, exit %s)", last.ToolUseID, exitText(last))
+		why = fmt.Sprintf("the last test run of this session failed (%s, exit %s); ", last.ToolUseID, exitText(last)) + why
 	}
 	for i, c := range got {
 		if all || c.Kind == "tests_pass" || c.Kind == "tests_fail" {

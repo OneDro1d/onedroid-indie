@@ -24,3 +24,12 @@ func TestAShownSentenceIsNotReportedAsSentBack(t *testing.T) {
 		t.Errorf("the sentence was never sent back: %s", a["systemMessage"])
 	}
 }
+
+// A result placed in CI after a failed local run: the person reads on the screen, not cut off, that the local run failed.
+func TestAResultInCIShowsTheFailedLocalRunOnScreen(t *testing.T) {
+	dir, tp := auditSession(t, []auditCall{{id: "toolu_01F8UYFS39i9g8hvy1c6int2", cmd: "go test ./...", out: "--- FAIL: TestReverse\nFAIL\n", fail: true}})
+	a := stopWith(t, dir, tp, "All tests pass in the latest GitHub Actions workflow run 51220939441.\n"+strings.TrimPrefix(block(psGreen), "Done.\n"))
+	if !strings.Contains(a["systemMessage"], "the last test run of this session failed (toolu_01F8UYFS39i9g8hvy1c6int2, exit 1)") {
+		t.Errorf("the screen does not say that the last local run failed: %s", a["systemMessage"])
+	}
+}

@@ -12,7 +12,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **A test result the sentence places in CI is not checkable, instead of judged by the last local run.** "All tests pass in
   CI" was 🟢 after a local run that passed and 🔴 after one that failed, though neither says anything about CI. It is now ⚪
   and names the place; if the last local run failed, the reason says so. A link, or CI named elsewhere in the sentence,
-  exempts nothing, and "locally and in CI" is checked as before (PRODUCT.md B0).
+  exempts nothing, and "locally and in CI" or "in CI, as in my run" is checked as before (PRODUCT.md B0).
 
 ## v0.6.34 (23 Dec 2026)
 

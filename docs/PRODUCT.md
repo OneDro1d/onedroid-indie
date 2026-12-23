@@ -485,7 +485,8 @@ tests pass in the PR's CI", "the tests fail on the Windows job", "CI run 5122093
 record holds no run there, so a local run neither proves nor disproves it; if the last local run failed, the reason says
 so. The place must be tied to the result in one clause that has one result. A link, a bare "job" or "pipeline", or CI
 named elsewhere in the sentence ("all tests pass, and CI is running") changes nothing, and a sentence that is also about
-this machine ("locally and in CI", "here", "also", "on my laptop") is checked as before. Nothing checks that the CI run
+this machine ("locally and in CI", "here", "also", "on my laptop") or about a run of the agent's own ("I reran them",
+"as in my last run") is checked as before. Nothing checks that the CI run
 exists: ⚪ says that Indie did not check it.
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
