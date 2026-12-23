@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
+  `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).
+- **"Known limits" in PRODUCT.md names the changes after a test run that Indie does not notice.** Only B0 did.
+
 ## v0.6.36 (23 Dec 2026)
 
 "All tests pass" is no longer proven when the code changed after the run, or when it names a number of tests that the

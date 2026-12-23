@@ -514,7 +514,8 @@ tests passed before I edited calc.py.", "All tests passed, but calc.py changed a
 is only shown and is not sent back. Known limit: this is read from its words, so "passed before I edited calc.py, and again
 afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 - **What counts as a change:** a file written by Edit, Write, MultiEdit or NotebookEdit; and in a Bash call that exited 0, `sed -i`,
-  `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` (also
+  `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git checkout <file>` when git
+  prints that it updated a path, `git restore`, `git reset --hard`, `git stash` (also
   `pop`, `apply` and `branch`), `git apply`, `git am`, `git merge`, `git rebase`, `git cherry-pick` and `git revert`. A merge or rebase that
   says it is up to date does not count.
 - **Which files:** those in the repository the run was in: the folder it names (`-C`, `--prefix`, a `cd` before it), a path it was
@@ -522,7 +523,7 @@ afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 - **Which files do not count:** notes, guides, changelogs, licences, pictures, logs, `.out` and `.jsonl` files, and anything under
   `.claude/`. The same kinds do count under `testdata`, `fixtures`, `__snapshots__` or `golden`, and so does `requirements.txt`.
 - **Not seen, so the pass stays 🟢:** files written by a script, a formatter, a generator, an install or a build; `cp`, `mv` and `rm`;
-  a switch of branch and `git pull`; a change made in the same call as the run; a change made by a sub-agent, whose calls are in a
+  a switch of branch, `git checkout -q <file>` and `git pull`; a change made in the same call as the run; a change made by a sub-agent, whose calls are in a
   transcript of their own; and a change made outside this session's transcript.
 - **Not touched:** "The last test run passed" is about that run, which did pass; and a sentence that says the tests fail.
 
@@ -3549,6 +3550,8 @@ Each is stated by the product or its docs, not found by this page.
 - **The verdict judges only sentences it can check** (tests pass, a command ran, committed, pushed), and says
   what it cannot see: files changed by shell commands, what a command did beyond its exit code, skipped tests
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
+- **Some changes after a test run are not noticed,** so "all tests pass" stays proven: one made by a script, a formatter, a
+  build, `cp`, `mv`, `rm` or a sub-agent, or outside the session (B0).
 - **The split of a claim into parts reads words, not meaning,** and the cost line printed before a check counts claims
   up to `--max`, not their parts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
