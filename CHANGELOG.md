@@ -16,11 +16,11 @@ the claims ask on unless you turned it off. Linux and macOS, as before; on Windo
   whatever the home's setting; `default --session` drops the session's setting. `releases --only
   release,pull-request,deploy,document` checks only turns that made those kinds (for the home or one session). A turn end
   with claims the witness did not check ends with `claims not checked by witness (<why>)`: `witness off`, `witness off
-  for this session`, `only document turns are checked`, `no key or consent: …` or the witness's error. (A turn that
-  gave no claims ends with `not witnessed: no claims`.) The same words
+  for this session`, `only document turns are checked`, `no key or consent: …` or the witness's error. The same words
   go into the saved turn audit, into `onedroid show` and onto the turn on the dashboard's session page; the session's
   signed record is unchanged. `onedroid egress` names the sessions turned on for
-  themselves (PRODUCT.md B14).
+  themselves. A turn that made one of the kinds the setting checks and gave no claims ends with `not witnessed: no
+  claims`; any other turn without claims shows no witness line (PRODUCT.md B14).
 - **`onedroid claims bundle --sbom <folder|archive>` adds an SBOM made by Syft, and `--sign-key <cosign key>` signs the
   bundle with Cosign, both with your own installed programs and nothing sent anywhere.** Syft runs with Indie's own
   config (every network switch off: no update check, no enrichment, no go tooling, no remote licence or pom lookups)

@@ -274,7 +274,7 @@ rm -rf ~/indie-demo
 |---|---|
 | `onedroid: command not found` | `export PATH="$(go env GOPATH)/bin:$PATH"` (go install) or `export PATH="$HOME/.local/bin:$PATH"` (archive). |
 | Claude asks to log in during the walkthrough | The exports from 0.2 are missing in this terminal, or 0.3 was skipped. |
-| No marks at the end of a turn | The turn changed nothing, or `--claims-ask` was not given: `onedroid init --claude --claims-ask` again, and start a new `claude`. |
+| No marks at the end of a turn | The turn changed nothing, or the claims ask was turned off: `onedroid init --claude --claims-ask` turns it on again; then start a new `claude`. |
 | Dashboard link lost | `onedroid ui` again prints the same link. |
 | Anything else | `onedroid doctor` says whether recording is working. Fallback: `sh demo/run-all.sh` from 0.5. |
 
