@@ -26,8 +26,12 @@ func SemgrepArgs(rules, folder string) []string {
 		"--no-rewrite-rule-ids", "--json", "--verbose", folder}
 }
 
+// NoProxy is the proxy Semgrep is given: port 9 of this machine, where nothing listens.
+const NoProxy = "http://127.0.0.1:9"
+
 // SemgrepEnv is environ without any SEMGREP_*, SYFT_*, COSIGN_* or SIGSTORE_* variable, plus the two files Semgrep
-// writes, moved out of the user's home.
+// writes, moved out of the user's home. Its proxies are NoProxy, with no exception, so that a rule which makes Semgrep
+// fetch something (a join rule, internal/cli/joinrule.go) gets nothing.
 func SemgrepEnv(environ []string, settings, log string) []string {
 	out := drop(environ, func(name string) bool {
 		for _, p := range []string{"SEMGREP_", "SYFT_", "COSIGN_", "SIGSTORE_"} {
@@ -35,8 +39,11 @@ func SemgrepEnv(environ []string, settings, log string) []string {
 				return true
 			}
 		}
-		return false
+		return name == "HTTP_PROXY" || name == "HTTPS_PROXY" || name == "ALL_PROXY" || name == "NO_PROXY"
 	})
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} {
+		out = append(out, name+"="+NoProxy, strings.ToLower(name)+"="+NoProxy)
+	}
 	return append(out, "SEMGREP_SETTINGS_FILE="+settings, "SEMGREP_LOG_FILE="+log)
 }
 

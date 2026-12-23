@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 
@@ -127,7 +128,8 @@ func (s scanSetup) refused(t *testing.T, want string, flags ...string) string {
 
 func TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff(t *testing.T) {
 	s := newScan(t, oneFinding)
-	for _, kv := range []string{"SEMGREP_RULES=p/python", "SEMGREP_APP_TOKEN=tok", "semgrep_lower=1", "SYFT_X=1", "COSIGN_PASSWORD=pw", "SIGSTORE_ID_TOKEN=t", "KEPT=yes"} {
+	for _, kv := range []string{"SEMGREP_RULES=p/python", "SEMGREP_APP_TOKEN=tok", "semgrep_lower=1", "SYFT_X=1", "COSIGN_PASSWORD=pw", "SIGSTORE_ID_TOKEN=t", "KEPT=yes",
+		"HTTPS_PROXY=http://proxy.example:1", "http_proxy=http://proxy.example:1", "NO_PROXY=127.0.0.1", "no_proxy=*", "Https_Proxy=http://proxy.example:1", "No_Proxy=*", "FTP_PROXY=kept"} {
 		k, v, _ := strings.Cut(kv, "=")
 		t.Setenv(k, v)
 	}
@@ -148,7 +150,7 @@ func TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff(t *testing.T) {
 	}
 	for name, rec := range map[string][]string{"version": ver, "scan": scan} {
 		env := filterPrefix(rec, "ENV:")
-		var own []string
+		var own, proxies []string
 		for _, kv := range env {
 			k, v, _ := strings.Cut(kv, "=")
 			switch u := strings.ToUpper(k); {
@@ -160,11 +162,19 @@ func TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff(t *testing.T) {
 				if _, err := os.Stat(filepath.Dir(v)); !os.IsNotExist(err) {
 					t.Errorf("%s: %s is still there", name, filepath.Dir(v))
 				}
+			case strings.HasSuffix(u, "_PROXY") && u != "FTP_PROXY":
+				proxies = append(proxies, kv)
 			case strings.HasPrefix(u, "SEMGREP_"), strings.HasPrefix(u, "SYFT_"), strings.HasPrefix(u, "COSIGN_"), strings.HasPrefix(u, "SIGSTORE_"):
 				t.Errorf("%s: semgrep got %s", name, k)
 			}
 		}
-		if len(own) != 2 || !hasLine(env, "KEPT=yes") {
+		sort.Strings(proxies)
+		const nowhere = "_PROXY=http://127.0.0.1:9"
+		if want := []string{"ALL" + nowhere, "HTTPS" + nowhere, "HTTP" + nowhere, "all_proxy=http://127.0.0.1:9", "http_proxy=http://127.0.0.1:9",
+			"https_proxy=http://127.0.0.1:9"}; !reflect.DeepEqual(proxies, want) {
+			t.Errorf("%s: the proxies are %q, want %q", name, proxies, want)
+		}
+		if len(own) != 2 || !hasLine(env, "KEPT=yes") || !hasLine(env, "FTP_PROXY=kept") {
 			t.Errorf("%s: Indie's own variables %v, or the user's KEPT is gone", name, own)
 		}
 	}
@@ -339,10 +349,16 @@ func TestBundleScanRefusals(t *testing.T) {
 	}{
 		{name: "not on PATH", want: "scan: semgrep not found on PATH", setup: func(t *testing.T, s scanSetup) { os.Remove(filepath.Join(s.tools, "semgrep")) }},
 		{name: "too old", want: "scan: semgrep 1.59.1 is older than 1.60.0", setup: func(t *testing.T, s scanSetup) { putFile(t, filepath.Join(s.tools, "semgrep.version"), "1.59.1\n") }},
-		{name: "no version", want: "scan: semgrep version develop cannot be compared with 1.60.0", setup: func(t *testing.T, s scanSetup) { putFile(t, filepath.Join(s.tools, "semgrep.version"), "develop\n") }},
-		{name: "a version with text after it", want: "scan: semgrep version 1.190.0 (dev) cannot be compared with 1.60.0", setup: func(t *testing.T, s scanSetup) {
-			putFile(t, filepath.Join(s.tools, "semgrep.version"), "1.190.0 (dev)\n")
+		{name: "no version", want: "scan: semgrep's version could not be read", setup: func(t *testing.T, s scanSetup) { putFile(t, filepath.Join(s.tools, "semgrep.version"), "develop\n") }},
+		{name: "a version with text after it", want: "scan: semgrep's version could not be read", setup: func(t *testing.T, s scanSetup) {
+			putFile(t, filepath.Join(s.tools, "semgrep.version"), "1.190.0 (dev) PLANTED-VALUE\n")
 		}},
+		{name: "a join rule", want: "scan: --scan-rules holds a join rule (mode: join), which can use rules from elsewhere: r.yaml", setup: func(t *testing.T, s scanSetup) {
+			putFile(t, s.rules, "rules:\n  - id: j\n    mode: join\n    join:\n      refs:\n        - rule: p/python\n")
+		}},
+		{name: "a join rule in a folder", want: "scan: --scan-rules holds a join rule (mode: join), which can use rules from elsewhere: sub/j.yml", setup: func(t *testing.T, s scanSetup) {
+			putFile(t, filepath.Join(filepath.Dir(s.rules), "sub", "j.yml"), "rules: [{id: j, mode: join}]\n")
+		}, flags: func(s scanSetup) []string { return []string{"--scan", s.src, "--scan-rules", filepath.Dir(s.rules)} }},
 		{name: "no rules", want: "scan: --scan needs --scan-rules", flags: func(s scanSetup) []string { return []string{"--scan", s.src} }},
 		{name: "no folder", want: "scan: --scan-rules needs --scan", flags: func(s scanSetup) []string { return []string{"--scan-rules", s.rules} }},
 		{name: "both empty", want: "scan: --scan must be a folder on this machine", flags: func(s scanSetup) []string { return []string{"--scan", "", "--scan-rules", ""} }},
@@ -370,6 +386,8 @@ func TestBundleScanRefusals(t *testing.T) {
 		{name: "rules changed", want: "scan: the rules changed during the scan", setup: func(t *testing.T, s scanSetup) { putFile(t, filepath.Join(s.tools, "semgrep.touch"), s.rules) }, runs: true},
 		{name: "exit 2", want: "scan: semgrep exited 2", setup: func(t *testing.T, s scanSetup) { putFile(t, filepath.Join(s.tools, "semgrep.exit"), "2") }, runs: true},
 		{name: "an error entry at exit 0", json: errorEntry, want: "scan: semgrep reported 2 errors", runs: true},
+		{name: "an entry with an unknown level", json: strings.Replace(oneFinding, `"errors":[]`, `"errors":[{"level":"fatal","type":"X"},{"level":"ERROR","type":"X"},{"type":"X"}]`, 1),
+			want: "scan: semgrep reported 3 errors", runs: true},
 		{name: "not JSON", json: "PLANTED-VALUE", want: "scan: semgrep's output could not be read", runs: true},
 		{name: "no results", json: `{"errors":[],"paths":{"scanned":["@ROOT@/a.py"],"skipped":[]}}`, want: "scan: semgrep's output could not be read", runs: true},
 		{name: "no errors", json: `{"results":[],"paths":{"scanned":["@ROOT@/a.py"],"skipped":[]}}`, want: "scan: semgrep's output could not be read", runs: true},
@@ -461,4 +479,62 @@ func TestBundleScanNeverRunsUnasked(t *testing.T) {
 	if ms, _ := filepath.Glob(filepath.Join(s.tools, "*.rec")); len(ms) != 0 {
 		t.Errorf("semgrep ran without being asked: %v", ms)
 	}
+}
+
+// The forms a join rule can be written in are seen; an ordinary rule about os.path.join is not taken for one.
+func TestBundleScanSeesAJoinRule(t *testing.T) {
+	for text, want := range map[string]bool{
+		"rules:\n- id: a\n  mode: join\n":           true,
+		"rules:\r\n- mode: join\r\n  id: a\r\n":     true,
+		"- mode: 'join'\n":                          true,
+		"- 'mode' : \"join\"\n":                     true,
+		"{\"rules\":[{\"mode\":\"join\"}]}":         true,
+		"{rules: [{mode: join, id: a}]}":            true,
+		"{rules: [{id: a, mode: join}]}":            true,
+		"- mode: join # joins two\n":                true,
+		"- mode: # joins two\n    join\n":           true,
+		"- mode:\n    join\n":                       true,
+		"- ? mode\n  : join\n":                      true,
+		"- mode: !!str join\n":                      true,
+		"- mode: &m join\n":                         true,
+		"x: &m join\nrules:\n- mode: *m\n":          true,
+		"x: &m 'join'\nrules:\n- mode: *m\n":        true,
+		"- mode: |-\n    join\n":                    true,
+		"- mode: >\n    join":                       true,
+		"- mode: >\n    join\n":                     true,
+		"- mode: \"jo\\x69n\"\n":                    true,
+		"- mode: join":                              true,
+		"- mode: taint\n":                           false,
+		"- mode: search\n  pattern: join\n":         false,
+		"- pattern: os.path.join($A, $B)\n":         false,
+		"- pattern: open($F, mode=join)\n":          false,
+		"- metadata: {file_mode: join}\n":           false,
+		"- message: the join mode\n":                false,
+		"- pattern: 'f({mode: joined})'\n":          false,
+		"- pattern: 'f({mode: join($A)})'\n":        false,
+		"- pattern: 'f({mode: \"r\"}, \"\\n\")'\n":  false,
+		"- pattern: f(&x, join)\n":                  false,
+		"- mode: taint\n  message: \"a\\tb\"\n":     false,
+		"- mode: \"taint\"\n  message: \"a\\tb\"\n": false,
+	} {
+		if got := holdsJoinRule([]byte(text)); got != want {
+			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+}
+
+// Semgrep reads only .yaml and .yml files of a folder, so a text about join rules beside them does not refuse.
+func TestBundleScanIgnoresAJoinRuleInAFileSemgrepDoesNotRead(t *testing.T) {
+	s := newScan(t, oneFinding)
+	putFile(t, filepath.Join(filepath.Dir(s.rules), "README.md"), "Do not write this here:\n\n    mode: join\n")
+	s.rules = filepath.Dir(s.rules)
+	s.ok(t)
+}
+
+// A single file is read as rules whatever its name is.
+func TestBundleScanSeesAJoinRuleInASingleFileOfAnyName(t *testing.T) {
+	s := newScan(t, oneFinding)
+	rules := filepath.Join(filepath.Dir(s.rules), "rules.json")
+	putFile(t, rules, `{"rules":[{"mode":"join"}]}`)
+	s.refused(t, "scan: --scan-rules holds a join rule (mode: join), which can use rules from elsewhere: rules.json", "--scan", s.src, "--scan-rules", rules)
 }

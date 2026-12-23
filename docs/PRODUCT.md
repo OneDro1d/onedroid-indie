@@ -2416,7 +2416,14 @@ semgrep scan --config <rules, absolute path> --metrics off --disable-version-che
   newer from the scanned one. Started there, all five versions tried left out the same files.
 - The environment Indie gives Semgrep is yours without any `SEMGREP_*`, `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable:
   `SEMGREP_RULES=p/python`, for one, fetches that pack. Indie adds `SEMGREP_SETTINGS_FILE` and `SEMGREP_LOG_FILE`, both
-  in a temporary folder it removes afterwards.
+  in a temporary folder it removes afterwards. `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`, in capitals and in small letters,
+  become `http://127.0.0.1:9`, a port where normally nothing listens, and `NO_PROXY` is taken out: whatever would still make Semgrep ask for
+  something gets nothing.
+- **Join rules are refused.** A rule with `mode: join` names other rules (`join: refs: - rule:`), and Semgrep resolves each name as it
+  does `--config`: a registry name or a URL is fetched, and a file outside `--scan-rules` is not in the sha256 of the rules. Indie
+  refuses every rules file with such a rule, also one that names no other rule. It searches the text of the file, or of the
+  folder's `.yaml` and `.yml` files, for `mode: join` in the ways YAML and JSON write it, so a rule that only quotes
+  `mode: join` is refused too; one about `os.path.join` is not.
 - Semgrep must be 1.60.0 or newer (the oldest version tested). Indie asks with `semgrep --version --disable-version-check`, in the
   same folder and environment: `semgrep --version` alone contacts `semgrep.dev`.
 - Both paths are the real ones: when the folder or the rules you name are a link, Indie gives Semgrep what the link points to.
@@ -2453,17 +2460,18 @@ not make the command fail: it reports, it does not judge. The B12 footer (`onedr
 
 Asked for and not possible, the command exits 1 and writes nothing:
 - `scan: semgrep not found on PATH`;
-- `scan: semgrep <version> is older than 1.60.0`, `scan: semgrep version <version> cannot be compared with 1.60.0`;
+- `scan: semgrep <version> is older than 1.60.0`, `scan: semgrep's version could not be read`;
 - `scan: --scan needs --scan-rules`, `scan: --scan-rules needs --scan`;
 - `scan: --scan must be a folder on this machine`;
 - `scan: --scan-rules must be a file or folder on this machine` (also for `auto`, a URL or a registry name);
 - `scan: --scan-rules holds a link: <path>`, `scan: --scan-rules holds a file name with a newline`,
   `scan: --scan-rules holds something that is not a file or folder: <path>` (a pipe, for one);
+- `scan: --scan-rules holds a join rule (mode: join), which can use rules from elsewhere: <path>`;
 - `scan: the rules changed during the scan`;
 - `scan: semgrep could not be run: <why>`, `scan: semgrep exited <code>`, `scan: semgrep reported <n> errors`, `scan: semgrep's output could not be read`: the
-  text of Semgrep's own message is not repeated, because it can quote source. Only an entry of `errors` with level `error`
-  counts here, also when the exit is 0: a rule that does not load is one, and the findings of the other rules would look
-  like the whole result. An entry with level `warn` does not refuse; it is in the line, as above;
+  text of Semgrep's own message is not repeated, because it can quote source. An entry of `errors` with level `error`, or with a level Indie
+  does not know, counts here, also when the exit is 0: a rule that does not load is one, and the findings of the other rules would
+  look like the whole result. An entry with level `warn` or `info` does not refuse; it is in the line, as above;
 - `scan: semgrep scanned 0 files` (Semgrep itself exits 0 and reports 0 findings on an empty folder).
 
 **What leaves the machine.** Nothing: `onedroid egress` lists the run as `ran semgrep (no network features)`, with the
@@ -2481,9 +2489,12 @@ time, and "The kit opened no connections" (P1) stays true.
 - From 1.130.0, in a folder that is not a git repository, one path can stand for a whole folder (`node_modules/m`), so the number of
   paths not scanned can be lower than the number of files.
 - A value that stands in a file name or in a rule id is written to `scan.json`.
+- A join rule in a spelling the search does not see (the word `mode` written with escapes, for one) reaches Semgrep. It can fetch
+  nothing, but a file on this machine that it names is read, and the sha256 of the rules does not cover that file.
+- The dead-end proxy stops only what honours the proxy variables. Semgrep's own requests for rules do.
 
 Source: `internal/extprog/semgrep.go` (the command lines and the environment), `internal/cli/bundlescan.go` (the flags' checks,
-the run, the rules' sha256, `scan.json` and the line).
+the run, the rules' sha256, `scan.json` and the line), `internal/cli/joinrule.go` (the search for a join rule).
 
 Tests: `internal/cli/bundlescan_test.go`. A fake `semgrep` on `PATH` records its argv, environment and folder, which are
 asserted (`TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff`, with the manifest's sha256, the footer and the egress line);
@@ -2491,17 +2502,20 @@ each refusal above gives its line, exit 1 and no bundle (`TestBundleScanRefusals
 the fake's JSON, and the absolute path of the folder, are nowhere in the bundle (`TestBundleScanCopiesNoTextOfTheSource`); a file
 in `scanned`, `skipped` and `errors` at once goes into the lists above (`TestBundleScanPutsEachPathInItsList`); the sha256 of a
 rules folder is one computed with `sha256sum` (`TestBundleScanRulesFolder`); a changed `scan.json` fails `check.py`
-(`TestBundleScanChangedAfterwardsFailsTheChecker`, run where `ONEDROID_CHECK_PY` names it). The fake is a shell script, so these
+(`TestBundleScanChangedAfterwardsFailsTheChecker`, run where `ONEDROID_CHECK_PY` names it); the spellings of a join rule are seen, and
+ordinary rules are not taken for one (`TestBundleScanSeesAJoinRule`). The fake is a shell script, so these
 are skipped on Windows. The real Semgrep runs in the network-cut rows of `scripts/egress-test.sh` (skipped, not failed, when
 `semgrep`, `python3` or `ssh-keygen` is not on `PATH`).
 
 Shown (23 Dec 2026): `sh scripts/egress-test.sh <onedroid>` with Semgrep 1.60.0, 1.100.0, 1.130.0, 1.160.0 and 1.190.0 on
 `PATH`, one after the other, in a network namespace with no DNS and no route, with `SEMGREP_RULES=p/python` set and the listener
-described in B13. The folder has a finding behind a `# nosemgrep` comment, a file with a syntax error and a `tests/` folder. The
+described in B13 at `127.0.0.1:9`, where Indie points Semgrep's proxies. For the join rules the same listener is a web server that the
+rules name by its address; `a join rule Indie does not see` writes `mode` with an escape. The folder has a finding behind a `# nosemgrep` comment, a file with a syntax error and a `tests/` folder. The
 version call and both runs are under the listener. The same on all five, but for the version (B13's rows were
 skipped: no `syft` or `cosign` on that `PATH`):
 
 ```
+PASS  the listener stands where Indie points Semgrep exit 0
 PASS  claims bundle --scan: a rule that does not load exit 1
 PASS  refused by what Semgrep reports    exit 0
 PASS  refused: nothing written           exit 0
@@ -2509,9 +2523,16 @@ PASS  claims bundle --scan (1.190.0)     exit 0
 PASS  scan: semgrep tried no connection (0) exit 0
 PASS  scan line: findings, skipped, read in part exit 0
 PASS  the bundle holds no matched text and no path of the scan exit 0
+PASS  claims bundle --scan: a join rule  exit 1
+PASS  refused by its rules               exit 0
+PASS  a join rule Indie does not see     exit 1
+PASS  refused by Semgrep's end           exit 0
+PASS  join rules: nothing asked the server (0) exit 0
+PASS  join rules: nothing written        exit 0
+PASS  control: the join rule by hand asks the server (4) exit 0
 PASS  egress: ran semgrep (no network features) exit 0
 PASS  control: semgrep by hand tries a connection (4) exit 0
-67 passed, 0 failed
+75 passed, 0 failed
 ```
 
 By hand, not through Indie (23 Dec 2026, Linux, no route out, `HTTPS_PROXY` and `HTTP_PROXY` pointing

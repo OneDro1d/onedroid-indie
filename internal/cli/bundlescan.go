@@ -139,7 +139,7 @@ func (c *bundleScan) preflight() error {
 	}
 	c.version = strings.TrimSpace(string(out))
 	if !extprog.SemgrepReadable(c.version) {
-		return fmt.Errorf("scan: semgrep version %s cannot be compared with %s", extprog.LastLine(out), extprog.MinSemgrep)
+		return errors.New("scan: semgrep's version could not be read")
 	}
 	if !extprog.AtLeast(c.version, extprog.MinSemgrep) {
 		return fmt.Errorf("scan: semgrep %s is older than %s", c.version, extprog.MinSemgrep)
@@ -225,6 +225,9 @@ func rulesSHA(root string) (string, error) {
 	}
 	if !fi.IsDir() {
 		b, err := os.ReadFile(root)
+		if err == nil {
+			err = refuseJoinRule(filepath.Base(root), b)
+		}
 		return sha256Hex(b), err
 	}
 	sums := map[string]string{}
@@ -249,6 +252,11 @@ func rulesSHA(root string) (string, error) {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
+		}
+		if semgrepReads(rel) {
+			if err := refuseJoinRule(rel, b); err != nil {
+				return err
+			}
 		}
 		names, sums[rel] = append(names, rel), sha256Hex(b)
 		return nil
@@ -283,7 +291,7 @@ func readScan(out []byte, root string) (scanReport, error) {
 	}
 	refused := 0
 	for _, e := range *o.Errors {
-		if e.Level == "error" {
+		if e.Level != "warn" && e.Level != "info" { // "error", or a level a later Semgrep adds
 			refused++
 		}
 	}

@@ -8,7 +8,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the Semgrep you installed (1.60.0 or newer) with your own rules, its network features off, and writes `scan.json`: the
   findings by rule, file and line, the paths Semgrep says it skipped, and the files it read only in part. The matched source text
   is never copied. It reports and does not judge: findings do not fail the command, and 0 findings says only that your rules found
-  nothing. Not every file left out is listed (PRODUCT.md B15).
+  nothing. Not every file left out is listed, and rules with `mode: join` are refused (PRODUCT.md B15).
 - **`onedroid audit` and `onedroid audit resume` stop before Claude Code starts when the run could not finish.** Without a claim
   witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
   last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
