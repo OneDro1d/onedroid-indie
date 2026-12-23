@@ -16,6 +16,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
   last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
   the key later, pass `--key-later` (PRODUCT.md B10).
+- **`onedroid claims remote url https://...` saves the claim witness's address and changes nothing else.** While the check is on, it
+  asks for your consent to send to that address (PRODUCT.md T6).
+- **The refusal of a private instance's key ends with that command.** It pointed to `show --url`, which also turned the check on
+  at every turn's end.
 - **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
 - **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
   `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).

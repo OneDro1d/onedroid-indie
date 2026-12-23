@@ -42,7 +42,7 @@ func auditReady(s recorder.Store, keyLater bool, stderr io.Writer) (claude strin
 		return "", 2
 	}
 	if why := publicWitnessRefusal(key, remoteURL(recorder.LoadConfig(s))); why != "" {
-		fmt.Fprintf(stderr, "onedroid audit: %s (onedroid claims remote show --url ...), so nothing was started.\n", why)
+		fmt.Fprintf(stderr, "onedroid audit: %s, so nothing was started. %s\n", why, setInstanceURL)
 		return "", 2
 	}
 	return claude, 0
