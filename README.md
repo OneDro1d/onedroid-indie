@@ -41,6 +41,11 @@ With Homebrew (macOS, Linux):
 brew install --cask OneDro1d/tap/onedroid
 ```
 
+On macOS, the cask removes the quarantine flag (`com.apple.quarantine`) from the two programs it installs, `onedroid`
+and `valor`: they are not notarised by Apple, so Gatekeeper would otherwise block their first run. Homebrew checks the
+download against the sha256 in [the cask](https://github.com/OneDro1d/homebrew-tap/blob/main/Casks/onedroid.rb). That
+shows it is the file we published, not that Apple checked it.
+
 Linux and macOS. Native Windows is not supported yet (many tests still fail there); on Windows,
 use WSL and the Linux build.
 
