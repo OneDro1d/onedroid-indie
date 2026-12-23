@@ -82,23 +82,41 @@ expect "the day's row holds both sessions' tokens" "^$TODAY +14,000 +2,500 +20,0
 # The dashboard's Costs page, if curl is here: the same numbers, read-only.
 if command -v curl >/dev/null 2>&1; then
 	say "6. The dashboard's Costs page shows the same commits."
-	PORT=$((20000 + $$ % 20000))
-	"$OD" ui --foreground --port "$PORT" --repo "$WORK" >"$DEMO/ui.log" 2>&1 &
+	"$OD" ui --foreground --port 0 --repo "$WORK" >"$DEMO/ui.log" 2>&1 &
 	UI=$!
-	sleep 2
-	printf '\n  $ curl -s http://127.0.0.1:%s/costs   (the per-commit rows)\n' "$PORT"
-	curl -s "http://127.0.0.1:$PORT/costs" >"$OUT" 2>&1
-	kill "$UI" 2>/dev/null
-	# one table row per line, tags turned into spaces
-	awk '{ gsub(/<tr>/, "\n<tr>"); print }' "$OUT" | sed -e 's/<[^>]*>/ /g' -e 's/  */ /g' >"$OUT.rows"
-	mv "$OUT.rows" "$OUT"
-	grep -E 'add (hello|bye)\.txt' "$OUT" | sed 's/^/    /'
-	expect "the Costs page row of the first commit: \$0.02" "ABC-7 add hello\.txt 4,000 500 20,000 3,000 1 \\\$0\.02"
-	expect "the Costs page row of the second commit: \$0.08" "ABC-8 add bye\.txt 10,000 2,000 0 0 1 \\\$0\.08"
-	# the demo's own dashboard is gone once the demo stopped it: nothing of it is left running
-	sleep 1
-	curl -s -o /dev/null -w '%{http_code}\n' --max-time 2 "http://127.0.0.1:$PORT/costs" >"$OUT" 2>&1
-	expect_not "the demo's dashboard stopped with it: nothing answers on its port any more" "^200$"
+	# it picks a free port and prints its address once it listens
+	PORT=
+	TRIES=0
+	while [ -z "$PORT" ] && [ "$TRIES" -lt 20 ]; do
+		sleep 1
+		TRIES=$((TRIES + 1))
+		PORT=$(sed -n 's|^onedroid ui: http://127\.0\.0\.1:\([0-9][0-9]*\)/$|\1|p' "$DEMO/ui.log")
+	done
+	if [ -z "$PORT" ]; then
+		kill "$UI" 2>/dev/null
+		cp "$DEMO/ui.log" "$OUT"
+		sed 's/^/    /' "$OUT"
+		expect "the dashboard printed its address within 20 seconds" "^onedroid ui: http://127\.0\.0\.1:[0-9]+/$"
+	else
+		printf '\n  $ curl -s http://127.0.0.1:%s/costs   (the per-commit rows)\n' "$PORT"
+		curl -s --max-time 20 "http://127.0.0.1:$PORT/costs" >"$OUT" 2>&1
+		kill "$UI" 2>/dev/null
+		# one table row per line, tags turned into spaces
+		awk '{ gsub(/<tr>/, "\n<tr>"); print }' "$OUT" | sed -e 's/<[^>]*>/ /g' -e 's/  */ /g' >"$OUT.rows"
+		mv "$OUT.rows" "$OUT"
+		grep -E 'add (hello|bye)\.txt' "$OUT" | sed 's/^/    /'
+		expect "the Costs page row of the first commit: \$0.02" "ABC-7 add hello\.txt 4,000 500 20,000 3,000 1 \\\$0\.02"
+		expect "the Costs page row of the second commit: \$0.08" "ABC-8 add bye\.txt 10,000 2,000 0 0 1 \\\$0\.08"
+		# the demo's own dashboard is gone once the demo stopped it: nothing of it is left running
+		TRIES=0
+		while [ "$TRIES" -lt 20 ]; do
+			sleep 1
+			TRIES=$((TRIES + 1))
+			curl -s -o /dev/null -w '%{http_code}\n' --max-time 2 "http://127.0.0.1:$PORT/costs" >"$OUT" 2>&1
+			grep -q '^200$' "$OUT" || break
+		done
+		expect_not "the demo's dashboard stopped with it: nothing answers on its port any more" "^200$"
+	fi
 fi
 UI_ARGS="--repo $(shq "$WORK")"
 
