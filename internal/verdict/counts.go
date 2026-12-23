@@ -5,6 +5,7 @@ package verdict
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -136,22 +137,20 @@ func showsCount(run Command, n int) bool {
 // last" or "an earlier".
 func runWithCount(v Verdict, n int) (run Command, which string, ok bool) {
 	which = "the last"
-	again := map[string]bool{}
+	var again []suite
 	for i := len(v.Tests) - 1; i >= 0; i-- {
 		run := v.Tests[i]
 		if !run.OK() || showsFailure(run) {
 			break
 		}
-		replaced := false
-		for _, s := range suitesOf(run) {
-			replaced = replaced || again[s]
-		}
+		suites := suitesOf(run)
+		replaced := slices.ContainsFunc(suites, func(s suite) bool {
+			return slices.ContainsFunc(again, func(later suite) bool { return sameSuite(s, later) })
+		})
 		if !replaced && run.TestStale == "" && showsCount(run, n) {
 			return run, which, true
 		}
-		for _, s := range suitesOf(run) {
-			again[s] = true
-		}
+		again = append(again, suites...)
 		which = "an earlier"
 	}
 	return Command{}, "", false
