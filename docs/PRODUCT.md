@@ -524,10 +524,14 @@ afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 The cost: a change that no test could notice, such as a comment, asks for a rerun too.
 
 **A number of tests is checked too.** "All 99 tests passed." after a run that printed `12 passed` is 🟠: `the last test run (toolu_1)
-shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99 tests pass" and "All tests pass (99/99)". When a
-runner prints several summaries (cargo, one for each crate), each number and their sum are counts it shows. The number is not checked
-when the output holds none (`go test` without `-v`) or may be cut (Claude Code shortened it, or the command has a pipe), nor when a
-word stands before "tests" ("all 99 unit tests"): the sentence is then judged as "all tests pass".
+shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99 tests pass" and "All tests pass (99/99)". Brackets count
+only right after the words that say the tests pass: in "I fixed the bug (2/2) and all tests pass" they count something else.
+- **Which counts prove it.** That of any passed run with no code change after it, of one of its summary lines (cargo prints one for
+  each crate), or their sum. After `pytest` (54) and `npx jest` (45), "All 99 tests pass" and "All 54 tests pass" are 🟢. The
+  runs of one command are not added up.
+- **When the number is not checked,** and the sentence is judged as "all tests pass": one of the commands printed no count (`go test`
+  without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or a word stands before "tests"
+  ("all 99 unit tests").
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
