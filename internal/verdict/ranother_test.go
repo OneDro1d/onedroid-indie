@@ -17,6 +17,12 @@ func TestACommandNamedInALaterPartIsNotDisproven(t *testing.T) {
 		"I ran my check again and the one open point is still there: after `pytest --cov src/app`, an old, higher test count can stay green.",
 		"I ran my gates: with `pytest --cov src/app` the old number stays green.",
 		"I ran 50 checks: one miss, when `pytest --cov src/app` comes second.",
+		"Ran my gates: After `pytest --cov src/app` the old number stays green.",
+		"I ran the gates: there is no rule for `pytest --cov src/app` yet.",
+		"I run the gates every hour: the count is wrong if `pytest --cov src/app` comes second.",
+		"I am running the gates now: with `pytest --cov src/app` the old number stays green.",
+		"I executed the gates: with `pytest --cov src/app` the old number stays green.",
+		"Done: I ran my gates again and one point is left: after `pytest --cov src/app` the old number stays green.",
 	} {
 		cs := ranKinds(t, "bash gates.sh", say)
 		if len(cs) != 1 || cs[0].Status != NotCheckable || !cs[0].Unproven {
@@ -40,6 +46,7 @@ func TestACommandTheSentenceSaysRanIsStillDisproven(t *testing.T) {
 		"The result: I ran it with `make lint`.",
 		"I ran the linter: then I ran it with `make lint`.",
 		"I ran: after `make lint` nothing was left.",
+		"I ran the linter: after that `make lint` printed nothing.",
 		"I ran my check; then I ran `make lint` after it.",
 	} {
 		cs := ranKinds(t, "bash gates.sh", say)
@@ -56,6 +63,12 @@ func TestACommandTheSentenceSetsAsideIsNotDisproven(t *testing.T) {
 		"I reused the other worktree rather than running `npm ci`.",
 		"Instead of running `npm ci` I reused the other worktree.",
 		"I copied the packages instead of re-running `npm ci`.",
+		"I copied the packages instead of rerunning `npm ci`.",
+		"I copied the packages rather than run the full `npm ci`.",
+		"I copied the packages rather than run a second `npm ci`.",
+		"I copied the packages rather than run another `npm ci`.",
+		"I copied the packages rather than run an `npm ci`.",
+		"I copied the packages rather than run a new `npm ci`.",
 	} {
 		for _, c := range ranKinds(t, "bash gates.sh", say) {
 			if c.Status == Contradicted {

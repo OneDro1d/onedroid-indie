@@ -697,6 +697,17 @@ and tests are under each point.
   `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`),
   `TestMoreRunsPlacedElsewhereAreUnprovenNotContradicted`, `TestLocalWordingIsNotTakenForARunElsewhere`
   (`internal/verdict/ranelsewhere2_test.go`).
+- **A command that the sentence only names is unproven, not disproven, when no run of it is in the record.** Two forms are read:
+  - Something else ran, and the command stands after a colon and directly behind "after", "when", "with", "for" or "if": "I
+    ran my check again and one point is still there: after `pytest --cov src/app`, an old count can stay green."
+  - The command was set aside, directly behind "rather than run" or "instead of running": "Rather than run a fresh `npm ci`,
+    I'll reuse the other worktree." When the sentence names the same command again, it is judged as before.
+
+  "I ran the linter: `make lint`" and "I ran the linter again with `make lint`" stay 🔴 without such a run. Other ways to name a
+  command without having run it can still be 🔴 (`internal/verdict/ranother.go:22`, called at
+  `internal/verdict/claimcmds.go:775`). Tests: `TestACommandNamedInALaterPartIsNotDisproven`,
+  `TestACommandTheSentenceSaysRanIsStillDisproven`, `TestACommandTheSentenceSetsAsideIsNotDisproven`
+  (`internal/verdict/ranother_test.go`).
 - **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
   test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
   "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,

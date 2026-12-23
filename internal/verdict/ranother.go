@@ -12,9 +12,9 @@ import (
 // is the check. The command stands in the part after the colon, behind a word that makes it a circumstance.
 var (
 	reRanObject    = regexp.MustCompile(`(?i)\b(?:ran|run|running|executed)\s+\w`)
-	reCircumstance = regexp.MustCompile(`(?i)\b(?:after|when|with|for|if|once|following|like)\s+$`)
+	reCircumstance = regexp.MustCompile(`(?i)\b(?:after|when|with|for|if)\s+$`)
 	// "Rather than run a fresh `npm ci`, ...": the sentence itself says that this command did not run.
-	reSetAside = regexp.MustCompile(`(?i)\b(?:rather\s+than|instead\s+of)\s+(?:re-?)?run(?:ning)?\s+(?:(?:a|an|the|another)\s+)?(?:(?:fresh|full|new|second|whole)\s+)?$`)
+	reSetAside = regexp.MustCompile(`(?i)\b(?:rather\s+than|instead\s+of)\s+(?:re-)?run(?:ning)?\s+(?:(?:a|an|the|another)\s+)?(?:(?:fresh|full|new|second)\s+)?$`)
 )
 
 // namedLater takes back the red of a sentence that does not say the cited command ran: no run of it is in the record, and
