@@ -2,6 +2,16 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **"The suite is green" is checked like "the suite passes".** It got no mark, also after a failed run, and neither did "runs
+  clean" or "finished without errors". A bare "all green" or "everything passes" still gets none: it is most often about
+  something other than tests (PRODUCT.md B0).
+- **"The last test run failed" and "the last test run passed" are checked.** Both got no mark, so "the last test run passed"
+  after a failed run went unseen (PRODUCT.md B0).
+- **Both get no mark in a condition or a quote.** "Talos merges it when the suite is green" is a rule, and a sentence about
+  the words "the suite is green" is not a report of a run (PRODUCT.md B0).
+
 ## v0.6.35 (23 Dec 2026)
 
 Fewer turns go back for a sentence that is only unproven, a result placed in CI or an earlier failed run is no longer
