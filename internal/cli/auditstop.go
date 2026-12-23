@@ -83,7 +83,7 @@ func stopAudit(s recorder.Store, payload []byte, recorderAnswer []byte, since, n
 	link := sessionLink(s, h.SessionID)
 
 	var unsaved error
-	if a.fixable() > 0 && !cfg.ClaimsFixOff && st.Rounds < a.cap() {
+	if a.toFix() > 0 && !cfg.ClaimsFixOff && st.Rounds < a.cap() {
 		st.Rounds++
 		st.Open = a.fixableLines()
 		// The count must persist, or the cap never holds and the agent is trapped: unsaved, report instead.
@@ -97,7 +97,7 @@ func stopAudit(s recorder.Store, payload []byte, recorderAnswer []byte, since, n
 	switch {
 	case unsaved != nil:
 		msg += fmt.Sprintf("\n(not sent back to fix these: could not save the send-back count: %v)", unsaved)
-	case a.fixable() > 0 && st.Rounds >= a.cap():
+	case a.toFix() > 0 && st.Rounds >= a.cap():
 		msg += fmt.Sprintf("\n(sent back %d times to fix these; left as they are)", st.Rounds)
 	}
 	out, _ := json.Marshal(map[string]string{"systemMessage": msg})

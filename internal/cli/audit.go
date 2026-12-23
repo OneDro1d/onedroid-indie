@@ -63,6 +63,8 @@ type auditLine struct {
 	// Remote is the OneDroid claim witness's answer for this block row, or why it was not checked (remotecheck.go);
 	// nil when the remote check is off.
 	Remote *remoteInfo `json:"remote,omitempty"`
+	// passAfterFail: a reply sentence that says tests pass although the last test run failed (prosesendback.go). Not saved.
+	passAfterFail bool
 }
 
 // turnAudit is a turn end's audit.
@@ -132,7 +134,9 @@ func auditTurn(s recorder.Store, session string, stopSeq int64, dir string, v *v
 	// The reply's sentences, as the verdict saved them at this Stop.
 	if v != nil {
 		for _, c := range v.Claims {
-			a.Lines = append(a.Lines, replyLine(c))
+			l := replyLine(c)
+			l.passAfterFail = passAfterFailedRun(v, c)
+			a.Lines = append(a.Lines, l)
 		}
 	}
 	// The block's rows, when this turn end kept one.

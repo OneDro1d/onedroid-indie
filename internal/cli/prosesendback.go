@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+// prosesendback.go — which red and orange claims send a turn back. An orange sentence of the reply is one the record
+// cannot read as proof, most often a true sentence in another form. With submitted claims that are clean, the first of
+// them proven, sending the turn back for it costs the person a second closing message about wording, so the sentence is
+// shown to the person instead.
+
+import "github.com/OneDro1d/onedroid-indie/internal/verdict"
+
+// passAfterFailedRun says whether a reply sentence says tests pass while the last test run in the record did not: that
+// sentence always goes back.
+func passAfterFailedRun(v *verdict.Verdict, c verdict.Claim) bool {
+	return c.SaysTestsPass() && v.LastTestFailed()
+}
+
+// toFix is how many claims send the turn back: every red and orange claim and every finding of the witness (fixable), or
+// none when only orange sentences of the reply are left beside submitted claims that are clean, at least one of them
+// proven, and no such sentence says tests pass after a failed run.
+func (a turnAudit) toFix() int {
+	n, proven := a.fixable(), false
+	if n == 0 {
+		return 0
+	}
+	for _, l := range a.Lines {
+		switch {
+		case l.Source == "block" && l.Mark == markGreen:
+			proven = true
+		case l.Mark == markRed, l.Mark == markOrange && (l.Source != "reply" || l.passAfterFail):
+			return n
+		}
+		if a.witnessFix(l) {
+			return n
+		}
+	}
+	if proven {
+		return 0
+	}
+	return n
+}
