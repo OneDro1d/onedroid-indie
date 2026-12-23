@@ -70,3 +70,13 @@ func TestALogLineIsNoFailingTestInTheReply(t *testing.T) {
 		t.Errorf("want it proven: %v", a)
 	}
 }
+
+// Only a proven row is read against its run: a promise that cites one keeps its mark.
+func TestAPromiseOnAFailedRunKeepsItsMark(t *testing.T) {
+	const cmd, bad = "pytest", "1 failed, 11 passed in 0.10s\n"
+	dir, tp := auditSession(t, []auditCall{{id: "toolu_f", cmd: cmd, out: bad, fail: true}})
+	row := strings.Replace(expectRow("C-001", "All tests pass.", "pass", cmd, bad), `"process"`, `"promise"`, 1)
+	if a := stopWith(t, dir, tp, block(row)); a["decision"] == "block" || !strings.Contains(a["systemMessage"], "⚪ C-001") {
+		t.Errorf("want ⚪: %v", a)
+	}
+}
