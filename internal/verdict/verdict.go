@@ -1097,7 +1097,7 @@ func bashCommand(b block, input, result json.RawMessage, order int, red Redact) 
 	c.output = all
 	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one
 	if c.Test {
-		readTestOutput(&c, all)
+		readTestOutput(withoutScript(&c), all)
 	}
 	return c
 }

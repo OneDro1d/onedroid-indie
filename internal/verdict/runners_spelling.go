@@ -131,8 +131,8 @@ func optionsBeforeRun(prog string, words []string) []string {
 	after := words[run+1:]
 	script, _ := launcherOptions(prog, after)
 	opts := after[:len(after)-len(script)]
-	// with --if-present a missing script is no error, so nothing may have run
-	if hasAny(opts, "--help", "-h", "--if-present") {
+	// --if-present is read later, with the output (withoutScript)
+	if hasAny(opts, "--help", "-h") {
 		return words
 	}
 	return slices.Concat(words[:1], opts, words[1:run+1], script)

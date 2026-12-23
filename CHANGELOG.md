@@ -7,6 +7,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The demo's third scenario no longer fails when a port is in use or the machine is busy.** It took the dashboard's port from
   its own process number and waited two seconds. The dashboard now picks a free port, and the scenario waits up to 20 seconds
   for the address it prints. If none comes, it says so and shows what the dashboard printed.
+- **"All tests pass" is no longer proven by a command that ran no test.** It was 🟢 after `npm test --if-present` in a package without a
+  test script, after `npx jest --showConfig` and `npx jest --clearCache`, and after `python3 app.py -m pytest`, where pytest is
+  only an argument of `app.py`. With `--if-present` it is 🟢 when the output shows a test result. `npm run --if-present test` that
+  failed is now 🔴; it was not read (PRODUCT.md B0).
 
 ## v0.6.37 (23 Dec 2026)
 

@@ -312,7 +312,7 @@ func testRunner(words []string) ([]string, bool) {
 		}
 	case rePython.MatchString(prog):
 		mod := ""
-		for i := 1; i+1 < len(words); i++ {
+		for i := 1; i+1 < interpreterWords(words); i++ {
 			if words[i] == "-m" {
 				mod, args = words[i+1], words[i+2:]
 				break
@@ -391,7 +391,7 @@ func testRunner(words []string) ([]string, bool) {
 			return n, ok
 		}
 		args, kind, extra = a, "js", sel
-		if hasAny(args, "--help", "-h", "--version", "--listTests", "--list-tests") {
+		if hasAny(args, "--help", "-h", "--version", "--listTests", "--list-tests") || hasAny(args, jestNoRun...) {
 			return nil, false
 		}
 	case prog == "cargo" && len(words) >= 3 && words[1] == "nextest" && (words[2] == "run" || words[2] == "r"):
@@ -496,7 +496,7 @@ func testRunner(words []string) ([]string, bool) {
 		case "rspec":
 			kind = "rspec"
 		}
-		if hasAny(args, "--help", "-h", "--version", "--listTests", "--list-tests", "--dry-run", "-N", "--show-only", "--list-suites") {
+		if hasAny(args, "--help", "-h", "--version", "--listTests", "--list-tests", "--dry-run", "-N", "--show-only", "--list-suites") || hasAny(args, jestNoRun...) {
 			return nil, false
 		}
 		if len(args) > 0 && args[0] == "list" && prog == "vitest" {
