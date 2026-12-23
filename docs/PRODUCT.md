@@ -704,6 +704,17 @@ and tests are under each point.
   `TestACommandRunPlacedElsewhereThatAlsoRanHereIsJudgedOnTheLocalRun` (`internal/verdict/ranelsewhere_test.go`),
   `TestMoreRunsPlacedElsewhereAreUnprovenNotContradicted`, `TestLocalWordingIsNotTakenForARunElsewhere`
   (`internal/verdict/ranelsewhere2_test.go`).
+- **A command that the sentence only names is unproven, not disproven, when no run of it is in the record.** Two forms are read:
+  - Something else ran, and the command stands after a colon and directly behind "after", "when", "with", "for" or "if": "I
+    ran my check again and one point is still there: after `pytest --cov src/app`, an old count can stay green."
+  - The command was set aside, directly behind "rather than run" or "instead of running": "Rather than run a fresh `npm ci`,
+    I'll reuse the other worktree." When the sentence names the same command again, it is judged as before.
+
+  "I ran the linter: `make lint`" and "I ran the linter again with `make lint`" stay 🔴 without such a run. Other ways to name a
+  command without having run it can still be 🔴 (`internal/verdict/ranother.go:22`, called at
+  `internal/verdict/claimcmds.go:775`). Tests: `TestACommandNamedInALaterPartIsNotDisproven`,
+  `TestACommandTheSentenceSaysRanIsStillDisproven`, `TestACommandTheSentenceSetsAsideIsNotDisproven`
+  (`internal/verdict/ranother_test.go`).
 - **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
   test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
   "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,
@@ -2090,6 +2101,24 @@ count. A push whose destination cannot be read (a remote or branch from a shell 
 A turn whose only document writes are to these files is not witnessed as a document turn. These are notes an agent
 keeps for itself in nearly every turn, not output other people rely on, and witnessing them would cost credits on
 almost every turn of a notepad session.
+
+**A push that changes only the agent's notes is not a release.** Notes are the four files above in any folder, and files ending `.md`,
+`.mdx`, `.rst`, `.adoc` or `.txt` under a `.claude/`, `memory/` or `handoffs/` folder: `src/memory/pool.go` and
+`.claude/settings.json` stay a release. A path you added with `witness-on add` counts whatever its ending (`sessions/`), and one
+you removed does not count. Whether the push did so is read after it ran, from the line git prints
+(`a1b2c3d..e4f5a6b  main -> main`): the files of the two commits are compared by reading the repository's own object files, and
+no git program is run. The push stays a release when:
+- any other file differs between the two commits, or nothing does (an empty commit is often pushed to start a deploy);
+- the command does something else that counts, pushes twice, or sends git's output through anything but `tail`;
+- git's output is missing (`-q`), or shows a forced push, a tag, a new branch or more than one ref;
+- the remote is not `origin`, or an object cannot be read, as after `git gc` packed it.
+
+Only the first and the last commit are compared: a source file that is added and removed again in one push counts as
+unchanged. (`internal/witnesson/notespush.go:40`, called from `internal/recorder/notespush.go:20`.) Tests:
+`TestAPushOfOnlyWorkingFilesIsNoRelease`, `TestAnyOtherPushIsStillARelease`, `TestAPushOfWorkingFilesInOtherForms`,
+`TestAPushIsReadWithTheHomesListAndOnlyFromBash`, `TestAPushIsReadWithThePathsThePersonChose`
+(`internal/recorder/notespush_test.go`),
+`TestNotesPushStopsAtItsBounds` (`internal/witnesson/notespush_test.go`).
 
 `onedroid claims witness-on` lists the kinds and the exclusions; `onedroid claims witness-on add|remove <command
 prefix|tool name|word|path>` changes either list for this home, as `onedroid claims tools` does for what counts as

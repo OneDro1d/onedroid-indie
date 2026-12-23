@@ -4,7 +4,7 @@
 // `claims remote` is off (PRODUCT.md B12): a release, a pull request, a deploy, or a written document.
 //
 // It only classifies. It reads the text of a command or the input of a tool call and answers with a Kind.
-// It runs no program, opens no connection and reads neither git nor the file system: what it needs to know about
+// It runs no program and opens no connection. Only repo.go and notespush.go read files, a repository's own: what the rules need of
 // the repository (the default branch, the checked-out branch, the tags) is handed in by the caller as a RepoInfo.
 package witnesson
 
