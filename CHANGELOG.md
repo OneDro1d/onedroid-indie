@@ -2,6 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **`onedroid audit` and `onedroid audit resume` stop before Claude Code starts when the run could not finish.** Without a claim
+  witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
+  last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
+  the key later, pass `--key-later` (PRODUCT.md B10).
+- **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
+
 ## v0.6.36 (23 Dec 2026)
 
 "All tests pass" is no longer proven when the code changed after the run, or when it names a number of tests that the
