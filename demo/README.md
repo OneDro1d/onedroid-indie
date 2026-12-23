@@ -38,7 +38,8 @@ them, and CI then fails until the scenario is updated.
 
 **What they do not touch.** Each run makes a new folder under `$TMPDIR` (or `/tmp`) and points
 `HOME`, `VALOR_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and the git config at it, so your own
-Claude Code settings, your record and your git config are not read or changed. The folder is kept so
+Claude Code settings, your record and your git config are not read or changed. Git variables of your shell, such as
+`GIT_DIR`, are cleared for the run, so it does not write into the repository they name. The folder is kept so
 you can look at it: the last lines of each run print the command that opens the dashboard on it
 (`onedroid ui`, which runs in the background), the same command ending in `ui stop` that stops it,
 and the `rm -rf` that removes the folder. A run leaves nothing running of its own.
