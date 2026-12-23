@@ -35,8 +35,30 @@ func withoutScript(c *Command) *Command {
 		c.TestCaveat += "; "
 	}
 	c.TestCaveat += ifPresentCaveat
+	c.out.mayBeNoRun = true
 	c.narrowSel, c.narrowPart, c.narrowRest = nil, nil, nil // naming the part that was selected does not prove it either
 	return c
+}
+
+// lastRunFor is the test run the sentence s is read against: the last one. But for a sentence about the whole suite, a run that
+// may have run nothing (withoutScript) does not take the place of a run before it that failed. When the code changed after that
+// failure the last run stays: it may be the pass that followed the fix, and nothing shows whether it was.
+func lastRunFor(v Verdict, s, scope string) Command {
+	last := v.Tests[len(v.Tests)-1]
+	if scope != "" || len(suiteKindsIn(s)) > 0 {
+		return last
+	}
+	for i := len(v.Tests) - 1; i >= 0; i-- {
+		t := v.Tests[i]
+		if t.out.mayBeNoRun {
+			continue
+		}
+		if t.TestStale == "" && readPass(Claim{}, t, "", nil).Status == Contradicted {
+			return t
+		}
+		break
+	}
+	return last
 }
 
 // interpreterWords counts the words of a python command up to the module: what follows a script, the code of `-c` or `-` is theirs.

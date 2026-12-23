@@ -663,6 +663,7 @@ and tests are under each point.
   `internal/verdict/runners_spelling_test.go`.
 - **A command that ran no test proves no pass.** `npm test --if-present` (also pnpm, and in the other places npm takes the
   option) exits 0 when there is no test script. A pass is 🟠 unless the output shows a test result; a failed run is still 🔴.
+  Such a silent pass does not hide a failed run before it: "All tests pass." is then 🔴, unless the code changed after the failure (🟠).
   `jest --showConfig` and `jest --clearCache` are no test runs, also behind `npm test --`. In `python3 app.py -m pytest` the
   words after `app.py` are the script's own, so it is no test run either. Known limits: in a call with several commands, the
   result of another command counts as the shown result. `npm run test:unit` is read as a run of the tests, so "All tests pass."
@@ -2136,6 +2137,7 @@ no git program is run. The push stays a release when:
 - git's output is missing (`-q`), or shows a forced push, a tag, a new branch or more than one ref;
 - the remote is not `origin`, or an object cannot be read, as after `git gc` packed it.
 
+A build file whose name ends like a note counts as one in such a folder: `src/memory/CMakeLists.txt`.
 Only the first and the last commit are compared: a source file that is added and removed again in one push counts as
 unchanged. (`internal/witnesson/notespush.go:40`, called from `internal/recorder/notespush.go:20`.) Tests:
 `TestAPushOfOnlyWorkingFilesIsNoRelease`, `TestAnyOtherPushIsStillARelease`, `TestAPushOfWorkingFilesInOtherForms`,

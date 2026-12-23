@@ -32,7 +32,7 @@ func testsPassClaim(s string, v Verdict, scope string) Claim {
 		c = noTestClaim(c, v)
 		return c
 	}
-	return passOfRun(c, v.Tests[len(v.Tests)-1], scope)
+	return passOfRun(c, lastRunFor(v, s, scope), scope)
 }
 
 // citedTestPassClaim checks "`go test ./...` passes": the sentence cites its runner, so it is checked against the last
@@ -177,7 +177,7 @@ func testsFailClaim(s string, v Verdict) Claim {
 		c = noTestClaim(c, v)
 		return c
 	}
-	last := v.Tests[len(v.Tests)-1]
+	last := lastRunFor(v, s, "")
 	if reOtherCode.MatchString(withoutWordQuotes(s)) && !runFailed(last) {
 		// "The new tests fail on the old code": a failure the sentence puts on other code than the last run's (which
 		// passed) is checked against the latest run that failed, never against the passing one. When the sentence names

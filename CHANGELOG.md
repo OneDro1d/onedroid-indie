@@ -51,7 +51,8 @@ B1), and some wordings of a pass in a submitted claim, such as "the unit tests p
   before (PRODUCT.md B12).
 - **"All tests pass" is no longer proven by a command that ran no test.** It was 🟢 after `npm test --if-present` in a package without a
   test script, after `npx jest --showConfig` and `npx jest --clearCache`, and after `python3 app.py -m pytest`, where pytest is
-  only an argument of `app.py`. With `--if-present` it is 🟢 when the output shows a test result. `npm run --if-present test` that
+  only an argument of `app.py`. With `--if-present` it is 🟢 when the output shows a test result, and 🔴 when a test run failed before
+  it and the code did not change since. `npm run --if-present test` that
   failed is now 🔴; it was not read (PRODUCT.md B0).
 
 ## v0.6.37 (23 Dec 2026)
