@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The demo's third scenario no longer fails when a port is in use or the machine is busy.** It took the dashboard's port from
+  its own process number and waited two seconds. The dashboard now picks a free port, and the scenario waits up to 20 seconds
+  for the address it prints. If none comes, it says so and shows what the dashboard printed.
 - **A push that carries only the agent's own notes is no longer a release.** A `git push` to the default branch that changes nothing but
   `NOTES.md`, `CLAUDE.md`, `memory/` and the other working files made the turn one that the claim witness checks, and the
   agent was asked for claims. Indie now compares the two commits git names after the push. Anything it cannot read, a forced

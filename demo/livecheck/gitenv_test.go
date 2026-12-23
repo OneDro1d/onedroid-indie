@@ -60,7 +60,8 @@ func TestTheDemoLeavesTheRepositoryOfAGitVariableAlone(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			write(home+"/.gitconfig", "[user]\n\tname = P\n\temail = p@example.com\n", 0o600)
+			// no background maintenance after the commit below: its lock file could be in the listing before and gone after
+			write(home+"/.gitconfig", "[user]\n\tname = P\n\temail = p@example.com\n[maintenance]\n\tauto = false\n", 0o600)
 			write(repo+"/a.txt", "one\n", 0o600)
 			write(repo+"/template/hooks/pre-commit", "#!/bin/sh\nexit 1\n", 0o700) // the person's own hook refuses every commit
 			env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + tmp, "ONEDROID=" + od}
@@ -87,6 +88,11 @@ func TestTheDemoLeavesTheRepositoryOfAGitVariableAlone(t *testing.T) {
 				for _, l := range strings.Split(after, "\n") {
 					if !strings.Contains(before, l+"\n") {
 						t.Errorf("new or changed in the person's files: %s", l)
+					}
+				}
+				for _, l := range strings.Split(before, "\n") {
+					if !strings.Contains(after, l+"\n") {
+						t.Errorf("gone or changed in the person's files: %s", l)
 					}
 				}
 				t.Error("the person's files are not as they were before")
