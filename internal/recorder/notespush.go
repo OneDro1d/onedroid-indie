@@ -41,7 +41,7 @@ func dropNotesPush(s Store, h payload) {
 	}
 	for _, d := range dirs { // the folder that made it a release, as witnessKind finds it
 		if k, _ := cfg.BashKind(cmd, witnesson.ReadRepo(d)); k != witnesson.KindNone {
-			if k == witnesson.KindRelease && cfg.OnlyWorkingFilesPushed(cmd, out.Stdout+"\n"+out.Stderr, d) {
+			if cfg.OnlyWorkingFilesPushed(cmd, out.Stdout+"\n"+out.Stderr, d) {
 				dropWitnessNote(s, h.SessionID, h.ToolUseID)
 			}
 			return

@@ -2084,6 +2084,20 @@ A turn whose only document writes are to these files is not witnessed as a docum
 keeps for itself in nearly every turn, not output other people rely on, and witnessing them would cost credits on
 almost every turn of a notepad session.
 
+**A push that changes only these files is not a release.** The same list decides, with your own changes to it. Whether the push
+did so is read after it ran, from the line git prints (`a1b2c3d..e4f5a6b  main -> main`): the files of the two commits are
+compared by reading the repository's own object files, and no git program is run. The push stays a release when:
+- any other file differs between the two commits, or nothing does (an empty commit is often pushed to start a deploy);
+- the command does something else that counts, pushes twice, or sends git's output through anything but `tail`;
+- git's output is missing (`-q`), or shows a forced push, a tag, a new branch or more than one ref;
+- the remote is not `origin`, or an object cannot be read, as after `git gc` packed it.
+
+Only the first and the last commit are compared: a source file that is added and removed again in one push counts as
+unchanged. (`internal/witnesson/notespush.go:39`, called from `internal/recorder/notespush.go:20`.) Tests:
+`TestAPushOfOnlyWorkingFilesIsNoRelease`, `TestAnyOtherPushIsStillARelease`, `TestAPushOfWorkingFilesInOtherForms`,
+`TestAPushIsReadWithTheHomesListAndOnlyFromBash` (`internal/recorder/notespush_test.go`),
+`TestNotesPushStopsAtItsBounds` (`internal/witnesson/notespush_test.go`).
+
 `onedroid claims witness-on` lists the kinds and the exclusions; `onedroid claims witness-on add|remove <command
 prefix|tool name|word|path>` changes either list for this home, as `onedroid claims tools` does for what counts as
 work. The record's own entries are not enough to decide: a tool call's summary is cut at 200 characters and its input

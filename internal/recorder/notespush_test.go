@@ -6,8 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/witnesson"
 )
 
 // A push to the default branch that changes only the agent's own working files is no release (PRODUCT.md B12). These tests
@@ -147,6 +150,18 @@ func TestAnyOtherPushIsStillARelease(t *testing.T) {
 			r.git("commit", "-q", "-m", "link")
 			r.git("reset", "-q", "--hard")
 		}},
+		"another branch": {change: notes, after: func(_ *pushRepo, out string) string { return strings.Replace(out, "-> main", "-> other", 1) }},
+		"a plus sign":    {change: notes, after: func(_ *pushRepo, out string) string { return strings.Replace(out, "\n   ", "\n + ", 1) }},
+		"three dots":     {change: notes, after: func(_ *pushRepo, out string) string { return strings.Replace(out, "..", "...", 1) }},
+		"two objects start the same": {change: notes, after: func(r *pushRepo, out string) string {
+			sha := strings.TrimSpace(r.git("rev-parse", "HEAD~1"))
+			twin := sha[2:39] + "0"
+			if sha[39] == '0' {
+				twin = sha[2:39] + "1"
+			}
+			r.write(".git/objects/"+sha[:2]+"/"+twin, "x")
+			return out
+		}},
 		"a tag with it":       {change: notes, push: []string{"push", "origin", "main", "v1"}, command: "git push origin main v1"},
 		"a forced push":       {change: func(r *pushRepo) { r.git("commit", "-q", "--amend", "-m", "other"); notes(r) }, push: []string{"push", "-f", "origin", "main"}, command: "git push -f origin main"},
 		"a release beside it": {change: notes, command: "git push origin main && gh release create v1"},
@@ -186,5 +201,72 @@ func TestAnyOtherPushIsStillARelease(t *testing.T) {
 				t.Errorf("%s: no release any more after:\n%s", c.command, out)
 			}
 		})
+	}
+}
+
+func TestAPushOfWorkingFilesInOtherForms(t *testing.T) {
+	push := func(r *pushRepo) string {
+		r.write("NOTES.md", "two\n")
+		r.commit("notes")
+		return r.git("push", "origin", "main")
+	}
+	r := newPushRepo(t)
+	if out := strings.ReplaceAll(push(r), "\n", "\r\n"); r.released("git push", out) {
+		t.Errorf("Windows line ends: still a release after:\n%q", out)
+	}
+	r = newPushRepo(t)
+	r.git("update-index", "--chmod=+x", "memory/a.md")
+	r.git("commit", "-q", "-m", "mode")
+	r.git("reset", "-q", "--hard")
+	if out := r.git("push", "origin", "main"); r.released("git push", out) {
+		t.Errorf("an executable note: still a release after:\n%s", out)
+	}
+	// a linked worktree: its .git is a file, and the objects are in the first one's folder
+	r = newPushRepo(t)
+	r.git("checkout", "-q", "-b", "side")
+	tree := filepath.Join(t.TempDir(), "tree")
+	r.git("worktree", "add", "-q", tree, "main")
+	r.dir = tree
+	if out := push(r); r.released("git push origin main", out) {
+		t.Errorf("a linked worktree: still a release after:\n%s", out)
+	}
+}
+
+func TestAPushOfANameWithABackslashIsARelease(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no such file name on Windows")
+	}
+	r := newPushRepo(t)
+	r.git("-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", "100644,"+strings.TrimSpace(r.git("hash-object", "-w", "NOTES.md"))+`,src\NOTES.md`)
+	r.git("-c", "core.protectNTFS=false", "commit", "-q", "-m", "name")
+	if out := r.git("push", "origin", "main"); !r.released("git push origin main", out) {
+		t.Errorf("no release any more after:\n%s", out)
+	}
+}
+
+// The home's own list counts, git's output may be in stdout, and only a Bash call is read.
+func TestAPushIsReadWithTheHomesListAndOnlyFromBash(t *testing.T) {
+	r := newPushRepo(t)
+	r.write("sessions/1.jsonl", "{}\n")
+	r.commit("journal")
+	out := r.git("push", "origin", "main")
+	if !r.released("git push origin main", out) {
+		t.Error("sessions/ is no working folder by default")
+	}
+	s := store(t)
+	if err := SaveWitnessOn(s, witnesson.Extra{AddExcluded: []string{"sessions/"}}); err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]any{"command": "git push origin main"}
+	for _, c := range []struct {
+		tool string
+		kept bool
+	}{{"mcp__x__create_release", true}, {"Bash", false}} {
+		preCall(t, s, c.tool, "toolu_q", r.dir, in)
+		answer(t, s, "PostToolUse", map[string]any{"tool_name": c.tool, "tool_use_id": "toolu_q", "cwd": r.dir, "tool_input": in,
+			"tool_response": map[string]any{"stdout": out, "stderr": ""}})
+		if _, ok := noteOf(t, s, "toolu_q"); ok != c.kept {
+			t.Errorf("%s: noted %v, want %v", c.tool, ok, c.kept)
+		}
 	}
 }
