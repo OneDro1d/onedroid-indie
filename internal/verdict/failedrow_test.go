@@ -24,7 +24,8 @@ func TestSaysAllPass(t *testing.T) {
 		"TestReverse passes", "My new test passes", "all tests pass in internal/cli", "all tests that ran pass", "the unit tests pass",
 		"Talos merges when all tests pass", "I run it until all tests pass", "CI checks whether the tests pass", `The page says "all tests pass"`,
 		"the tests passed before the fix", "All tests pass, 2 skipped", "not all tests pass", "the tests don't pass", "In the earlier run the tests pass",
-		"The checks passed", "all tests passing is the goal", "the suite passes on Linux", "it ran",
+		"Talos merges when CI is green and all tests pass", `The page says "the lint is clean and all tests pass"`,
+		"The checks passed","all tests passing is the goal", "the suite passes on Linux", "it ran",
 	} {
 		if saysAllPass(s) {
 			t.Errorf("read as all tests pass: %q", s)
