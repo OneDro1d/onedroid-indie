@@ -1234,8 +1234,8 @@ summary. It then sends method `tests.pass` instead of `judge.supports`: the asse
 statement, and the output is the one evidence item, slot `log`. That check is deterministic, runs no language model,
 costs 1 credit instead of at least 12, and names the failing tests. A row with no `expect`, or whose cited outputs are not
 in such a format or are over 100 KB, is sent exactly as before, as a `judge.supports` claim with the command line in
-front of the output (so a plain `ok  example.com/rev 0.001s` is judged from the row's text). The witness line says when
-the answer is a `tests.pass` one. A tests-failed answer shows up to five failing test names (each cut to 40 characters),
+front of the output (so a plain `ok  example.com/rev 0.001s` is judged from the row's text). The witness line says what
+the log shows, and that the claim itself was not judged: `tests.pass` never sees the row's text. A tests-failed answer shows up to five failing test names (each cut to 40 characters),
 and in `fix` mode the send-back names them and asks for a rerun with machine-readable output. A
 `tests.pass` CANNOT WITNESS `unreadable` is not sent back and is kept, so it is not asked again: the log was in no format
 the witness reads, which the agent cannot fix by changing the code. The cache keeps the two methods apart (the key holds the
@@ -1244,13 +1244,15 @@ this tree, against the stand-in (three rows: a passing `go test -json` run, a fa
 
 ```
 🟢 C-001 the rev tests pass
-     witness: SUPPORTED (tests-passed, tests.pass)
+     witness: the cited test log shows that the tests passed; the claim itself was not judged (tests.pass)
 🟢 C-002 the parse tests pass
-     witness: NOT SUPPORTED (tests-failed, tests.pass, failing: example.com/parse.TestQuotes, example.com/parse.TestNesting, example.com/parse.TestUnicode)
+     witness: the cited test log shows failing tests, not a pass; the claim itself was not judged (tests.pass, failing: example.com/parse.TestQuotes, example.com/parse.TestNesting, example.com/parse.TestUnicode)
 🟢 C-003 the rev tests pass (plain output)
      witness: SUPPORTED (judged-supports)
-Claim witness: 2 SUPPORTED, 1 NOT SUPPORTED; 13 credits. Differences from Indie's marks: C-002 (Indie 🟢, witness NOT SUPPORTED)
+Claim witness: 1 SUPPORTED, 1 test log as claimed, 1 test log not as claimed; 13 credits. Differences from Indie's marks: C-002 (Indie 🟢, test log not as claimed)
 ```
+
+(Run before v0.6.35; the witness lines are shown in the wording since then, which the tests assert.)
 
 **What was and was not run, for this routing.** Every test uses a fake witness on 127.0.0.1; the lines above came from a
 local stand-in that answers `tests.pass` in the shape of the witness's replies. Nothing was run against the dev witness.
@@ -1319,8 +1321,13 @@ output, redacted as above and at most 100 KB, still holds the quote. It sends me
 (text/plain). That check runs no model, always answers yes (SUPPORTED, `quote-found`) or no (NOT SUPPORTED,
 `quote-absent`), and costs 1 credit instead of at least 12. If no cited output holds the quote once redacted, the row is
 sent as `judge.supports` exactly as before: the quote is never sent without the bytes that hold it, and never unredacted.
-The witness's record states its own sentence, not the row's text. The witness line names the method; a NOT SUPPORTED
-answer in `fix` mode asks the agent to copy the exact text from the output. The cache key holds the claim's params, so two
+The witness's record states its own sentence, not the row's text. So the witness line never says SUPPORTED for it. It says what
+was found and shows the quote (cut to 120 characters): `witness: the cited output contains "302"; the claim itself was not
+judged (quote.in-source)`, or `does not contain`. **The counts keep both checks apart from the claims the witness judged**, at
+the turn end, in the saved audit and on the dashboard: `1 supported, 2 quotes found, 0 not supported, 1 quote not found, 0
+cannot witness`, and `1 test log as claimed` or `not as claimed` for `tests.pass`. A kind with no answer is left out. Until
+v0.6.35 a found quote read as `SUPPORTED (quote-found, quote.in-source)` and was counted as a supported claim. A quote not found
+in `fix` mode asks the agent to copy the exact text from the output. The cache key holds the claim's params, so two
 quotes over one output are two checks. Every test uses a fake witness on 127.0.0.1; nothing was run against the real witness.
 
 **The agent key (optional).** Without it, a record ties a claim to your account's key only. `onedroid claims remote
@@ -1372,7 +1379,7 @@ reads the outcome from the signed record's payload but does not verify the signa
 it can be verified later); so what you see is the witness's word, which is a language model's reading of the evidence,
 not proof that the claim is true.
 
-Source: `internal/cli/claimsremote.go:170` (the command), `internal/cli/remotecheck.go:251` (the check at a Stop),
+Source: `internal/cli/claimsremote.go:170` (the command), `internal/cli/remotecheck.go:265` (the check at a Stop),
 `internal/claimcheck/claimcheck.go` (the client), `internal/cli/audit.go` (`render`, `fixReason`),
 `internal/ui/audits.go`. Tests: `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:289`),
 `TestRemoteShowAndFixNeedAKeyAndConsent` (`:347`), `TestRemoteOffConnectsNowhere` (`:454`),
@@ -2044,7 +2051,7 @@ witnessed (release: gh release create v0.7.0): 2 supported, 1 not supported, 0 c
 ```
 ## Claims and witness record
 
-Each mark is OneDroid Indie's own check of the claim against the session record; the witness line is the OneDroid claim witness's answer.
+Each mark is OneDroid Indie's own check of the claim against the session record; the witness line is the OneDroid claim witness's answer. A line about a cited output or test log says what that holds, not that the claim is true.
 
 - 🟢 **C-001** Reverse is defined
   - witness: NOT SUPPORTED (judged-contradicted)
@@ -2081,7 +2088,7 @@ every install that runs `onedroid init --claude`; see B3.
 
 Source: `witnessActive` (`internal/cli/witnessturn.go:96`), `witnessTurnLines` (`internal/cli/remotesession.go:139`),
 `witnessedLine` (`internal/cli/witnessturn.go:116`), `releasesConsentText` (`internal/cli/witnessturn.go:24`),
-`footerText` (`internal/cli/witnessfooter.go:97`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
+`footerText` (`internal/cli/witnessfooter.go:109`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
 Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, earlier prompts) and
 `internal/cli/witnessturn_test.go`: `TestWitnessedLineAtAReleaseTurnInReleasesMode`,
 `TestWitnessedLineCountsOneCreditSingular`, `TestNotWitnessedWithoutKeyOrConsent`,
@@ -2295,11 +2302,13 @@ witness line, as before.
   `stop_hook_summary` entry.
 - The saved turn audit (`audits/<session>.jsonl`, one line per turn end with claims) keeps it in `witness`: the line's
   own words, `claims not checked by witness (<why>)`, or, when the witness answered,
-  `checked=<n> supported=<n> not_supported=<n> cannot_witness=<n> credits=<n>`.
+  `checked=<n> supported=<n> not_supported=<n> cannot_witness=<n> credits=<n>`, and, when a quote or test log check
+  answered, ` quotes_found=<n> quotes_absent=<n> tests_as_claimed=<n> tests_not_as_claimed=<n>` after it.
 - `onedroid show` prints it in the session's timeline, under the turn's last message, as a `witness` row with `-` for
   its number.
 - The dashboard's session page shows it on the turn, under its marks: the not-checked line as it is, or
-  `witness: <n> supported, <n> not supported, <n> cannot witness; <n> credits`.
+  `witness: <n> supported, <n> not supported, <n> cannot witness; <n> credits`, with quotes and test logs apart as in B9,
+  also for an audit saved before v0.6.35. `onedroid show` prints the same words.
 
 **Limits.**
 - The key and the agent key (`claims remote agent-key`) stay one per home, so the witness cannot tell which session
@@ -2314,7 +2323,7 @@ witness line, as before.
 Source: `effectiveRemote`, `witnessTurnLines`, `notCheckedWhy`, `parseOnly` (`internal/cli/remotesession.go`),
 `stopAudit` (`internal/cli/auditstop.go`), `sessionArg`, `remoteOffOrDefault`, `remoteOn` (`internal/cli/claimsremote.go`),
 `SetSessionRemote`, `SessionRemoteState` (`internal/recorder/remotesession.go`), `witnessWords`
-(`internal/cli/remotesession.go`), `showCmd` (`internal/cli/blackbox.go`), `witnessView` (`internal/ui/audits.go`).
+(`internal/cli/remotesession.go`), `showCmd` (`internal/cli/blackbox.go`), `Saved` (`internal/witnessline/saved.go`).
 Tests: `internal/cli/remotesession_test.go` (`TestSessionOwnSettingSendsOnlyThatSession`,
 `TestSessionOffWinsOverTheHome`, `TestEgressNamesSessionsTurnedOnForThemselves`, `TestOnlyDocumentTurnsAreChecked`,
 `TestOnlyForTheHomeAndItsStatus`, `TestRemoteSessionArgumentsRefused`, `TestSessionSettingIsNeverReadThroughALink`,
@@ -3229,7 +3238,7 @@ or a private instance's key from its operator, given with the instance's address
 
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
 `privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:366`
-(which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:370`,
+(which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:384`,
 `internal/cli/auditwitness.go:926` and `:949` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:171` and `:185-201` (`checkURL`), `internal/cli/egresscmd.go:26`.
 Tests: `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:303`),

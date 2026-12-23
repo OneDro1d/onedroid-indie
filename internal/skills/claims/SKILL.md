@@ -76,7 +76,8 @@ One JSON object per line. Never break an object over several lines (a broken obj
   lines): a quote the output does not hold makes the row 🔴. With the remote check on, the claim witness then
   looks for the text mechanically instead of judging your sentence: no model, an answer that is always yes or no,
   and 1 credit instead of about 11. The witness's record states its own sentence ("the source contains the
-  quote"), not the text of your row. `quote` needs a `command` or `test` pointer, cannot be on the same row as
+  quote"), not the text of your row, and the person reads "the cited output contains …; the claim itself was not
+  judged": choose a quote that shows the claim, not a bare number. `quote` needs a `command` or `test` pointer, cannot be on the same row as
   `expect`, and any other value is a row problem. A quote never replaces the hash: a wrong hash is still 🟠.
   Never put a secret in a quote.
 - Never write a placeholder hash ("not-computed", "TBD"): a row that is not valid is unproven.

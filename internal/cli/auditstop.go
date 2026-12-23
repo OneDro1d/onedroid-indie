@@ -192,7 +192,7 @@ func scrubAudit(s recorder.Store, a turnAudit) turnAudit {
 		l.Text, l.Why, l.Prove = clean(l.Text), clean(l.Why), clean(l.Prove)
 		if l.Remote != nil {
 			r := *l.Remote
-			r.Finding, r.Reason, r.Note = clean(r.Finding), clean(r.Reason), clean(r.Note)
+			r.Finding, r.Reason, r.Note, r.Quote = clean(r.Finding), clean(r.Reason), clean(r.Note), clean(r.Quote)
 			r.Quotes = nil
 			for _, q := range l.Remote.Quotes {
 				r.Quotes = append(r.Quotes, clean(q))

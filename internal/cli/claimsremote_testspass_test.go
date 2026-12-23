@@ -114,7 +114,7 @@ func TestRemoteExpectPassSendsTestsPassWithTheWholeOutput(t *testing.T) {
 		t.Errorf("model options sent with a mechanical method: %v", c.Opts)
 	}
 	m := a["systemMessage"]
-	for _, want := range []string{"witness: SUPPORTED (tests-passed, tests.pass)", "; 1 credit"} {
+	for _, want := range []string{"witness: the cited test log shows that the tests passed; the claim itself was not judged (tests.pass)", "; 1 credit"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("message lacks %q:\n%s", want, m)
 		}
@@ -319,7 +319,7 @@ func TestRemoteTestsFailedNamesAreInTheHookLine(t *testing.T) {
 	dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_t1", cmd: rcGoCmd, out: out, fail: true}}, "show")
 	a := stopWith(t, dir, tp, block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, out)))
 	m := a["systemMessage"]
-	for _, want := range []string{"witness: NOT SUPPORTED (tests-failed, tests.pass", "example.com/rev.TestA", "example.com/rev.TestE", "2 more"} {
+	for _, want := range []string{"witness: the cited test log shows failing tests, not a pass; the claim itself was not judged (tests.pass", "example.com/rev.TestA", "example.com/rev.TestE", "2 more"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("message lacks %q:\n%s", want, m)
 		}
@@ -343,7 +343,7 @@ func TestRemoteTestsFailedNamesGoBackInFixMode(t *testing.T) {
 	if a["decision"] != "block" {
 		t.Fatalf("want a send-back, got %v", a)
 	}
-	for _, want := range []string{"C-001", "NOT SUPPORTED", "tests-failed", "example.com/rev.TestA", "example.com/rev.TestE", "2 more", "machine-readable"} {
+	for _, want := range []string{"C-001", "the cited test log shows failing tests, not a pass", "example.com/rev.TestA", "example.com/rev.TestE", "2 more", "machine-readable"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("send-back lacks %q:\n%s", want, r)
 		}

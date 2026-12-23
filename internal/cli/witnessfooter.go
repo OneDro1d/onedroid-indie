@@ -93,11 +93,23 @@ func readAudits(s recorder.Store, session string) []turnAudit {
 	return out
 }
 
+// codeSpan is a kept quote as Markdown code, so nothing in it is a link or a mention; "" for none.
+func codeSpan(q string) string {
+	if q == "" {
+		return ""
+	}
+	fence, pad := "`", ""
+	for strings.Contains(q, fence) { // a fence longer than any run of backticks in the quote
+		fence, pad = fence+"`", " "
+	}
+	return fence + pad + q + pad + fence
+}
+
 // footerText is the Markdown for one turn end: each block row with its mark, the witness's answer and its record id.
 func footerText(a turnAudit) string {
 	var b strings.Builder
 	b.WriteString("## Claims and witness record\n\n")
-	b.WriteString("Each mark is OneDroid Indie's own check of the claim against the session record; the witness line is the OneDroid claim witness's answer.\n\n")
+	b.WriteString("Each mark is OneDroid Indie's own check of the claim against the session record; the witness line is the OneDroid claim witness's answer. A line about a cited output or test log says what that holds, not that the claim is true.\n\n")
 	for _, l := range a.Lines {
 		if l.Source != "block" || l.ID == "" {
 			continue
@@ -107,7 +119,7 @@ func footerText(a turnAudit) string {
 		case l.Remote == nil:
 			b.WriteString("  - witness: not checked\n")
 		default:
-			fmt.Fprintf(&b, "  - %s\n", strings.Join(strings.Fields(l.Remote.text()), " "))
+			fmt.Fprintf(&b, "  - %s\n", strings.Join(strings.Fields(l.Remote.textWith(codeSpan)), " "))
 			if l.Remote.RecordID != "" {
 				fmt.Fprintf(&b, "  - record: `%s`\n", l.Remote.RecordID)
 			}

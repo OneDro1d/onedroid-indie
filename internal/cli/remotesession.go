@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/witnessline"
 	"github.com/OneDro1d/onedroid-indie/internal/witnesson"
 )
 
@@ -184,8 +184,8 @@ func notCheckedWhy(s recorder.Store, c recorder.Config, own bool, notes []record
 
 // checkedRecord is the audit's words when the witness answered: checked=<n> and the counts and credits.
 func checkedRecord(a turnAudit) string {
-	counts := map[string]int{}
-	credits, answered := 0, 0
+	var counts witnessline.Counts
+	credits := 0
 	for _, l := range a.Lines {
 		r := l.Remote
 		if l.Source != "block" || l.ID == "" || r == nil {
@@ -193,15 +193,13 @@ func checkedRecord(a turnAudit) string {
 		}
 		credits += r.Credits
 		if r.answered() {
-			counts[r.Outcome]++
-			answered++
+			counts.Add(r.Method, r.Outcome)
 		}
 	}
-	return fmt.Sprintf("checked=%d supported=%d not_supported=%d cannot_witness=%d credits=%d", answered,
-		counts[claimcheck.Supported], counts[claimcheck.NotSupported], counts[claimcheck.CannotWitness], credits)
+	return counts.Word(credits)
 }
 
-// witnessWord is one turn end's word on the witness, from the saved turn audit.
+// witnessWord is one turn end's word on the witness, from the saved turn audit, as witnessline.Saved says it.
 type witnessWord struct {
 	TS      time.Time `json:"ts"`
 	Seq     int64     `json:"sequence"`
@@ -221,7 +219,19 @@ func witnessWords(s recorder.Store, session string) map[int64][]witnessWord {
 	sc.Buffer(make([]byte, 0, 1<<20), 8<<20)
 	for sc.Scan() {
 		var w witnessWord
+		var a struct {
+			Claims []struct {
+				Remote witnessline.Answer `json:"remote"`
+			} `json:"claims"`
+		}
 		if json.Unmarshal(sc.Bytes(), &w) == nil && w.Witness != "" {
+			var answers []witnessline.Answer
+			if json.Unmarshal(sc.Bytes(), &a) == nil {
+				for _, c := range a.Claims {
+					answers = append(answers, c.Remote)
+				}
+			}
+			w.Witness = witnessline.Saved(w.Witness, answers)
 			out[w.Seq] = append(out[w.Seq], w)
 		}
 	}

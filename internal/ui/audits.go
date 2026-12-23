@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/witnessline"
 )
 
 // The turn audits the Stop hook writes (cli/audit.go): one line per turn end in audits/<session>.jsonl, each claim
@@ -38,6 +39,7 @@ type auditRemote struct {
 
 	// a tests.pass answer (cli/remotecheck.go): its method and the first names of the failing tests
 	Method      string   `json:"method"`
+	Quote       string   `json:"quote"` // what a quote.in-source answer looked for
 	Failing     []string `json:"failing"`
 	FailingMore int      `json:"failing_more"`
 }
@@ -47,10 +49,15 @@ func (r auditRemote) line() string {
 	if r.Outcome == "" {
 		return "witness: " + r.Note
 	}
+	quote := r.Quote
+	if quote != "" {
+		quote = `"` + quote + `"`
+	}
 	var parts []string
-	if d := r.Finding; d != "" {
+	found := witnessline.Found(r.Method, r.Outcome, r.Finding, quote)
+	if d := r.Finding; d != "" && found == "" {
 		parts = append(parts, d)
-	} else if r.Reason != "" {
+	} else if r.Reason != "" && found == "" {
 		parts = append(parts, r.Reason)
 	}
 	if r.Method != "" {
@@ -77,6 +84,9 @@ func (r auditRemote) line() string {
 		parts = append(parts, r.Note)
 	}
 	s := "witness: " + strings.ReplaceAll(r.Outcome, "_", " ")
+	if found != "" {
+		s = "witness: " + found
+	}
 	if len(parts) > 0 {
 		s += " (" + strings.Join(parts, ", ") + ")"
 	}
@@ -102,17 +112,18 @@ type auditTurnView struct {
 	NotChecked bool
 }
 
-// witnessView is the turn's witness word as the page says it: the not-checked line as it is, and the record's
-// "checked=N supported=… credits=…" as "witness: N supported, N not supported, N cannot witness; N credits".
-func witnessView(w string) (string, bool) {
+// witnessView is the turn's witness word as the page says it (witnessline.Saved), and whether it is the not-checked line.
+func witnessView(w string, claims []auditClaim) (string, bool) {
 	if w == "" || strings.HasPrefix(w, "claims not checked by witness") {
 		return w, w != ""
 	}
-	var checked, sup, not, cannot, credits int
-	if n, _ := fmt.Sscanf(w, "checked=%d supported=%d not_supported=%d cannot_witness=%d credits=%d", &checked, &sup, &not, &cannot, &credits); n != 5 {
-		return w, false
+	var answers []witnessline.Answer
+	for _, c := range claims {
+		if c.Remote != nil {
+			answers = append(answers, witnessline.Answer{Method: c.Remote.Method, Outcome: c.Remote.Outcome})
+		}
 	}
-	return fmt.Sprintf("witness: %d supported, %d not supported, %d cannot witness; %d credits", sup, not, cannot, credits), false
+	return witnessline.Saved(w, answers), false
 }
 
 // RefreshSeconds is how often a page reloads itself (0: never).
@@ -150,7 +161,7 @@ func readAudits(dir, session string, max int, hide func(string) string) []auditT
 			v.Lines = append(v.Lines, c)
 		}
 		v.Tally = tally(t.Claims)
-		v.Witness, v.NotChecked = witnessView(hide(t.Witness))
+		v.Witness, v.NotChecked = witnessView(hide(t.Witness), t.Claims)
 		out = append(out, v)
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
