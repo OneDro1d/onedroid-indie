@@ -2160,7 +2160,7 @@ witnessed (release: gh release create v0.7.0): 2 supported, 1 not supported, 0 c
 ```
 ## Claims and witness record
 
-Each mark is OneDroid Indie's own check of the claim against the session record; the witness line is the OneDroid claim witness's answer. A line about a cited output or test log says what that holds, not that the claim is true.
+Each mark is [OneDroid Indie](https://onedroid.ai/checks)'s own check of the claim against the session record; the witness line is the OneDroid claim witness's answer. A line about a cited output or test log says what that holds, not that the claim is true.
 
 - 🟢 **C-001** Reverse is defined
   - witness: NOT SUPPORTED (judged-contradicted)
@@ -2169,7 +2169,7 @@ Each mark is OneDroid Indie's own check of the claim against the session record;
   - witness: SUPPORTED (judged-supports)
   - record: `9b1c4a…`
 
-Verify a record offline: `witness-verify <record id>.json` (the witness's open verifier, run on the signed record file the person who ran the turn keeps).
+Verify a record offline: [`witness-verify`](https://onedroid.ai/evidence/verify) `--envelope <record id>.json --trust <key list>` (the witness's open verifier, run on the signed record file the person who ran the turn keeps; the key list is in the verifier's `trust/` folder).
 ```
 
 **These lines came from the test harness, not a live session.** They are asserted by tests that replay the hook JSON

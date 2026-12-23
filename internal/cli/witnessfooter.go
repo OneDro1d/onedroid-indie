@@ -110,7 +110,7 @@ func codeSpan(q string) string {
 func footerText(a turnAudit) string {
 	var b strings.Builder
 	b.WriteString("## Claims and witness record\n\n")
-	b.WriteString("Each mark is OneDroid Indie's own check of the claim against the session record; the witness line is the OneDroid claim witness's answer. A line about a cited output or test log says what that holds, not that the claim is true.\n\n")
+	b.WriteString("Each mark is [OneDroid Indie](https://onedroid.ai/checks)'s own check of the claim against the session record; the witness line is the OneDroid claim witness's answer. A line about a cited output or test log says what that holds, not that the claim is true.\n\n")
 	for _, l := range a.Lines {
 		if l.Source != "block" || l.ID == "" {
 			continue
@@ -126,6 +126,6 @@ func footerText(a turnAudit) string {
 			}
 		}
 	}
-	b.WriteString("\nVerify a record offline: `witness-verify <record id>.json` (the witness's open verifier, run on the signed record file the person who ran the turn keeps).\n")
+	b.WriteString("\nVerify a record offline: [`witness-verify`](https://onedroid.ai/evidence/verify) `--envelope <record id>.json --trust <key list>` (the witness's open verifier, run on the signed record file the person who ran the turn keeps; the key list is in the verifier's `trust/` folder).\n")
 	return b.String()
 }
