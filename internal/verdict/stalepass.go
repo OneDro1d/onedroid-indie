@@ -409,7 +409,12 @@ func gitChanges(words []string, output string) (files []string, all string) {
 			return nil, name
 		}
 	case "stash":
-		if len(args) == 0 || has("push", "save", "pop", "apply") || strings.HasPrefix(args[0], "-") {
+		if len(args) == 0 {
+			return nil, name
+		}
+		switch args[0] {
+		case "list", "show", "drop", "clear", "create", "store": // these leave the files as they are
+		default:
 			return nil, name
 		}
 	case "apply":

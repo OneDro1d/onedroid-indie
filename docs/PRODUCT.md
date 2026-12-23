@@ -507,7 +507,7 @@ the tests pass (in its text or with `expect` "pass") and cites a run made before
 agent, since a rerun settles it.
 - **What counts as a change:** a file written by Edit, Write, MultiEdit or NotebookEdit; and in a Bash call that exited 0, `sed -i`,
   `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` (also
-  `pop` and `apply`), `git apply`, `git am`, `git merge`, `git rebase`, `git cherry-pick` and `git revert`. A merge or rebase that
+  `pop`, `apply` and `branch`), `git apply`, `git am`, `git merge`, `git rebase`, `git cherry-pick` and `git revert`. A merge or rebase that
   says it is up to date does not count.
 - **Which files:** those in the repository the run was in: the folder it names (`-C`, `--prefix`, a `cd` before it), a path it was
   given, or else the folder the call ran in.
