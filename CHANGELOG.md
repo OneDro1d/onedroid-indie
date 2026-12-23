@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A claim that cites a command no longer needs the hash of its output.** `onedroid claims submit` takes `{"command":"..."}`
+  and fills in the `output_sha256` from the session record, of the newest run. It names each run it took, and
+  `onedroid claims` lists what was filled in. When there is no hash to give, it says for which claim and why, and takes none of
+  the rows. A hash the agent writes is checked as before, so an older run can still be cited. The claims skill and
+  the send-back no longer ask for `onedroid claims hash`. Run `onedroid init --claude` to update the skill.
 - **The demo's third scenario no longer fails when a port is in use or the machine is busy.** It took the dashboard's port from
   its own process number and waited two seconds. The dashboard now picks a free port, and the scenario waits up to 20 seconds
   for the address it prints. If none comes, it says so and shows what the dashboard printed.

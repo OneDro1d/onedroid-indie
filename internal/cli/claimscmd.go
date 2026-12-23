@@ -148,6 +148,9 @@ func claimsCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		for _, p := range l.Problems {
 			fmt.Fprintln(stdout, "  problem: "+p)
 		}
+		for _, f := range l.Filled {
+			fmt.Fprintf(stdout, "  filled in by Indie: the output_sha256 of line %d, evidence %d, from record #%d\n", f.Line, f.Evidence, f.Record)
+		}
 		if l.Block != nil {
 			fmt.Fprintln(stdout, *l.Block)
 		}

@@ -33,7 +33,7 @@ func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []rec
 		why, cmd = "the tests passed ("+id+"), but "+stale, p.Command
 	}
 	if why != "" {
-		l.Mark, l.Why, l.Prove = markOrange, why, "run `"+cmd+"` again, then "+hashAsk(cmd)+", and cite the hash it prints; or say in the claim that the tests passed before that change"
+		l.Mark, l.Why, l.Prove = markOrange, why, "run `"+cmd+"` again, then "+citeAgain+"; or say in the claim that the tests passed before that change"
 		l.onlyShown = verdict.Claim{Text: row.Text}.SaysChangedAfter()
 	}
 	return l

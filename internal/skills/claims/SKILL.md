@@ -19,23 +19,24 @@ must start `onedroid-claims` and end `.jsonl`). Then one Bash call that is only 
 onedroid claims submit onedroid-claims.jsonl
 ```
 
-Indie keeps the rows as the Write put them, so change nothing in the file between the two calls (run what you
-cite and get its hash in earlier calls, then paste it into the rows). A received file is removed. The person
-sees both calls folded, so your reply stays readable.
+Indie keeps the rows as the Write put them, so change nothing in the file between the two calls, and run what you
+cite in earlier messages. A received file is removed. The person sees both calls folded, so your reply stays
+readable.
 
 The rows can also go in a quoted heredoc, the call starting with the command, the rows written out literally
 (no `$variables` or `$(…)`). Claude Code may refuse this form, so use the file:
 
 ```sh
 onedroid claims submit <<'EOF'
-{"id":"C-001","text":"the parser tests pass","kind":"process","evidence":[{"command":"go test ./internal/claims/","output_sha256":"<sha256 of its output>"}]}
+{"id":"C-001","text":"the parser tests pass","kind":"process","evidence":[{"command":"go test ./internal/claims/"}]}
 {"id":"C-002","text":"Find never edits the block","kind":"rule","evidence":[{"file":"internal/claims/claims.go","line":40}]}
 EOF
 ```
 
-It answers in one line whether the rows are valid and received; fix and submit again if not (on "NOT
-received", do as it says). (A fenced block with info
-string `onedroid-claims` at the end of the reply still works, and wins over a submitted one.)
+It answers whether the rows are valid and received, and names the run it took for each command; fix and submit
+again if not (on "NOT received", do as it says). (A fenced block with info
+string `onedroid-claims` at the end of the reply still works, and wins over a submitted one. Nothing is filled in there: its commands need
+their `output_sha256`.)
 
 ## Rows
 
@@ -50,14 +51,13 @@ One JSON object per line. Never break an object over several lines (a broken obj
   page-internal or other. A promise (something you will do) needs no evidence.
 - `evidence`, one or more of:
   - `{"file":"path","line":N}`: the line that shows it, the path relative to the repository's top folder.
-  - `{"command":"…","output_sha256":"…"}`: a command you RAN in this session as its own call (nothing
-    else in the call, no pipe after it), exactly as you ran it (the same text, space for space), and the
-    sha256 of what it printed. If you ran it after a `cd` in an earlier call, cite it as
-    `cd <that folder> && <command>`. Get the
-    hash in a later call with `onedroid claims hash '<command>'` (a command with a `'` in it: on standard
-    input, `onedroid claims hash <<'EOF'`, the command, `EOF`): Indie computes it from what Claude Code
-    recorded the call printing. A hash you compute yourself (`<command> | shasum -a 256`, echoed, from a file,
-    by a script) is only text the shell printed, and proves nothing.
+  - `{"command":"…"}`: a command you RAN in this session as its own call (nothing else in the call, no pipe
+    after it), exactly as you ran it (the same text, space for space). If you ran it after a `cd` in an earlier
+    call, cite it as `cd <that folder> && <command>`. The submit takes the newest run and adds the
+    `output_sha256` of what it printed, from what Claude Code recorded. To cite an older run, write that run's
+    `"output_sha256":"…"` yourself: `onedroid claims hash '<command>'` gives the newest run's, so ask for it before
+    you run the command again. A hash you compute yourself (`<command> | shasum -a 256`, echoed, from a file, by a
+    script) is only text the shell printed, and proves nothing.
 - `expect` (optional): `"pass"` or `"fail"`, for a claim that tests pass or fail. Set it, and cite the run
   (a `command` or `test` pointer), and Indie's remote check, when it is on, has the claim witness read the test
   log mechanically instead of judging your sentence: cheaper, and it names the failing tests. Run the tests so the
@@ -70,8 +70,8 @@ One JSON object per line. Never break an object over several lines (a broken obj
 - `quote` (optional): the exact text a command's output contains, for a claim that is really "the output shows
   this" (a sha256, a version, a key id, one line). It is a field of the row, beside `text` and `evidence`, never
   inside an evidence pointer: `{"id":"C-003","text":"the build is 0.2.0","kind":"figure","quote":"onedroid 0.2.0",
-  "evidence":[{"command":"onedroid version","output_sha256":"…"}]}` (one line in the file). 1 to 4000
-  characters, copied from the output, and cite the command (or test) with its hash. Indie checks the text against
+  "evidence":[{"command":"onedroid version"}]}` (one line in the file). 1 to 4000
+  characters, copied from the output, and cite the command (or test). Indie checks the text against
   the recorded output (extra spaces, tabs and line breaks do not matter, case does, and the text may run across
   lines): a quote the output does not hold makes the row 🔴. With the remote check on, the claim witness then
   looks for the text mechanically instead of judging your sentence: no model, an answer that is always yes or no,
@@ -88,7 +88,7 @@ One JSON object per line. Never break an object over several lines (a broken obj
 ## When Indie sends claims back
 
 If a claim is 🔴 or 🟠 when the turn ends, the turn comes back to you with each such claim and what would
-prove it. Fix it yourself: rerun what proves it (and hash it), correct the claim, or withdraw it. Then
+prove it. Fix it yourself: rerun what proves it, correct the claim, or withdraw it. Then
 submit the claims again and end with one line. It comes back at most twice per prompt. A 🟠 sentence of your
 reply beside claims that are all clean may only be shown to the person, as unproven: word it to match the run you have.
 
@@ -97,5 +97,6 @@ reply beside claims that are all clean may only be shown to the person, as unpro
 - Claim only what you did and can point to. "No credential is in the file" is an absence: it is shown
   as not checkable, so say how you checked in the reply instead.
 - If you did not check something, do not claim it; say so in the line you end with.
-- The kit stores the rows exactly as written and never fixes them: a malformed row stays malformed.
+- The kit stores the rows as written and never fixes them: a malformed row stays malformed. All it adds is an
+  `output_sha256` you left out, and it keeps a note of each one.
 - Never put a credential in a claim: rows holding one are kept as a hash only.
