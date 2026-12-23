@@ -772,7 +772,7 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 		return unprovenClaim(c, fmt.Sprintf("no Bash command that runs %q ran in this session, but the sentence places the run elsewhere (%q); the record of this session does not show runs there", want, w))
 	}
 	c.Status, c.Evidence = Contradicted, noCitedRun(v, want, fmt.Sprintf("no Bash command that runs %q ran in this session (a line that only mentions it, in an echo, a comment or a quoted string, does not count)", want))
-	return c
+	return namedLater(c, cmdText)
 }
 
 // reElsewhere: words that place a run outside this session: CI and its parts (a workflow, a job, a leg, a matrix entry),
