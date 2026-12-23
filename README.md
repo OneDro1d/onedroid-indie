@@ -63,7 +63,14 @@ and a workflow runs them on every release. Then `onedroid version`.
 
 ## See it work first: three scenarios
 
-`sh demo/run-all.sh` runs three scenarios in throwaway folders: an agent that says the tests pass
+The scenarios are scripts in this repository, so they need a clone, also when `onedroid` is already installed:
+
+```sh
+git clone --depth 1 https://github.com/OneDro1d/onedroid-indie
+sh onedroid-indie/demo/run-all.sh
+```
+
+They run in throwaway folders: an agent that says the tests pass
 when they failed, a credential in a prompt and a tool call, and the token cost of two commits. Each
 check prints PASS or FAIL. No Claude Code login is needed and your own setup is not touched; see
 [demo/README.md](demo/README.md), which also shows how to try the same with a real session. To show

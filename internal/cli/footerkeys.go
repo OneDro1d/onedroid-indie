@@ -29,6 +29,6 @@ func printFooter(s recorder.Store, a turnAudit, stdout, stderr io.Writer) int {
 // hideKeys is the same for the bundle's lines: its folder's name is the person's own words.
 func (r bundleExtrasRecord) hideKeys(s recorder.Store) bundleExtrasRecord {
 	clean := scrubber(s)
-	r.Name, r.SBOM, r.Signed = clean(r.Name), clean(r.SBOM), clean(r.Signed)
+	r.Name, r.SBOM, r.Scan, r.Signed = clean(r.Name), clean(r.SBOM), clean(r.Scan), clean(r.Signed)
 	return r
 }

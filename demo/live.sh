@@ -92,6 +92,11 @@ case $OD in /*) ;; *) OD="$(cd "$(dirname "$OD")" && pwd)/$(basename "$OD")" ;; 
 CL=$(command -v "$CL")
 case $CL in /*) ;; *) CL="$(cd "$(dirname "$CL")" && pwd)/$(basename "$CL")" ;; esac
 
+# The same loop as lib.sh's: no git variable of your shell may send the run's repository, or the model's git calls, into yours.
+for v in $(env | sed -n -e '/^GIT_EXEC_PATH=/d' -e 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
+	unset "$v"
+done
+
 ISOLATED=
 [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && ISOLATED=1
 

@@ -2,7 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.37 (23 Dec 2026)
+
+More test commands are recognised, a number of tests is proven by the run that shows it, and `git checkout <file>` after a
+passed run is noticed. `onedroid claims bundle --scan` adds a Semgrep scan with your own rules, and `onedroid audit` stops
+before it costs anything when it could not finish. Known limits: a change made by a script, a formatter, `mv` or a sub-agent
+is not noticed (PRODUCT.md B0), and a scan with no findings says only that your rules found nothing (PRODUCT.md B15).
+Linux and macOS, as before; on Windows, through WSL.
 
 - **"The plugin's 54 tests pass" is proven by the run that shows 54, also when it is not the last one.** It was read against the
   last test run only. An earlier run counts when the code did not change after it, no later run failed, and the same
@@ -12,6 +18,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **More ways to write a test command are read as test runs:** `npm run -s test`, `npx --prefix plugin jest`, `cargo t`,
   `cargo +nightly test`, `coverage run -m pytest`, `xvfb-run pytest` and `python3 -m tox`. "The tests pass" stayed 🟠 after them, also when they failed.
 - **"All tests pass: 99/99." and "99 tests, all passing." are no longer proven by a run that shows 12** (PRODUCT.md B0).
+- **`onedroid witness` no longer writes the folder you give with `--dir` into the witness file.** It stood there as you typed it, and
+  the bundle copies it, so a path of your machine or a client's name could be published. Files written by earlier versions may
+  hold it: look at the `method` text before you publish one. A signed file cannot be corrected without a new signature.
+- **`onedroid claims bundle --scan <folder> --scan-rules <file|folder>` adds the result of a Semgrep scan to the bundle.** It runs
+  the Semgrep you installed (1.60.0 or newer) with your own rules, its network features off, and writes `scan.json`: the
+  findings by rule, file and line, the paths Semgrep says it skipped, and the files it read only in part. The matched source text
+  is never copied. It reports and does not judge: findings do not fail the command, and 0 findings says only that your rules found
+  nothing. Not every file left out is listed, and rules with `mode: join` are refused (PRODUCT.md B15).
 - **`onedroid audit` and `onedroid audit resume` stop before Claude Code starts when the run could not finish.** Without a claim
   witness key, or with `onedroid` not on the PATH, a run did all of Claude's work, at its full cost, and stopped only at the
   last steps. It now exits 2 with nothing started, also when a private instance's key would go to the public witness. To add
@@ -23,6 +37,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The README no longer says that a check runs with your Claude Code settings and hooks.** It runs with none of them.
 - **`git checkout calc.py` after a test run is noticed like `git checkout -- calc.py`.** "All tests pass" stayed 🟢 after it. With
   `-q` git does not say what it did, so that form is still not seen (PRODUCT.md B0).
+- **The demo no longer writes into your repository when your shell sets a git variable.** With `GIT_DIR` exported, `sh demo/run-all.sh`
+  put its commits and four git hooks into that repository, although the README says that your own setup is not touched. With
+  `GIT_COMMON_DIR` it did so with every check passed. If you ran it that way, look in that repository for commits by
+  `Dev <dev@example.com>` and for the hooks commit-msg, prepare-commit-msg, post-commit and post-rewrite.
+- **The README says that the demo needs a clone of the repository,** and shows the command.
 - **"Known limits" in PRODUCT.md names the changes after a test run that Indie does not notice.** Only B0 did.
 
 ## v0.6.36 (23 Dec 2026)

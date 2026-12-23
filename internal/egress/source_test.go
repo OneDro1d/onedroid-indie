@@ -28,7 +28,7 @@ func TestOnlyPostReachesTheNetwork(t *testing.T) {
 	// the claim witness only, and only after the user turned the claims check on with their own key.
 	allowed := []string{filepath.Join(root, "internal", "post"), filepath.Join(root, "internal", "plane"),
 		filepath.Join(root, "internal", "claimcheck"),
-		// internal/extprog runs only syft and cosign (B13), by name, with their network features off
+		// internal/extprog runs only syft, cosign (B13) and semgrep (B15), by name, with their network features off
 		filepath.Join(root, "internal", "extprog")}
 	readOnlySeen := map[string]bool{}
 

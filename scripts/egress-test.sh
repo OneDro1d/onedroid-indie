@@ -174,7 +174,7 @@ check "connect status: not connected" 1 "$BIN" connect
 # that dials directly just fails under the cut. Syft's go tooling, the path that once asked proxy.golang.org, needs `go`
 # on PATH: without go or python3 the detector rows are skipped with a line saying so.
 B13PORT=18090
-b13listen() { # log file
+b13listen() { # log file, port (B13PORT when left out)
 	python3 -I -c '
 import socket, sys
 s = socket.socket()
@@ -192,7 +192,7 @@ while True:
     log.write(first + "\n")
     log.flush()
     c.close()
-' "$1" "$B13PORT" &
+' "$1" "${2:-$B13PORT}" &
 	B13LPID=$!
 	sleep 0.5
 }
@@ -265,6 +265,117 @@ EOF
 	contains "egress: ran cosign (no transparency log)" "ran cosign (no transparency log)" "$out"
 else
 	echo "SKIP  B13 bundle rows: syft, cosign or ssh-keygen not on PATH"
+fi
+
+# B15: `claims bundle --scan --scan-rules` runs the user's own Semgrep with its network features off. Indie replaces the proxy
+# variables with port 9 of 127.0.0.1, so the listener of B13 stands there for Indie's run (this script is root in its own
+# network namespace) and must log nothing, also with SEMGREP_RULES naming a registry pack; and something for a default
+# `semgrep` run by hand. The same caveat: it sees only clients that honour the proxy variables. A join rule names rules on a
+# web server, the same listener asked directly: Indie refuses it, a spelling Indie does not see fetches nothing, and the
+# same rule by hand asks the server. Skipped, not failed, when semgrep, python3 or ssh-keygen is not on PATH.
+if command -v semgrep >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
+	B15="$T/b15"
+	mkdir -p "$B15/work" "$B15/src/tests" "$B15/rules" "$B15/broken" "$B15/join" "$B15/hidden" "$B15/out" "$B15/tmp"
+	printf 'hi\n' >"$B15/work/hello.txt"
+	printf 'password = "planted-b15-value"  # nosemgrep\n' >"$B15/src/a.py"
+	printf 'password = "x"\nx = = 3\n' >"$B15/src/half.py"
+	printf 'password = "x"\n' >"$B15/src/tests/t.py"
+	cat >"$B15/rules/r.yaml" <<'EOF'
+rules:
+  - {id: b15-password, languages: [python], severity: WARNING, message: "found $VALUE", pattern: password = $VALUE}
+EOF
+	cp "$B15/rules/r.yaml" "$B15/broken/r.yaml"
+	cat >"$B15/broken/bad.yaml" <<'EOF'
+rules:
+  - {id: b15-bad, languages: [python], severity: ERROR, message: m, pattern: "eval((("}
+EOF
+	joinrule() { # how `mode` is written
+		cat <<EOF
+rules:
+  - id: b15-join
+    $1: join
+    severity: WARNING
+    message: m
+    languages: [python]
+    join:
+      refs:
+        - {rule: "http://127.0.0.1:$B13PORT/a.yaml", as: a}
+        - {rule: "http://127.0.0.1:$B13PORT/b.yaml", as: b}
+      on: ['a.\$X == b.\$X']
+EOF
+	}
+	joinrule mode >"$B15/join/j.yaml"
+	joinrule '"m\x6fde"' >"$B15/hidden/j.yaml"
+	S5=5e1f0000-0000-4000-8000-0000000e0005
+	TR5="$CLAUDE_CONFIG_DIR/projects/egress-test/$S5.jsonl"
+	MSG='Done.\n```onedroid-claims\n{\"id\":\"C-001\",\"text\":\"hello.txt holds hi\",\"kind\":\"process\",\"evidence\":[{\"file\":\"hello.txt\",\"line\":1}]}\n```'
+	printf '{"type":"user","timestamp":"%s","sessionId":"%s","cwd":"%s","message":{"role":"user","content":"check hello"}}\n' "$NOW" "$S5" "$B15/work" >"$TR5"
+	hook SessionStart "{\"session_id\":\"$S5\",\"transcript_path\":\"$TR5\",\"cwd\":\"$B15/work\",\"source\":\"startup\"}"
+	hook Stop "{\"session_id\":\"$S5\",\"transcript_path\":\"$TR5\",\"cwd\":\"$B15/work\",\"last_assistant_message\":\"$MSG\"}"
+	ssh-keygen -q -t ed25519 -N '' -C b15 -f "$B15/witness-key"
+	printf '{"id":"C-001","verdict":"EVIDENCED","confidence":"high","on":{"proofs":[0]},"note":"hello.txt says hi"}\n' >"$B15/decisions.jsonl"
+	check "witness (signed, for the scan)" 0 "$BIN" witness "$S5" --dir "$B15/work" --name alice --decisions "$B15/decisions.jsonl" --key "$B15/witness-key" --identity alice@example.com
+	PX="http://127.0.0.1:$B13PORT"
+	b15bundle() { # rules
+		TMPDIR="$B15/tmp" SEMGREP_RULES=p/python HTTPS_PROXY="$PX" HTTP_PROXY="$PX" "$BIN" claims bundle "$S5" --dir "$B15/work" --out "$B15/out" --identity dev@example.com --scan "$B15/src" --scan-rules "$1" 2>&1
+	}
+	: >"$B15/conn-indie.log"
+	b13listen "$B15/conn-indie.log" 9
+	if kill -0 "$B13LPID" 2>/dev/null; then listening=0; else listening=1; fi
+	result "the listener stands where Indie points Semgrep" 0 "$listening" "port 9 of 127.0.0.1 could not be opened"
+	broken=$(b15bundle "$B15/broken")
+	brokencode=$?
+	left=$(ls -A "$B15/out")
+	out=$(b15bundle "$B15/rules")
+	code=$?
+	b13stop
+	# with a file read only in part, 1.100.0 and newer end with exit 0 when a rule does not load; Indie still refuses
+	result "claims bundle --scan: a rule that does not load" 1 "$brokencode" "$broken"
+	contains "refused by what Semgrep reports" "onedroid claims bundle: scan: semgrep " "$broken"
+	result "refused: nothing written" 0 "$([ -z "$left" ] && echo 0 || echo 1)" "$left"
+	result "claims bundle --scan ($(semgrep --version --disable-version-check 2>/dev/null))" 0 "$code" "$out"
+	n=$(wc -l <"$B15/conn-indie.log" | tr -d ' ')
+	result "scan: semgrep tried no connection ($n)" 0 "$n" "$(cat "$B15/conn-indie.log")"
+	contains "scan line: findings, skipped, read in part" ", 2 findings in 2 files; 1 paths not scanned: 1 semgrepignore_patterns_match; 1 files read only in part)" "$out"
+	if grep -rqF -e planted-b15-value -e "$B15/src" -e "$B15/rules" "$B15/out"; then
+		result "the bundle holds no matched text and no path of the scan" 0 1 "$(grep -rF -e planted-b15-value -e "$B15/src" -e "$B15/rules" "$B15/out")"
+	else
+		result "the bundle holds no matched text and no path of the scan" 0 0 ""
+	fi
+	rm -rf "$B15/out"
+	mkdir "$B15/out"
+	: >"$B15/conn-join.log"
+	b13listen "$B15/conn-join.log"
+	joined=$(b15bundle "$B15/join")
+	joinedcode=$?
+	hidden=$(b15bundle "$B15/hidden")
+	hiddencode=$?
+	b13stop
+	left=$(ls -A "$B15/out")
+	result "claims bundle --scan: a join rule" 1 "$joinedcode" "$joined"
+	contains "refused by its rules" "scan: --scan-rules holds a join rule (mode: join), which can use rules from elsewhere: j.yaml" "$joined"
+	result "a join rule Indie does not see" 1 "$hiddencode" "$hidden"
+	contains "refused by Semgrep's end" "onedroid claims bundle: scan: semgrep " "$hidden"
+	n=$(wc -l <"$B15/conn-join.log" | tr -d ' ')
+	result "join rules: nothing asked the server ($n)" 0 "$n" "$(cat "$B15/conn-join.log")"
+	result "join rules: nothing written" 0 "$([ -z "$left" ] && echo 0 || echo 1)" "$left"
+	left=$(ls -A "$B15/tmp")
+	result "nothing left in the temporary folder" 0 "$([ -z "$left" ] && echo 0 || echo 1)" "$left"
+	: >"$B15/conn-join-control.log"
+	b13listen "$B15/conn-join-control.log"
+	(cd "$B15/src" && semgrep scan --config "$B15/hidden" --metrics off --disable-version-check "$B15/src") >/dev/null 2>&1
+	b13stop
+	n=$(wc -l <"$B15/conn-join-control.log" | tr -d ' ')
+	result "control: the join rule by hand asks the server ($n)" 0 "$([ "$n" -ge 1 ] && echo 0 || echo 1)" "the server saw nothing"
+	contains "egress: ran semgrep (no network features)" "ran semgrep (no network features)" "$("$BIN" egress 2>&1)"
+	: >"$B15/conn-control.log"
+	b13listen "$B15/conn-control.log"
+	(cd "$B15/src" && HTTPS_PROXY="$PX" HTTP_PROXY="$PX" semgrep scan --config "$B15/rules/r.yaml" "$B15/src") >/dev/null 2>&1
+	b13stop
+	n=$(wc -l <"$B15/conn-control.log" | tr -d ' ')
+	result "control: semgrep by hand tries a connection ($n)" 0 "$([ "$n" -ge 1 ] && echo 0 || echo 1)" "the detector saw nothing"
+else
+	echo "SKIP  B15 scan rows: semgrep, python3 or ssh-keygen not on PATH"
 fi
 
 out=$("$BIN" egress 2>&1)

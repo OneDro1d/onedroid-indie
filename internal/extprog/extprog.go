@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package extprog runs the two programs `onedroid claims bundle` can be asked to run (B13): Syft, for the SBOM, and
-// Cosign, for the signature. It is the only place of the kit that starts them, and it starts only these two, by name,
+// Package extprog runs the programs `onedroid claims bundle` can be asked to run: Syft, for the SBOM, Cosign, for the
+// signature (B13), and Semgrep, for the scan (B15). Only this place starts them, and it starts only these three, by name,
 // with no shell, with the network features of each switched off by the arguments and the environment built here
-// (internal/egress/source_test.go lists this package as allowed for that reason: it runs only syft and cosign with
+// (internal/egress/source_test.go lists this package as allowed for that reason: it runs only those three with
 // network features off, and nothing else of the kit may start a program but git).
 package extprog
 
@@ -88,10 +88,10 @@ func drop(environ []string, bad func(upperName string) bool) []string {
 	return out
 }
 
-// Find is the program's path on PATH. Only syft and cosign.
+// Find is the program's path on PATH. Only syft, cosign and semgrep.
 func Find(prog string) (string, error) {
-	if prog != "syft" && prog != "cosign" {
-		return "", fmt.Errorf("extprog runs only syft and cosign, not %q", prog)
+	if prog != "syft" && prog != "cosign" && prog != "semgrep" {
+		return "", fmt.Errorf("extprog runs only syft, cosign and semgrep, not %q", prog)
 	}
 	return exec.LookPath(prog)
 }
