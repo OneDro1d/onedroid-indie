@@ -476,7 +476,7 @@ One kind of 🟠 is shown to the person and not sent back: a sentence of the rep
 sending it back costs a second closing message. The turn still goes back, with every 🔴 and 🟠 claim in the list, when any
 of these holds: a submitted claim is 🔴 or 🟠; a sentence is 🔴; no submitted claim is 🟢 (none submitted, or only
 promises); a 🟠 sentence says tests pass and the last test run in the record exited non-zero or showed a failure, even
-when it is not proven that the tests are what failed (a run behind `env`); or the claim witness, in `fix` mode, does not
+when it is not proven that the tests are what failed (a run behind `env`), or the code changed after that run (below); or the claim witness, in `fix` mode, does not
 support a claim (B9). The cost: "all tests pass" after a narrower run that passed, beside a proven claim, is 🟠 on the
 person's screen and the agent is not asked to correct it.
 
@@ -500,6 +500,25 @@ such as install checks or CI jobs. "The last test run failed" and "the last test
 These wordings get no mark in a condition ("Talos merges it when the suite is green", "when CI passes and the suite is
 green", "after the suite was green, I pushed") or in quotation marks, unless the whole sentence is the quote. Known limit:
 "the suite passes" itself is still read in both places.
+
+**A pass is not proven once the code changed after the run.** "All tests pass." after a passing run and a later edit is 🟠, and
+the reason names both: `the tests passed (toolu_1), but calc.py was changed after that run (toolu_2)`. A submitted row that says
+the tests pass (in its text or with `expect` "pass") and cites a run made before the change is 🟠 too. Either goes back to the
+agent, since a rerun settles it.
+- **What counts as a change:** a file written by Edit, Write, MultiEdit or NotebookEdit; and in a Bash call that exited 0, `sed -i`,
+  `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` (also
+  `pop` and `apply`), `git apply`, `git am`, `git merge`, `git rebase`, `git cherry-pick` and `git revert`. A merge or rebase that
+  says it is up to date does not count.
+- **Which files:** those in the repository the run was in: the folder it names (`-C`, `--prefix`, a `cd` before it), a path it was
+  given, or else the folder the call ran in.
+- **Which files do not count:** notes, guides, changelogs, licences, pictures, logs and `.jsonl` files, and anything under
+  `.claude/`. The same kinds do count under `testdata`, `fixtures`, `__snapshots__` or `golden`, and so does `requirements.txt`.
+- **Not seen, so the pass stays 🟢:** files written by a script, a formatter, a generator, an install or a build; `cp`, `mv` and `rm`;
+  a switch of branch and `git pull`; a change made in the same call as the run; and a change made outside this session's
+  transcript.
+- **Not touched:** "The last test run passed" is about that run, which did pass; and a sentence that says the tests fail.
+
+The cost: a change that no test could notice, such as a comment, asks for a rerun too.
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it
@@ -528,7 +547,7 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/stalepass.go` (code changed after the run), `internal/cli/stalerow.go` (a submitted row on such a run),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
 Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
