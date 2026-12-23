@@ -71,8 +71,8 @@ func claimsFooter(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "onedroid claims footer: session %s has %d turn end(s) with claims; there is no turn %d\n", id, len(audits), n)
 		return 1
 	}
-	fmt.Fprint(stdout, footerWithBundle(s, audits[n-1]))
-	return 0
+	// with the keys registered now taken out (footerkeys.go)
+	return printFooter(s, audits[n-1], stdout, stderr)
 }
 
 // readAudits are the turn ends audits/<session>.jsonl kept, oldest first.

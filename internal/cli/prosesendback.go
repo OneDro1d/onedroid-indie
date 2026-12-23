@@ -10,16 +10,26 @@ package cli
 import "github.com/OneDro1d/onedroid-indie/internal/verdict"
 
 // sentenceLine is the audit line of a reply sentence, noting whether it says tests pass while the last test run in the
-// record did not: that sentence, when red or orange, always goes back.
+// record did not, or while the code changed after it: that sentence, when red or orange, always goes back
+// (passAfterFail). One that says of the change itself is shown and is nothing to fix (onlyShown).
 func sentenceLine(v *verdict.Verdict, c verdict.Claim) auditLine {
 	l := replyLine(c)
-	l.passAfterFail = c.SaysTestsPass() && v.LastTestFailed()
+	if c.HeldBackAsStale() {
+		l.Prove = "run the tests again, or say that they passed before that change"
+		l.onlyShown = c.SaysChangedAfter()
+	}
+	l.passAfterFail = c.SaysTestsPass() && (v.LastTestFailed() || v.LastTestStale() && !c.SaysChangedAfter())
 	return l
+}
+
+// wrong: the audit itself asks for a fix of this line.
+func (l auditLine) wrong() bool {
+	return (l.Mark == markRed || l.Mark == markOrange) && !l.onlyShown
 }
 
 // toFix is how many claims send the turn back: every red and orange claim and every finding of the witness (fixable), or
 // none when only orange sentences of the reply are left beside submitted claims that are clean, at least one of them
-// proven, and no such sentence says tests pass after a failed run.
+// proven, and no such sentence says tests pass after a failed run or before the code changed again.
 func (a turnAudit) toFix() int {
 	n, proven := a.fixable(), false
 	if n == 0 {
@@ -29,7 +39,7 @@ func (a turnAudit) toFix() int {
 		switch {
 		case l.Source == "block" && l.Mark == markGreen:
 			proven = true
-		case l.Mark == markRed, l.Mark == markOrange && (l.Source != "reply" || l.passAfterFail):
+		case l.Mark == markRed, l.wrong() && (l.Source != "reply" || l.passAfterFail):
 			return n
 		}
 		if a.witnessFix(l) {

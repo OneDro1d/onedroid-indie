@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid claims footer` takes out a key you registered after the turn.** It printed the turn's saved audit as it was
+  cleaned at the turn end, so a key registered later was still in the text you publish. When your key list cannot be read,
+  it now prints nothing (PRODUCT.md B12).
 - **`brew info onedroid` says what Indie does.** Its description still named only the token cost of a ticket.
 - **"The suite is green" is checked like "the suite passes".** It got no mark, also after a failed run, and neither did "runs
   clean" or "finished without errors". A bare "all green" or "everything passes" still gets none: it is most often about
@@ -12,6 +15,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   after a failed run went unseen (PRODUCT.md B0).
 - **Both get no mark in a condition or a quote.** "Talos merges it when the suite is green" is a rule, and a sentence about
   the words "the suite is green" is not a report of a run (PRODUCT.md B0).
+- **"The suite passes" in a rule or a plan is no longer read as a report.** "I push it when the suite passes." was 🔴 after a failed run
+  and 🟢 after a passed one. So were a doubt ("I cannot claim that all tests pass"), a wish and a named phrase (the false
+  "tests fail" flag). A past result ("pushed after the suite passed") is checked as before (PRODUCT.md B0).
+- **"All tests pass" is no longer proven when the code changed after the run.** The tests pass, the agent edits the code again and says
+  "All tests pass." without a new run: that was 🟢. It is now 🟠, names the run and the changed file, and goes back to the agent. So is a
+  submitted claim that cites such a run. A sentence or claim that says it itself ("The tests passed before I edited calc.py.") is 🟠 too, but is only shown to you, not sent back. A note, a changelog or a file of another repository does not count. PRODUCT.md B0 lists
+  what Indie sees as a change and what it does not, such as files written by a script or a formatter.
 
 ## v0.6.35 (23 Dec 2026)
 

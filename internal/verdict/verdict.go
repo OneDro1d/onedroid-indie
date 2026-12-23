@@ -170,7 +170,10 @@ type Command struct {
 	// TestPiped: not the last stage of a pipe (no pipefail): only the recorded output can tell (outTest*), not the exit status.
 	TestPiped    bool `json:"test_piped,omitempty"`
 	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
-	out          outInfo
+	// TestStale: the code changed after this run, and how (stalepass.go).
+	TestStale string `json:"test_stale,omitempty"`
+	out       outInfo
+	cwd       string // the folder the call ran in, as Claude Code noted it
 	// narrowSel: the run is noted only for the part of the suite it selects by path, package or name (the words that
 	// select), nil when something else makes it unproven or narrower.
 	narrowSel []string
@@ -355,6 +358,7 @@ func BuildUntilRedacted(session, transcript string, gaps int, until time.Time, r
 		name  string
 		input json.RawMessage
 		order int
+		cwd   string
 	}
 	calls := map[string]call{}
 	var lastText string
@@ -399,7 +403,7 @@ scan:
 			order++
 			switch {
 			case l.Type == "assistant" && b.Type == "tool_use":
-				calls[b.ID] = call{name: b.Name, input: b.Input, order: order}
+				calls[b.ID] = call{name: b.Name, input: b.Input, order: order, cwd: l.Cwd}
 				v.Tools[b.Name]++
 				if strings.HasPrefix(b.Name, "mcp__") {
 					if parts := strings.SplitN(b.Name, "__", 3); len(parts) == 3 {
@@ -420,7 +424,9 @@ scan:
 				}
 				switch c.name {
 				case "Bash":
-					v.Commands = append(v.Commands, refusalOf(bashCommand(b, c.input, l.Result, c.order, red), b, l.Result, sc.Bytes()))
+					cmd := refusalOf(bashCommand(b, c.input, l.Result, c.order, red), b, l.Result, sc.Bytes())
+					cmd.cwd = c.cwd
+					v.Commands = append(v.Commands, cmd)
 				case "Edit", "MultiEdit", "Write", "NotebookEdit":
 					if fc, ok := fileChange(c.name, c.input, l.Result, b, c.order); ok {
 						v.Files = append(v.Files, fc)
@@ -454,6 +460,7 @@ scan:
 		}
 	}
 	markAfterRed(&v)
+	markStale(&v)
 	for _, f := range v.Files {
 		if f.Test {
 			v.TestFiles = append(v.TestFiles, f)
@@ -1392,8 +1399,8 @@ func claims(text string, v Verdict, red Redact) []Claim {
 		if strings.HasSuffix(s, "?") {
 			continue // a question asserts nothing
 		}
-		shown := cutLine(s, 240)                                                                  // the text was redacted whole above
-		s = prepRound32(withoutPlannedTimeClause(unwrapOwnQuote(lastRunAsTests(suiteAsPass(s))))) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
+		shown := cutLine(s, 240)                                                                                        // the text was redacted whole above
+		s = prepRound32(withoutPlannedTimeClause(unwrapOwnQuote(lastRunAsTests(suiteAsPass(withoutPlainMentions(s)))))) // Result: "`npm test` passed." is the writer's own claim, read inside its quotes
 		// a request ("Add tests that pass") or a promise ("I'll re-run the suite") asserts nothing: its own clause is taken
 		// out, and the rest of the sentence is read as usual (request.go)
 		if rest, ok := withoutRequests(s); ok && quotesBalanced(rest) {
