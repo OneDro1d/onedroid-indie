@@ -529,15 +529,17 @@ afterwards" is only shown too; no wording makes such a sentence or row 🟢.
 The cost: a change that no test could notice, such as a comment, asks for a rerun too.
 
 **A number of tests is checked too.** "All 99 tests passed." after a run that printed `12 passed` is 🟠: `the last test run (toolu_1)
-shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99 tests pass" and "All tests pass (99/99)". Brackets count
-only right after the words that say the tests pass: in "I fixed the bug (2/2) and all tests pass" they count something else.
+shows 12 passing, not 99: the record does not prove the count`. So are "99 of 99 tests pass", "All tests pass (99/99)",
+"All tests pass: 99/99" and, at the start of a sentence, "99 tests, all passing". Brackets count only right after the words that say the tests pass: in "I fixed the bug (2/2) and all tests pass" they count something else.
 - **Which counts prove it.** That of any passed run with no code change after it, of one of its summary lines (cargo prints one for
   each crate), or their sum. After `pytest` (54) and `npx jest` (45), "All 99 tests pass" and "All 54 tests pass" are 🟢. The
   runs of one command are not added up.
+- **A number without "all"** ("the plugin's 54 tests pass") is read against the last run, and then against each earlier run of
+  another command, alone: 🟢 when one shows exactly that number, its output is whole, the code did not change after it, and no
+  run after it failed. The name is not checked: any such run that shows 54 proves "the plugin's 54 tests".
 - **When the number is not checked,** and the sentence is judged as "all tests pass": one of the commands printed no count (`go test`
   without `-v`) or its output may be cut (Claude Code shortened it, or the command has a pipe), or the number is written in
-  a way that is not read: with a word before "tests" ("all 99 unit tests"), after a colon ("All tests pass: 99/99."), or before a
-  comma ("99 tests, all passing.").
+  a way that is not read: with a word before "tests" ("all 99 unit tests"), or alone after a colon ("All tests pass: 99.").
 
 If the kit cannot save the count of send-backs, it reports instead of sending back, so the agent is
 never trapped. The audit hides every credential and the developer's own keys, also in a cited file line (before it

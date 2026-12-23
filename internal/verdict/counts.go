@@ -118,7 +118,32 @@ func countClaims(shown, plain string, v Verdict, rep reportCtx) (Claim, bool) {
 	return Claim{}, false
 }
 
-// countOfRun checks a count against the counts of the last test run's recorded output.
+// showsCount: the run's whole output is recorded, and it counts n tests that pass.
+func showsCount(run Command, n int) bool {
+	return run.Counted && run.outLossy == "" && run.outAmbiguous == "" && run.Pass == n
+}
+
+// runWithCount finds the run "the plugin's 54 tests pass" is about when the last one shows another number: an earlier run
+// that shows it and still stands. It does not when a later run failed, when the code changed after it, or when its command
+// ran again.
+func runWithCount(v Verdict, n int) (Command, bool) {
+	again := map[string]bool{}
+	for i := len(v.Tests) - 1; i >= 0; i-- {
+		run := v.Tests[i]
+		if !run.OK() || runFailed(run) {
+			break
+		}
+		key := run.cwd + "\n" + run.line()
+		if !again[key] && run.TestStale == "" && !cutOutput(run) && showsCount(run, n) {
+			return run, true
+		}
+		again[key] = true
+	}
+	return Command{}, false
+}
+
+// countOfRun checks a count against the counts of the last test run's recorded output, and a count of passing tests with no
+// total against the earlier runs that still stand too.
 func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 	if len(v.Tests) == 0 {
 		c.Status, c.Evidence = NotCheckable, []string{noTestReason(v)}
@@ -129,6 +154,13 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 	got := last.Fail
 	if pass {
 		what, got = "passing", last.Pass
+	}
+	if pass && total == 0 && !showsCount(last, n) {
+		if run, ok := runWithCount(v, n); ok {
+			c.Status = Supported
+			c.Evidence = []string{fmt.Sprintf("an earlier test run (%s) shows %d passing (%d passed, %d failed)", run.ToolUseID, n, run.Pass, run.Fail)}
+			return c
+		}
 	}
 	switch {
 	case !last.Counted:
