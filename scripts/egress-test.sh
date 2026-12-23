@@ -275,7 +275,7 @@ fi
 # same rule by hand asks the server. Skipped, not failed, when semgrep, python3 or ssh-keygen is not on PATH.
 if command -v semgrep >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
 	B15="$T/b15"
-	mkdir -p "$B15/work" "$B15/src/tests" "$B15/rules" "$B15/broken" "$B15/join" "$B15/hidden" "$B15/out"
+	mkdir -p "$B15/work" "$B15/src/tests" "$B15/rules" "$B15/broken" "$B15/join" "$B15/hidden" "$B15/out" "$B15/tmp"
 	printf 'hi\n' >"$B15/work/hello.txt"
 	printf 'password = "planted-b15-value"  # nosemgrep\n' >"$B15/src/a.py"
 	printf 'password = "x"\nx = = 3\n' >"$B15/src/half.py"
@@ -317,7 +317,7 @@ EOF
 	check "witness (signed, for the scan)" 0 "$BIN" witness "$S5" --dir "$B15/work" --name alice --decisions "$B15/decisions.jsonl" --key "$B15/witness-key" --identity alice@example.com
 	PX="http://127.0.0.1:$B13PORT"
 	b15bundle() { # rules
-		SEMGREP_RULES=p/python HTTPS_PROXY="$PX" HTTP_PROXY="$PX" "$BIN" claims bundle "$S5" --dir "$B15/work" --out "$B15/out" --identity dev@example.com --scan "$B15/src" --scan-rules "$1" 2>&1
+		TMPDIR="$B15/tmp" SEMGREP_RULES=p/python HTTPS_PROXY="$PX" HTTP_PROXY="$PX" "$BIN" claims bundle "$S5" --dir "$B15/work" --out "$B15/out" --identity dev@example.com --scan "$B15/src" --scan-rules "$1" 2>&1
 	}
 	: >"$B15/conn-indie.log"
 	b13listen "$B15/conn-indie.log" 9
@@ -359,6 +359,8 @@ EOF
 	n=$(wc -l <"$B15/conn-join.log" | tr -d ' ')
 	result "join rules: nothing asked the server ($n)" 0 "$n" "$(cat "$B15/conn-join.log")"
 	result "join rules: nothing written" 0 "$([ -z "$left" ] && echo 0 || echo 1)" "$left"
+	left=$(ls -A "$B15/tmp")
+	result "nothing left in the temporary folder" 0 "$([ -z "$left" ] && echo 0 || echo 1)" "$left"
 	: >"$B15/conn-join-control.log"
 	b13listen "$B15/conn-join-control.log"
 	(cd "$B15/src" && semgrep scan --config "$B15/hidden" --metrics off --disable-version-check "$B15/src") >/dev/null 2>&1

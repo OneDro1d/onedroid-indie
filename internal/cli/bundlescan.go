@@ -166,7 +166,7 @@ func realPath(p string) (string, fs.FileInfo) {
 	return abs, fi
 }
 
-// start runs Semgrep in the scanned folder, with its settings and log in a temporary folder of Indie's home.
+// start runs Semgrep in the scanned folder, with its settings, log and temporary files in a folder of Indie's home that is removed afterwards.
 func (c *bundleScan) start(args []string) ([]byte, error) {
 	home, err := filepath.Abs(c.x.home)
 	if err != nil {
@@ -180,8 +180,7 @@ func (c *bundleScan) start(args []string) ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	out, code, err := extprog.RunIn(c.folder, c.semgrep, args,
-		extprog.SemgrepEnv(os.Environ(), filepath.Join(tmp, "settings.yml"), filepath.Join(tmp, "semgrep.log")))
+	out, code, err := extprog.RunIn(c.folder, c.semgrep, args, extprog.SemgrepEnv(os.Environ(), tmp))
 	if err != nil {
 		return nil, fmt.Errorf("scan: semgrep could not be run: %v", err)
 	}

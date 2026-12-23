@@ -129,7 +129,7 @@ func (s scanSetup) refused(t *testing.T, want string, flags ...string) string {
 func TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff(t *testing.T) {
 	s := newScan(t, oneFinding)
 	for _, kv := range []string{"SEMGREP_RULES=p/python", "SEMGREP_APP_TOKEN=tok", "semgrep_lower=1", "SYFT_X=1", "COSIGN_PASSWORD=pw", "SIGSTORE_ID_TOKEN=t", "KEPT=yes",
-		"HTTPS_PROXY=http://proxy.example:1", "http_proxy=http://proxy.example:1", "NO_PROXY=127.0.0.1", "no_proxy=*", "Https_Proxy=http://proxy.example:1", "No_Proxy=*", "FTP_PROXY=kept"} {
+		"HTTPS_PROXY=http://proxy.example:1", "http_proxy=http://proxy.example:1", "NO_PROXY=127.0.0.1", "no_proxy=*", "Https_Proxy=http://proxy.example:1", "No_Proxy=*", "FTP_PROXY=kept", "TMPDIR=" + os.TempDir()} {
 		k, v, _ := strings.Cut(kv, "=")
 		t.Setenv(k, v)
 	}
@@ -154,13 +154,13 @@ func TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff(t *testing.T) {
 		for _, kv := range env {
 			k, v, _ := strings.Cut(kv, "=")
 			switch u := strings.ToUpper(k); {
-			case k == "SEMGREP_SETTINGS_FILE" || k == "SEMGREP_LOG_FILE":
+			case k == "SEMGREP_SETTINGS_FILE" || k == "SEMGREP_LOG_FILE" || k == "TMPDIR":
 				own = append(own, k)
 				if rel, err := filepath.Rel(s.home, v); err != nil || !strings.HasPrefix(rel, "scan-") {
 					t.Errorf("%s: %s is %s, want a temporary folder in Indie's home", name, k, v)
 				}
-				if _, err := os.Stat(filepath.Dir(v)); !os.IsNotExist(err) {
-					t.Errorf("%s: %s is still there", name, filepath.Dir(v))
+				if _, err := os.Stat(v); !os.IsNotExist(err) {
+					t.Errorf("%s: %s is still there", name, v)
 				}
 			case strings.HasSuffix(u, "_PROXY") && u != "FTP_PROXY":
 				proxies = append(proxies, kv)
@@ -174,7 +174,7 @@ func TestBundleScanRunsSemgrepWithItsNetworkFeaturesOff(t *testing.T) {
 			"https_proxy=http://127.0.0.1:9"}; !reflect.DeepEqual(proxies, want) {
 			t.Errorf("%s: the proxies are %q, want %q", name, proxies, want)
 		}
-		if len(own) != 2 || !hasLine(env, "KEPT=yes") || !hasLine(env, "FTP_PROXY=kept") {
+		if len(own) != 3 || !hasLine(env, "KEPT=yes") || !hasLine(env, "FTP_PROXY=kept") {
 			t.Errorf("%s: Indie's own variables %v, or the user's KEPT is gone", name, own)
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -30,9 +31,9 @@ func SemgrepArgs(rules, folder string) []string {
 const NoProxy = "http://127.0.0.1:9"
 
 // SemgrepEnv is environ without any SEMGREP_*, SYFT_*, COSIGN_* or SIGSTORE_* variable, plus the two files Semgrep
-// writes, moved out of the user's home. Its proxies are NoProxy, with no exception, so that a rule which makes Semgrep
+// writes and its temporary folder, all in tmp: some versions leave a copy of the rules there. Its proxies are NoProxy, with no exception, so that a rule which makes Semgrep
 // fetch something (a join rule, internal/cli/joinrule.go) gets nothing.
-func SemgrepEnv(environ []string, settings, log string) []string {
+func SemgrepEnv(environ []string, tmp string) []string {
 	out := drop(environ, func(name string) bool {
 		for _, p := range []string{"SEMGREP_", "SYFT_", "COSIGN_", "SIGSTORE_"} {
 			if strings.HasPrefix(name, p) {
@@ -44,7 +45,7 @@ func SemgrepEnv(environ []string, settings, log string) []string {
 	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} {
 		out = append(out, name+"="+NoProxy, strings.ToLower(name)+"="+NoProxy)
 	}
-	return append(out, "SEMGREP_SETTINGS_FILE="+settings, "SEMGREP_LOG_FILE="+log)
+	return append(out, "SEMGREP_SETTINGS_FILE="+filepath.Join(tmp, "settings.yml"), "SEMGREP_LOG_FILE="+filepath.Join(tmp, "semgrep.log"), "TMPDIR="+tmp)
 }
 
 var semgrepVersion = regexp.MustCompile(`^\d+\.\d+\.\d+[0-9A-Za-z.+-]*$`)

@@ -2415,8 +2415,8 @@ semgrep scan --config <rules, absolute path> --metrics off --disable-version-che
 - In the scanned folder, because 1.60.0 and 1.100.0 read `.semgrepignore` from the folder they are started in, and 1.130.0 and
   newer from the scanned one. Started there, all five versions tried left out the same files.
 - The environment Indie gives Semgrep is yours without any `SEMGREP_*`, `SYFT_*`, `COSIGN_*` or `SIGSTORE_*` variable:
-  `SEMGREP_RULES=p/python`, for one, fetches that pack. Indie adds `SEMGREP_SETTINGS_FILE` and `SEMGREP_LOG_FILE`, both
-  in a temporary folder it removes afterwards. `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`, in capitals and in small letters,
+  `SEMGREP_RULES=p/python`, for one, fetches that pack. Indie adds `SEMGREP_SETTINGS_FILE`, `SEMGREP_LOG_FILE`
+  and `TMPDIR`, all in a temporary folder it removes afterwards: 1.100.0 and 1.130.0 leave a copy of the rules in `TMPDIR`. `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`, in capitals and in small letters,
   become `http://127.0.0.1:9`, a port where normally nothing listens, and `NO_PROXY` is taken out: whatever would still make Semgrep ask for
   something gets nothing.
 - **Join rules are refused.** A rule with `mode: join` names other rules (`join: refs: - rule:`), and Semgrep resolves each name as it
@@ -2530,9 +2530,10 @@ PASS  refused by Semgrep's end           exit 0
 PASS  join rules: nothing asked the server (0) exit 0
 PASS  join rules: nothing written        exit 0
 PASS  control: the join rule by hand asks the server (4) exit 0
+PASS  nothing left in the temporary folder exit 0
 PASS  egress: ran semgrep (no network features) exit 0
 PASS  control: semgrep by hand tries a connection (4) exit 0
-75 passed, 0 failed
+76 passed, 0 failed
 ```
 
 By hand, not through Indie (23 Dec 2026, Linux, no route out, `HTTPS_PROXY` and `HTTP_PROXY` pointing
