@@ -101,8 +101,13 @@ func TestAPushOfOnlyWorkingFilesIsNoRelease(t *testing.T) {
 		"NOTES.md":     func(r *pushRepo) { r.write("NOTES.md", "two\n") },
 		"a folder":     func(r *pushRepo) { r.write("memory/a.md", "two\n"); r.write("memory/deep/b.txt", "new\n") },
 		"a new folder": func(r *pushRepo) { r.write("sub/handoffs/x.md", "new\n") },
-		"one removed":  func(r *pushRepo) { os.Remove(filepath.Join(r.dir, "memory", "a.md")) },
-		"two commits":  func(r *pushRepo) { r.write("NOTES.md", "two\n"); r.commit("a"); r.write("CLAUDE.md", "x\n") },
+		"every ending of a note": func(r *pushRepo) {
+			for _, f := range []string{"memory/a.mdx", "memory/b.rst", "handoffs/c.adoc", ".claude/rules/D.MD", "memory/e.txt"} {
+				r.write(f, "new\n")
+			}
+		},
+		"one removed": func(r *pushRepo) { os.Remove(filepath.Join(r.dir, "memory", "a.md")) },
+		"two commits": func(r *pushRepo) { r.write("NOTES.md", "two\n"); r.commit("a"); r.write("CLAUDE.md", "x\n") },
 		"added, then undone": func(r *pushRepo) {
 			r.write("x.go", "package x\n")
 			r.commit("a")
@@ -144,9 +149,17 @@ func TestAnyOtherPushIsStillARelease(t *testing.T) {
 		"a source file added":      {change: func(r *pushRepo) { notes(r); r.write("cmd/x/x.go", "package x\n") }},
 		"a document":               {change: func(r *pushRepo) { notes(r); r.write("README.md", "x\n") }},
 		"an empty commit":          {change: func(r *pushRepo) {}}, // people push these to start a deploy
+		// a folder's name does not make source or settings a note
+		"source under memory/":        {change: func(r *pushRepo) { notes(r); r.write("src/memory/pool.go", "package memory\n") }},
+		"source under handoffs/":      {change: func(r *pushRepo) { notes(r); r.write("handoffs/x.py", "x\n") }},
+		"settings under .claude/":     {change: func(r *pushRepo) { notes(r); r.write(".claude/settings.json", "{}\n") }},
+		"a hook under .claude/":       {change: func(r *pushRepo) { notes(r); r.write(".claude/hooks/x.sh", "x\n") }},
+		"no ending under memory/":     {change: func(r *pushRepo) { notes(r); r.write("memory/Makefile", "x\n") }},
+		"a note's ending in the name": {change: func(r *pushRepo) { notes(r); r.write("memory/a.md.go", "package a\n") }},
+		"text outside the folders":    {change: func(r *pushRepo) { notes(r); r.write("robots.txt", "x\n") }},
 		"a link among the notes": {change: func(r *pushRepo) {
 			notes(r)
-			r.git("update-index", "--add", "--cacheinfo", "120000,"+strings.TrimSpace(r.git("hash-object", "-w", "NOTES.md"))+",memory/link")
+			r.git("update-index", "--add", "--cacheinfo", "120000,"+strings.TrimSpace(r.git("hash-object", "-w", "NOTES.md"))+",memory/link.md")
 			r.git("commit", "-q", "-m", "link")
 			r.git("reset", "-q", "--hard")
 		}},
@@ -241,6 +254,42 @@ func TestAPushOfANameWithABackslashIsARelease(t *testing.T) {
 	r.git("-c", "core.protectNTFS=false", "commit", "-q", "-m", "name")
 	if out := r.git("push", "origin", "main"); !r.released("git push origin main", out) {
 		t.Errorf("no release any more after:\n%s", out)
+	}
+}
+
+// A path the person added counts whatever its ending; one they removed does not count, and adding a default folder again
+// says that all of it is working files.
+func TestAPushIsReadWithThePathsThePersonChose(t *testing.T) {
+	for _, c := range []struct {
+		name, file string
+		extra      witnesson.Extra
+		release    bool
+	}{
+		{"an added folder", "sessions/1.jsonl", witnesson.Extra{AddExcluded: []string{"sessions/"}}, false},
+		{"an added ending", "journal.log", witnesson.Extra{AddExcluded: []string{".log"}}, false},
+		{"an added name", "repos.json", witnesson.Extra{AddExcluded: []string{"repos.json"}}, false},
+		{"a default folder added", "memory/index.json", witnesson.Extra{AddExcluded: []string{"memory/"}}, false},
+		{"another folder added", "memory/index.json", witnesson.Extra{AddExcluded: []string{"sessions/"}}, true},
+		{"a removed folder", "memory/a.md", witnesson.Extra{RemoveExcluded: []string{"memory/"}}, true},
+		{"a removed name", "NOTES.md", witnesson.Extra{RemoveExcluded: []string{"NOTES.md"}}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newPushRepo(t)
+			r.write(c.file, "changed\n")
+			r.commit("more")
+			out := r.git("push", "origin", "main")
+			s := store(t)
+			if err := SaveWitnessOn(s, c.extra); err != nil {
+				t.Fatal(err)
+			}
+			in := map[string]any{"command": "git push origin main"}
+			preCall(t, s, "Bash", "toolu_c", r.dir, in)
+			answer(t, s, "PostToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_c", "cwd": r.dir, "tool_input": in,
+				"tool_response": map[string]any{"stdout": "", "stderr": out}})
+			if _, ok := noteOf(t, s, "toolu_c"); ok != c.release {
+				t.Errorf("%s: release %v, want %v", c.file, ok, c.release)
+			}
+		})
 	}
 }
 

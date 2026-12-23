@@ -44,6 +44,19 @@ func TestNotesPushReadsOnlyAWholeObjectOfTheKind(t *testing.T) {
 	}
 }
 
+func TestNotesPushTakesNoNameThatTwoObjectsShare(t *testing.T) {
+	dir, a := t.TempDir(), strings.Repeat("ab", 20)
+	b := a[:38] + "cd"
+	looseObject(t, dir, a, "tree 0\x00")
+	if got, ok := (&objects{common: dir}).full(a[:7]); !ok || got != a {
+		t.Errorf("one object: got %q %v", got, ok)
+	}
+	looseObject(t, dir, b, "tree 0\x00")
+	if got, ok := (&objects{common: dir}).full(a[:7]); ok {
+		t.Errorf("two objects: took %q", got)
+	}
+}
+
 func TestNotesPushStopsAtItsBounds(t *testing.T) {
 	dir, a := t.TempDir(), strings.Repeat("ab", 20)
 	looseObject(t, dir, a, "tree 0\x00")

@@ -8,9 +8,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   its own process number and waited two seconds. The dashboard now picks a free port, and the scenario waits up to 20 seconds
   for the address it prints. If none comes, it says so and shows what the dashboard printed.
 - **A push that carries only the agent's own notes is no longer a release.** A `git push` to the default branch that changes nothing but
-  `NOTES.md`, `CLAUDE.md`, `memory/` and the other working files made the turn one that the claim witness checks, and the
-  agent was asked for claims. Indie now compares the two commits git names after the push. Anything it cannot read, a forced
-  push, a tag or an empty commit is a release as before (PRODUCT.md B12).
+  `NOTES.md`, `CLAUDE.md`, notes under `memory/` and the like made the turn one that the claim witness checks, and the agent was
+  asked for claims. Source or settings in such a folder (`src/memory/pool.go`) still make it a release. Indie now compares the
+  two commits git names after the push. Anything it cannot read, a forced push, a tag or an empty commit is a release as
+  before (PRODUCT.md B12).
 
 ## v0.6.37 (23 Dec 2026)
 

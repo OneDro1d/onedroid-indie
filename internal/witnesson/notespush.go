@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -71,10 +72,10 @@ func (c Config) OnlyWorkingFilesPushed(command, output, dir string) (only bool) 
 		return false
 	}
 	changed := 0
-	rules := Config{Extra: c.Extra} // the claims file and Indie's home are not files of the repository
+	// the claims file and Indie's home are not files of the repository, so only the lists are asked
 	ok = o.diff(oldTree, newTree, "", 0, func(path, mode string) bool {
 		changed++
-		return (mode == "100644" || mode == "100755") && !strings.Contains(path, `\`) && rules.WorkingFile(path)
+		return (mode == "100644" || mode == "100755") && !strings.Contains(path, `\`) && c.pushedNote(path)
 	})
 	return ok && changed > 0 // a push of an empty commit is how people start a deploy
 }
@@ -259,4 +260,18 @@ func (o *objects) diff(a, b, prefix string, depth int, file func(path, mode stri
 		}
 	}
 	return true
+}
+
+// noteEndings: what a file is called when it is a note, and not source or settings. The built-in names all have one.
+var noteEndings = []string{".md", ".mdx", ".rst", ".adoc", ".txt"}
+
+// pushedNote says whether a pushed file is one of the agent's own notes. WorkingFile takes anything below memory/,
+// handoffs/ or .claude/, which is enough to say that a document is none; here it would let src/memory/pool.go through. A
+// path that the person added counts as it is.
+func (c Config) pushedNote(p string) bool {
+	matches := func(pats []string) bool {
+		return slices.ContainsFunc(pats, func(pat string) bool { return pathMatches(p, pat) })
+	}
+	return matches(withExtra(nil, c.Extra.AddExcluded, c.Extra.RemoveExcluded)) ||
+		matches(noteEndings) && matches(withExtra(workingFiles, nil, c.Extra.RemoveExcluded))
 }
