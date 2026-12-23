@@ -125,9 +125,9 @@ The black box for Claude Code (records every session on this machine; nothing le
   onedroid claims remote show|fix|releases … --session [ID]
                                            the same for one session only (the id from $CLAUDE_CODE_SESSION_ID), with
                                            its own consent; other sessions of this home are not sent
+  onedroid claims remote url ADDRESS [--yes]  save the claim witness's address, change nothing else (asks while the check is on)
   onedroid claims remote off [--session [ID]]  send nothing again (from that session only, with --session)
-  onedroid claims remote default --session [ID]
-                                           drop the session's own setting: the home's applies again
+  onedroid claims remote default --session [ID]  drop the session's own setting: the home's applies again
                                            (every turn end whose claims the witness did not check says
                                            "claims not checked by witness (<why>)", and onedroid show keeps it)
   onedroid claims bundle [session] [--seq N] [--out DIR] [--output FILE]... [--with-record]

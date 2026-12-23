@@ -47,7 +47,7 @@ func arCases() []arCase {
 		}
 	}
 	whereToGetIt := []string{"no claim witness key", "https://evidence.onedroid.ai/account/api-keys", "onedroid claims remote key", keyEnv, "--key-later"}
-	toThePublicOne := []string{"this key belongs to a private Evidence instance", "so nothing was started. Set the instance's address: onedroid claims remote show --url https://..."}
+	toThePublicOne := []string{"this key belongs to a private Evidence instance", "so nothing was started. " + setInstanceURL}
 	return []arCase{
 		{"no key", noKey, nil, whereToGetIt},
 		{"a key of spaces", func(t *testing.T, _ *acEnv) { t.Setenv(keyEnv, "  ") }, nil, whereToGetIt},

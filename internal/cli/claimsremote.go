@@ -185,11 +185,11 @@ func claimsRemote(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 	case remoteModeOff, remoteDefault:
 		return remoteOffOrDefault(s, args[0], args[1:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, remoteUsage)
-	return 2
+	// url, or a word that is none of them
+	return remoteURLCmd(s, args, stdin, stdout, stderr)
 }
 
-const remoteUsage = "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes] | off [--session [ID]] | default --session [ID]"
+const remoteUsage = "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes] | url ADDRESS [--yes] | off [--session [ID]] | default --session [ID]"
 
 // remoteDefault drops one session's own setting: the home's applies again (B14).
 const remoteDefault = "default"
@@ -437,7 +437,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		return 1
 	}
 	if why := publicWitnessRefusal(key, remoteURL(c)); why != "" {
-		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed. Set the instance's address: onedroid claims remote %s --url https://...\n", mode, why, mode)
+		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed. %s\n", mode, why, setInstanceURL)
 		return 1
 	}
 	text := consentFor(mode, remoteURL(c), kinds)
