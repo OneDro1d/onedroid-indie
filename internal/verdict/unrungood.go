@@ -31,9 +31,9 @@ var (
 
 // unrunGood gives a claim that ranByAgentOnly made unproven the reason above when the sentence says that the command went
 // well. cited is the command as the sentence has it.
-func unrunGood(c Claim, cited string, v Verdict, outcome bool) Claim {
+func unrunGood(c Claim, cited string, v Verdict) Claim {
 	// a script that ran by a longer path may be the run it means
-	if !outcome || !c.Unproven || !strings.HasSuffix(c.Evidence[0], notByAgent) || ranByLongerPath(v, cleanCited(cited)) != "" {
+	if !c.Unproven || !strings.HasSuffix(c.Evidence[0], notByAgent) || ranByLongerPath(v, cleanCited(cited)) != "" {
 		return c
 	}
 	text := withoutWordQuotes(c.Text)
