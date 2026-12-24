@@ -775,11 +775,13 @@ and tests are under each point.
   result of a named command with no such run ("`make build` succeeded.", "`npm run lint` is clean.", "The build passes
   (`npm run build`).") is 🟠 and always goes back to the agent, also beside proven claims (`internal/verdict/unrungood.go`).
   "`make build` passed." and "`tsc --noEmit` exits 0." are read the same way, when the words come right after the command and
-  "passed" has no object: "`make build` passed the flag on" is no claim (`internal/verdict/passedafter.go`).
+  "passed" has no object: "`make build` passed the flag on" is no claim (`internal/verdict/passedafter.go`). "exits 0" is
+  read as "succeeds" before any other rule, so "`make build` exited 0 yesterday and fails today." is no 🔴 after a failed run.
   Not one under a condition, a plan, a quote, or somebody else's run. The cost: other wordings of a run that never was are
   🟠, and beside proven claims they are shown and not sent back. Tests: `TestAGoodResultOfACommandThatNeverRan`,
   `TestACommandOnlyNamedIsNotAGoodResult` (`internal/verdict/unrungood_test.go`),
-  `TestPassedRightAfterACommandIsItsResult`, `TestPassedIsJudgedAsSucceeded`, `TestPassedThatIsNotTheCommandsResult`
+  `TestPassedRightAfterACommandIsItsResult`, `TestPassedAndExitZeroAreJudgedAsSucceeded`, `TestExitZeroAsSucceed`,
+  `TestPassedThatIsNotTheCommandsResult`
   (`internal/verdict/passedafter_test.go`),
   `TestTestsFailIsRedOnlyAboutTheLastRun`, `TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt`,
   `TestNoPushIsRedOnlyWhenTheAgentSaysItPushed`, `TestScriptRunByALongerPathIsNotRed`, `TestOtherRedsStay`,
@@ -3734,6 +3736,9 @@ Each is stated by the product or its docs, not found by this page.
   (`onedroid verdict`, "WHAT THIS CANNOT SEE").
 - **Some changes after a test run are not noticed,** so "all tests pass" stays proven: one made by a script, a formatter, a
   build, `cp`, `mv`, `rm` or a sub-agent, or outside the session (B0).
+- **Failed tests inside machine-readable output are not read** when the test run itself exited 0: `go test -json`,
+  `jest --json`, JUnit XML. "All tests pass" stays proven then, in the reply and in a submitted claim. After a run that
+  exited with an error it is 🔴 as usual, and in the plain output of `go test` the failures are read (B0).
 - **The split of a claim into parts reads words, not meaning,** and the cost line printed before a check counts claims
   up to `--max`, not their parts (B10, 3a).
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke

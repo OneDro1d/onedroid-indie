@@ -38,7 +38,7 @@ func unrunGood(c Claim, cited string, v Verdict) Claim {
 	if !c.Unproven || !strings.HasSuffix(c.Evidence[0], notByAgent) || ranByLongerPath(v, cleanCited(cited)) != "" {
 		return c
 	}
-	text := withoutWordQuotes(c.Text)
+	text := exitZeroAsSucceed(withoutWordQuotes(c.Text))
 	before, after, ok := strings.Cut(text, "`"+cited+"`")
 	if !ok {
 		return c // only inside somebody's words
@@ -47,7 +47,7 @@ func unrunGood(c Claim, cited string, v Verdict) Claim {
 		before = before[at[len(at)-1][1]:]
 	}
 	// the good result is of the command: said right in front of it or after it, not of something else in the sentence
-	if !clauseOutcome(plainOf(before)) && !clauseOutcome(plainOf(after)) && !passedRightAfter(after) {
+	if !clauseOutcome(plainOf(before)) && !clauseOutcome(plainOf(after)) && !rePassedAfter.MatchString(after) {
 		return c
 	}
 	if reGoodNotSaid.MatchString(before) || reGoodLater.MatchString(after) || (reGoodWhen.MatchString(before) || reGoodLaterWhen.MatchString(after)) && !reGoodPast.MatchString(after) {

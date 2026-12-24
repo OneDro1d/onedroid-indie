@@ -3,6 +3,7 @@
 package verdict
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -48,12 +49,14 @@ func TestPassedRightAfterACommandIsItsResult(t *testing.T) {
 	}
 }
 
-// Whatever stands around it, "passed" right after a command is judged as "succeeded" is.
-func TestPassedIsJudgedAsSucceeded(t *testing.T) {
+// Whatever stands around them, "passed", "exits 0" and "exited 0" right after a command are judged as "succeeded" and
+// "succeeds" are. The contrasts are trilix's (24 Dec 2026): "`make build` exited 0 yesterday and fails today." was red after
+// a failed run, though it says so itself.
+func TestPassedAndExitZeroAreJudgedAsSucceeded(t *testing.T) {
 	marks := func(say string, ran Command) (out []string) {
 		_, all := redsOf(t, say, ran)
 		for _, c := range all {
-			out = append(out, c.Kind+" "+string(c.Status))
+			out = append(out, fmt.Sprintf("%s %s unproven=%v back=%v", c.Kind, c.Status, c.Unproven, c.SaysUnrunCommandWorked()))
 		}
 		return out
 	}
@@ -65,13 +68,60 @@ func TestPassedIsJudgedAsSucceeded(t *testing.T) {
 		" %s before I pushed.",
 		" %s twice.",
 		" and `make lint` both %s.",
+		" %s yesterday and fails today.",
+		" %s before the change and fails now.",
+		" %s only after the config is fixed; now it fails.",
+		" %s on main, but it fails here.",
+		" %s, but `make lint` failed.",
+		" %s and `make lint` failed.",
+		" %s once, then failed.",
+		" %s at first. It fails now.",
+		" %s, the tests fail.",
+		" %s even with warnings.",
 	} {
-		for _, ran := range []Command{exited("toolu_1", "ls", 0, false), exited("toolu_1", "make build", 0, false), exited("toolu_1", "make build", 2, false)} {
-			passed := marks("`make build`"+strings.ReplaceAll(rest, "%s", "passed"), ran)
-			succeeded := marks("`make build`"+strings.ReplaceAll(rest, "%s", "succeeded"), ran)
-			if len(passed) == 0 || !slices.Equal(passed, succeeded) {
-				t.Errorf("%q after %q: passed %v, succeeded %v", rest, ran.Command, passed, succeeded)
+		for _, w := range [][2]string{{"passed", "succeeded"}, {"exits 0", "succeeds"}, {"exited 0", "succeeded"}, {"exited with code 0", "succeeded"}, {"exits with status zero", "succeeds"}} {
+			for _, ran := range []Command{exited("toolu_1", "ls", 0, false), exited("toolu_1", "make build", 0, false), exited("toolu_1", "make build", 2, false)} {
+				got := marks("`make build`"+strings.ReplaceAll(rest, "%s", w[0]), ran)
+				want := marks("`make build`"+strings.ReplaceAll(rest, "%s", w[1]), ran)
+				// older rules set some contrasts of "passed" aside whole, before this one: it may be milder, never redder
+				if w[0] == "passed" && (strings.Contains(rest, "fail") || strings.Contains(rest, "even with")) {
+					red := func(m []string) bool { return strings.Contains(strings.Join(m, " "), Contradicted) }
+					if red(got) && !red(want) {
+						t.Errorf("%q after %q: %s is red, %s is not", rest, ran.Command, w[0], w[1])
+					}
+					continue
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%q after %q:\n  %s: %v\n  %s: %v", rest, ran.Command, w[0], got, w[1], want)
+				}
 			}
+		}
+	}
+	for _, s := range []string{"`make build` exited 0 yesterday and fails today.", "`make build` exits 0 only after the config is fixed; now it fails."} {
+		if reds, _ := redsOf(t, s, exited("toolu_1", "make build", 2, false)); len(reds) > 0 {
+			t.Errorf("%q says itself that it fails now: want no red, got %+v", s, reds)
+		}
+	}
+	// the person reads the sentence as the agent wrote it
+	if _, all := redsOf(t, "`make build` exits 0.", exited("toolu_1", "make build", 2, false)); len(all) != 1 || all[0].Text != "`make build` exits 0." {
+		t.Errorf("the shown sentence changed: %+v", all)
+	}
+}
+
+func TestExitZeroAsSucceed(t *testing.T) {
+	for s, want := range map[string]string{
+		"`make build` exits 0.":                                           "`make build` succeeds.",
+		"`make build` Exited with exit code 0 today.":                     "`make build` succeeded today.",
+		"`make build`: now exits 0, `make lint` exits 1.":                 "`make build`: now succeeds, `make lint` exits 1.",
+		"`make a` exited 0 and `make b` has also exited with status zero": "`make a` succeeded and `make b` has also succeeded",
+		"`make build` exits 01.":                                          "`make build` exits 01.",
+		"`make build` exits 0x1.":                                         "`make build` exits 0x1.",
+		"The `widget` exits 0.":                                           "The `widget` exits 0.",
+		"It exits 0 after `make build`.":                                  "It exits 0 after `make build`.",
+		"`make build` printed `exits 0`.":                                 "`make build` printed `exits 0`.",
+	} {
+		if got := exitZeroAsSucceed(s); got != want {
+			t.Errorf("%q: got %q, want %q", s, got, want)
 		}
 	}
 }
