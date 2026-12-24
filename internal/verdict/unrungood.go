@@ -22,7 +22,8 @@ var (
 	// right after the command: it happened ("succeeded"), so "once" in front of it names a time and not a condition
 	reGoodPast = regexp.MustCompile(`(?i)^\W*(?:(?:then|also|now|finally|all)\s+)*(?:succeeded|passed|worked|ran|was|finished|completed|exited|built|came)\b`)
 	// after the command: it has not happened, or only under a condition
-	reGoodLater = regexp.MustCompile(`(?i)^[^.;:]*\b(?:if|unless|when|whenever|should|would|could|will|must|might|may)\b`)
+	reGoodLater     = regexp.MustCompile(`(?i)^[^.;]*\b(?:if|unless|should|would|could|will|must|might|may)\b`)
+	reGoodLaterWhen = regexp.MustCompile(`(?i)^[^.;]*\b(?:when|whenever)\b`)
 	// "The builder ran `make build` and it ...": somebody else's run. "The build ran fine with ..." is not one.
 	reStageRan  = regexp.MustCompile(`(?i)\b(?:build|lint|linter|typecheck|type\s+check|check|vet|release|install|compile)\s+(?:(?:now|also|then)\s+)*ran\b`)
 	reClauseCut = regexp.MustCompile(`[.;:!?]\s`)
@@ -40,10 +41,14 @@ func unrunGood(c Claim, cited string, v Verdict, outcome bool) Claim {
 	if !ok {
 		return c // only inside somebody's words
 	}
-	if at := reClauseCut.FindAllStringIndex(before, -1); at != nil {
+	if at := reClauseCut.FindAllStringIndex(strings.TrimSuffix(before, ": "), -1); at != nil { // "The build is clean: `x`" is one
 		before = before[at[len(at)-1][1]:]
 	}
-	if reGoodNotSaid.MatchString(before) || reGoodLater.MatchString(after) || reGoodWhen.MatchString(before) && !reGoodPast.MatchString(after) {
+	// the good result is of the command: said right in front of it or after it, not of something else in the sentence
+	if !clauseOutcome(plainOf(before)) && !clauseOutcome(plainOf(after)) {
+		return c
+	}
+	if reGoodNotSaid.MatchString(before) || reGoodLater.MatchString(after) || (reGoodWhen.MatchString(before) || reGoodLaterWhen.MatchString(after)) && !reGoodPast.MatchString(after) {
 		return c
 	}
 	if reRanBare.MatchString(reStageRan.ReplaceAllString(before, "")) {

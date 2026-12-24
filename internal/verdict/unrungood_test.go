@@ -54,6 +54,8 @@ func TestAGoodResultOfACommandThatNeverRan(t *testing.T) {
 		"**Build:** `make build` succeeded.",
 		"You wrote \"it will break\", but `make build` succeeded.",
 		"I expect a review today; `make build` succeeded.",
+		"`make build` succeeded when I added the import.",
+		"**Checks** on the last commit: `make build` exit 0, vet quiet.",
 	} {
 		reds, all := redsOf(t, s, other)
 		if len(reds) > 0 || !saysUnrunGood(t, all) {
@@ -88,6 +90,11 @@ func TestACommandOnlyNamedIsNotAGoodResult(t *testing.T) {
 		"CI ran `make build` without errors.",
 		"`make build` succeeded in CI.",
 		"Did `make build` succeed?",
+		// three real sentences, shortened: a description, a plan, and a result that is of something else
+		"**`make build`:** this succeeds even when there is nothing to build.",
+		"**Next:** when the builder finishes, I check its work myself: I run the tests and `make build`, and read the diff.",
+		"The check of the last run is clean now. A piped run (`make build | tee out`) can no longer prove it, and the claim is fine; the page says so.",
+		"The page is clean: a piped run (`make build | tee out`) can no longer prove a claim.",
 		"Rather than run `make build`, I read its last log, and it was clean.",
 		"I did not run `make build`, but the page is clean.",
 	} {
