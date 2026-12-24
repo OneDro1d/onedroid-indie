@@ -64,11 +64,14 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
 
+# Every job has a time limit: setup-wsl has hung, and without one a hung job holds the run for GitHub's six hours.
+# One try takes under 4 minutes; a run for a named release may try 15 times, a minute apart.
 jobs:
   # The release the install must name: the dispatched version, or the latest. A run for a named release (release.yml's
   # dispatch, or one by hand) tries the install up to 15 times, because the module proxy and the tap may not show it yet.
   expected:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.v.outputs.version }}
       attempts: ${{ steps.v.outputs.attempts }}
@@ -101,6 +104,7 @@ jobs:
 
   docs-sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: sh .github/scripts/doc-blocks.sh --check .github/workflows/install-check.yml README.md
@@ -108,6 +112,7 @@ jobs:
   linux-clean:
     needs: expected
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ needs.expected.outputs.attempts == '1' && 20 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -158,6 +163,7 @@ jobs:
   macos:
     needs: expected
     runs-on: macos-latest
+    timeout-minutes: ${{ needs.expected.outputs.attempts == '1' && 20 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -198,6 +204,7 @@ jobs:
   windows-wsl:
     needs: expected
     runs-on: windows-latest
+    timeout-minutes: ${{ needs.expected.outputs.attempts == '1' && 20 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -253,6 +260,7 @@ jobs:
             first: macos-gh macos-archive
             again: macos-archive
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ needs.expected.outputs.attempts == '1' && 20 || 90 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
