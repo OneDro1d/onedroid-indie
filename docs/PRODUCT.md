@@ -561,7 +561,7 @@ between calls would need this rule changed. A call a sub-agent of the session ma
 session: it ran, and Claude Code recorded what it printed. `CLAUDE_CODE_SESSION_ID` is the agent's to set, so
 `onedroid claims hash` can read another session's record; the turn audit still checks the cited command against
 this session's own calls.
-`onedroid claims fix off` only reports. A turn with no claim adds nothing. Seen live in an interactive Claude Code 2.1.327 session (Sonnet, 19 Nov), first turn sent back twice:
+**A submitted row that says all tests pass is read against the run it cites:** its text says that all tests, the tests or the suite pass, or it has `expect` "pass". When that test run failed, the row is 🔴 and the reason names the run. It is 🟠 when the call exited 0 and its output shows failed tests, or when the call failed and it is not proven that the tests did. A row that cites the failed run beside a later passed one keeps its mark: that is the red step before the green one. So does a row about one test, a part of the tests or the failure itself, and a command that is no test run. Not read, so such a row stays 🟢 on a failed run: "`go test` passes", "the unit tests pass", and other words for a pass than these. `onedroid claims fix off` only reports. A turn with no claim adds nothing. Seen live in an interactive Claude Code 2.1.327 session (Sonnet, 19 Nov), first turn sent back twice:
 the agent reran `go test` plainly, withdrew the claim it could not prove, resubmitted, and the turn ended with:
 
 ```
@@ -577,10 +577,10 @@ Stop says: OneDroid Indie · 4 claim(s): 4 🟢
 Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
-Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/plainmention.go` (the same for "the suite passes"), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run),
+Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/plainmention.go` (the same for "the suite passes"), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run), `internal/verdict/failedrow.go` and `internal/cli/failedrow.go` (a submitted row on a failed run),
 `internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
-Tests: `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
+Tests: `TestARowThatSaysAllPassOnAFailedRun` (`internal/cli/failedrow_test.go`), `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
 `TestStopAuditReadsSubmittedClaims` (`internal/cli/audit_test.go`), `TestSubmittedRows`
 (`internal/recorder/claimsubmit_test.go`), `TestHashRunIsNotTheLastTestRun`, `TestTeeBeforeHashKeepsTheOutput`
 (`internal/verdict/hashrun_test.go`).
@@ -1310,8 +1310,8 @@ service is one line and never blocks or fails the hook, and never sends the agen
 
 **A claim about a test run goes to a cheaper, mechanical check.** A row may carry `expect`, `"pass"` or `"fail"`: what
 the test output it cites should show. It is allowed only on a row with a `command` or `test` pointer (anything else is a
-row problem: `expect needs a command or test output pointer`), it is never inferred from the row's text, and Indie's own
-marks are the same with or without it. For such a row, Indie walks its `command` and `test` pointers in order and takes
+row problem: `expect needs a command or test output pointer`), it is never inferred from the row's text. For Indie's own
+marks, `"pass"` says that the tests pass, as such words in the text do (B0); `"fail"` changes no mark. For such a row, Indie walks its `command` and `test` pointers in order and takes
 the first whose recorded output, in whole and redacted as above (no `$ <command>` line in front, no tail cut, and
 without the `Exit code N` line Claude Code puts first in the output of a command that exited non-zero), is at most
 100 KB and in a format the witness's `tests.pass` method reads: `go test -json` (every non-empty line a JSON object with
