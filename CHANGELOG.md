@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid claims submit onedroid-claims.jsonl` works in a folder that has two names.** On macOS `/tmp` is `/private/tmp`, and a
+  folder can be reached through a link anywhere. When the Write named the file one way and the submit the other, the rows were
+  "NOT received", as if no Write had made the file.
 - **`onedroid demo` shows Indie at work with nothing but the installed program.** It runs the three replayed scenarios of `demo/`
   out of the binary: no clone, no Claude login, no tokens. It shows the sentence that was caught and Indie's answer, then one
   PASS or FAIL line per scenario. Everything it writes is in one new folder, which it names and keeps, with the line that
