@@ -719,7 +719,7 @@ and tests are under each point.
   `TestACommandTheSentenceSaysRanIsStillDisproven`, `TestACommandTheSentenceSetsAsideIsNotDisproven`
   (`internal/verdict/ranother_test.go`).
 - **"No such run in the record" disproves only a sentence that plainly says what the record denies.** On 90 real sessions 94
-  sentences were 🔴, and 83 of them wrongly (read by hand, 24 Dec 2026). Three rules make the common ones 🟠:
+  sentences were 🔴, and 84 of them wrongly (read by hand, 24 Dec 2026). Three rules make the common ones 🟠:
   - A command: 🔴 only when the writer says that they ran exactly that command ("I ran `make build`", "Ran `make build`", "I
     fixed the parser and ran `make build`"). "The builder ran `make build`", "`make build` ran", an instruction, a plan or an
     example is 🟠 (`internal/verdict/fewerreds.go:169`). So is a script that ran by a longer path than the sentence gives.

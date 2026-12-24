@@ -154,7 +154,7 @@ func conservativeWhy(s string) string {
 // conservativeClaims reads the sentence as one clause, to see what it is about, and makes every claim in it unproven. A
 // sentence about tests or a cited command that says an outcome and yields no claim is kept as one unproven claim.
 func conservativeClaims(s, shown string, v Verdict, why string) []Claim {
-	got := plainFailuresOnly(clauseClaims(s, shown, v, false, reportCtx{}), s, shown)
+	got := clauseClaims(s, shown, v, false, reportCtx{})
 	for i, c := range got {
 		if c.Status == Supported || c.Status == Contradicted {
 			got[i] = unprovenClaim(c, why)

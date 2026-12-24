@@ -9,7 +9,7 @@ import (
 )
 
 // fewerreds.go — a red on a sentence of the reply says that the sentence is untrue, so it needs a sentence that plainly
-// says what the record denies. Two readings gave most of the wrong reds on real sessions (94 reds in 90 sessions, 83 of
+// says what the record denies. Two readings gave most of the wrong reds on real sessions (94 reds in 90 sessions, 84 of
 // them wrong, 24 Dec 2026):
 //   - "the test fails without the fix", "13 tests fail on Windows": a failure of another run than the last one, which passed;
 //   - a command or a push that the sentence only names, plans or credits to somebody else, with no such run in the record.

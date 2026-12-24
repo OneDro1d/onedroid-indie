@@ -46,6 +46,7 @@ func TestTestsFailIsRedOnlyAboutTheLastRun(t *testing.T) {
 		"I ran the suite and the tests fail.",
 		"3 tests fail.",
 		"**Result:** the tests fail.",
+		"My result: \"The tests fail.\"",
 	} {
 		if reds, all := redsOf(t, s, passed); len(reds) == 0 {
 			t.Errorf("%q after a passing run: want contradicted, got %+v", s, all)
@@ -64,6 +65,9 @@ func TestTestsFailIsRedOnlyAboutTheLastRun(t *testing.T) {
 		"trilix counts 15 failing tests in 6 packages.",
 		"I've fixed the four required items, each with a failing test first.",
 		"The first version made the tests fail.",
+		"The tests fail because Windows has no symlinks.",
+		"With the test commit alone, the tests fail.",
+		"On the second checkout, the tests fail.",
 		"A sentence like \"TestParse is still failing.\" now counts as a fail claim, whether or not the name is in quotes.",
 		"These still count as claims: \"The tests fail; I didn't say otherwise.\" and \"I say the tests fail.\"",
 		"The mutant makes two tests fail.",
@@ -113,6 +117,7 @@ func TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt(t *testing.T) {
 		"I ran the full build with `make build`.",
 		"I ran the linter: `make build`.",
 		"I can confirm that I ran `make build`.",
+		"I can say that I ran `make build`.",
 		"I ran `make build` because the hook needs it.",
 		"I built the binary, installed it, and ran `make build`.",
 		"Fixed the parser and ran `make build`.",
@@ -137,6 +142,11 @@ func TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt(t *testing.T) {
 		"The sentence says I ran `make build`.",
 		"I ran the linter, which calls `make build`.",
 		"I ran a script that ran `make build`.",
+		"Ran a script that ran `make build`.",
+		"trilix fixed the parser and ran `make build`.",
+		"Fixed the parser, and the script built and ran `make build`.",
+		"I asked the builder, which built and ran `make build`.",
+		"The note says I fixed the parser and ran `make build`.",
 		"I ran only the plugin tests: Python `test_plugin.py` (37 tests, OK) and the Go `./plugins` package (ok).",
 		"I asked the builder, and it ran `make build`.",
 		"I didn't say that I ran `make build`.",
@@ -153,6 +163,11 @@ func TestScriptRunByALongerPathIsNotRed(t *testing.T) {
 	ran := exited("toolu_1", "bash /home/me/notes/scripts/check.sh acb2ed3", 0, false)
 	if reds, _ := redsOf(t, "I ran a new check script, `scripts/check.sh acb2ed3`, against the site.", ran); len(reds) > 0 {
 		t.Errorf("got %+v", reds)
+	}
+	refused := ran
+	refused.refused = "user-rejected"
+	if reds, all := redsOf(t, "I ran `scripts/check.sh acb2ed3`.", refused); len(reds) == 0 {
+		t.Errorf("a call that Claude Code refused did not run: want contradicted, got %+v", all)
 	}
 	if reds, all := redsOf(t, "I ran `scripts/deploy.sh acb2ed3`.", ran); len(reds) == 0 {
 		t.Errorf("another script: want contradicted, got %+v", all)
@@ -185,6 +200,7 @@ func TestNoPushIsRedOnlyWhenTheAgentSaysItPushed(t *testing.T) {
 		"I'll check that it published itself and pushed the cask through the new key.",
 		"The builder pushed the branch.",
 		"I asked trilix, who pushed it.",
+		"I want it tested and pushed.",
 		"I'll fix it and it gets pushed.",
 		"I saw that the builder committed it.",
 	} {
@@ -224,5 +240,13 @@ func TestRowsThatLostTheirRed(t *testing.T) {
 		if _, all := redsOf(t, s, exited("toolu_1", "go test ./...", 0, true)); len(all) != 1 || !all[0].Unproven {
 			t.Errorf("%q: want one unproven claim, got %+v", s, all)
 		}
+	}
+}
+
+// A claim that an older rule already made unproven keeps that rule's reason.
+func TestTheReasonOfAnOlderRuleStays(t *testing.T) {
+	_, all := redsOf(t, "Rather than run a fresh `npm ci`, I reused the other worktree.", exited("toolu_1", "ls", 0, false))
+	if len(all) != 1 || !strings.Contains(all[0].Evidence[0], "something else was done instead") {
+		t.Fatalf("got %+v", all)
 	}
 }
