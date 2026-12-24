@@ -10,84 +10,94 @@ import (
 	"testing"
 )
 
-// hashOf runs `claims hash` in the session's folder.
-func hashOf(t *testing.T, cited string) (code int, out, errs string) {
+// noHashFor asks `claims hash` and `claims submit` for the hash of a command: neither gives one, and both say the same.
+func noHashFor(t *testing.T, dir, cited string, want ...string) {
 	t.Helper()
+	chdirTest(t, dir)
 	var o, e bytes.Buffer
-	code = run([]string{"claims", "hash", cited}, nil, &o, &e)
-	return code, o.String(), e.String()
+	code := run([]string{"claims", "hash", cited}, nil, &o, &e)
+	says := strings.TrimSpace(strings.TrimPrefix(e.String(), "onedroid claims hash: "))
+	if code == 0 || o.Len() > 0 {
+		t.Errorf("claims hash %q gives a hash: %q", cited, o.String())
+	}
+	for _, w := range want {
+		if !strings.Contains(says, w) {
+			t.Errorf("claims hash %q: %q, want %q", cited, says, w)
+		}
+	}
+	code, got := submitRows(t, dir, noHashRow("C-001", "All tests pass", cited))
+	if code == 0 || !strings.Contains(got, "NOT received") || !strings.Contains(got, "C-001: "+says) {
+		t.Errorf("submit %q: %d %q, want none received and %q", cited, code, got, says)
+	}
 }
 
 const unknownFolder = "the folder it ran in is not known"
 
-// 24 Dec 2026: a check failed, was fixed and ran again, beside a `sed` that Indie cannot prove leaves the folder alone.
-// `claims hash` gave the hash of the failed run and said nothing of the newer one.
-func TestClaimsHashNamesANewerRunInAnUnknownFolder(t *testing.T) {
-	calls := []auditCall{
-		{id: "toolu_1", cmd: "echo a", out: "failed\n"},
-		{id: "toolu_s", cmd: `sed -i "s/a$/b/" f`, out: ""},
-		{id: "toolu_2", cmd: "echo a", out: "passed\n"},
-	}
-	dir, tp := auditSession(t, calls)
-	editCallLines(t, tp, []string{"toolu_s", "toolu_2"}, func(id string, l map[string]any) {
-		l["message"].(map[string]any)["id"] = "msg_same"
-	})
-	chdirTest(t, dir)
-	for _, cited := range []string{"echo a", "cd " + shellPath(dir) + " && echo a"} {
-		code, out, errs := hashOf(t, cited)
-		if code != 0 || !strings.HasPrefix(out, sha("failed\n")) || !strings.Contains(out, "at record #2,") {
-			t.Fatalf("%q: the run Indie can place gives its hash: %d %q %q", cited, code, out, errs)
-		}
-		for _, want := range []string{"a later run of it: record #6 ran `echo a`", unknownFolder, "this hash is not of that one", "in a message with no other call"} {
-			if !strings.Contains(out, want) {
-				t.Errorf("%q: %q, want %q", cited, out, want)
-			}
+// 24 Dec 2026: a check ran, then ran again beside a `sed` that Indie cannot prove leaves the folder alone. `claims hash`
+// gave the older run's hash and said nothing of the newer one, and submit put it in as "the newest run's". Both ways:
+// failed then passed, and passed then failed, which made "All tests pass" green after a failed run.
+func TestNoHashWhenANewerRunIsInAnUnknownFolder(t *testing.T) {
+	for _, outs := range [][2]string{{"FAIL\n", "ok\n"}, {"ok\n", "FAIL\n"}} {
+		dir, tp := auditSession(t, []auditCall{
+			{id: "toolu_1", cmd: "go test ./...", out: outs[0], fail: outs[0] == "FAIL\n"},
+			{id: "toolu_s", cmd: `sed -i "s/a$/b/" f`, out: ""},
+			{id: "toolu_2", cmd: "go test ./...", out: outs[1], fail: outs[1] == "FAIL\n"},
+		})
+		editCallLines(t, tp, []string{"toolu_s", "toolu_2"}, func(id string, l map[string]any) {
+			l["message"].(map[string]any)["id"] = "msg_same"
+		})
+		for _, cited := range []string{"go test ./...", "cd " + shellPath(dir) + " && go test ./..."} {
+			noHashFor(t, dir, cited, "record #6 ran `go test ./...`", unknownFolder, "newer than record #2", "in a message with no other call")
 		}
 	}
 }
 
-// `claims submit` says it takes the newest run. When that one cannot be placed it does not take an older one instead: it
-// names both, and a hash that the agent writes for the older one is taken.
-func TestSubmitDoesNotFillInAnOlderRunsHash(t *testing.T) {
-	calls := []auditCall{
-		{id: "toolu_1", cmd: "echo a", out: "failed\n"},
-		{id: "toolu_2", cmd: "echo a", out: "passed\n", noCwd: true},
+// A call that the transcript holds on two lines with different folders ran, but where is not known: the same.
+func TestNoHashWhenTheNewerRunHasTwoFolders(t *testing.T) {
+	dir, tp := auditSession(t, []auditCall{
+		{id: "toolu_1", cmd: "echo a", out: "old\n"},
+		{id: "toolu_2", cmd: "echo a", out: "new\n"},
+	})
+	b, err := os.ReadFile(tp)
+	if err != nil {
+		t.Fatal(err)
 	}
-	dir, tp := auditSession(t, calls)
-	code, got := submitRows(t, dir, noHashRow("C-001", "it passed", "echo a"))
-	if code == 0 || !strings.Contains(got, "NOT received") || strings.Contains(got, "filled in the output_sha256 you left out") {
-		t.Fatalf("submit: %d %q", code, got)
-	}
-	for _, want := range []string{"C-001: record #4 ran `echo a`", unknownFolder, "newer than record #2", "in a message with no other call", "if you mean record #2"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("%q, want %q", got, want)
+	for _, line := range strings.Split(string(b), "\n") {
+		var l map[string]any
+		if !strings.Contains(line, `"id":"toolu_2"`) || json.Unmarshal([]byte(line), &l) != nil {
+			continue
 		}
+		l["cwd"] = dir + "/sub"
+		again, _ := json.Marshal(l)
+		b = append(append(b, again...), '\n')
 	}
-	if code, got = submitRows(t, dir, cmdRow("C-001", "echo a", sha("failed\n"))); code != 0 || !strings.Contains(got, "1 claim(s) received") {
-		t.Fatalf("the older run's hash, written: %d %q", code, got)
-	}
-	if a := stopWith(t, dir, tp, "Done."); !strings.Contains(a["systemMessage"], "🟢 C-001") {
-		t.Errorf("an older run can still be cited: %v", a)
-	}
+	os.WriteFile(tp, b, 0o600)
+	noHashFor(t, dir, "echo a", "record #4 ran `echo a`", unknownFolder, "newer than record #2")
 }
 
-// Only a newer run counts: one before the run that is cited changes nothing.
-func TestAnOlderRunInAnUnknownFolderIsNotNamed(t *testing.T) {
-	dir, _ := auditSession(t, []auditCall{
-		{id: "toolu_1", cmd: "echo a", out: "failed\n", noCwd: true},
-		{id: "toolu_2", cmd: "echo a", out: "passed\n"},
+// A run with a known folder that is newer than the one set aside counts as before, and an older run's hash that the agent
+// writes itself is checked as before.
+func TestAKnownRunNewerThanTheUnknownOneCounts(t *testing.T) {
+	dir, tp := auditSession(t, []auditCall{
+		{id: "toolu_0", cmd: "echo a", out: "first\n"},
+		{id: "toolu_1", cmd: "echo a", out: "second\n", noCwd: true},
+		{id: "toolu_2", cmd: "echo a", out: "third\n"},
 	})
 	chdirTest(t, dir)
-	if code, out, errs := hashOf(t, "echo a"); code != 0 || !strings.HasPrefix(out, sha("passed\n")) || strings.Contains(out, "later run") {
-		t.Errorf("claims hash: %d %q %q", code, out, errs)
+	var o, e bytes.Buffer
+	if code := run([]string{"claims", "hash", "echo a"}, nil, &o, &e); code != 0 || !strings.HasPrefix(o.String(), sha("third\n")) {
+		t.Errorf("claims hash: %d %q %q", code, o.String(), e.String())
 	}
-	if code, got := submitRows(t, dir, noHashRow("C-001", "it passed", "echo a")); code != 0 || !strings.Contains(got, sha("passed\n")) {
+	code, got := submitRows(t, dir, noHashRow("C-001", "it ran", "echo a")+"\n"+cmdRow("C-002", "echo a", sha("first\n")))
+	if code != 0 || !strings.Contains(got, sha("third\n")) {
 		t.Errorf("submit: %d %q", code, got)
 	}
+	if a := stopWith(t, dir, tp, "Done."); !strings.Contains(a["systemMessage"], "🟢 C-001") || !strings.Contains(a["systemMessage"], "🟢 C-002") {
+		t.Errorf("want both green: %v", a)
+	}
 }
 
-// When the run Indie can place has no output to cite, the newer one is the reason said: "it never ran" and "it printed
-// nothing" would be wrong of the command.
+// When the older run was refused, or printed nothing, the newer one is the reason said: "it never ran" would be wrong.
 func TestTheNewerRunIsNamedWhenTheOlderHasNoHash(t *testing.T) {
 	for _, first := range []auditCall{
 		{id: "toolu_1", cmd: "echo a", out: "refused", refuse: true},
@@ -103,27 +113,7 @@ func TestTheNewerRunIsNamedWhenTheOlderHasNoHash(t *testing.T) {
 			map[string]any{"type": "tool_use", "id": "toolu_2", "name": "Bash", "input": in}}}}) // a line with no folder
 		b, _ := os.ReadFile(tp)
 		os.WriteFile(tp, append(append(b, line...), '\n'), 0o600)
-		chdirTest(t, dir)
-		code, out, errs := hashOf(t, "echo a")
-		if code == 0 || out != "" || !strings.Contains(errs, "ran `echo a`, but "+unknownFolder) || strings.Contains(errs, "never ran") || strings.Contains(errs, "printed nothing") {
-			t.Errorf("%+v: %d %q %q", first, code, out, errs)
-		}
-	}
-}
-
-// Two newer runs, one in another folder that is known and one in a folder that is not: both are named.
-func TestBothNewerRunsAreNamed(t *testing.T) {
-	dir, _ := auditSession(t, []auditCall{
-		{id: "toolu_1", cmd: "echo a", out: "one\n"},
-		{id: "toolu_2", cmd: "echo a", out: "two\n", cwd: "sub"},
-		{id: "toolu_3", cmd: "echo a", out: "three\n", noCwd: true},
-	})
-	chdirTest(t, dir)
-	_, out, errs := hashOf(t, "echo a")
-	for _, want := range []string{"(a later run of it, record #4, ran in ", "a later run of it: record #6 ran `echo a`"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("%q %q, want %q", out, errs, want)
-		}
+		noHashFor(t, dir, "echo a", "ran `echo a`, but "+unknownFolder)
 	}
 }
 
@@ -134,15 +124,13 @@ func TestTheNewerRunShowsNoOwnKey(t *testing.T) {
 		{id: "toolu_1", cmd: "echo a", out: "one\n"},
 		{id: "toolu_2", cmd: "cd " + strings.Repeat("d", 105) + "/" + key + " && echo a", out: "two\n", noCwd: true},
 	})
-	chdirTest(t, dir)
 	if code := run([]string{"keys", "add", "mine"}, strings.NewReader(key+"\n"), discard{}, discard{}); code != 0 {
 		t.Fatalf("keys add: %d", code)
 	}
-	_, out, errs := hashOf(t, "echo a")
-	_, got := submitRows(t, dir, noHashRow("C-001", "x", "echo a"))
-	for _, s := range []string{out + errs, got} {
-		if !strings.Contains(s, unknownFolder) || strings.Contains(s, key[:4]) {
-			t.Errorf("%q", s)
-		}
+	noHashFor(t, dir, "echo a", unknownFolder)
+	var o, e bytes.Buffer
+	run([]string{"claims", "hash", "echo a"}, nil, &o, &e)
+	if strings.Contains(e.String(), key[:4]) {
+		t.Errorf("the key, or its start, is shown: %q", e.String())
 	}
 }

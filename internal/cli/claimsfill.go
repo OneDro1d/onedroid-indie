@@ -38,9 +38,6 @@ func fillHashes(rows string) filledRows {
 		if h != nil {
 			a = h.of(trimEnds(p.Text))
 		}
-		if a.newer != "" { // the rows say "the newest run": an older one is never put in for it
-			a.why = fmt.Sprintf("%s, and it is newer than record #%d, the last run whose folder is known: run it again in a message with no other call; if you mean record #%d, write the output_sha256 that `onedroid claims hash` prints", a.newer, a.seq, a.seq)
-		}
 		if a.why != "" {
 			f.missing = append(f.missing, name+": "+a.why)
 			return "", false

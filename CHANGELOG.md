@@ -5,9 +5,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## Unreleased
 
 - **`onedroid claims hash` no longer hides a newer run.** When a command ran again beside a call that may have changed folder, Indie cannot
-  tell where the newer run was. It gave the hash of the older run and did not say so. It now names the newer run beside the
-  hash. `onedroid claims submit` does not fill in the older hash: it names both runs and takes none of the rows. Run the
-  command again in a message of its own, or write the older hash yourself if you mean that run.
+  tell where the newer run was. It gave the hash of the older run and did not say so, so "All tests pass" could cite an older
+  pass after the newest run failed. It now gives no hash and names both runs, and `onedroid claims submit` takes none of the
+  rows. Run the command again in a message of its own.
 - **`onedroid claims submit onedroid-claims.jsonl` works in a folder that has two names.** On macOS `/tmp` is `/private/tmp`, and a
   folder can be reached through a link anywhere. When the Write named the file one way and the submit the other, the rows were
   "NOT received", as if no Write had made the file.

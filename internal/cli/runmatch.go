@@ -38,7 +38,7 @@ type runSet struct {
 // unknown is what to say of a run whose folder is not known: the call as the record has it, never as it is cited. A cited
 // `cd X && Y` is not said to have run when only Y did.
 func (rs runSet) unknown(show func(string) string) string {
-	s := fmt.Sprintf("record #%d ran `%s`, but the folder it ran in is not known (another call of the same message may have changed folder, or Claude Code's transcript names none)", rs.unknownSeq, show(rs.unknownRan))
+	s := fmt.Sprintf("record #%d ran `%s`, but the folder it ran in is not known (another call of the same message may have changed folder, or Claude Code's transcript names none, or two)", rs.unknownSeq, show(rs.unknownRan))
 	if rs.unknownCd {
 		s += ", so not that it ran in the folder you cite"
 	}
@@ -89,23 +89,21 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 			continue
 		}
 		rdir := callDir(dirs, en.ToolUseID)
-		if rdir == verdict.ConflictingCwd { // written on two lines that differ: which ran is not known
-			continue
-		}
+		conflicting := rdir == verdict.ConflictingCwd // written on two lines that differ: which ran is not known
 		refused := strings.HasPrefix(en.Summary, "refused")
 		succeeded := callSucceeded(entries, en) // from the signed record: a failed call's cd may not have run
-		if sameCommandAt(cited, dir, ran, rdir, succeeded) {
+		if !conflicting && sameCommandAt(cited, dir, ran, rdir, succeeded) {
 			o, have := outs[en.ToolUseID]
 			rs.runs = append(rs.runs, cmdRun{en: en, out: o, haveOut: have, refused: refused})
 			continue
 		}
-		if f, c, ok := ranElsewhere(cited, dir, ran, rdir, succeeded); ok && !refused {
+		if f, c, ok := ranElsewhere(cited, dir, ran, rdir, succeeded); ok && !refused && !conflicting {
 			o, have := outs[en.ToolUseID]
 			rs.others = append(rs.others, cmdRun{en: en, out: o, haveOut: have, dir: f, cite: c})
 			rs.elseSeq, rs.elseDir, rs.elseCite = en.Sequence, f, c
 			continue
 		}
-		if rdir == "" && !refused && sameText(cited, dir, ran, succeeded) {
+		if (rdir == "" || conflicting) && !refused && sameText(cited, dir, ran, succeeded) {
 			_, text := splitCd(trimEnds(cited), "")
 			rs.unknownSeq, rs.unknownRan = en.Sequence, trimEnds(ran)
 			rs.unknownCd = trimEnds(cited) != trimEnds(ran) && text != trimEnds(cited)

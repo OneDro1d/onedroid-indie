@@ -50,15 +50,11 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if a.later != "" {
 		fmt.Fprintln(stdout, a.later)
 	}
-	if a.newer != "" {
-		fmt.Fprintf(stdout, "(a later run of it: %s; this hash is not of that one. To cite what it printed, run it again in a message with no other call)\n", a.newer)
-	}
 	return 0
 }
 
 // outputHasher gives the hash of what a command of the calling session printed. `claims hash` prints it and `claims
-// submit` fills it in, so both take the same run and refuse with the same words. Only submit also refuses when a newer
-// run is in a folder that is not known: `claims hash` names that run beside the hash, and the agent decides.
+// submit` fills it in, so both take the same run and refuse with the same words.
 type outputHasher struct {
 	entries []recordEntry
 	outs    map[string]string
@@ -92,7 +88,6 @@ type outputHash struct {
 	show  string // the command as a message may show it
 	later string // a newer run of the same text in another folder, "" when there is none
 	why   string // why there is no hash; the rest but show is empty then
-	newer string // a newer run of the same text in a folder that is not known, "" when there is none: what to say of it
 }
 
 func (h *outputHasher) of(cited string) outputHash {
@@ -117,10 +112,9 @@ func (h *outputHasher) of(cited string) outputHash {
 		return no("no call in this session ran exactly `%s` as its own call, in this folder: run it so first (no pipe, no other command in the same call), then ask again", show)
 	}
 	r := rs.runs[len(rs.runs)-1]
-	newer := rs.unknownSeq > r.en.Sequence // it ran again, but where is not known: r is not said to be the newest run
 	switch {
-	case newer && (r.refused || r.out == ""):
-		return no("%s: run what you cite in a message with no other call, then ask again", ran())
+	case rs.unknownSeq > r.en.Sequence: // it ran again, but where is not known: the older run's hash would pass for it
+		return no("%s, and it is newer than record #%d: run what you cite in a message with no other call, then ask again", ran(), r.en.Sequence)
 	case r.refused:
 		return no("`%s` (record #%d) was refused by the kit: it never ran, so there is no output to cite", show, r.en.Sequence)
 	case !r.haveOut:
@@ -136,9 +130,6 @@ func (h *outputHasher) of(cited string) outputHash {
 		} else {
 			a.later = fmt.Sprintf("(a later run of it, record #%d, ran in %s: for that one, ask for and cite `%s`)", rs.elseSeq, clean(rs.elseDir), clean(rs.elseCite))
 		}
-	}
-	if newer {
-		a.newer = ran()
 	}
 	return a
 }
