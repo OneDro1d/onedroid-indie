@@ -186,7 +186,7 @@ func ranByAgentOnly(c Claim, cited string, v Verdict) Claim {
 		if reNamesAThing.MatchString(c.Text[from:]) {
 			continue // "the Go `./plugins` package"
 		}
-		before := c.Text[:i]
+		before := withoutWordQuotes(c.Text[:i]) // a quoted "I ran" is not the writer's
 		at := reRanBare.FindAllStringIndex(before, -1)
 		if m := reIRan.FindAllStringIndex(before, -1); m != nil && (at == nil || m[len(m)-1][1] > at[len(at)-1][1]) {
 			at = m

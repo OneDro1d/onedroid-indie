@@ -143,6 +143,8 @@ func TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt(t *testing.T) {
 		"I ran the linter, which calls `make build`.",
 		"I ran a script that ran `make build`.",
 		"Ran a script that ran `make build`.",
+		"The reply said \"I ran `make build`\", but `make build` ran in the script.",
+		"The title \"I ran `make build`\" was kept, and `make build` ran in the script.",
 		"trilix fixed the parser and ran `make build`.",
 		"Fixed the parser, and the script built and ran `make build`.",
 		"I asked the builder, which built and ran `make build`.",
@@ -201,6 +203,9 @@ func TestNoPushIsRedOnlyWhenTheAgentSaysItPushed(t *testing.T) {
 		"The builder pushed the branch.",
 		"I asked trilix, who pushed it.",
 		"I want it tested and pushed.",
+		"I need the fix tested and pushed.",
+		"I will have the fix tested and pushed by noon.",
+		"I can have it built and pushed today.",
 		"I'll fix it and it gets pushed.",
 		"I saw that the builder committed it.",
 	} {
