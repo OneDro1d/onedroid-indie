@@ -41,7 +41,6 @@ func TestACommandRunPlacedElsewhereIsStillAClaimLeftUnproven(t *testing.T) {
 func TestACommandRunHereThatDidNotHappenIsStillContradicted(t *testing.T) {
 	for _, say := range []string{
 		"I ran `go install ./cmd/onedroid`.",
-		"`make release` ran successfully.",
 		"I ran `make build` and it worked.",
 		"I ran `make build` on the `ci` branch.",
 		"I ran `make build` on the `job-runner` service.",

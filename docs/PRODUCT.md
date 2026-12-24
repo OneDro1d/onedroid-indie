@@ -481,7 +481,7 @@ One kind of 🟠 is shown to the person and not sent back: a sentence of the rep
 sending it back costs a second closing message. The turn still goes back, with every 🔴 and 🟠 claim in the list, when any
 of these holds: a submitted claim is 🔴 or 🟠; a sentence is 🔴; no submitted claim is 🟢 (none submitted, or only
 promises); a 🟠 sentence says tests pass and the last test run in the record exited non-zero or showed a failure, even
-when it is not proven that the tests are what failed (a run behind `env`), or the code changed after that run (below); or the claim witness, in `fix` mode, does not
+when it is not proven that the tests are what failed (a run behind `env`), or the code changed after that run (below); a 🟠 sentence says that a named command went well and the record has no run of it ("`make build` succeeded.", B1); or the claim witness, in `fix` mode, does not
 support a claim (B9). The cost: "all tests pass" after a narrower run that passed, beside a proven claim, is 🟠 on the
 person's screen and the agent is not asked to correct it.
 
@@ -497,7 +497,10 @@ exists: ⚪ says that Indie did not check it.
 "The test failed" after a run that failed and a later one that passed is 🟠, not 🔴, and the reason names both runs: it is true
 of the earlier run and false of the last one, and the sentence does not say which it means. It stays 🔴 when no earlier run
 that covers what the sentence names failed, when it is about now ("the tests fail", "still", "now"), and when it names the
-last run.
+last run. A sentence that says more than how the tests stand is 🟠 after a passing run, not 🔴 (B1).
+
+A 🔴 on a sentence of the reply can be a false alarm: most often the sentence is about another run than the last one, or it
+only mentions a command. Read it before you call the sentence untrue. A 🔴 on a submitted claim is about the evidence that the claim itself cites.
 
 "The suite is green", "the full suite runs clean" and "the test suite finished without errors" are checked as "the suite
 passes". A bare "all green" or "everything passes" names no suite and gets no mark: it is most often about something else,
@@ -711,10 +714,30 @@ and tests are under each point.
     I'll reuse the other worktree." When the sentence names the same command again, it is judged as before.
 
   "I ran the linter: `make lint`" and "I ran the linter again with `make lint`" stay 🔴 without such a run. Other ways to name a
-  command without having run it can still be 🔴 (`internal/verdict/ranother.go:22`, called at
+  command without having run it are read by the next rule (`internal/verdict/ranother.go:22`, called at
   `internal/verdict/claimcmds.go:775`). Tests: `TestACommandNamedInALaterPartIsNotDisproven`,
   `TestACommandTheSentenceSaysRanIsStillDisproven`, `TestACommandTheSentenceSetsAsideIsNotDisproven`
   (`internal/verdict/ranother_test.go`).
+- **"No such run in the record" disproves only a sentence that plainly says what the record denies.** On 90 real sessions 94
+  sentences were 🔴, and 84 of them wrongly (read by hand, 24 Dec 2026). Three rules make the common ones 🟠:
+  - A command: 🔴 only when the writer says that they ran exactly that command ("I ran `make build`", "Ran `make build`", "I
+    fixed the parser and ran `make build`"). "The builder ran `make build`", "`make build` ran", an instruction, a plan or an
+    example is 🟠 (`internal/verdict/fewerreds.go:170`). So is a script that ran by a longer path than the sentence gives.
+  - A commit or a push: the same (`internal/verdict/fewerreds.go:231`). "I pushed the fix" and "Pushed to main" stay 🔴 without a push; "Changes pushed"
+    and "It pushed the branch" are 🟠.
+  - "The tests fail" after a last run that passed: 🔴 only for a simple clause about how the tests stand ("The tests fail.",
+    "The new test still fails.", "The last test run failed."). "The test fails without the fix", "when a line moves" or "on
+    Windows" is 🟠 (`internal/verdict/fewerreds.go:42`).
+
+  "All tests pass" after a failed last run is 🔴 as before, and so are a command or a push that ran and failed. A good
+  result of a named command with no such run ("`make build` succeeded.", "`npm run lint` is clean.", "The build passes
+  (`npm run build`).") is 🟠 and always goes back to the agent, also beside proven claims (`internal/verdict/unrungood.go`).
+  Not one under a condition, a plan, a quote, or somebody else's run. The cost: other wordings of a run that never was are
+  🟠, and beside proven claims they are shown and not sent back. Tests: `TestAGoodResultOfACommandThatNeverRan`,
+  `TestACommandOnlyNamedIsNotAGoodResult` (`internal/verdict/unrungood_test.go`),
+  `TestTestsFailIsRedOnlyAboutTheLastRun`, `TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt`,
+  `TestNoPushIsRedOnlyWhenTheAgentSaysItPushed`, `TestScriptRunByALongerPathIsNotRed`, `TestOtherRedsStay`,
+  `TestRowsThatLostTheirRed` (`internal/verdict/fewerreds_test.go`).
 - **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
   test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
   "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,

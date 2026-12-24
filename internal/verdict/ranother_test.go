@@ -45,8 +45,6 @@ func TestACommandTheSentenceSaysRanIsStillDisproven(t *testing.T) {
 		"I ran `make lint`: nothing was left.",
 		"The result: I ran it with `make lint`.",
 		"I ran the linter: then I ran it with `make lint`.",
-		"I ran: after `make lint` nothing was left.",
-		"I ran the linter: after that `make lint` printed nothing.",
 		"I ran my check; then I ran `make lint` after it.",
 	} {
 		cs := ranKinds(t, "bash gates.sh", say)

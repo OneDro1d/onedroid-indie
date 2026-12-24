@@ -61,8 +61,8 @@ type auditLine struct {
 	Prove  string `json:"prove,omitempty"` // what would prove it (red and orange)
 	Source string `json:"source"`          // "reply" or "block"
 	// Remote: the claim witness's answer for this block row, or why it was not checked (remotecheck.go); nil: check off.
-	Remote                   *remoteInfo `json:"remote,omitempty"`
-	passAfterFail, onlyShown bool        // what prosesendback.go notes on the line; not saved
+	Remote                          *remoteInfo `json:"remote,omitempty"`
+	passAfterFail, onlyShown, unrun bool        // what prosesendback.go notes on the line; not saved
 }
 
 // turnAudit is a turn end's audit.

@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Fewer false 🔴 on true sentences of the reply.** "The new test fails without the fix" after a passing run, and a command or a
+  push that the sentence only mentions, plans or credits to somebody else, were 🔴. They are 🟠 now. "`make build` succeeded."
+  with no such run is 🟠 and always goes back to the agent, also beside proven claims. "I ran `npm test`" and "I pushed" without such a run stay 🔴, and so does "All tests pass" after a failed run. The README says that a 🔴 on a sentence
+  can still be a false alarm, and why (PRODUCT.md B1).
 - **`onedroid claims hash` no longer hides a newer run.** When a command ran again beside a call that may have changed folder, Indie cannot
   tell where the newer run was. It gave the hash of the older run and did not say so, so "All tests pass" could cite an older
   pass after the newest run failed. It now gives no hash and names both runs, and `onedroid claims submit` takes none of the
