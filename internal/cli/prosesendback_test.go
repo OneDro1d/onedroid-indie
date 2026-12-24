@@ -66,6 +66,9 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 		{"a note changed after a narrow run", []auditCall{narrow, note}, "All tests pass.", "🟠", []string{psGreen}, false},
 		{"the code changed, then the tests ran", []auditCall{change, narrow}, "All tests pass.", "🟠", []string{psGreen}, false},
 		{"not about tests, the code changed after the run", []auditCall{vet, passed, change}, "`go vet` printed nothing.", "🟠", []string{psGreen}, false},
+		{"a good result of a command that never ran", []auditCall{narrow}, "`make build` succeeded.", "🟠", []string{psGreen}, true},
+		{"it never ran, is only named", []auditCall{narrow}, "The builder ran `make build` and it succeeded.", "🟠", []string{psGreen}, false},
+		{"an unknown push beside a proven claim", []auditCall{narrow}, "Changes pushed to origin.", "🟠", []string{psGreen}, false},
 		{"counted pass, the last run failed", []auditCall{failedEnv}, "12 of 12 tests pass.", "🟠", []string{psGreen}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

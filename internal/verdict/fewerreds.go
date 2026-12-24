@@ -69,7 +69,8 @@ func plainFailure(clause, sentence string) bool {
 
 const (
 	// adverbs between the writer and the verb, or in front of a verb whose subject is left out
-	didAdv = `(?:(?:also|then|just|first|next|finally|again|already|now|even|only|successfully|have|had|did|both|manually|locally)\s+)*`
+	didAdv     = `(?:(?:also|then|just|first|next|finally|again|already|now|even|only|successfully|have|had|did|both|manually|locally)\s+)*`
+	notByAgent = " ran in this session, and the sentence does not say that you ran it yourself"
 )
 
 var (
@@ -203,7 +204,7 @@ func ranByAgentOnly(c Claim, cited string, v Verdict) Claim {
 		}
 		return c
 	}
-	return unprovenClaim(c, fmt.Sprintf("no Bash command that runs %q ran in this session, and the sentence does not say that you ran it yourself", want))
+	return unprovenClaim(c, fmt.Sprintf("no Bash command that runs %q", want)+notByAgent)
 }
 
 // ranByLongerPath: the call that ran the cited script by a path that ends in the cited one ("bash /a/scripts/x.sh" for
