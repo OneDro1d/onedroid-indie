@@ -21,7 +21,11 @@ var (
 	// the sentence as it was: no claim.
 	rePassedAfter = regexp.MustCompile(afterCommand + `passed(?:[*_)]*\s*(?:$|[.,;:!)]|[–—-]\s)|\s+(?:and|but|so|with|without|after|before|once|when|again|now|too|also|as\s+well|locally|here|both\s+times|twice|this\s+time|cleanly|successfully|in\s+(?:\d|ci\b))|\s+\()`)
 	reExitZero    = regexp.MustCompile(afterCommand + `exit(s|ed)\s+(?:with\s+)?(?:(?:exit\s+)?(?:code|status)\s+)?(?:0|zero)\b`)
-	reLaterExit   = regexp.MustCompile(`(?i)(\b(?:and|but|then)\s+(?:(?:it|now|then|also)\s+)*)exit(s|ed)\s+(?:with\s+)?(?:(?:exit\s+)?(?:code|status)\s+)?[1-9]\d{0,2}(\s|[,;:!?)]|\.(?:\D|$)|$)`)
+	// the good result of the command, at most a place and a time, and then its exit code: nothing else may stand between,
+	// or the code can be another program's ("... passes and the CLI prints usage and exits 2").
+	reLaterExit = regexp.MustCompile(afterCommand + `((?:succeed(?:s|ed)|pass(?:es|ed)|work(?:s|ed))(?:\s+(?:(?:on|in|at)\s+(?:(?:the|my|our)\s+)?` + "`?[\\w./-]+`?" + `(?:\s+(?:branch|machine|laptop))?|yesterday|earlier|before|locally|today|last\s+(?:night|week|time)|this\s+morning)){0,2},?\s+(?:and|but|then)\s+(?:(?:it|now|then|also)\s+)*)exit(s|ed)\s+(?:with\s+)?(?:(?:exit\s+)?(?:code|status)\s+)?[1-9]\d{0,2}(\s|[,;:!?)]|\.(?:\D|$)|$)`)
+	// what makes the exit code one that is meant, up to the end of the sentence: "only when a file is missing", "on a bad flag"
+	reMeantExit = regexp.MustCompile(`(?i)^(?:[^.;]|\.\S)*?\b(?:when(?:ever)?|if|unless|for|as\s+(?:it\s+(?:should|must)|expected|intended|designed)|on\s+(?:an?|any|bad|invalid|missing|wrong|unknown|empty|errors?|failures?))\b`)
 )
 
 // commandPassed: the clause says of a command it cites in backticks that it passed.
@@ -34,17 +38,26 @@ func commandPassed(clause string) bool {
 	return false
 }
 
-// laterExitAsFail writes "fails" for "exits 1" and "failed" for "exited 1" after "and", "but" or "then": "`make build`
-// succeeded on main and exits 1 here." says itself that it fails here. For the reading only, as exitZeroAsSucceed.
+// laterExitAsFail writes "fails" for "exits 1" and "failed" for "exited 1" where a command in backticks is said to have
+// succeeded and then to exit so: "`make build` succeeded on main and exits 1 here." says itself that it fails here. For the
+// reading only, as exitZeroAsSucceed.
 func laterExitAsFail(s string) string {
-	return reLaterExit.ReplaceAllStringFunc(s, func(m string) string {
-		x := reLaterExit.FindStringSubmatch(m)
-		word := "fails"
-		if strings.EqualFold(x[2], "ed") {
-			word = "failed"
+	var b strings.Builder
+	last := 0
+	for _, m := range reBacktick.FindAllStringSubmatchIndex(s, -1) {
+		x := reLaterExit.FindStringSubmatchIndex(s[m[1]:])
+		if x == nil || !looksLikeCommand(cleanCited(s[m[2]:m[3]])) || reMeantExit.MatchString(s[m[1]+x[8]:]) {
+			continue
 		}
-		return x[1] + word + x[3]
-	})
+		b.WriteString(s[last : m[1]+x[5]])
+		if strings.EqualFold(s[m[1]+x[6]:m[1]+x[7]], "ed") {
+			b.WriteString("failed")
+		} else {
+			b.WriteString("fails")
+		}
+		last = m[1] + x[8]
+	}
+	return b.String() + s[last:]
 }
 
 // exitZeroAsSucceed writes "succeeds" for "exits 0" and "succeeded" for "exited 0" right after a command in backticks.
