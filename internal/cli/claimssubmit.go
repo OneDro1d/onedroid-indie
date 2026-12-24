@@ -71,9 +71,14 @@ func claimsSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return 1
 	}
 	rows := strings.TrimSuffix(string(raw), "\n")
-	b := claims.Find("```" + claims.Info + "\n" + rows + "\n```")
+	fill := fillHashes(rows) // claimsfill.go
+	b := claims.Find("```" + claims.Info + "\n" + fill.rows + "\n```")
 	if b.Rows == 0 {
 		fmt.Fprintln(stderr, "onedroid claims submit: no rows: one JSON object per line, as the onedroid-claims skill shows")
+		return 1
+	}
+	if len(fill.missing) > 0 {
+		fmt.Fprintln(stderr, "onedroid claims submit: NOT received: "+fill.why(file))
 		return 1
 	}
 	// The rows count only when the recorder kept exactly these, from exactly this file, at this call's PreToolUse: then
@@ -82,7 +87,7 @@ func claimsSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	// written through it. So what this command says and what the record holds never differ, and on NOT received the
 	// file stays.
 	st := recorder.Store{Dir: recorder.Home()}
-	r := recorder.ReceiveSubmitted(st, os.Getenv("CLAUDE_CODE_SESSION_ID"), rows, file, 2*time.Minute)
+	r := recorder.ReceiveFilled(st, os.Getenv("CLAUDE_CODE_SESSION_ID"), rows, file, 2*time.Minute, fill.rows, fill.hashes)
 	if r.OK && file != "" {
 		if runtime.GOOS == "windows" {
 			opened.Close() // Windows removes no file that is open this way
@@ -96,6 +101,7 @@ func claimsSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	if len(b.Problems) > 0 {
 		if r.OK {
 			fmt.Fprintf(stdout, "onedroid: %d claim(s) received, %d valid. Fix and submit again (the file is removed: Write it anew with the Write tool, not Edit): %s\n", b.Rows, b.Valid, strings.Join(b.Problems, "; "))
+			fill.say(stdout)
 			return 0
 		}
 		fmt.Fprintf(stdout, "onedroid: %d claim(s) NOT received, %d valid. Fix and submit again: %s\n", b.Rows, b.Valid, strings.Join(b.Problems, "; "))
@@ -106,6 +112,7 @@ func claimsSubmit(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return 1
 	}
 	fmt.Fprintf(stdout, "onedroid: %d claim(s) received; they are checked against the session record when this turn ends.\n", b.Rows)
+	fill.say(stdout)
 	return 0
 }
 
@@ -137,7 +144,7 @@ func notReceived(r recorder.Receipt, file, store string) string {
 	// The recorder reads the call before it runs: only a call that IS the submit, with the rows written out, is kept.
 	return "the recorder did not see these rows, so they would be lost. " +
 		"Submit them in its own Bash call that starts with the command, the rows written out literally in a quoted heredoc " +
-		"(no $variables or $(…): run what you hash in an earlier call and paste the hash):\n" +
+		"(no $variables or $(…); run what you cite in an earlier call):\n" +
 		"onedroid claims submit <<'EOF'\n{\"id\":\"C-001\",…}\nEOF"
 }
 

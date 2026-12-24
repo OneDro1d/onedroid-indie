@@ -269,7 +269,7 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 	cmd := shorten(clean(p.Command), 60)
 	// the whole command, not cut: the agent pastes it (redacted when it holds a credential)
 	plain := clean(trimEnds(reHashPipe.ReplaceAllString(p.Command, "")))
-	rerun := fmt.Sprintf("run `%s` as its own call (no pipe, nothing else in the call), then %s, and cite the hash it prints", plain, hashAsk(plain))
+	rerun := fmt.Sprintf("run `%s` as its own call (no pipe, nothing else in the call), then %s", plain, citeAgain)
 	rs := matchRuns(entries, outs, p.Command, dir, upTo)
 	hash := strings.ToLower(p.Hash)
 	ran, printed := 0, 0
@@ -306,7 +306,7 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 		return markOrange, fmt.Sprintf("`%s` ran %s (record #%d)", cmd, notShown, rs.elseSeq), rerun
 	case rs.elseDir != "": // the same text ran, after a cd in an earlier call: say where, so the agent can cite it right
 		return markOrange, fmt.Sprintf("`%s` ran in %s, not in %s, the folder the session is in", cmd, clean(rs.elseDir), clean(dir)),
-			fmt.Sprintf("cite that run as `%s`, with the hash %s prints", clean(rs.elseCite), hashAsk(clean(rs.elseCite)))
+			fmt.Sprintf("cite that run as `%s`, without an output_sha256: `onedroid claims submit` fills it in", clean(rs.elseCite))
 	}
 	// nothing ran exactly the text here: say why, when the record knows (a call holding it was refused, or came later)
 	switch ev := gatherCommandEvidence(entries, p.Command, upTo); {
@@ -317,7 +317,7 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 	}
 	if rs.unknownSeq > 0 {
 		return markOrange, rs.unknown(func(c string) string { return shorten(clean(c), 60) }),
-			fmt.Sprintf("run `%s` in a message with no other call, then %s, and cite the hash it prints", plain, hashAsk(plain))
+			fmt.Sprintf("run `%s` in a message with no other call, then %s", plain, citeAgain)
 	}
 	return markOrange, fmt.Sprintf("no call in this session ran exactly `%s` as its own call, in this folder", cmd), rerun
 }
@@ -514,29 +514,8 @@ func hashIn(hash, out string) bool {
 	return hex.EncodeToString(sum[:]) == hash
 }
 
-// hashAsk is how to ask for the hash of cmd, ready to paste: in single quotes, or, for a command with a quote or a
-// line break in it, on standard input in a quoted heredoc.
-// The heredoc's end word is one no line of the command is, so the whole command arrives, and nothing after it runs.
-func hashAsk(cmd string) string {
-	if strings.ContainsAny(cmd, "'\n") {
-		end := heredocEnd(cmd)
-		return "this, with the command on standard input:\nonedroid claims hash <<'" + end + "'\n" + cmd + "\n" + end + "\n"
-	}
-	return "`onedroid claims hash '" + cmd + "'`"
-}
-
-// heredocEnd is EOF, or EOF1, EOF2…: the first that is not a line of text.
-func heredocEnd(text string) string {
-	lines := map[string]bool{}
-	for _, l := range strings.Split(text, "\n") {
-		lines[l] = true
-	}
-	end := "EOF"
-	for i := 1; lines[end]; i++ {
-		end = fmt.Sprintf("EOF%d", i)
-	}
-	return end
-}
+// citeAgain is how to cite a command after a new run: the submit takes the hash of that run from the record.
+const citeAgain = "cite that command without an output_sha256: `onedroid claims submit` fills it in"
 
 // transcriptOutputs reads what each Bash call printed, by tool_use id, from Claude Code's transcript of the session.
 func transcriptOutputs(session string) map[string]string {

@@ -183,6 +183,13 @@ type Receipt struct {
 // folder of the store (a link, to a folder outside it or inside it, or not a folder) is NotFolder, and nothing is
 // read or written through it, so the command says NOT received exactly when the Stop would not take the rows.
 func ReceiveSubmitted(s Store, session, rows, file string, within time.Duration) Receipt {
+	return ReceiveFilled(s, session, rows, file, within, "", nil)
+}
+
+// ReceiveFilled is ReceiveSubmitted for rows the command put hashes into: the kept call is matched by the rows as the
+// agent handed them over (rows), and the turn's submitted rows are filled, with the list of the hashes put in (hashes).
+// With no hashes the rows are kept as the call carried them.
+func ReceiveFilled(s Store, session, rows, file string, within time.Duration, filled string, hashes []HashFill) Receipt {
 	claims, err := openClaims(s, false)
 	switch {
 	case errors.Is(err, errClaimsNotFolder):
@@ -198,7 +205,11 @@ func ReceiveSubmitted(s Store, session, rows, file string, within time.Duration)
 		return Receipt{Why: why}
 	}
 	// the rows as the call carried them (what the Stop reads), then the kept call is gone: it is received once
-	kept, err := json.Marshal(receivedRows{Rows: &k.Rows})
+	got := receivedRows{Rows: &k.Rows}
+	if len(hashes) > 0 {
+		got = receivedRows{Rows: &filled, Filled: hashes}
+	}
+	kept, err := json.Marshal(got)
 	if err != nil {
 		return Receipt{Why: NotSaved, Err: err}
 	}
@@ -215,7 +226,7 @@ func findPending(claims *os.Root, session, rows, file string, within time.Durati
 	want := strings.TrimSpace(rows)
 	if file != "" {
 		if a, err := filepath.Abs(file); err == nil {
-			file = filepath.Clean(a)
+			file = onePath(a)
 		}
 	}
 	ms := []string{fileKey(session) + ".pending"}
@@ -238,8 +249,9 @@ func findPending(claims *os.Root, session, rows, file string, within time.Durati
 		if json.Unmarshal(b, &k) != nil {
 			continue
 		}
-		if strings.TrimSpace(k.Rows) != want || k.Path != file {
-			if k.Path == file {
+		same := onePath(k.Path) == file
+		if strings.TrimSpace(k.Rows) != want || !same {
+			if same {
 				why = NotSame
 			}
 			continue
@@ -260,9 +272,15 @@ func findPending(claims *os.Root, session, rows, file string, within time.Durati
 // file, an empty folder or a FIFO (the seventh check of #28, F1). A claims/ that is a link, a FIFO or anything but a
 // folder: nothing is read, nothing is removed, and nothing was submitted.
 func takeSubmitted(s Store, session string) (string, bool) {
+	rows, _, ok := takeReceived(s, session)
+	return rows, ok
+}
+
+// takeReceived is takeSubmitted with the hashes the submit command put into the rows.
+func takeReceived(s Store, session string) (string, []HashFill, bool) {
 	claims, err := openClaims(s, false)
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	defer claims.Close()
 	name := fileKey(session) + ".submitted"
@@ -271,14 +289,14 @@ func takeSubmitted(s Store, session string) (string, bool) {
 		removeFileIn(claims, name) // not rows the command wrote: gone, unopened (a folder at the name is not the store's: it stays)
 	}
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
 	removeFileIn(claims, name)
-	rows, ok := receivedRowsIn(b)
+	k, ok := receivedIn(b)
 	if !ok {
-		return "", false // cut short by a write killed in the middle, or not the command's: no rows were received
+		return "", nil, false // cut short by a write killed in the middle, or not the command's: no rows were received
 	}
-	return rows, true
+	return *k.Rows, k.Filled, true
 }
 
 // receivedRows is what <session>.submitted holds: the received rows in a JSON object. On darwin and windows a kept
@@ -287,17 +305,34 @@ func takeSubmitted(s Store, session string) (string, bool) {
 // though the command never said "received" (the eighth check of #28, its final report, G3). No strict prefix of a JSON
 // object parses (it ends only at its closing brace), and the name "received_rows" is in no other file the claims calls keep (a pending call's is "rows").
 type receivedRows struct {
-	Rows *string `json:"received_rows"`
+	Rows   *string    `json:"received_rows"`
+	Filled []HashFill `json:"hash_filled,omitempty"`
+}
+
+// HashFill is one output_sha256 the agent left out of a submitted row and Indie put in: the evidence pointer (line and
+// place in the row, from 1) and the record number of the run the hash is of.
+type HashFill struct {
+	Line     int   `json:"line"`
+	Evidence int   `json:"evidence"`
+	Record   int64 `json:"record"`
 }
 
 // receivedRowsIn returns the rows a kept <session>.submitted holds, and false when b is not one whole kept file: cut
 // short, empty, or anything but the object ReceiveSubmitted writes.
 func receivedRowsIn(b []byte) (string, bool) {
-	var k receivedRows
-	if json.Unmarshal(b, &k) != nil || k.Rows == nil {
+	k, ok := receivedIn(b)
+	if !ok {
 		return "", false
 	}
 	return *k.Rows, true
+}
+
+func receivedIn(b []byte) (receivedRows, bool) {
+	var k receivedRows
+	if json.Unmarshal(b, &k) != nil || k.Rows == nil {
+		return receivedRows{}, false
+	}
+	return k, true
 }
 
 // SubmittedKept says whether the recorder kept exactly these heredoc rows from a submit call of the session in the last
@@ -629,8 +664,22 @@ func writtenPath(s Store, session, path string) string {
 
 // writtenName is the name of a claims Write's content in the session's .written folder: the SHA-256 of its path.
 func writtenName(path string) string {
-	h := sha256.Sum256([]byte(filepath.Clean(path)))
+	h := sha256.Sum256([]byte(onePath(path)))
 	return hex.EncodeToString(h[:])
+}
+
+// onePath is the one spelling of a claims file's path, with the links in its folder resolved. The Write, the submit call
+// and the command each name the file in their own way, and on macOS /tmp and /private/tmp are one folder: compared as text,
+// an honest submit was NOT received. The file itself is not resolved: a link is no claims file (claimsSubmit).
+func onePath(path string) string {
+	if path == "" {
+		return ""
+	}
+	path = filepath.Clean(path)
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(dir, filepath.Base(path))
+	}
+	return path
 }
 
 // keepWritten keeps what a Write puts in a claims file, for the submit that names it. It makes claims/ and the

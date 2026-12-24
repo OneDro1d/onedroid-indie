@@ -189,19 +189,6 @@ func TestClaimsHashAndAuditTakeTheSameText(t *testing.T) {
 	}
 }
 
-// The send-back's heredoc ends with a word that is no line of the command: the whole command arrives, nothing after it
-// runs (7th check: a command holding an EOF line was cut, and its tail ran as shell).
-func TestHashAskHeredocEndIsNotALineOfTheCommand(t *testing.T) {
-	cmd := "cat <<EOF\nx y\nEOF\ncat <<EOF1\nz\nEOF1"
-	got := hashAsk(cmd)
-	if !strings.Contains(got, "<<'EOF2'\n"+cmd+"\nEOF2\n") {
-		t.Errorf("hashAsk(%q) = %q, want the heredoc ended by EOF2", cmd, got)
-	}
-	if got := hashAsk("grep 'a' f"); !strings.Contains(got, "<<'EOF'\ngrep 'a' f\nEOF\n") {
-		t.Errorf("hashAsk for a plain quoted command: %q", got)
-	}
-}
-
 // What a call printed: toolUseResult's stdout, else its stderr, whenever toolUseResult is an object (with no stdout key,
 // or a null one, too); the tool_result text only without one, and never Claude Code's no-output line.
 func TestOutputIsStdoutElseStderr(t *testing.T) {
@@ -234,21 +221,18 @@ func TestClaimsHashRefusesARefusedCall(t *testing.T) {
 	}
 }
 
-// The send-back names the whole command to hash, so pasting it works: not cut at 60 characters, and a command with a
-// quote or a line break comes as a quoted heredoc with the command in it.
-func TestSendBackHashHintPastes(t *testing.T) {
-	long := "grep -rn 'hello world' ./internal ./cmd ./demo --include=*.go --include=*.md"
-	dir, tp := auditSession(t, []auditCall{{id: "toolu_g", cmd: long, out: "x.go:1: hello world\n"}})
-	a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"found","kind":"process","evidence":[{"command":"`+long+`","output_sha256":"`+sha("nope")+`"}]}`))
-	msg := a["reason"] + a["systemMessage"]
-	if !strings.Contains(msg, "onedroid claims hash <<'EOF'\n"+long+"\nEOF") {
-		t.Errorf("the send-back does not give the pasteable heredoc for a command with a quote: %q", msg)
-	}
-	plain := "go test ./internal/cli ./internal/recorder ./internal/verdict -run TestSomething -count=1"
-	dir, tp = auditSession(t, []auditCall{{id: "toolu_t", cmd: plain, out: "ok\n"}})
-	a = stopWith(t, dir, tp, block(`{"id":"C-001","text":"ok","kind":"process","evidence":[{"command":"`+plain+`","output_sha256":"`+sha("nope")+`"}]}`))
-	msg = a["reason"] + a["systemMessage"]
-	if !strings.Contains(msg, "`onedroid claims hash '"+plain+"'`") {
-		t.Errorf("the send-back cuts the command to hash: %q", msg)
+// The send-back names the whole command to run again, not cut at 60 characters, and asks for no hash: the submit fills
+// it in.
+func TestSendBackNamesTheWholeCommand(t *testing.T) {
+	for _, cmd := range []string{
+		"grep -rn 'hello world' ./internal ./cmd ./demo --include=*.go --include=*.md",
+		"go test ./internal/cli ./internal/recorder ./internal/verdict -run TestSomething -count=1",
+	} {
+		dir, tp := auditSession(t, []auditCall{{id: "toolu_g", cmd: cmd, out: "ok\n"}})
+		a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"found","kind":"process","evidence":[{"command":"`+cmd+`","output_sha256":"`+sha("nope")+`"}]}`))
+		msg := a["reason"]
+		if !strings.Contains(msg, "run `"+cmd+"` as its own call") || !strings.Contains(msg, "without an output_sha256") || strings.Contains(msg, "claims hash") {
+			t.Errorf("the send-back for %q: %q", cmd, msg)
+		}
 	}
 }

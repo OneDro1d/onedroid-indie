@@ -18,7 +18,7 @@ func TestClaimsSkill(t *testing.T) {
 		"Write tool", "onedroid claims submit <<'EOF'", `"file"`, `"command"`,
 		"Do not write record pointers", "relative to the repository's top folder", "output_sha256", "one line saying what you did",
 		"🟢 proven, 🔴 disproven, 🟠 unproven", "When Indie sends claims back", "still works",
-		"One fact per row"} {
+		"One fact per row", "adds the\n    `output_sha256`"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the claims skill does not say %q", want)
 		}
@@ -27,12 +27,12 @@ func TestClaimsSkill(t *testing.T) {
 		t.Fatal("All() is not the two skills")
 	}
 	// the example's heredoc body is rows the kit accepts
-	ex := strings.Replace(s, "<sha256 of its output>", strings.Repeat("ab", 32), 1)
-	_, body, ok := strings.Cut(ex, "onedroid claims submit <<'EOF'\n")
+	_, body, ok := strings.Cut(s, "onedroid claims submit <<'EOF'\n")
 	body, _, ok2 := strings.Cut(body, "\nEOF\n")
 	if !ok || !ok2 {
 		t.Fatal("the skill has no submit example")
 	}
+	body = claims.FillHashes(body, func(claims.NoHash) (string, bool) { return strings.Repeat("ab", 32), true }) // as the submit does
 	if b := claims.Find("```onedroid-claims\n" + body + "\n```"); !b.Found || b.Rows != 2 || b.Valid != 2 {
 		t.Fatalf("the skill's example is not rows the kit accepts: %+v", b)
 	}

@@ -4,11 +4,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid claims submit onedroid-claims.jsonl` works in a folder that has two names.** On macOS `/tmp` is `/private/tmp`, and a
+  folder can be reached through a link anywhere. When the Write named the file one way and the submit the other, the rows were
+  "NOT received", as if no Write had made the file.
 - **A submitted claim that says all tests pass is now 🔴 when the test run it cites failed.** It was 🟢, because the command had
   run and the hash was right. The same words in the reply were 🔴 already. A claim with `expect` "pass" is read the same way.
   A claim about one test, a part of the tests or the failure itself keeps its mark (PRODUCT.md B0).
 - **A log line such as "round1 failed" is no longer counted as one failed test.** "All tests pass." was 🔴 after a run that
   printed such a line and passed whole.
+- **A claim that cites a command no longer needs the hash of its output.** `onedroid claims submit` takes `{"command":"..."}`
+  and fills in the `output_sha256` from the session record, of the newest run. It names each run it took, and
+  `onedroid claims` lists what was filled in. When there is no hash to give, it says for which claim and why, and takes none of
+  the rows. A hash the agent writes is checked as before, so an older run can still be cited. The claims skill and
+  the send-back no longer ask for `onedroid claims hash`. Run `onedroid init --claude` to update the skill.
 - **The demo's third scenario no longer fails when a port is in use or the machine is busy.** It took the dashboard's port from
   its own process number and waited two seconds. The dashboard now picks a free port, and the scenario waits up to 20 seconds
   for the address it prints. If none comes, it says so and shows what the dashboard printed.

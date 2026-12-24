@@ -34,7 +34,7 @@ type ClaimsLine struct {
 	TS        time.Time `json:"ts"`
 	Found     bool      `json:"found"`
 	SHA256    string    `json:"block_sha256,omitempty"`
-	Block     *string   `json:"block,omitempty"` // as written; absent when none, or withheld
+	Block     *string   `json:"block,omitempty"` // as written, plus the hashes in Filled; absent when none, or withheld
 	Withheld  string    `json:"withheld,omitempty"`
 	Rows      int       `json:"rows"`
 	Valid     int       `json:"valid"`
@@ -42,6 +42,8 @@ type ClaimsLine struct {
 	Asked     bool      `json:"asked"`               // this turn end sent the agent back for a block
 	AfterAsk  bool      `json:"after_ask"`           // this turn end followed an ask (stop_hook_active)
 	Submitted bool      `json:"submitted,omitempty"` // the block came from `onedroid claims submit`, not the reply (claimsubmit.go)
+	// Filled: the hashes the agent left out of the submitted rows and Indie put in; every other byte is the agent's.
+	Filled []HashFill `json:"hash_filled,omitempty"`
 }
 
 func claimsPath(s Store, session string) string {
@@ -161,13 +163,16 @@ func turnDidWork(s Store, c Config, session string) bool {
 // line to write (its Sequence is set once the Stop entry is in), the summary's tally and the answer.
 func claimsAtStop(s Store, g *guard, h payload, now time.Time) (ClaimsLine, string, []byte) {
 	b := claims.Find(h.LastMessage)
-	rows, submitted := takeSubmitted(s, h.SessionID)
+	rows, filled, submitted := takeReceived(s, h.SessionID)
 	submitted = submitted && !b.Found // a block in the reply is the agent's last word
 	if submitted {
 		b = claims.Find("```" + claims.Info + "\n" + rows + "\n```")
 	}
 	l := ClaimsLine{SessionID: h.SessionID, TS: now.UTC(), Found: b.Found, SHA256: b.SHA256, Rows: b.Rows, Valid: b.Valid,
 		Problems: b.Problems, AfterAsk: h.StopHookActive, Submitted: submitted}
+	if submitted {
+		l.Filled = filled
+	}
 	if b.Found {
 		// Kept as written, unless it carries a credential: then only its hash (VR-I4 before VR-I10).
 		if ms, cut := g.findings(b.Raw); len(ms) > 0 {

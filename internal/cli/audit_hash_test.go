@@ -43,7 +43,7 @@ func TestStopAuditHashMustComeFromTheCitedRun(t *testing.T) {
 			t.Errorf("an honest hash was sent back: %q in\n%s", not, r)
 		}
 	}
-	if !strings.Contains(r, "onedroid claims hash 'go list ./...'") {
-		t.Errorf("the send-back does not say how to get the hash:\n%s", r)
+	if !strings.Contains(r, "run `go list ./...` as its own call (no pipe, nothing else in the call), then cite that command without an output_sha256") {
+		t.Errorf("the send-back does not say how to cite the run:\n%s", r)
 	}
 }

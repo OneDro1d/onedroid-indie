@@ -560,7 +560,7 @@ one call sets is gone in the next, so a later plain command name is a program. A
 between calls would need this rule changed. A call a sub-agent of the session made counts as a call of the
 session: it ran, and Claude Code recorded what it printed. `CLAUDE_CODE_SESSION_ID` is the agent's to set, so
 `onedroid claims hash` can read another session's record; the turn audit still checks the cited command against
-this session's own calls.
+this session's own calls. **A submitted row may leave the hash out** (`{"command":"..."}` or `{"test":"..."}`, nothing else in the pointer): `onedroid claims submit` puts in the hash `onedroid claims hash` would give, of the newest run at that moment, and the audit checks the row as if the agent had written it, so a pass older than a code change stays 🟠. The answer names each hash and its record number. With no hash to give for one pointer, it says for which claim and why, and receives none of the rows. A hash that is written is never changed: it can cite an older run, and a wrong one is 🟠. What was put in is kept beside the rows (`hash_filled` in `onedroid claims --json`: line, evidence, record number) and shown by `onedroid claims`; bundles and witnesses get the rows with the hashes, and are not told which ones Indie put in. A block in the reply is not filled in. Limits: a `test` pointer is looked up as a command, so a bare test name gets no hash; the note is not signed.
 **A submitted row that says all tests pass is read against the run it cites:** its text says that all tests, the tests or the suite pass, or it has `expect` "pass". When that test run failed, the row is 🔴 and the reason names the run. It is 🟠 when the call exited 0 and its output shows failed tests, or when the call failed and it is not proven that the tests did. A row that cites the failed run beside a later passed one keeps its mark: that is the red step before the green one. So does a row about one test, a part of the tests or the failure itself, and a command that is no test run. Not read, so such a row stays 🟢 on a failed run: "`go test` passes", "the unit tests pass", and other words for a pass than these. `onedroid claims fix off` only reports. A turn with no claim adds nothing. Seen live in an interactive Claude Code 2.1.327 session (Sonnet, 19 Nov), first turn sent back twice:
 the agent reran `go test` plainly, withdrew the claim it could not prove, resubmitted, and the turn ended with:
 
@@ -578,11 +578,11 @@ Details: http://127.0.0.1:33455/session?id=660f7505-717f-4436-a4fb-e4eb548a262a
 ```
 
 Source: `internal/cli/audit.go` (`auditTurn`, marks), `internal/cli/auditstop.go` (`stopAudit`, the rounds), `internal/cli/prosesendback.go` (`toFix`, what goes back), `internal/verdict/ciplace.go` (a result placed in CI), `internal/verdict/earlierfail.go` (a failure of an earlier run), `internal/verdict/suitegreen.go` (a green suite), `internal/verdict/lastrunsays.go` (the last test run), `internal/verdict/suitemention.go` (conditions and quotes), `internal/verdict/plainmention.go` (the same for "the suite passes"), `internal/verdict/stalepass.go` (code changed after the run), `internal/verdict/stalesaid.go` (a sentence that says so), `internal/cli/stalerow.go` (a submitted row on such a run), `internal/verdict/failedrow.go` and `internal/cli/failedrow.go` (a submitted row on a failed run),
-`internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/claims/claims.go`
+`internal/recorder/claimsubmit.go` (claims from `onedroid claims submit`), `internal/cli/claimsfill.go` and `internal/claims/fill.go` (the hash left out), `internal/claims/claims.go`
 (`SessionText`, `AskText`, `CheckedRows`).
 Tests: `TestARowThatSaysAllPassOnAFailedRun` (`internal/cli/failedrow_test.go`), `TestStopAuditMarksAndSendsBack`, `TestStopAuditFixOffOnlyReports`, `TestStopAuditSilentWithoutClaims`,
 `TestStopAuditReadsSubmittedClaims` (`internal/cli/audit_test.go`), `TestSubmittedRows`
-(`internal/recorder/claimsubmit_test.go`), `TestHashRunIsNotTheLastTestRun`, `TestTeeBeforeHashKeepsTheOutput`
+(`internal/recorder/claimsubmit_test.go`), `TestSubmitFillsInTheHashOfTheNewestRun` (`internal/cli/claimsfill_test.go`), `TestHashRunIsNotTheLastTestRun`, `TestTeeBeforeHashKeepsTheOutput`
 (`internal/verdict/hashrun_test.go`).
 
 ### B1. `onedroid verdict` compares what the agent said at the end of a turn with what the session record and Claude Code's transcript show, and marks a "tests pass" sentence contradicted when the last test run exited non-zero.
@@ -1060,7 +1060,7 @@ and tests are under each point.
 The agent's `onedroid-claims` block is one JSON object per line (id, text, kind, evidence pointers); see
 the installed skill `~/.claude/skills/onedroid-claims/SKILL.md`. Since v0.6.0 the skill asks for one fact per row, each
 with its own evidence, so that one unproven part does not hide behind a proven one, and to keep every word that limits
-the fact (only, not, up to, since, a number's unit) (`internal/skills/claims/SKILL.md:45`; test `TestClaimsSkill`,
+the fact (only, not, up to, since, a number's unit) (`internal/skills/claims/SKILL.md:46`; test `TestClaimsSkill`,
 `internal/skills/skills_test.go`). Replayed turn end with two claims:
 
 ```sh
@@ -1075,7 +1075,7 @@ Session aaaaaaaa-1111-4111-8111-000000000001: 1 turn end(s) recorded.
 {"id": "C-002", "text": "cat hello.txt printed hi", "kind": "process", "evidence": [{"command": "cat hello.txt", "output_sha256": "98ea6e4f216f2fb4b69fff9b3a44842c38686ca685f3f55dc48c5d3fb1107be4"}]}
 ```
 
-Source: `internal/claims/claims.go:117` (`Find`), `:402` (`Rows`); the kit "never fixes" a malformed row.
+Source: `internal/claims/claims.go:117` (`Find`), `:402` (`Rows`); the kit "never fixes" a malformed row. The one thing it adds, to submitted rows only, is an `output_sha256` the agent left out (B0).
 Tests: `internal/claims` package, `internal/cli/claimscmd_test.go`.
 
 ### B3. `onedroid init --claude` turns the claims ask on; with the ask off, or a session that kept no block, `onedroid witness` exits 1 and says how to turn it on.
@@ -3423,7 +3423,7 @@ message and tool input; `full`, all of it, so whole prompts sit on disk in that 
 wants one policy writes it in the setup note: Indie has no way to set it for others. `claims fix off` and `text` change
 only what is shown and kept on that machine.
 
-Source: `internal/cli/claimscmd.go:209` (`claimsAsk`), `internal/cli/claimsfix.go:14`, `internal/cli/claimstools.go:22`,
+Source: `internal/cli/claimscmd.go:212` (`claimsAsk`), `internal/cli/claimsfix.go:14`, `internal/cli/claimstools.go:22`,
 `internal/cli/textcmd.go:34` (`textCmd`), `internal/recorder/guard.go:56-93` (the `config.json` fields).
 Tests: `TestClaimsTools` (`internal/cli/claimstools_test.go:12`), `TestTextCommand` (`internal/cli/textmode_test.go:35`).
 
