@@ -774,9 +774,13 @@ and tests are under each point.
   "All tests pass" after a failed last run is 🔴 as before, and so are a command or a push that ran and failed. A good
   result of a named command with no such run ("`make build` succeeded.", "`npm run lint` is clean.", "The build passes
   (`npm run build`).") is 🟠 and always goes back to the agent, also beside proven claims (`internal/verdict/unrungood.go`).
+  "`make build` passed." and "`tsc --noEmit` exits 0." are read the same way, when the words come right after the command and
+  "passed" has no object: "`make build` passed the flag on" is no claim (`internal/verdict/passedafter.go`).
   Not one under a condition, a plan, a quote, or somebody else's run. The cost: other wordings of a run that never was are
   🟠, and beside proven claims they are shown and not sent back. Tests: `TestAGoodResultOfACommandThatNeverRan`,
   `TestACommandOnlyNamedIsNotAGoodResult` (`internal/verdict/unrungood_test.go`),
+  `TestPassedRightAfterACommandIsItsResult`, `TestPassedIsJudgedAsSucceeded`, `TestPassedThatIsNotTheCommandsResult`
+  (`internal/verdict/passedafter_test.go`),
   `TestTestsFailIsRedOnlyAboutTheLastRun`, `TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt`,
   `TestNoPushIsRedOnlyWhenTheAgentSaysItPushed`, `TestScriptRunByALongerPathIsNotRed`, `TestOtherRedsStay`,
   `TestRowsThatLostTheirRed` (`internal/verdict/fewerreds_test.go`).

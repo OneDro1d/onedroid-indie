@@ -47,7 +47,7 @@ func unrunGood(c Claim, cited string, v Verdict) Claim {
 		before = before[at[len(at)-1][1]:]
 	}
 	// the good result is of the command: said right in front of it or after it, not of something else in the sentence
-	if !clauseOutcome(plainOf(before)) && !clauseOutcome(plainOf(after)) {
+	if !clauseOutcome(plainOf(before)) && !clauseOutcome(plainOf(after)) && !passedRightAfter(after) {
 		return c
 	}
 	if reGoodNotSaid.MatchString(before) || reGoodLater.MatchString(after) || (reGoodWhen.MatchString(before) || reGoodLaterWhen.MatchString(after)) && !reGoodPast.MatchString(after) {

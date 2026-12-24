@@ -1857,7 +1857,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	// "I ran `make build` and it succeeded", "`make build` works": the sentence says the command worked too. A sentence
 	// the agent quotes ("I ran `make build` in a new session" is marked …) is someone's words being mentioned, so the
 	// ran-claim is read from own, the clause without its double-quoted spans (#101).
-	outcome := clauseOutcome(plain) || laterOutcome
+	outcome := clauseOutcome(plain) || laterOutcome || commandPassed(withoutWordQuotes(s))
 	own := withoutWordQuotes(s)
 	// "counts `X` as a test run": a run named as a noun is not a sentence saying X ran (backticked spans are kept as they
 	// are: only the prose outside them is read for the word)
@@ -1903,7 +1903,7 @@ func unchangedClaim(s, name string, v Verdict) Claim {
 
 // The program's name must end the span or be followed by a space: a file named like a program (`go.mod`, `node.js`,
 // `make.go`) is not a command, and "I created `go.mod`" is not a claim that it ran.
-var reCmdStart = regexp.MustCompile(`^(?:\./\S|[\w.-]+/[\w./-]*\.sh\b|(?:uv|uvx|jest|vitest|ctest|go|npm|yarn|pnpm|npx|pytest|python3?|cargo|make|git|docker|kubectl|curl|ls|cat|echo|bun|deno|node|mvn|gradle|dotnet|rspec|phpunit|terraform|helm|gh)(?:\s|$))`)
+var reCmdStart = regexp.MustCompile(`^(?:\./\S|[\w.-]+/[\w./-]*\.sh\b|(?:uv|uvx|jest|vitest|tsc|ctest|go|npm|yarn|pnpm|npx|pytest|python3?|cargo|make|git|docker|kubectl|curl|ls|cat|echo|bun|deno|node|mvn|gradle|dotnet|rspec|phpunit|terraform|helm|gh)(?:\s|$))`)
 
 // limitTail: the words right after the pass clause s in its sentence when they limit that claim to a part and have no
 // subject of their own (", but only within the internal/cli and internal/docs packages, not the whole module"), up to
