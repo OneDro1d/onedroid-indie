@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid claims submit onedroid-claims.jsonl` works in a folder that has two names.** On macOS `/tmp` is `/private/tmp`, and a
+  folder can be reached through a link anywhere. When the Write named the file one way and the submit the other, the rows were
+  "NOT received", as if no Write had made the file.
 - **The claims footer's command to verify a record works.** `onedroid claims footer` printed `witness-verify <record id>.json`, which
   the verifier refuses. It now prints the options that a kept record needs, and says where the witness's key list is.
   "OneDroid Indie" and `witness-verify` are links, so a reader of your pull request can find out what they are.

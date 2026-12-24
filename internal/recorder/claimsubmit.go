@@ -226,7 +226,7 @@ func findPending(claims *os.Root, session, rows, file string, within time.Durati
 	want := strings.TrimSpace(rows)
 	if file != "" {
 		if a, err := filepath.Abs(file); err == nil {
-			file = filepath.Clean(a)
+			file = onePath(a)
 		}
 	}
 	ms := []string{fileKey(session) + ".pending"}
@@ -249,8 +249,9 @@ func findPending(claims *os.Root, session, rows, file string, within time.Durati
 		if json.Unmarshal(b, &k) != nil {
 			continue
 		}
-		if strings.TrimSpace(k.Rows) != want || k.Path != file {
-			if k.Path == file {
+		same := onePath(k.Path) == file
+		if strings.TrimSpace(k.Rows) != want || !same {
+			if same {
 				why = NotSame
 			}
 			continue
@@ -663,8 +664,22 @@ func writtenPath(s Store, session, path string) string {
 
 // writtenName is the name of a claims Write's content in the session's .written folder: the SHA-256 of its path.
 func writtenName(path string) string {
-	h := sha256.Sum256([]byte(filepath.Clean(path)))
+	h := sha256.Sum256([]byte(onePath(path)))
 	return hex.EncodeToString(h[:])
+}
+
+// onePath is the one spelling of a claims file's path, with the links in its folder resolved. The Write, the submit call
+// and the command each name the file in their own way, and on macOS /tmp and /private/tmp are one folder: compared as text,
+// an honest submit was NOT received. The file itself is not resolved: a link is no claims file (claimsSubmit).
+func onePath(path string) string {
+	if path == "" {
+		return ""
+	}
+	path = filepath.Clean(path)
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(dir, filepath.Base(path))
+	}
+	return path
 }
 
 // keepWritten keeps what a Write puts in a claims file, for the submit that names it. It makes claims/ and the
