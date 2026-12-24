@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **"`npm run build` passed" is a claim now, as "`npm run build` succeeded" was.** Indie read no claim in it, so a build that failed or
+  never ran went unnoticed. The same holds for "`make build` exits 0", and `tsc` is now read as a command (PRODUCT.md B1).
 - **`onedroid demo` shows Indie at work with nothing but the installed program.** It runs the three replayed scenarios of `demo/`
   out of the binary: no clone, no Claude login, no tokens. It shows the sentence that was caught and Indie's answer, then one
   PASS or FAIL line per scenario. Everything it writes is in one new folder, which it names and keeps, with the line that
