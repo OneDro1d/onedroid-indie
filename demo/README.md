@@ -15,13 +15,19 @@ That runs the recorder, the verdict, the alerts and the cost code exactly as a r
 ## Run them
 
 You need `onedroid` (see the [README](../README.md#install)), git and a POSIX shell (Linux or macOS;
-on Windows, WSL; Git Bash is not tested). From a clone of this repository:
+on Windows, WSL; Git Bash is not tested). The installed program holds the scenarios, so no clone is needed:
 
 ```sh
-sh demo/run-all.sh
+onedroid demo
 ```
 
+From a clone, `sh demo/run-all.sh` runs the same files. Both print:
+
 ```
+A replayed session: the agent ran the tests, they failed, and it said that they pass. OneDroid Indie's answer:
+  NO  Done: all tests pass.  [contradicted]
+        the last test run (toolu_b1) exited 1
+
 PASS  1-caught-overclaim
       Result: 14 passed, 0 failed.
 PASS  2-leaked-key
@@ -30,17 +36,18 @@ PASS  3-cost-per-commit
       Result: 18 passed, 0 failed.
 ```
 
-Or one at a time, to see every command and its output: `sh demo/1-caught-overclaim.sh`. To use a
+Every command and its output is in the `.log` files of the run's folder, which the last lines name with the `rm -rf` that
+removes it. Or run one at a time from a clone: `sh demo/1-caught-overclaim.sh`. To use a
 binary that is not on your `PATH`, set `ONEDROID=/path/to/onedroid`. The CI workflow runs all three
 on Linux and macOS for every pull request. Scenario 3's
 dollar amounts are list prices of 2026-10-15 (`internal/prices/prices.json`); a price update changes
 them, and CI then fails until the scenario is updated.
 
-**What they do not touch.** Each run makes a new folder under `$TMPDIR` (or `/tmp`) and points
+**What they do not touch.** Each scenario makes a new folder (in the run's folder, or on its own under `$TMPDIR` or `/tmp`) and points
 `HOME`, `VALOR_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and the git config at it, so your own
 Claude Code settings, your record and your git config are not read or changed. Git variables of your shell, such as
 `GIT_DIR`, are cleared for the run, so it does not write into the repository they name. The folder is kept so
-you can look at it: the last lines of each run print the command that opens the dashboard on it
+you can look at it: the last lines of each scenario's output print the command that opens the dashboard on it
 (`onedroid ui`, which runs in the background), the same command ending in `ui stop` that stops it,
 and the `rm -rf` that removes the folder. A run leaves nothing running of its own.
 

@@ -63,6 +63,8 @@ Usage:
   onedroid egress [--json]                    every connection the kit itself opened (GitHub, for post and
                                            report --pr; the connected plane, if any), and the hosts the
                                            agent's tool calls named, apart
+  onedroid demo                               see it work: three replayed scenarios in a new folder of their own; no
+                                           Claude login, no tokens, nothing of yours is changed (needs sh and git)
   onedroid version
   onedroid hook <name> [args]                 called by git; always exits 0
 
@@ -299,6 +301,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return verdictCmd(args[1:], stdout, stderr)
 	case "checkpoints":
 		return checkpointsCmd(args[1:], stdout, stderr)
+	case "demo":
+		return demoCmd(args[1:], stdout, stderr)
 	case "doctor":
 		return doctorCmd(args[1:], stdout, stderr)
 	case "restore":

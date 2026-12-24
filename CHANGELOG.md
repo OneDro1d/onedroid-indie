@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid demo` shows Indie at work with nothing but the installed program.** It runs the three replayed scenarios of `demo/`
+  out of the binary: no clone, no Claude login, no tokens. It shows the sentence that was caught and Indie's answer, then one
+  PASS or FAIL line per scenario. Everything it writes is in one new folder, which it names and keeps, with the line that
+  removes it. It needs `sh` and `git`, and says which one is missing. `sh demo/run-all.sh` in a clone does the same, and
+  now keeps its logs in that folder too, not under fixed names in `/tmp`.
 - **A submitted claim about a whole suite, in more words, is held back by a failed run.** "The full Go suite passes on the release
   head ca548fb" stayed 🟢 when the test run it cites failed. It is 🟠 now: the words may mean another suite than that run's
   (PRODUCT.md B0).
