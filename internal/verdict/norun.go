@@ -77,6 +77,12 @@ func lastRunFor(v Verdict, s, scope string) (run Command, note string) {
 	return last, ""
 }
 
+// passOfLast reads the run that lastRunFor gives as evidence that the tests passed.
+func passOfLast(c Claim, v Verdict, scope string) Claim {
+	run, note := lastRunFor(v, c.Text, scope)
+	return notLast(passOfRun(c, run, scope), note)
+}
+
 // notLast words the reason of a claim that was read against an earlier run than the last one.
 func notLast(c Claim, note string) Claim {
 	if note != "" && len(c.Evidence) > 0 {

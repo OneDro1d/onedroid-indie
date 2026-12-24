@@ -32,8 +32,7 @@ func testsPassClaim(s string, v Verdict, scope string) Claim {
 		c = noTestClaim(c, v)
 		return c
 	}
-	run, note := lastRunFor(v, s, scope)
-	return notLast(passOfRun(c, run, scope), note)
+	return passOfLast(c, v, scope)
 }
 
 // citedTestPassClaim checks "`go test ./...` passes": the sentence cites its runner, so it is checked against the last
