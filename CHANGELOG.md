@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A submitted claim about a whole suite, in more words, is held back by a failed run.** "The full Go suite passes on the release
+  head ca548fb" stayed 🟢 when the test run it cites failed. It is 🟠 now: the words may mean another suite than that run's
+  (PRODUCT.md B0).
 - **An `npm test --if-present` that ran nothing no longer hides the failed test run before it.** npm prints nothing at all when there
   is no test script, but "All tests pass." became 🟠 after it. It stays 🔴 now while the failure stands, and is 🟠 when the code
   changed after the failure or the run gives a sign of a script (PRODUCT.md B0).
