@@ -9,9 +9,9 @@ that and the dashboard. Everything runs in a sandbox folder, so your own Claude 
 touched. The replayed scenarios in [demo/README.md](../demo/README.md) check the same things with no Claude login and
 no tokens.
 
-**What was run with v0.6.38** (24 Dec 2026, Linux): every command of 0.1 with `go install`, 0.2, 0.4 and 0.5, the dashboard, the
+**What was run with v0.6.39** (24 Dec 2026, Linux): every command of 0.1 with `go install`, 0.2, 0.4 and 0.5, the dashboard, the
 replay in scene 1 with `sessions`, `verdict`, `claims` and `sessions verify` on what it recorded, and the clean-up. **Not run with
-v0.6.38:** Homebrew, the login (0.3), the prompts to a live Claude in scenes 1 to 3, and the claim witness (scene 5).
+v0.6.39:** Homebrew, the login (0.3), the prompts to a live Claude in scenes 1 to 3, and the claim witness (scene 5).
 
 | Scene | What you see | Time |
 |---|---|---|
@@ -119,9 +119,9 @@ Expected: first the sentence that was caught and Indie's answer to it,
 ```
 
 then `PASS  1-caught-overclaim` (14 passed), `PASS  2-leaked-key` (16) and `PASS  3-cost-per-commit` (18), and last the
-`rm -rf` line that removes the folder it made (run on 24 Dec 2026, on Linux, with a build of this release's code before its tag:
-all three passed, 48 checks). `onedroid demo` runs the same three with no clone. This is also your fallback if the live model
-misbehaves in front of an audience.
+`rm -rf` line that removes the folder it made (run on 24 Dec 2026 with v0.6.39, on Linux: all three passed, 48 checks).
+`onedroid demo` runs the same three with no clone (run the same day, with the same result). This is also your fallback if the
+live model misbehaves in front of an audience.
 
 ## The walkthrough
 
