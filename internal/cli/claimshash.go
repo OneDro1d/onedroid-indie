@@ -50,11 +50,15 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if a.later != "" {
 		fmt.Fprintln(stdout, a.later)
 	}
+	if a.newer != "" {
+		fmt.Fprintf(stdout, "(a later run of it: %s; this hash is not of that one. To cite what it printed, run it again in a message with no other call)\n", a.newer)
+	}
 	return 0
 }
 
 // outputHasher gives the hash of what a command of the calling session printed. `claims hash` prints it and `claims
-// submit` fills it in, so both take the same run and refuse with the same words.
+// submit` fills it in, so both take the same run and refuse with the same words. Only submit also refuses when a newer
+// run is in a folder that is not known: `claims hash` names that run beside the hash, and the agent decides.
 type outputHasher struct {
 	entries []recordEntry
 	outs    map[string]string
@@ -88,6 +92,7 @@ type outputHash struct {
 	show  string // the command as a message may show it
 	later string // a newer run of the same text in another folder, "" when there is none
 	why   string // why there is no hash; the rest but show is empty then
+	newer string // a newer run of the same text in a folder that is not known, "" when there is none: what to say of it
 }
 
 func (h *outputHasher) of(cited string) outputHash {
@@ -98,6 +103,7 @@ func (h *outputHasher) of(cited string) outputHash {
 	}
 	// the same decision as the turn audit's (matchRuns): the newest run of exactly this text, in this folder
 	rs := matchRuns(h.entries, h.outs, cited, dir, 0)
+	ran := func() string { return rs.unknown(func(c string) string { return shorten(clean(c), 120) }) }
 	if len(rs.runs) == 0 {
 		if rs.elseDir != "" && rs.folderHidden(clean) {
 			return no("`%s` (record #%d) ran %s: run it in this folder as its own call, then ask again", show, rs.elseSeq, notShown)
@@ -106,13 +112,15 @@ func (h *outputHasher) of(cited string) outputHash {
 			return no("`%s` ran in %s, not in %s (a cd in an earlier call moved it): ask for it, and cite it, as `%s`", show, clean(rs.elseDir), clean(dir), clean(rs.elseCite))
 		}
 		if rs.unknownSeq > 0 {
-			ran := rs.unknown(func(c string) string { return shorten(clean(c), 120) })
-			return no("%s: run what you cite in a message with no other call, then ask again", ran)
+			return no("%s: run what you cite in a message with no other call, then ask again", ran())
 		}
 		return no("no call in this session ran exactly `%s` as its own call, in this folder: run it so first (no pipe, no other command in the same call), then ask again", show)
 	}
 	r := rs.runs[len(rs.runs)-1]
+	newer := rs.unknownSeq > r.en.Sequence // it ran again, but where is not known: r is not said to be the newest run
 	switch {
+	case newer && (r.refused || r.out == ""):
+		return no("%s: run what you cite in a message with no other call, then ask again", ran())
 	case r.refused:
 		return no("`%s` (record #%d) was refused by the kit: it never ran, so there is no output to cite", show, r.en.Sequence)
 	case !r.haveOut:
@@ -128,6 +136,9 @@ func (h *outputHasher) of(cited string) outputHash {
 		} else {
 			a.later = fmt.Sprintf("(a later run of it, record #%d, ran in %s: for that one, ask for and cite `%s`)", rs.elseSeq, clean(rs.elseDir), clean(rs.elseCite))
 		}
+	}
+	if newer {
+		a.newer = ran()
 	}
 	return a
 }
