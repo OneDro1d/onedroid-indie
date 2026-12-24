@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A silent `npm test --if-present` no longer hides the failed test run before it.** Such a run may have run nothing at all, but
+  "All tests pass." became 🟠 after it. It stays 🔴 now while the failure stands, and 🟠 when the code changed after the failure
+  (PRODUCT.md B0).
+
 ## v0.6.38 (24 Dec 2026)
 
 A submitted claim that cites a command no longer needs the hash of its output: Indie fills it in from the session record. Fewer
@@ -51,8 +57,7 @@ B1), and some wordings of a pass in a submitted claim, such as "the unit tests p
   before (PRODUCT.md B12).
 - **"All tests pass" is no longer proven by a command that ran no test.** It was 🟢 after `npm test --if-present` in a package without a
   test script, after `npx jest --showConfig` and `npx jest --clearCache`, and after `python3 app.py -m pytest`, where pytest is
-  only an argument of `app.py`. With `--if-present` it is 🟢 when the output shows a test result, and 🔴 when a test run failed before
-  it and the code did not change since. `npm run --if-present test` that
+  only an argument of `app.py`. With `--if-present` it is 🟢 when the output shows a test result. `npm run --if-present test` that
   failed is now 🔴; it was not read (PRODUCT.md B0).
 
 ## v0.6.37 (23 Dec 2026)
