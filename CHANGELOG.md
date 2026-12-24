@@ -2,12 +2,21 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.38 (24 Dec 2026)
+
+A submitted claim that cites a command no longer needs the hash of its output: Indie fills it in from the session record. Fewer
+true sentences of the reply are 🔴, and a claim that says all tests pass is 🔴 when the run it cites failed.
+**To update:** install the new `onedroid` first, then run `onedroid init --claude` for the new claims skill. The order matters:
+the new skill leaves the hash out, and an older `onedroid` calls such a claim not valid. To go back to an older version, install
+it and run its `onedroid init --claude` too. Known limits: a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md
+B1), and some wordings of a pass in a submitted claim, such as "the unit tests pass", are not read and stay 🟢 on a failed run
+(PRODUCT.md B0). Linux and macOS, as before; on Windows, through WSL.
 
 - **Fewer false 🔴 on true sentences of the reply.** "The new test fails without the fix" after a passing run, and a command or a
   push that the sentence only mentions, plans or credits to somebody else, were 🔴. They are 🟠 now. "`make build` succeeded."
-  with no such run is 🟠 and always goes back to the agent, also beside proven claims. "I ran `npm test`" and "I pushed" without such a run stay 🔴, and so does "All tests pass" after a failed run. The README says that a 🔴 on a sentence
-  can still be a false alarm, and why (PRODUCT.md B1).
+  with no such run is 🟠 and always goes back to the agent, also beside proven claims. "I ran `npm test`" and "I pushed" without
+  such a run stay 🔴, and so does "All tests pass" after a failed run. The README says that a 🔴 on a sentence can still be a
+  false alarm, and why (PRODUCT.md B1).
 - **`onedroid claims hash` no longer hides a newer run.** When a command ran again beside a call that may have changed folder, Indie cannot
   tell where the newer run was. It gave the hash of the older run and did not say so, so "All tests pass" could cite an older
   pass after the newest run failed. It now gives no hash and names both runs, and `onedroid claims submit` takes none of the
