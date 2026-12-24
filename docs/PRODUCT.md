@@ -779,9 +779,11 @@ and tests are under each point.
   read as "succeeds" before any other rule, so "`make build` exited 0 yesterday and fails today." is no 🔴 after a failed run.
   A part that says there was none of something else does not hide the claim beside it: "`go test ./...` passes, and there are no
   other files.", "Committed locally, and not pushed yet." and a line with go's own "no test files" are read
-  (`internal/verdict/nofiles.go`). "No tests passed." and "None of them says tests pass." claim no pass. Tests:
+  (`internal/verdict/nofiles.go`). "No tests passed.", "Neither of the tests passes." and "None of them says tests pass." claim no pass; "With none left all
+  tests pass." does. "`make build` succeeded on main and exits 1 here." says itself that it fails here, so it is no 🔴. Tests:
   `TestAPassBesideNoFilesIsStillRead`, `TestNoFilesThatCancelsStillCancels`, `TestNonePassIsNoPassClaim`
-  (`internal/verdict/nofiles_test.go`).
+  (`internal/verdict/nofiles_test.go`), `TestThePassOfANewSubjectAfterNoneIsRead`, `TestExitsNAfterAGoodResultIsAFailure`
+  (`internal/verdict/newsubject_test.go`).
   Not one under a condition, a plan, a quote, or somebody else's run. The cost: other wordings of a run that never was are
   🟠, and beside proven claims they are shown and not sent back. Tests: `TestAGoodResultOfACommandThatNeverRan`,
   `TestACommandOnlyNamedIsNotAGoodResult` (`internal/verdict/unrungood_test.go`),

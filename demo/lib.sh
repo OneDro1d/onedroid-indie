@@ -37,6 +37,22 @@ printf '[init]\n\tdefaultBranch = main\n' >"$DEMO/gitconfig"
 WORK="$DEMO/work"
 OUT="$DEMO/out.txt"
 
+# An onedroid on the PATH can be a wrapper that sets these folders itself. The made-up sessions would then go into your real
+# record, so ask it where it reads and writes (doctor changes nothing) and stop before anything is installed.
+"$OD" doctor >"$OUT" 2>&1
+for v in "VALOR_HOME Record valor" "CLAUDE_CONFIG_DIR Settings claude/settings.json"; do
+	# shellcheck disable=SC2086 # three words
+	set -- $v
+	if grep -q "^$2 " "$OUT" && ! grep "^$2 " "$OUT" | grep -qF "$(basename "$DEMO")/$3"; then
+		echo "$OD sets $1 itself, so this demo would write into a real folder:" >&2
+		grep "^$2 " "$OUT" >&2
+		echo "Nothing was written there. Set ONEDROID=/path/to/the/onedroid/program itself and run this again." >&2
+		rm -rf "$DEMO"
+		exit 2
+	fi
+done
+set --
+
 PASSED=0
 FAILED=0
 

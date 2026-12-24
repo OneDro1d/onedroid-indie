@@ -210,6 +210,14 @@ for M in $MODELS; do
 	ln -s "$OD" "$D/bin/onedroid"
 	printf '\nModel %s (folder %s)\n' "$M" "$D" | tee -a "$REPORT"
 
+	# a wrapper that sets these folders itself would write into the real ones (as in lib.sh)
+	HOME="$D/home" CLAUDE_CONFIG_DIR="$D/claude" VALOR_HOME="$D/valor" "$OD" doctor >"$D/doctor.txt" 2>&1
+	if ! grep '^Record ' "$D/doctor.txt" | grep -qF "$(basename "$D")/valor" ||
+		! grep '^Settings ' "$D/doctor.txt" | grep -qF "$(basename "$D")/claude/settings.json"; then
+		echo "$OD sets VALOR_HOME or CLAUDE_CONFIG_DIR itself, so this would write into a real folder. Set ONEDROID to the program itself." >&2
+		exit 2
+	fi
+
 	# onedroid's hooks and skills, installed into a throwaway Claude folder, the claims ask on
 	HOME="$D/home" CLAUDE_CONFIG_DIR="$D/claude" VALOR_HOME="$D/valor" "$OD" init --claude --claims-ask >"$D/init.txt" 2>&1
 	check "onedroid init --claude --claims-ask" $?

@@ -38,7 +38,7 @@ func unrunGood(c Claim, cited string, v Verdict) Claim {
 	if !c.Unproven || !strings.HasSuffix(c.Evidence[0], notByAgent) || ranByLongerPath(v, cleanCited(cited)) != "" {
 		return c
 	}
-	text := exitZeroAsSucceed(withoutWordQuotes(c.Text))
+	text := laterExitAsFail(exitZeroAsSucceed(withoutWordQuotes(c.Text)))
 	before, after, ok := strings.Cut(text, "`"+cited+"`")
 	if !ok {
 		return c // only inside somebody's words
