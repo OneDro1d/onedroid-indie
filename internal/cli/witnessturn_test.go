@@ -220,11 +220,17 @@ func TestClaimsFooterPrintsClaimsMarksAnswersAndRecords(t *testing.T) {
 		"## Claims and witness record\n",
 		"- 🟢 **C-001** Reverse is defined\n  - witness: NOT SUPPORTED (judged-contradicted)\n  - record: `" + sha("Reverse is defined") + "`\n",
 		"- 🟢 **C-003** the package is named reverse\n  - witness: SUPPORTED (judged-supports)\n  - record: `" + sha("the package is named reverse") + "`\n",
-		"Verify a record offline: `witness-verify <record id>.json`",
+		"\n\nEach mark is [OneDroid Indie](https://onedroid.ai/checks)'s own check of the claim against the session record; the witness line",
+		// the verifier takes no bare file name, and fails without the witness's key list
+		"\nVerify a record offline: [`witness-verify`](https://onedroid.ai/evidence/verify) `--envelope <record id>.json --trust <key list>` (the witness's open verifier, " +
+			"run on the signed record file the person who ran the turn keeps; the key list is in the verifier's `trust/` folder).\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("footer lacks %q:\n%s", want, got)
 		}
+	}
+	if n := strings.Count(got, "]("); n != 2 || strings.Contains(got, "?") {
+		t.Errorf("the footer explains and does not advertise: want its two links and no parameter in them, got %d:\n%s", n, got)
 	}
 	if strings.Contains(got, os.Getenv("VALOR_HOME")) || strings.Contains(got, rcKey) {
 		t.Errorf("the footer goes into a public place: no home path, no key:\n%s", got)
