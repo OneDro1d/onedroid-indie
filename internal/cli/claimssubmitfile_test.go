@@ -89,3 +89,55 @@ func TestClaimsSubmitFromAWrittenFile(t *testing.T) {
 		t.Fatalf("a file with another name: want usage (2) naming onedroid-claims, got %d %q", code, got)
 	}
 }
+
+// One folder under two names (macOS: /tmp is /private/tmp): the Write and the submit may each use either, and the command
+// asks the system where it is. The rows are received each time. A file of that name in another folder is still another file.
+func TestClaimsSubmitThroughALinkedFolder(t *testing.T) {
+	const row = `{"id":"C-001","text":"Reverse is defined","kind":"rule","evidence":[{"file":"reverse.go","line":4}]}`
+	for _, c := range []struct {
+		name, write, submit string // folders, and the submit's path when it is not the bare name
+		other               bool   // the file submitted is not the one written
+	}{
+		{name: "written by the link", write: "link"},
+		{name: "written by the real name", write: "real"},
+		{name: "written by the link, submitted by the real name", write: "link", submit: "real"},
+		{name: "written by the real name, submitted by the link", write: "real", submit: "link"},
+		{name: "written in another folder", write: "other", other: true},
+		{name: "written in another folder, submitted by the link", write: "other", submit: "link", other: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			real, _ := auditSession(t, nil)
+			real, err := filepath.EvalSymlinks(real)
+			if err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(t.TempDir(), "link")
+			if err := os.Symlink(real, link); err != nil {
+				t.Skipf("no links here: %v", err)
+			}
+			at := map[string]string{"real": real, "link": link, "other": t.TempDir()}
+			const name = "onedroid-claims.jsonl"
+			file := filepath.Join(at[c.write], name)
+			in := map[string]any{"file_path": file, "content": row + "\n"}
+			cliHook(t, "PreToolUse", map[string]any{"tool_name": "Write", "tool_use_id": "toolu_w", "cwd": link, "tool_input": in})
+			os.WriteFile(file, []byte(row+"\n"), 0o600)
+			cliHook(t, "PostToolUse", map[string]any{"tool_name": "Write", "tool_use_id": "toolu_w", "cwd": link, "tool_input": in,
+				"tool_response": map[string]any{"type": "create", "filePath": file}})
+			if c.other {
+				os.WriteFile(filepath.Join(real, name), []byte(row+"\n"), 0o600)
+			}
+			arg := name
+			if c.submit != "" {
+				arg = filepath.Join(at[c.submit], name)
+			}
+			chdirTest(t, link)
+			cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_s", "cwd": link,
+				"tool_input": map[string]any{"command": submitCommand(arg)}})
+			var o, e bytes.Buffer
+			code := run([]string{"claims", "submit", arg}, nil, &o, &e)
+			if got := o.String() + e.String(); (code == 0) == c.other || strings.Contains(got, "1 claim(s) received") == c.other {
+				t.Errorf("%d %q", code, got)
+			}
+		})
+	}
+}
