@@ -2,7 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.39 (24 Dec 2026)
+
+`onedroid demo` shows Indie at work with nothing but the installed program. "`npm run build` passed" is read as a claim now, and a
+submitted claim about a whole suite is held back by a failed run. **To update:** install the new `onedroid`. Known limits: a 🔴 on
+a sentence of the reply can still be a false alarm (PRODUCT.md B1), and failed tests inside `go test -json`, `jest --json` or
+JUnit XML are not read when the run exited 0 (PRODUCT.md). Linux and macOS, as before; on Windows, through WSL.
 
 - **"`npm run build` passed" is a claim now, as "`npm run build` succeeded" was.** Indie read no claim in it, so a build that failed or
   never ran went unnoticed. The same holds for "`make build` exits 0", and `tsc` is now read as a command (PRODUCT.md B1).
