@@ -42,6 +42,10 @@ func TestTestsFailIsRedOnlyAboutTheLastRun(t *testing.T) {
 		"I changed the parser, but the tests fail.",
 		"The last test run failed, so the tests fail.",
 		"The new parser test still fails.",
+		"I removed the cache, but the tests still fail.",
+		"I ran the suite and the tests fail.",
+		"3 tests fail.",
+		"**Result:** the tests fail.",
 	} {
 		if reds, all := redsOf(t, s, passed); len(reds) == 0 {
 			t.Errorf("%q after a passing run: want contradicted, got %+v", s, all)
@@ -59,6 +63,10 @@ func TestTestsFailIsRedOnlyAboutTheLastRun(t *testing.T) {
 		"A new lock file now makes the tests fail when a referenced line moves.",
 		"trilix counts 15 failing tests in 6 packages.",
 		"I've fixed the four required items, each with a failing test first.",
+		"The first version made the tests fail.",
+		"The mutant makes two tests fail.",
+		"I removed the guard and the tests failed.",
+		"The tests fail as they should with the old parser.",
 		"They cite what the run printed, with no wording about which tests fail.",
 	} {
 		reds, all := redsOf(t, s, passed)
@@ -103,6 +111,9 @@ func TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt(t *testing.T) {
 		"I ran the full build with `make build`.",
 		"I ran the linter: `make build`.",
 		"I can confirm that I ran `make build`.",
+		"I ran `make build` because the hook needs it.",
+		"I built the binary, installed it, and ran `make build`.",
+		"Fixed the parser and ran `make build`.",
 	} {
 		if reds, all := redsOf(t, s, other); len(reds) == 0 {
 			t.Errorf("%q without such a run: want contradicted, got %+v", s, all)
@@ -123,6 +134,9 @@ func TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt(t *testing.T) {
 		"\"I ran `make build`\" is now a claim again.",
 		"The sentence says I ran `make build`.",
 		"I ran the linter, which calls `make build`.",
+		"I ran a script that ran `make build`.",
+		"I asked the builder, and it ran `make build`.",
+		"I didn't say that I ran `make build`.",
 		"If I ran `make build`, the cache would be gone.",
 	} {
 		if reds, all := redsOf(t, s, other); len(reds) > 0 {
@@ -167,6 +181,9 @@ func TestNoPushIsRedOnlyWhenTheAgentSaysItPushed(t *testing.T) {
 		"The old run began at 00:39:11 and b79c57d was committed at 00:41:31.",
 		"I'll check that it published itself and pushed the cask through the new key.",
 		"The builder pushed the branch.",
+		"I asked trilix, who pushed it.",
+		"I'll fix it and it gets pushed.",
+		"I saw that the builder committed it.",
 	} {
 		if reds, all := redsOf(t, s, other); len(reds) > 0 {
 			t.Errorf("%q: not the agent's own push: want no red, got %+v", s, all)

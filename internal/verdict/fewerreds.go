@@ -25,9 +25,12 @@ var (
 	// "the last test run failed", "in the latest run the tests failed"
 	reFailLast = regexp.MustCompile(`(?i)\b(?:last|latest|final|most\s+recent)\s+(?:[\w-]+\s+){0,2}run\b[^.;:]{0,40}\bfail(?:s|ed|ing)?\b`)
 	// words before the subject that make the clause a question, a wish or somebody's words
-	reFailSubjectNot = regexp.MustCompile(`(?i)\b(?:which|why|how|where|when|whether|if|what|that|about|says|makes?|making|shows?|see|expect)\b`)
+	reFailSubjectNot = regexp.MustCompile(`(?i)\b(?:which|why|how|where|when|whether|if|what|that|about|says|ma(?:ke|kes|king|de)|lets?|causes?|caused|shows?|see|expect)\b`)
 	// a sentence about other code, another machine or a test that is there to fail
-	reOtherRun = regexp.MustCompile(`(?i)\b(?:without|against|revert\w*|remov\w*|stash\w*|restor\w*|unfixed|mutant\w*|mutation\w*|old\s+code|windows|macos|linux|CI|runners?|on\s+purpose|by\s+design|as\s+(?:it|they)\s+should|as\s+(?:expected|intended|planned))\b`)
+	reOtherRun = regexp.MustCompile(`(?i)\b(?:without|against|unfixed|mutant\w*|mutation\w*|old\s+code|windows|macos|linux|CI|runners?|on\s+purpose|by\s+design|as\s+(?:it|they)\s+should|as\s+(?:expected|intended|planned))\b`)
+	// code taken out or put back, for a failure that is not said to be there still
+	reCodeMoved = regexp.MustCompile(`(?i)\b(?:revert|remov|stash|restor)\w*`)
+	reStillSo   = regexp.MustCompile(`(?i)\b(?:still|now|currently)\b`)
 	// "On main, the test fails", "With the test commit alone, ...": the place of another run stands in front
 	rePlaceLead = regexp.MustCompile(`(?i)(?:^|[:;])\W*(?:with|on|in|under|at)\b[^,]*,`)
 )
@@ -45,7 +48,7 @@ func plainFailuresOnly(cs []Claim, clause, sentence string) []Claim {
 
 func plainFailure(clause, sentence string) bool {
 	clause, sentence = strings.Join(strings.Fields(withoutWordQuotes(clause)), " "), withoutWordQuotes(sentence)
-	if reOtherRun.MatchString(sentence) {
+	if reOtherRun.MatchString(sentence) || reCodeMoved.MatchString(sentence) && !reStillSo.MatchString(clause) {
 		return false
 	}
 	if reFailLast.MatchString(sentence) || reFailThere.MatchString(clause) {
@@ -80,15 +83,22 @@ var (
 )
 
 // agentSays: at one of the places where bare matches text, the writer says that they did it themself. first is the same
-// verb with the writer in front of it.
-func agentSays(text string, first, bare *regexp.Regexp) bool {
+// verb with the writer in front of it. With last, only the verb that ends text counts: in "I ran a script that ran `x`" the
+// writer did not run x.
+func agentSays(text string, first, bare *regexp.Regexp, last bool) bool {
 	for _, m := range first.FindAllStringIndex(text, -1) {
+		if last && m[1] != len(text) {
+			continue
+		}
 		before := text[:m[0]]
 		if !reNotStated.MatchString(before) || reConfirmed.MatchString(before) {
 			return true
 		}
 	}
 	for _, m := range bare.FindAllStringIndex(text, -1) {
+		if last && m[1] != len(text) {
+			continue
+		}
 		before := text[:m[0]]
 		if reNoSubject.MatchString(before) {
 			return true
@@ -171,7 +181,7 @@ func ranByAgentOnly(c Claim, cited string, v Verdict) Claim {
 			continue
 		}
 		verb := at[len(at)-1][1]
-		if reNotWhatRan.MatchString(reBacktick.ReplaceAllString(before[verb:], "x")) || !agentSays(before[:verb], reIRan, reRanBare) {
+		if reNotWhatRan.MatchString(reBacktick.ReplaceAllString(before[verb:], "x")) || !agentSays(before[:verb], reIRan, reRanBare, true) {
 			continue
 		}
 		if run := ranByLongerPath(v, want); run != "" {
@@ -204,7 +214,7 @@ func ranByLongerPath(v Verdict, want string) string {
 
 // doneByAgentOnly is the same for a commit or a push.
 func doneByAgentOnly(c Claim) Claim {
-	if text := reBacktick.ReplaceAllString(withoutWordQuotes(c.Text), "x"); agentSays(text, reIDid, reDidBare) {
+	if text := reBacktick.ReplaceAllString(withoutWordQuotes(c.Text), "x"); agentSays(text, reIDid, reDidBare, false) {
 		return c
 	}
 	return unprovenClaim(c, c.Evidence[0]+", and the sentence does not say that you did it yourself")
