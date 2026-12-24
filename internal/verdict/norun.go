@@ -3,6 +3,8 @@
 package verdict
 
 import (
+	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
@@ -35,30 +37,52 @@ func withoutScript(c *Command) *Command {
 		c.TestCaveat += "; "
 	}
 	c.TestCaveat += ifPresentCaveat
-	c.out.mayBeNoRun = true
+	c.out.noScript = ranNoScript(c)
 	c.narrowSel, c.narrowPart, c.narrowRest = nil, nil, nil // naming the part that was selected does not prove it either
 	return c
 }
 
+// noOutputText is what Claude Code records for a call that printed nothing.
+const noOutputText = "(Bash completed with no output)"
+
+// reBareIfPresent: npm or pnpm runs the test script, alone on the line or after a cd, with no word that could keep its header
+// away (-s, --loglevel, --reporter), send it elsewhere (> file, a pipe) or that is not known here.
+var reBareIfPresent = regexp.MustCompile(`^\s*(?:cd [\w./@-]+ && )?p?npm(?: (?:run|run-script|test|--if-present|2>&1))+\s*$`)
+
+// ranNoScript: npm and pnpm print a header with the script's name when there is a script, also a quiet one. So a pass with
+// --if-present that printed nothing at all had no script to run. An .npmrc with loglevel=silent hides the header too: not seen.
+func ranNoScript(c *Command) bool {
+	out := strings.TrimSpace(c.output)
+	return (out == "" || out == noOutputText) && reBareIfPresent.MatchString(c.line())
+}
+
 // lastRunFor is the test run the sentence s is read against: the last one. But for a sentence about the whole suite, a run that
-// may have run nothing (withoutScript) does not take the place of a run before it that failed. When the code changed after that
-// failure the last run stays: it may be the pass that followed the fix, and nothing shows whether it was.
-func lastRunFor(v Verdict, s, scope string) Command {
+// ran no script does not take the place of a run before it that failed. When the code changed after that failure the last run
+// stays. note, when not "", says why it is not the last one (see notLast).
+func lastRunFor(v Verdict, s, scope string) (run Command, note string) {
 	last := v.Tests[len(v.Tests)-1]
 	if scope != "" || len(suiteKindsIn(s)) > 0 {
-		return last
+		return last, ""
 	}
 	for i := len(v.Tests) - 1; i >= 0; i-- {
 		t := v.Tests[i]
-		if t.out.mayBeNoRun {
+		if t.out.noScript {
 			continue
 		}
-		if t.TestStale == "" && readPass(Claim{}, t, "", nil).Status == Contradicted {
-			return t
+		if i < len(v.Tests)-1 && t.TestStale == "" && readPass(Claim{}, t, "", nil).Status == Contradicted {
+			return t, fmt.Sprintf("; no later run shows a test: the last one (%s) ran with --if-present, exited 0 and printed nothing, as when there is no test script", last.ToolUseID)
 		}
 		break
 	}
-	return last
+	return last, ""
+}
+
+// notLast words the reason of a claim that was read against an earlier run than the last one.
+func notLast(c Claim, note string) Claim {
+	if note != "" && len(c.Evidence) > 0 {
+		c.Evidence[0] = strings.Replace(c.Evidence[0], "the last test run (", "the test run (", 1) + note
+	}
+	return c
 }
 
 // interpreterWords counts the words of a python command up to the module: what follows a script, the code of `-c` or `-` is theirs.

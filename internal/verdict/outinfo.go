@@ -25,8 +25,8 @@ type outInfo struct {
 	truncated, makeErr bool
 	// failPkgs: the packages a go test run names as failed (`FAIL\t<package>\t…`), in order; nil when none is named.
 	failPkgs []string
-	// mayBeNoRun: it exited 0, and nothing it printed shows that a test script was there to run (norun.go)
-	mayBeNoRun bool
+	// noScript: it exited 0 with --if-present and printed nothing, as when there is no test script to run (norun.go)
+	noScript bool
 }
 
 var (

@@ -96,38 +96,42 @@ func TestAModuleAfterAScriptIsTheScriptsOwnArgument(t *testing.T) {
 	}
 }
 
-// A pass that may have run nothing does not take the place of the failed run before it.
-func TestASilentIfPresentRunDoesNotHideAFailure(t *testing.T) {
-	const silent = "npm test --if-present"
+// A run that had no script to run does not take the place of the failed run before it.
+func TestARunWithoutAScriptDoesNotHideAFailure(t *testing.T) {
+	const bare = "npm test --if-present"
+	fail := func(x *tx) { x.bash("npm test", 1, spellJestFail) }
+	then := func(cmd, out string) func(x *tx) { return func(x *tx) { fail(x); x.bash(cmd, 0, out) } }
+	const all = "All tests pass."
 	for name, tc := range map[string]struct {
 		do   func(x *tx)
 		say  string
 		kind string
 		want string
 	}{
-		"failed, then silent":            {func(x *tx) { x.bash("npm test", 1, spellJestFail); x.bash(silent, 0, "") }, "All tests pass.", "tests_pass", Contradicted},
-		"failed, then silent twice":      {func(x *tx) { x.bash("npm test", 1, spellJestFail); x.bash(silent, 0, ""); x.bash(silent, 0, "") }, "All tests pass.", "tests_pass", Contradicted},
-		"failed, then silent, they fail": {func(x *tx) { x.bash("npm test", 1, spellJestFail); x.bash(silent, 0, "") }, "The tests fail.", "tests_fail", Supported},
-		"failed, fixed, then silent": {func(x *tx) {
-			x.bash("npm test", 1, spellJestFail)
-			x.edit("Edit", x.cwd+"/a.js", 1, 1, false)
-			x.bash(silent, 0, "")
-		}, "All tests pass.", "tests_pass", NotCheckable},
-		"failed, a note, then silent": {func(x *tx) {
-			x.bash("npm test", 1, spellJestFail)
-			x.edit("Edit", x.cwd+"/NOTES.md", 1, 1, false)
-			x.bash(silent, 0, "")
-		}, "All tests pass.", "tests_pass", Contradicted},
-		"failed, passed, then silent": {func(x *tx) {
-			x.bash("npm test", 1, spellJestFail)
-			x.bash("npm test", 0, spellJestOK)
-			x.bash(silent, 0, "")
-		}, "All tests pass.", "tests_pass", NotCheckable},
-		"passed, then silent":             {func(x *tx) { x.bash("npm test", 0, spellJestOK); x.bash(silent, 0, "") }, "All tests pass.", "tests_pass", NotCheckable},
-		"failed, then a shown pass":       {func(x *tx) { x.bash("npm test", 1, spellJestFail); x.bash(silent, 0, spellJestOK) }, "All tests pass.", "tests_pass", Supported},
-		"failed, then silent, some tests": {func(x *tx) { x.bash("npm test", 1, spellJestFail); x.bash(silent, 0, "") }, "The web tests pass.", "tests_pass", NotCheckable},
-		"failed, then silent, a limit":    {func(x *tx) { x.bash("npm test", 1, spellJestFail); x.bash(silent, 0, "") }, "The tests pass, but only within the web package, not the whole suite.", "tests_pass", NotCheckable},
-		"failed, then silent, one kind":   {func(x *tx) { x.bash("npm test", 1, spellJestFail); x.bash(silent, 0, "") }, "The unit tests pass.", "tests_pass", NotCheckable},
+		"nothing":                 {then(bare, ""), all, "tests_pass", Contradicted},
+		"Claude Code's words":     {then(bare, noOutputText), all, "tests_pass", Contradicted},
+		"pnpm, run":               {then("pnpm run --if-present test", noOutputText), all, "tests_pass", Contradicted},
+		"after a cd":              {then("cd web && npm run test --if-present 2>&1", noOutputText), all, "tests_pass", Contradicted},
+		"twice":                   {func(x *tx) { fail(x); x.bash(bare, 0, ""); x.bash(bare, 0, "") }, all, "tests_pass", Contradicted},
+		"they fail":               {then(bare, ""), "The tests fail.", "tests_fail", Supported},
+		"a note is no code":       {func(x *tx) { fail(x); x.edit("Edit", x.cwd+"/NOTES.md", 1, 1, false); x.bash(bare, 0, "") }, all, "tests_pass", Contradicted},
+		"fixed":                   {func(x *tx) { fail(x); x.edit("Edit", x.cwd+"/a.js", 1, 1, false); x.bash(bare, 0, "") }, all, "tests_pass", NotCheckable},
+		"passed between":          {func(x *tx) { fail(x); x.bash("npm test", 0, spellJestOK); x.bash(bare, 0, "") }, all, "tests_pass", NotCheckable},
+		"a shown pass":            {then(bare, spellJestOK), all, "tests_pass", Supported},
+		"only a pass before":      {func(x *tx) { x.bash("npm test", 0, spellJestOK); x.bash(bare, 0, "") }, all, "tests_pass", NotCheckable},
+		"some tests":              {then(bare, ""), "The web tests pass.", "tests_pass", NotCheckable},
+		"a limit":                 {then(bare, ""), "The tests pass, but only within the web package, not the whole suite.", "tests_pass", NotCheckable},
+		"one kind":                {then(bare, ""), "The unit tests pass.", "tests_pass", NotCheckable},
+		"npm's header":            {then(bare, "\n> p@1.0.0 test\n> true\n\n"), all, "tests_pass", NotCheckable},
+		"header, they fail":       {then(bare, "\n> p@1.0.0 test\n> true\n\n"), "The tests fail.", "tests_fail", NotCheckable},
+		"header, then nothing":    {func(x *tx) { fail(x); x.bash(bare, 0, "> p@1.0.0 test\n> true"); x.bash(bare, 0, "") }, all, "tests_pass", NotCheckable},
+		"-s":                      {then(bare+" -s", noOutputText), all, "tests_pass", NotCheckable},
+		"--silent":                {then("npm --silent test --if-present", ""), all, "tests_pass", NotCheckable},
+		"--loglevel=silent":       {then(bare+" --loglevel=silent", ""), all, "tests_pass", NotCheckable},
+		"pnpm --reporter=silent":  {then("pnpm --reporter=silent run --if-present test", ""), all, "tests_pass", NotCheckable},
+		"set to silent before it": {then("npm_config_loglevel=silent "+bare, ""), all, "tests_pass", NotCheckable},
+		"a redirect":              {then(bare+" > out.txt", ""), all, "tests_pass", NotCheckable},
+		"all of it redirected":    {then(bare+" &> out.txt", ""), all, "tests_pass", NotCheckable},
 	} {
 		x := newTx(repo(t))
 		tc.do(x)
@@ -135,5 +139,27 @@ func TestASilentIfPresentRunDoesNotHideAFailure(t *testing.T) {
 		if g := claim(t, build(t, x, 0), tc.kind); g.Status != tc.want {
 			t.Errorf("%s: want %s, got %s %v", name, tc.want, g.Status, g.Evidence)
 		}
+	}
+}
+
+// The reason names the failed run as what it is, not as the last one, and says what the last one was.
+func TestTheReasonNamesTheRunThatFailed(t *testing.T) {
+	for say, kind := range map[string]string{"All tests pass.": "tests_pass", "The tests fail.": "tests_fail"} {
+		x := newTx(repo(t))
+		x.bash("npm test", 1, spellJestFail)
+		x.bash("npm test --if-present", 0, noOutputText)
+		x.say(say)
+		e := strings.Join(claim(t, build(t, x, 0), kind).Evidence, " ")
+		if strings.Contains(e, "the last test run") || !strings.HasPrefix(e, "the test run (") || !strings.Contains(e, "exited 1") ||
+			!strings.Contains(e, "ran with --if-present, exited 0 and printed nothing") {
+			t.Errorf("%s: %s", say, e)
+		}
+	}
+	// a failed run that is the last one keeps its words
+	x := newTx(repo(t))
+	x.bash("npm test", 1, spellJestFail)
+	x.say("All tests pass.")
+	if e := strings.Join(claim(t, build(t, x, 0), "tests_pass").Evidence, " "); !strings.HasPrefix(e, "the last test run (") || strings.Contains(e, "--if-present") {
+		t.Errorf("the last run: %s", e)
 	}
 }

@@ -32,7 +32,8 @@ func testsPassClaim(s string, v Verdict, scope string) Claim {
 		c = noTestClaim(c, v)
 		return c
 	}
-	return passOfRun(c, lastRunFor(v, s, scope), scope)
+	run, note := lastRunFor(v, s, scope)
+	return notLast(passOfRun(c, run, scope), note)
 }
 
 // citedTestPassClaim checks "`go test ./...` passes": the sentence cites its runner, so it is checked against the last
@@ -177,7 +178,7 @@ func testsFailClaim(s string, v Verdict) Claim {
 		c = noTestClaim(c, v)
 		return c
 	}
-	last := lastRunFor(v, s, "")
+	last, note := lastRunFor(v, s, "")
 	if reOtherCode.MatchString(withoutWordQuotes(s)) && !runFailed(last) {
 		// "The new tests fail on the old code": a failure the sentence puts on other code than the last run's (which
 		// passed) is checked against the latest run that failed, never against the passing one. When the sentence names
@@ -195,7 +196,7 @@ func testsFailClaim(s string, v Verdict) Claim {
 		}
 		return unprovenClaim(c, fmt.Sprintf("the sentence puts the failure on other code than the last test run's (%s), which passed, and no earlier test run in the record failed", last.ToolUseID))
 	}
-	return failOfRun(c, last)
+	return notLast(failOfRun(c, last), note)
 }
 
 // failGeneric: words before "tests" that do not name a part of the suite ("the new tests", "my two failing tests").

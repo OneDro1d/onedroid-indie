@@ -4,9 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
-- **A silent `npm test --if-present` no longer hides the failed test run before it.** Such a run may have run nothing at all, but
-  "All tests pass." became 🟠 after it. It stays 🔴 now while the failure stands, and 🟠 when the code changed after the failure
-  (PRODUCT.md B0).
+- **An `npm test --if-present` that ran nothing no longer hides the failed test run before it.** npm prints nothing at all when there
+  is no test script, but "All tests pass." became 🟠 after it. It stays 🔴 now while the failure stands, and is 🟠 when the code
+  changed after the failure or the run gives a sign of a script (PRODUCT.md B0).
 
 ## v0.6.38 (24 Dec 2026)
 
