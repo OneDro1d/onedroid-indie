@@ -93,6 +93,11 @@ func TestACommandOnlyNamedIsNotAGoodResult(t *testing.T) {
 		// three real sentences, shortened: a description, a plan, and a result that is of something else
 		"**`make build`:** this succeeds even when there is nothing to build.",
 		"`make build` succeeds when the cache is warm.",
+		// four more real ones: still running, no longer so, and a command that only names a log or a package
+		"The suite and `make build` are running in the background; I push only if they finish clean.",
+		"`make build` no longer passes against a run of `make all`, which is fine.",
+		"The check of a passing `make build` log came back clean.",
+		"The Python tests (37, OK) and the Go `./plugins` package (ok).",
 		"**Next:** when the builder finishes, I check its work myself: I run the tests and `make build`, and read the diff.",
 		"The check of the last run is clean now. A piped run (`make build | tee out`) can no longer prove it, and the claim is fine; the page says so.",
 		"The page is clean: a piped run (`make build | tee out`) can no longer prove a claim.",

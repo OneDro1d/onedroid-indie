@@ -24,6 +24,8 @@ var (
 	// after the command: it has not happened, or only under a condition
 	reGoodLater     = regexp.MustCompile(`(?i)^[^.;]*\b(?:if|unless|should|would|could|will|must|might|may)\b`)
 	reGoodLaterWhen = regexp.MustCompile(`(?i)^[^.;]*\b(?:when|whenever)\b`)
+	// right after the command: "`x` log", "`x` no longer passes"; further on: "`x` and `y` are running in the background"
+	reGoodOther = regexp.MustCompile(`(?i)^\s+(?:logs?|outputs?|no\s+longer)\b|^[^.;]*\b(?:is|are)\s+(?:(?:still|now|both|all)\s+)*running\b`)
 	// "The builder ran `make build` and it ...": somebody else's run. "The build ran fine with ..." is not one.
 	reStageRan  = regexp.MustCompile(`(?i)\b(?:build|lint|linter|typecheck|type\s+check|check|vet|release|install|compile)\s+(?:(?:now|also|then)\s+)*ran\b`)
 	reClauseCut = regexp.MustCompile(`[.;:!?]\s`)
@@ -49,6 +51,9 @@ func unrunGood(c Claim, cited string, v Verdict) Claim {
 		return c
 	}
 	if reGoodNotSaid.MatchString(before) || reGoodLater.MatchString(after) || (reGoodWhen.MatchString(before) || reGoodLaterWhen.MatchString(after)) && !reGoodPast.MatchString(after) {
+		return c
+	}
+	if reGoodOther.MatchString(after) || reNamesAThing.MatchString(after) {
 		return c
 	}
 	if reRanBare.MatchString(reStageRan.ReplaceAllString(before, "")) {
