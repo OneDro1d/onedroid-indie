@@ -8,8 +8,9 @@ A submitted claim that cites a command no longer needs the hash of its output: I
 true sentences of the reply are 🔴, and a claim that says all tests pass is 🔴 when the run it cites failed.
 **To update:** install the new `onedroid` first, then run `onedroid init --claude` for the new claims skill. The order matters:
 the new skill leaves the hash out, and an older `onedroid` calls such a claim not valid. To go back to an older version, install
-it and run its `onedroid init --claude` too. Known limit: a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1).
-Linux and macOS, as before; on Windows, through WSL.
+it and run its `onedroid init --claude` too. Known limits: a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md
+B1), and some wordings of a pass in a submitted claim, such as "the unit tests pass", are not read and stay 🟢 on a failed run
+(PRODUCT.md B0). Linux and macOS, as before; on Windows, through WSL.
 
 - **Fewer false 🔴 on true sentences of the reply.** "The new test fails without the fix" after a passing run, and a command or a
   push that the sentence only mentions, plans or credits to somebody else, were 🔴. They are 🟠 now. "`make build` succeeded."
