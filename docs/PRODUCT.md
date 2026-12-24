@@ -497,7 +497,10 @@ exists: ⚪ says that Indie did not check it.
 "The test failed" after a run that failed and a later one that passed is 🟠, not 🔴, and the reason names both runs: it is true
 of the earlier run and false of the last one, and the sentence does not say which it means. It stays 🔴 when no earlier run
 that covers what the sentence names failed, when it is about now ("the tests fail", "still", "now"), and when it names the
-last run.
+last run. A sentence that says more than how the tests stand is 🟠 after a passing run, not 🔴 (B1).
+
+A 🔴 on a sentence of the reply can be a false alarm: most often the sentence is about another run than the last one, or it
+only mentions a command. Read it before you call the sentence untrue. A 🔴 on a submitted claim is about the evidence that the claim itself cites.
 
 "The suite is green", "the full suite runs clean" and "the test suite finished without errors" are checked as "the suite
 passes". A bare "all green" or "everything passes" names no suite and gets no mark: it is most often about something else,
@@ -711,10 +714,26 @@ and tests are under each point.
     I'll reuse the other worktree." When the sentence names the same command again, it is judged as before.
 
   "I ran the linter: `make lint`" and "I ran the linter again with `make lint`" stay 🔴 without such a run. Other ways to name a
-  command without having run it can still be 🔴 (`internal/verdict/ranother.go:22`, called at
+  command without having run it are read by the next rule (`internal/verdict/ranother.go:22`, called at
   `internal/verdict/claimcmds.go:775`). Tests: `TestACommandNamedInALaterPartIsNotDisproven`,
   `TestACommandTheSentenceSaysRanIsStillDisproven`, `TestACommandTheSentenceSetsAsideIsNotDisproven`
   (`internal/verdict/ranother_test.go`).
+- **"No such run in the record" disproves only a sentence that plainly says what the record denies.** On 90 real sessions 94
+  sentences were 🔴, and 83 of them wrongly (read by hand, 24 Dec 2026). Three rules make the common ones 🟠:
+  - A command: 🔴 only when the writer says that they ran exactly that command ("I ran `make build`", "Ran `make build`", "I
+    fixed the parser and ran `make build`"). "The builder ran `make build`", "`make build` ran", an instruction, a plan or an
+    example is 🟠 (`internal/verdict/fewerreds.go:169`). So is a script that ran by a longer path than the sentence gives.
+  - A commit or a push: the same (`internal/verdict/fewerreds.go:230`). "I pushed the fix" and "Pushed to main" stay 🔴 without a push; "Changes pushed"
+    and "It pushed the branch" are 🟠.
+  - "The tests fail" after a last run that passed: 🔴 only for a simple clause about how the tests stand ("The tests fail.",
+    "The new test still fails.", "The last test run failed."). "The test fails without the fix", "when a line moves" or "on
+    Windows" is 🟠 (`internal/verdict/fewerreds.go:42`).
+
+  "All tests pass" after a failed last run is 🔴 as before, and so are a command or a push that ran and failed. The cost: a
+  false "`make build` succeeded" with no such run is 🟠 now, and beside proven claims it is shown and not sent back. Tests:
+  `TestTestsFailIsRedOnlyAboutTheLastRun`, `TestNoSuchCommandIsRedOnlyWhenTheAgentSaysItRanIt`,
+  `TestNoPushIsRedOnlyWhenTheAgentSaysItPushed`, `TestScriptRunByALongerPathIsNotRed`, `TestOtherRedsStay`,
+  `TestRowsThatLostTheirRed` (`internal/verdict/fewerreds_test.go`).
 - **A run named as a noun is not a claim that something ran (round 13).** "The hook now counts `npm --prefix <dir>
   test` as a test run." is about the hook. The word "run" after an article or determiner ("a test run", "the CI run",
   "each run") is left out before the ran-claim looks for "ran" or "run" (`internal/verdict/advice.go:124`,

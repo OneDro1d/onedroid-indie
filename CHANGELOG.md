@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Fewer false 🔴 on true sentences of the reply.** "The new test fails without the fix" after a passing run, and a command or a
+  push that the sentence only mentions, plans or credits to somebody else, were 🔴. They are 🟠 now. "I ran `npm test`" and "I
+  pushed" without such a run stay 🔴, and so does "All tests pass" after a failed run. The README says that a 🔴 on a sentence
+  can still be a false alarm, and why (PRODUCT.md B1).
 - **`onedroid claims submit onedroid-claims.jsonl` works in a folder that has two names.** On macOS `/tmp` is `/private/tmp`, and a
   folder can be reached through a link anywhere. When the Write named the file one way and the submit the other, the rows were
   "NOT received", as if no Write had made the file.

@@ -21,7 +21,9 @@ var (
 	reFailPlain = regexp.MustCompile(`(?i)^\W*(?:[^,:;]*[,:;]\W+){0,3}((?:[\w./'’-]+\W+){0,7})(?:tests?|suites?)\s+` +
 		`(?:(?:still|now|currently|all|both|just)\s+)*(?:fail(?:s|ed)?|(?:(?:are|is)\s+)(?:(?:still|now|currently|all|both)\s+)*(?:failing|broken|red))` +
 		`(?:\s+(?:now|still|again|just\s+now|right\s+now|at\s+the\s+moment|currently|today))*\s*(?:$|[.!,;:)—–]|\bbecause\b|\band\b|\bso\b|\bbut\b)`)
-	reFailThere = regexp.MustCompile(`(?i)\bthere\s+(?:is|are)\s+(?:(?:still|now|currently)\s+)?(?:(?:an?|some|\d+)\s+)?failing\s+tests?\s*(?:$|[.!,;:])`)
+	reAboutWords = regexp.MustCompile(`(?i)\b(?:sentences?|claims?|phrases?|wordings?)\b`)
+	reFailSaid   = regexp.MustCompile(`(?i)\b(?:fail(?:s|ed|ing|ures?)?|broken|red)\b(?:\s+claims?\b)?`)
+	reFailThere  = regexp.MustCompile(`(?i)\bthere\s+(?:is|are)\s+(?:(?:still|now|currently)\s+)?(?:(?:an?|some|\d+)\s+)?failing\s+tests?\s*(?:$|[.!,;:])`)
 	// "the last test run failed", "in the latest run the tests failed"
 	reFailLast = regexp.MustCompile(`(?i)\b(?:last|latest|final|most\s+recent)\s+(?:[\w-]+\s+){0,2}run\b[^.;:]{0,40}\bfail(?:s|ed|ing)?\b`)
 	// words before the subject that make the clause a question, a wish or somebody's words
@@ -39,11 +41,18 @@ var (
 // they stand after the last run.
 func plainFailuresOnly(cs []Claim, clause, sentence string) []Claim {
 	for i, c := range cs {
-		if c.Kind == "tests_fail" && c.Status == Contradicted && len(c.Evidence) > 0 && !plainFailure(clause, sentence) && !plainFailure(clause, c.Text) {
+		if c.Kind == "tests_fail" && c.Status == Contradicted && len(c.Evidence) > 0 && (failureOnlyQuoted(c.Text) || !plainFailure(clause, sentence) && !plainFailure(clause, c.Text)) {
 			cs[i] = unprovenClaim(c, c.Evidence[0]+", but the sentence may be about another run, or about when the tests fail")
 		}
 	}
 	return cs
+}
+
+// failureOnlyQuoted: the sentence is about a sentence or a claim, and its words of failure stand only in double quotes (a
+// sentence like "TestParse is still failing." now counts as a claim).
+func failureOnlyQuoted(text string) bool {
+	own := withoutWordQuotes(text)
+	return own != text && reAboutWords.MatchString(own) && !saysFailure(own)
 }
 
 func plainFailure(clause, sentence string) bool {
@@ -78,6 +87,8 @@ var (
 	// words in front of "I ran" that make it a condition, a wish, or words that are only quoted
 	reNotStated = regexp.MustCompile(`(?i)\b(?:if|unless|whether|until|suppose|imagine|as\s+though|would|could|should|had|like|claim(?:s|ed)?|sa(?:y|ys|id|ying)|reads?|writes?|wrote|states?|stated|think|thinks|believes?|assumes?|asks?|asked|sentence|example)\b[^,;:.!?]*$`)
 	reConfirmed = regexp.MustCompile(`(?i)\b(?:i|we)\s+(?:(?:can|do|also|hereby)\s+)*(?:confirm|say|state)(?:ed)?\s+(?:that\s+)?$`)
+	// right after the command: it was the name of a thing
+	reNamesAThing = regexp.MustCompile(`(?i)^\s+(?:packages?|folders?|director(?:y|ies)|files?|modules?|branch|flags?|options?|arguments?)\b`)
 	// between the verb and the command: words that say the command was not what ran
 	reNotWhatRan = regexp.MustCompile(`(?i)[;.!?]\s|\b(?:which|that|because|so|since|instead|rather|than|before|after|until|where|while|but|like|except|without|about|against|when|tried|example)\b`)
 )
@@ -172,6 +183,9 @@ func ranByAgentOnly(c Claim, cited string, v Verdict) Claim {
 		if openQuote(c.Text, i) && !onlyQuoted(c.Text, i, from) {
 			continue
 		}
+		if reNamesAThing.MatchString(c.Text[from:]) {
+			continue // "the Go `./plugins` package"
+		}
 		before := c.Text[:i]
 		at := reRanBare.FindAllStringIndex(before, -1)
 		if m := reIRan.FindAllStringIndex(before, -1); m != nil && (at == nil || m[len(m)-1][1] > at[len(at)-1][1]) {
@@ -218,4 +232,14 @@ func doneByAgentOnly(c Claim) Claim {
 		return c
 	}
 	return unprovenClaim(c, c.Evidence[0]+", and the sentence does not say that you did it yourself")
+}
+
+// saysFailure: own has a word of failure that does not only name a kind of claim ("a fail claim").
+func saysFailure(own string) bool {
+	for _, w := range reFailSaid.FindAllString(own, -1) {
+		if !reAboutWords.MatchString(w) {
+			return true
+		}
+	}
+	return false
 }
