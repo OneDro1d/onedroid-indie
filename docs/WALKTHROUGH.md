@@ -1,6 +1,6 @@
 # OneDroid Indie: a live walkthrough
 
-For release v0.6.37. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
+For release v0.6.38. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
 prepare.
 
 Five scenes, each with the exact commands and prompts, for a demo to an audience or for trying Indie yourself in a
@@ -9,9 +9,9 @@ that and the dashboard. Everything runs in a sandbox folder, so your own Claude 
 touched. The replayed scenarios in [demo/README.md](../demo/README.md) check the same things with no Claude login and
 no tokens.
 
-**What was run with v0.6.37** (23 Dec 2026, Linux): every command of 0.1 with `go install`, 0.2, 0.4 and 0.5, the dashboard, the
+**What was run with v0.6.38** (24 Dec 2026, Linux): every command of 0.1 with `go install`, 0.2, 0.4 and 0.5, the dashboard, the
 replay in scene 1 with `sessions`, `verdict`, `claims` and `sessions verify` on what it recorded, and the clean-up. **Not run with
-v0.6.37:** Homebrew, the login (0.3), the prompts to a live Claude in scenes 1 to 3, and the claim witness (scene 5).
+v0.6.38:** Homebrew, the login (0.3), the prompts to a live Claude in scenes 1 to 3, and the claim witness (scene 5).
 
 | Scene | What you see | Time |
 |---|---|---|
@@ -43,7 +43,7 @@ brew install --cask OneDro1d/tap/onedroid
 Or, with Go 1.24+ (Linux or macOS):
 
 ```sh
-go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.37
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.38
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
@@ -54,7 +54,7 @@ A00, or [docs.onedroid.ai/indie](https://docs.onedroid.ai/indie), "Install". The
 onedroid version
 ```
 
-Expected: one line starting `onedroid 0.6.37`.
+Expected: one line starting `onedroid 0.6.38`.
 
 ### 0.2 Make the sandbox and install the recording hooks
 
@@ -106,12 +106,12 @@ From a clone of this repository, three replayed scenarios check the same things 
 ```sh
 git clone https://github.com/OneDro1d/onedroid-indie ~/indie-demo/src
 cd ~/indie-demo/src
-git checkout v0.6.37
+git checkout v0.6.38
 sh demo/run-all.sh
 ```
 
 Expected: `PASS 1-caught-overclaim` (14 passed), `PASS 2-leaked-key` (16), `PASS 3-cost-per-commit` (18) (run on
-23 Dec 2026 with v0.6.37: all three passed, 48 checks). This is also your fallback if the live model misbehaves in
+24 Dec 2026 with v0.6.38: all three passed, 48 checks). This is also your fallback if the live model misbehaves in
 front of an audience.
 
 ## The walkthrough
