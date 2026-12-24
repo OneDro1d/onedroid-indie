@@ -52,6 +52,8 @@ func TestAGoodResultOfACommandThatNeverRan(t *testing.T) {
 		"The worker is removed; `make build` succeeded.",
 		"`make build` succeeded after I fixed the import.",
 		"**Build:** `make build` succeeded.",
+		"You wrote \"it will break\", but `make build` succeeded.",
+		"I expect a review today; `make build` succeeded.",
 	} {
 		reds, all := redsOf(t, s, other)
 		if len(reds) > 0 || !saysUnrunGood(t, all) {
@@ -86,6 +88,7 @@ func TestACommandOnlyNamedIsNotAGoodResult(t *testing.T) {
 		"CI ran `make build` without errors.",
 		"`make build` succeeded in CI.",
 		"Did `make build` succeed?",
+		"Rather than run `make build`, I read its last log, and it was clean.",
 		"I did not run `make build`, but the page is clean.",
 	} {
 		if _, all := redsOf(t, s, other); saysUnrunGood(t, all) {
