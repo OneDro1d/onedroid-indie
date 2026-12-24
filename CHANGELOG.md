@@ -6,7 +6,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
-  read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1).
+  read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither
+  do "Neither of the tests passes" and "Zero tests pass".
+- **"`make build` succeeded on main and exits 1 here" is no longer 🔴.** It says itself that the command fails here, as "fails here" does.
+- **The replayed demo cannot write into your real record.** When the `onedroid` it finds is a wrapper that sets `VALOR_HOME` or
+  `CLAUDE_CONFIG_DIR` itself, it stops before it installs anything, and names the folder.
 
 ## v0.6.39 (24 Dec 2026)
 

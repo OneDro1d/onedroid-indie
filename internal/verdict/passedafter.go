@@ -21,6 +21,7 @@ var (
 	// the sentence as it was: no claim.
 	rePassedAfter = regexp.MustCompile(afterCommand + `passed(?:[*_)]*\s*(?:$|[.,;:!)]|[–—-]\s)|\s+(?:and|but|so|with|without|after|before|once|when|again|now|too|also|as\s+well|locally|here|both\s+times|twice|this\s+time|cleanly|successfully|in\s+(?:\d|ci\b))|\s+\()`)
 	reExitZero    = regexp.MustCompile(afterCommand + `exit(s|ed)\s+(?:with\s+)?(?:(?:exit\s+)?(?:code|status)\s+)?(?:0|zero)\b`)
+	reLaterExit   = regexp.MustCompile(`(?i)(\b(?:and|but|then)\s+(?:(?:it|now|then|also)\s+)*)exit(s|ed)\s+(?:with\s+)?(?:(?:exit\s+)?(?:code|status)\s+)?[1-9]\d{0,2}(\s|[,;:!?)]|\.(?:\D|$)|$)`)
 )
 
 // commandPassed: the clause says of a command it cites in backticks that it passed.
@@ -31,6 +32,19 @@ func commandPassed(clause string) bool {
 		}
 	}
 	return false
+}
+
+// laterExitAsFail writes "fails" for "exits 1" and "failed" for "exited 1" after "and", "but" or "then": "`make build`
+// succeeded on main and exits 1 here." says itself that it fails here. For the reading only, as exitZeroAsSucceed.
+func laterExitAsFail(s string) string {
+	return reLaterExit.ReplaceAllStringFunc(s, func(m string) string {
+		x := reLaterExit.FindStringSubmatch(m)
+		word := "fails"
+		if strings.EqualFold(x[2], "ed") {
+			word = "failed"
+		}
+		return x[1] + word + x[3]
+	})
 }
 
 // exitZeroAsSucceed writes "succeeds" for "exits 0" and "succeeded" for "exited 0" right after a command in backticks.
