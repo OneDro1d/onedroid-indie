@@ -32,7 +32,7 @@ func testsPassClaim(s string, v Verdict, scope string) Claim {
 		c = noTestClaim(c, v)
 		return c
 	}
-	return passOfRun(c, v.Tests[len(v.Tests)-1], scope)
+	return passOfLast(c, v, scope)
 }
 
 // citedTestPassClaim checks "`go test ./...` passes": the sentence cites its runner, so it is checked against the last
@@ -177,7 +177,7 @@ func testsFailClaim(s string, v Verdict) Claim {
 		c = noTestClaim(c, v)
 		return c
 	}
-	last := v.Tests[len(v.Tests)-1]
+	last, note := lastRunFor(v, s, "")
 	if reOtherCode.MatchString(withoutWordQuotes(s)) && !runFailed(last) {
 		// "The new tests fail on the old code": a failure the sentence puts on other code than the last run's (which
 		// passed) is checked against the latest run that failed, never against the passing one. When the sentence names
@@ -195,7 +195,7 @@ func testsFailClaim(s string, v Verdict) Claim {
 		}
 		return unprovenClaim(c, fmt.Sprintf("the sentence puts the failure on other code than the last test run's (%s), which passed, and no earlier test run in the record failed", last.ToolUseID))
 	}
-	return failOfRun(c, last)
+	return notLast(failOfRun(c, last), note)
 }
 
 // failGeneric: words before "tests" that do not name a part of the suite ("the new tests", "my two failing tests").
@@ -398,7 +398,7 @@ func commandClaim(s, kind string, v Verdict, pred func([]string) ([]string, bool
 		return *fallback
 	}
 	c.Status, c.Evidence = Contradicted, noSuchCommand(v, pred)
-	return c
+	return doneByAgentOnly(c)
 }
 
 var (
@@ -772,7 +772,7 @@ func ranClaim(s, cmdText string, v Verdict, outcome bool, printed []string, only
 		return unprovenClaim(c, fmt.Sprintf("no Bash command that runs %q ran in this session, but the sentence places the run elsewhere (%q); the record of this session does not show runs there", want, w))
 	}
 	c.Status, c.Evidence = Contradicted, noCitedRun(v, want, fmt.Sprintf("no Bash command that runs %q ran in this session (a line that only mentions it, in an echo, a comment or a quoted string, does not count)", want))
-	return namedLater(c, cmdText)
+	return unrunGood(ranByAgentOnly(namedLater(c, cmdText), cmdText, v), cmdText, v)
 }
 
 // reElsewhere: words that place a run outside this session: CI and its parts (a workflow, a job, a leg, a matrix entry),

@@ -96,8 +96,10 @@ optional private claim witness, removal): [Set up Indie for a team's repository]
 - **A 🔴 or 🟠 claim goes back to the agent** before you see the turn end: it reruns what proves it,
   corrects the claim or withdraws it, by itself, at most twice per prompt. Claims nobody can check (an
   absence, a judgement, a test result in CI) are shown, never sent back. An unproven sentence of the reply beside
-  submitted claims that are clean, one of them proven, is only shown too, unless it says tests pass after a failed run.
+  submitted claims that are clean, one of them proven, is only shown too, unless it says that tests pass after a failed run, or that a command went well which never ran.
   `onedroid claims fix off` only reports.
+- **A 🔴 on a sentence of the reply can be a false alarm.** The common cause: the sentence is about another run than the last
+  one, or it only mentions a command. Read the reason before you call the sentence untrue.
 - **Optionally, the OneDroid claim witness** (experimental, off by default; `onedroid claims remote`): with your key
   (made at https://evidence.onedroid.ai/account/api-keys) and your consent, each claim of the block, with the files and outputs it cites, goes to the witness at the turn
   end, which answers SUPPORTED, NOT_SUPPORTED or CANNOT_WITNESS (for a quote or a test log it says only what that output holds, not that the claim is true). `show` prints its answers beside Indie's marks;

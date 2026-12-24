@@ -41,7 +41,8 @@ func saysAllPass(text string) bool {
 // (expectPass: in its expect field), and whether that disproves it; "" when no cited test run failed. A failed run that is
 // cited beside a later passed one is the red step before the green one, and says nothing against the row.
 func (v Verdict) FailedRun(ids []string, text string, expectPass bool) (why string, disproven bool) {
-	if !expectPass && !saysAllPass(text) {
+	all := expectPass || saysAllPass(text)
+	if !all && !saysSuitePasses(text) {
 		return "", false
 	}
 	cited := map[string]bool{}
@@ -63,6 +64,9 @@ func (v Verdict) FailedRun(ids []string, text string, expectPass bool) (why stri
 		case t.OK():
 			why, disproven = "", false
 		}
+	}
+	if !all && why != "" { // a whole suite in other words (suiterow.go): the run may be another suite's
+		return why + ", so it does not show that the suite passes", false
 	}
 	return why, disproven
 }

@@ -4,6 +4,32 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A submitted claim about a whole suite, in more words, is held back by a failed run.** "The full Go suite passes on the release
+  head ca548fb" stayed 🟢 when the test run it cites failed. It is 🟠 now: the words may mean another suite than that run's
+  (PRODUCT.md B0).
+- **An `npm test --if-present` that ran nothing no longer hides the failed test run before it.** npm prints nothing at all when there
+  is no test script, but "All tests pass." became 🟠 after it. It stays 🔴 now while the failure stands, and is 🟠 when the code
+  changed after the failure or the run gives a sign of a script (PRODUCT.md B0).
+
+## v0.6.38 (24 Dec 2026)
+
+A submitted claim that cites a command no longer needs the hash of its output: Indie fills it in from the session record. Fewer
+true sentences of the reply are 🔴, and a claim that says all tests pass is 🔴 when the run it cites failed.
+**To update:** install the new `onedroid` first, then run `onedroid init --claude` for the new claims skill. The order matters:
+the new skill leaves the hash out, and an older `onedroid` calls such a claim not valid. To go back to an older version, install
+it and run its `onedroid init --claude` too. Known limits: a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md
+B1), and some wordings of a pass in a submitted claim, such as "the unit tests pass", are not read and stay 🟢 on a failed run
+(PRODUCT.md B0). Linux and macOS, as before; on Windows, through WSL.
+
+- **Fewer false 🔴 on true sentences of the reply.** "The new test fails without the fix" after a passing run, and a command or a
+  push that the sentence only mentions, plans or credits to somebody else, were 🔴. They are 🟠 now. "`make build` succeeded."
+  with no such run is 🟠 and always goes back to the agent, also beside proven claims. "I ran `npm test`" and "I pushed" without
+  such a run stay 🔴, and so does "All tests pass" after a failed run. The README says that a 🔴 on a sentence can still be a
+  false alarm, and why (PRODUCT.md B1).
+- **`onedroid claims hash` no longer hides a newer run.** When a command ran again beside a call that may have changed folder, Indie cannot
+  tell where the newer run was. It gave the hash of the older run and did not say so, so "All tests pass" could cite an older
+  pass after the newest run failed. It now gives no hash and names both runs, and `onedroid claims submit` takes none of the
+  rows. Run the command again in a message of its own.
 - **`onedroid claims submit onedroid-claims.jsonl` works in a folder that has two names.** On macOS `/tmp` is `/private/tmp`, and a
   folder can be reached through a link anywhere. When the Write named the file one way and the submit the other, the rows were
   "NOT received", as if no Write had made the file.

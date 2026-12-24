@@ -1449,7 +1449,7 @@ func claims(text string, v Verdict, red Redact) []Claim {
 				p = resolveItPass(resolvePass(p), prevSuite || mentionsSuite(strings.Join(parts[:i], " ")))
 			}
 			earlier = earlier || mentionsTests(p)
-			got = append(got, placedInCI(clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed), parts[i], s, false, v)...)
+			got = append(got, placedInCI(plainFailuresOnly(clauseClaims(p, shown, v, outcomeAfter(parts, i), mixed), p, s), parts[i], s, false, v)...)
 		}
 		prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
 		out = append(out, mergeClauseClaims(got, len(parts) > 1)...)
