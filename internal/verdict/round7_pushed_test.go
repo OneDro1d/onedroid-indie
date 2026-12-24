@@ -64,8 +64,9 @@ func TestARealPushClaimIsStillCheckedAgainstTheRecord(t *testing.T) {
 		"All pushed to origin.",
 	} {
 		cs := kindsOf(claimsRun(t, "git commit -m x", 0, commitOut, say), "pushed")
-		if len(cs) != 1 || cs[0].Status != Contradicted {
-			t.Errorf("%q with no push in the record: want pushed contradicted, got %s", say, kindStatus(cs))
+		own := say != "Changes pushed to origin." && say != "All pushed to origin." // these do not say who pushed (fewerreds.go)
+		if len(cs) != 1 || own && cs[0].Status != Contradicted || !own && !cs[0].Unproven {
+			t.Errorf("%q with no push in the record: want pushed contradicted (unproven when it does not say who pushed), got %s", say, kindStatus(cs))
 		}
 		cs = kindsOf(claimsRun(t, "git push origin HEAD", 0, "To github.com:a/b.git\n   abc1234..def5678  HEAD -> main", say), "pushed")
 		if len(cs) != 1 || cs[0].Status != Supported {
