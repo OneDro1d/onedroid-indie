@@ -1768,7 +1768,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 	}
 	gitS := gitClaimText(plain) // without quoted words, plans ("ready to be pushed") and "pushed" as an adjective
 	switch {
-	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(stillExempt(passS)) && passClaimed(passS):
+	case reTestsPass.MatchString(passS) && !reNegTests.MatchString(stillExempt(passS)) && !nonePass(passS) && passClaimed(passS):
 		scope := ""
 		if scopedTests(passS) {
 			scope = passS
