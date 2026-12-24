@@ -777,6 +777,11 @@ and tests are under each point.
   "`make build` passed." and "`tsc --noEmit` exits 0." are read the same way, when the words come right after the command and
   "passed" has no object: "`make build` passed the flag on" is no claim (`internal/verdict/passedafter.go`). "exits 0" is
   read as "succeeds" before any other rule, so "`make build` exited 0 yesterday and fails today." is no 🔴 after a failed run.
+  A part that says there was none of something else does not hide the claim beside it: "`go test ./...` passes, and there are no
+  other files.", "Committed locally, and not pushed yet." and a line with go's own "no test files" are read
+  (`internal/verdict/nofiles.go`). "No tests passed." and "None of them says tests pass." claim no pass. Tests:
+  `TestAPassBesideNoFilesIsStillRead`, `TestNoFilesThatCancelsStillCancels`, `TestNonePassIsNoPassClaim`
+  (`internal/verdict/nofiles_test.go`).
   Not one under a condition, a plan, a quote, or somebody else's run. The cost: other wordings of a run that never was are
   🟠, and beside proven claims they are shown and not sent back. Tests: `TestAGoodResultOfACommandThatNeverRan`,
   `TestACommandOnlyNamedIsNotAGoodResult` (`internal/verdict/unrungood_test.go`),

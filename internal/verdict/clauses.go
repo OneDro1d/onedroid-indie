@@ -22,7 +22,7 @@ var reNegStart = regexp.MustCompile(`(?i)^\s*(?:(?:i|we|it|they|he|she|you|that|
 
 // reClauseSep: where a sentence may be cut. Always: ';', "but", "however", a dash. A ',' or "and" only when a negation
 // follows (checked by the caller).
-var reClauseSep = regexp.MustCompile(`(?i);|,?\s+but\s+|\s+however,?\s+|\s+[—–]\s+|\s+-\s+|,?\s+(?:while|whereas|yet|though|although)\s+|,\s+|\s+and\s+`)
+var reClauseSep = regexp.MustCompile(`(?i);|,?\s+but\s+|\s+however,?\s+|\s+[—–]\s+|\s+-\s+|,?\s+(?:while|whereas|yet|though|although)\s+|,\s+(?:and\s+)?|\s+and\s+`)
 
 // Outcome words: a sentence that says both a pass and a failure is not read part by part (shapes.go), except counts.
 var (
@@ -157,7 +157,7 @@ func conditionedClause(c string) bool {
 var reNothing = regexp.MustCompile(`(?i)\b(?:nothing|nobody|none)\b|\bno\s+(?:[\w-]+\s+){0,2}?[\w-]+\s+(?:was|were|has|have|had|is|are|got|been|yet)\b|\bno\s+(?:[\w-]+\s+){0,2}?(?:changes?|commits?|pushes|push|files?|edits?|work|code|updates?)\b`)
 
 // negatedText: the text (quoted spans already removed) says something did not happen, or has not happened yet.
-func negatedText(p string) bool { return reNegation.MatchString(p) || reNothing.MatchString(p) }
+func negatedText(p string) bool { return reNegation.MatchString(p) || saysNothing(p) }
 
 // negatedClause: the clause says something did not happen, or has not happened yet.
 func negatedClause(c string) bool {
