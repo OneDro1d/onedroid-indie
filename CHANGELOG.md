@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **A submitted claim about a whole suite, in more words, is held back by a failed run.** "The full Go suite passes on the release
+  head ca548fb" stayed 🟢 when the test run it cites failed. It is 🟠 now: the words may mean another suite than that run's
+  (PRODUCT.md B0).
+
 ## v0.6.38 (24 Dec 2026)
 
 A submitted claim that cites a command no longer needs the hash of its output: Indie fills it in from the session record. Fewer
