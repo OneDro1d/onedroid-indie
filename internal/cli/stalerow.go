@@ -43,7 +43,7 @@ func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []rec
 func citedRun(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]string) string {
 	rs := matchRuns(entries, outs, p.Command, dir, upTo)
 	for i := len(rs.runs) - 1; i >= 0; i-- {
-		if r := rs.runs[i]; !r.refused && r.haveOut && hashIn(strings.ToLower(p.Hash), r.out) {
+		if r := rs.runs[i]; !r.refused && r.unbacked == "" && r.haveOut && hashIn(strings.ToLower(p.Hash), r.out) {
 			return r.en.ToolUseID
 		}
 	}

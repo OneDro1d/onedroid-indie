@@ -125,9 +125,9 @@ func worse(a, b string) string {
 func auditTurn(s recorder.Store, session string, stopSeq int64, dir string, v *verdict.Verdict) turnAudit {
 	a := turnAudit{Session: session, Seq: stopSeq}
 	// The transcript grows during the session: read it afresh here, and leave the witness's cache as it was.
-	saved, savedLeftOut := fullCmds, fullCmdsLeftOut
-	fullCmds, fullCmdsLeftOut = map[string]map[string]string{}, map[string]bool{}
-	defer func() { fullCmds, fullCmdsLeftOut = saved, savedLeftOut }()
+	saved, savedLeftOut, savedWhy := fullCmds, fullCmdsLeftOut, unbacked
+	fullCmds, fullCmdsLeftOut, unbacked = map[string]map[string]string{}, map[string]bool{}, map[string]map[string]string{}
+	defer func() { fullCmds, fullCmdsLeftOut, unbacked = saved, savedLeftOut, savedWhy }()
 	entries, _ := recorder.SessionEntries(s, session)
 	// The reply's sentences, as the verdict saved them at this Stop.
 	if v != nil {
@@ -272,7 +272,7 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 	rerun := fmt.Sprintf("run `%s` as its own call (no pipe, nothing else in the call), then %s", plain, citeAgain)
 	rs := matchRuns(entries, outs, p.Command, dir, upTo)
 	hash := strings.ToLower(p.Hash)
-	ran, printed := 0, 0
+	ran, printed, notBacked := 0, 0, ""
 	for i := len(rs.runs) - 1; i >= 0; i-- { // the newest run first: the one `onedroid claims hash` names
 		r := rs.runs[i]
 		if r.refused {
@@ -283,8 +283,15 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 			printed++
 		}
 		if r.haveOut && hashIn(hash, r.out) {
+			if r.unbacked != "" {
+				notBacked = fmt.Sprintf("record #%d: %s", r.en.Sequence, r.unbacked)
+				continue
+			}
 			return markGreen, fmt.Sprintf("record #%d ran it; the hash is the sha256 of what it printed", r.en.Sequence), ""
 		}
+	}
+	if notBacked != "" {
+		return markOrange, notBacked, rerun
 	}
 	for _, o := range rs.others { // the cited hash is of the same text run in another folder: say which, and how to cite it
 		if o.haveOut && hashIn(hash, o.out) {

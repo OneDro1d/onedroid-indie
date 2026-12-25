@@ -19,6 +19,8 @@ type cmdRun struct {
 	refused bool   // the kit refused it: it never ran
 	dir     string // for a run in another folder: that folder, and how to cite it there
 	cite    string
+	// unbacked: why the signed record does not back what the transcript shows of this call: it proves nothing then
+	unbacked string
 }
 
 // runSet is every run of a cited command (oldest first), the runs of the same text in other folders, and the newest
@@ -94,12 +96,12 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 		succeeded := callSucceeded(entries, en) // from the signed record: a failed call's cd may not have run
 		if !conflicting && sameCommandAt(cited, dir, ran, rdir, succeeded) {
 			o, have := outs[en.ToolUseID]
-			rs.runs = append(rs.runs, cmdRun{en: en, out: o, haveOut: have, refused: refused})
+			rs.runs = append(rs.runs, cmdRun{en: en, out: o, haveOut: have, refused: refused, unbacked: recordWhy(session, en.ToolUseID)})
 			continue
 		}
 		if f, c, ok := ranElsewhere(cited, dir, ran, rdir, succeeded); ok && !refused && !conflicting {
 			o, have := outs[en.ToolUseID]
-			rs.others = append(rs.others, cmdRun{en: en, out: o, haveOut: have, dir: f, cite: c})
+			rs.others = append(rs.others, cmdRun{en: en, out: o, haveOut: have, dir: f, cite: c, unbacked: recordWhy(session, en.ToolUseID)})
 			rs.elseSeq, rs.elseDir, rs.elseCite = en.Sequence, f, c
 			continue
 		}

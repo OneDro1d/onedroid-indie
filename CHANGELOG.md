@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **🟢 needs the signed record now, not only Claude Code's transcript.** The transcript is an ordinary file, so Indie holds each call
+  it reads there against the hashes its hooks signed while the session ran: the command and what it printed must be the same.
+  A call the record holds as failed is 🔴 whatever the transcript says. A call the record does not hold is 🟠, with the reason.
+  This holds for the reply's sentences, for submitted claims and for `onedroid claims hash` (PRODUCT.md B1). **You may see it
+  after resuming an older session**: runs from before its record began have to be run again. The record now also keeps the hash
+  of what a failed call printed, and which calls a sub-agent made.
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither

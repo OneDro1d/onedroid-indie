@@ -35,6 +35,12 @@ onedroid-session-sig/1 session=<id> seq=<first>..<next> record=<offset>+<length>
 
   The range hashes check with `tail -c +<offset+1> <file> | head -c <length> | sha256sum`.
 
+## What Indie itself uses it for
+
+`onedroid verdict`, the check at the end of a turn and `onedroid claims hash` take a command and its output from Claude Code's
+transcript only when they hash to what this record holds, in the part after the last break in its signatures. An entry no valid
+line covers backs nothing. It still counts against a claim: a failure is a failure ([PRODUCT.md](PRODUCT.md), B1).
+
 ## What it proves, and what it does not
 
 - **It proves** that the bytes were not changed, reordered or inserted after the recorder wrote them, by whoever held

@@ -440,10 +440,15 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 	clean := func(t string) string { return strings.ReplaceAll(red(t), rs.key, "[key]") }
 
 	// The transcript grows during the session: read it afresh, and leave the witness's cache as it was.
-	saved, savedLeftOut := fullCmds, fullCmdsLeftOut
-	fullCmds, fullCmdsLeftOut = map[string]map[string]string{}, map[string]bool{}
+	saved, savedLeftOut, savedWhy := fullCmds, fullCmdsLeftOut, unbacked
+	fullCmds, fullCmdsLeftOut, unbacked = map[string]map[string]string{}, map[string]bool{}, map[string]map[string]string{}
 	entries, _ := recorder.SessionEntries(s, session)
 	outs := transcriptOutputs(session)
+	for id := range outs {
+		if recordWhy(session, id) != "" {
+			delete(outs, id) // not what the signed record holds: never sent as evidence
+		}
+	}
 	var jobs []remoteJob
 	remarks := map[int]string{} // what to say beside an answer: evidence left out
 	for i, row := range rows {
@@ -462,7 +467,7 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 		jobs = append(jobs, remoteJob{line: i, claim: *claim, key: key})
 		remarks[i] = note
 	}
-	fullCmds, fullCmdsLeftOut = saved, savedLeftOut
+	fullCmds, fullCmdsLeftOut, unbacked = saved, savedLeftOut, savedWhy
 	if len(jobs) == 0 {
 		return a
 	}
@@ -766,7 +771,7 @@ func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, ou
 		rs := matchRuns(entries, outs, p.Command, dir, upTo)
 		for _, group := range [][]cmdRun{rs.runs, rs.others} {
 			for i := len(group) - 1; i >= 0; i-- { // the newest run first
-				if r := group[i]; !r.refused && r.haveOut && hashIn(hash, r.out) {
+				if r := group[i]; !r.refused && r.unbacked == "" && r.haveOut && hashIn(hash, r.out) {
 					return r.out, true
 				}
 			}
