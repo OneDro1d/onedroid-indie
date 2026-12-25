@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The prompt hook and the tool-call hook refuse when they cannot do their check.** An unreadable input, a broken `keys.json` or
+  `config.json`, a pause file that cannot be opened or a crash let the prompt or call through; each is a refusal now that says what
+  to repair, and `onedroid resume` lifts a pause whose file cannot be read. **Update if you rely on the pause or on refused keys**
+  (SECURITY.md, PRODUCT.md D3).
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither

@@ -1281,10 +1281,7 @@ func Pause(s Store, session, reason string, now time.Time) error {
 // Resume lifts a person's pause and records it as a resume entry; false when the session was not
 // paused.
 func Resume(s Store, session string, now time.Time) (bool, error) {
-	p, err := pausedState(s, session)
-	if err != nil {
-		return false, err
-	}
+	p := pauseInForce(s, session)
 	if p == nil {
 		return false, nil
 	}
@@ -1298,8 +1295,16 @@ func Resume(s Store, session string, now time.Time) (bool, error) {
 
 // Paused reports whether a person has paused the session.
 func Paused(s Store, session string) bool {
+	return pauseInForce(s, session) != nil
+}
+
+// pauseInForce is the session's pause. A pause file that is there and cannot even be opened is a pause too.
+func pauseInForce(s Store, session string) *pauseState {
 	p, err := pausedState(s, session)
-	return err == nil && p != nil
+	if err != nil {
+		return &pauseState{PausedBy: "person", Reason: "the pause file cannot be read"}
+	}
+	return p
 }
 
 // ---------- the answer to Claude Code ----------
