@@ -379,12 +379,16 @@ var started time.Time
 
 // hookCmd is what git calls. Whatever happens, it answers 0: Valor never blocks a commit.
 func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
+	answered := false
 	defer func() {
 		if r := recover(); r != nil {
 			if os.Getenv("VALOR_DEBUG") != "" {
 				fmt.Fprintf(stderr, "onedroid hook: %v\n", r)
 			}
 			code = 0
+			if len(args) > 1 && args[0] == "claude" && !answered { // nothing printed would allow the call
+				stdout.Write(recorder.CannotCheck(args[1], "the hook crashed. Run `onedroid doctor` in a terminal, and please report it."))
+			}
 		}
 	}()
 	if len(args) == 0 {
@@ -417,6 +421,7 @@ func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 			// is printed, as Claude Code's systemMessage: the user sees it, the agent's context does not. It follows the
 			// audit's report on a line of its own, never replacing it
 			answer = recorder.WithNotice(answer, notice)
+			answered = true
 			if len(answer) > 0 {
 				stdout.Write(answer)
 			}
