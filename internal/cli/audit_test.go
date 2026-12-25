@@ -71,12 +71,12 @@ func auditSession(t *testing.T, calls []auditCall) (dir, tp string) {
 		}
 		res := map[string]any{"type": "user", "timestamp": ts(), "message": map[string]any{"role": "user", "content": []any{
 			map[string]any{"type": "tool_result", "tool_use_id": c.id, "is_error": c.fail, "content": content}}}}
-		switch {
-		case c.noResult:
-		case c.result != nil:
-			res["toolUseResult"] = c.result
-		default:
-			res["toolUseResult"] = map[string]any{"stdout": c.out, "stderr": c.stderr}
+		var result any = map[string]any{"stdout": c.out, "stderr": c.stderr}
+		if c.result != nil {
+			result = c.result
+		}
+		if !c.noResult {
+			res["toolUseResult"] = result
 		}
 		s.WriteString(line(res))
 		in := map[string]any{"command": c.cmd}
@@ -89,10 +89,10 @@ func auditSession(t *testing.T, calls []auditCall) (dir, tp string) {
 		}
 		cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": c.id, "tool_input": in, "transcript_path": tp})
 		if c.fail {
-			cliHook(t, "PostToolUseFailure", map[string]any{"tool_name": "Bash", "tool_use_id": c.id, "tool_input": in, "error": "Exit code 1"})
+			cliHook(t, "PostToolUseFailure", map[string]any{"tool_name": "Bash", "tool_use_id": c.id, "tool_input": in, "error": content})
 		} else {
 			cliHook(t, "PostToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": c.id, "tool_input": in,
-				"tool_response": map[string]any{"stdout": c.out, "stderr": "", "interrupted": false}})
+				"tool_response": result}) // the same bytes as the transcript's, as Claude Code writes them
 		}
 	}
 	os.WriteFile(tp, []byte(s.String()), 0o600)

@@ -145,8 +145,9 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 
 	e := record.Entry{Agent: Agent, SessionID: h.SessionID, Kind: kind, ToolName: h.ToolName,
 		ToolUseID: h.ToolUseID, TSAgent: now.UTC()}
-	if event == "SubagentStart" || event == "SubagentStop" {
-		e.AgentInstanceID = h.AgentID
+	switch event {
+	case "SubagentStart", "SubagentStop", "PreToolUse", "PostToolUse", "PostToolUseFailure":
+		e.AgentInstanceID = h.AgentID // set on a tool call a sub-agent made: it is not in the main transcript
 	}
 	// What is hashed, never kept: the content an entry is about.
 	var evKind record.EvidenceKind
@@ -185,7 +186,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 		}
 	case "PostToolUseFailure":
 		e.Summary = h.ToolName + " failed: " + g.text(h.Error)
-		evKind, ev = record.EvidenceHookPayload, raw
+		evKind, ev = record.EvidenceToolOutput, []byte(h.Error) // the text the transcript shows as the call's result
 		if h.ToolName == "Bash" {
 			forgetBash(s, h.SessionID, h.ToolUseID, h.ToolInput)
 		}

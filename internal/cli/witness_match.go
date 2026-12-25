@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 	"github.com/OneDro1d/onedroid-indie/record"
@@ -134,6 +135,22 @@ var fullCmds = map[string]map[string]string{}
 
 // fullCmdsLeftOut says, by the same path, that the read of it left a command out (verdict.FullCommandsLeftOut).
 var fullCmdsLeftOut = map[string]bool{}
+
+// unbacked caches, by the same path, why the session's signed record does not back a call (recordWhy).
+var unbacked = map[string]map[string]string{}
+
+// recordWhy is why the session's signed record does not back the command or the output Claude Code's transcript shows for
+// call id: "" when it does.
+func recordWhy(session, id string) string {
+	path, err := verdict.TranscriptPath(session)
+	if err != nil {
+		return ""
+	}
+	if _, ok := unbacked[path]; !ok {
+		unbacked[path] = verdict.Unbacked(path, recorder.SignedCalls(recorder.Store{Dir: recorder.Home()}, session, path))
+	}
+	return unbacked[path][id]
+}
 
 // transcriptCommands returns the full Bash commands of the session's Claude Code transcript, by tool_use id.
 func transcriptCommands(session string) (map[string]string, error) {

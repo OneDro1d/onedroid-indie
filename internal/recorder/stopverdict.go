@@ -107,7 +107,7 @@ func verdictAtStop(s Store, g *guard, session, transcriptPath, lastMessage strin
 		gaps = len(countedGaps(es))
 	}
 	// Own keys and generic credentials in one pass, before any cut (verdict.Redact).
-	v, err := verdict.BuildUntilRedacted(session, transcriptPath, gaps, time.Time{}, g.redacted)
+	v, err := verdict.BuildRecorded(session, transcriptPath, gaps, time.Time{}, g.redacted, SignedCalls(s, session, transcriptPath))
 	if err != nil {
 		return " | verdict: not built (" + oneLine(errClass(err)) + ")"
 	}

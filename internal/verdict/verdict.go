@@ -202,13 +202,20 @@ type Command struct {
 	// output: what the call printed, as the agent saw it (not serialised; never put in evidence): a quoted output text a
 	// ran-claim names is checked against it (printedClaim).
 	output string
+	// RecordFailed: the session's signed record says the call failed, and the transcript shows a success (signedrecord.go).
+	RecordFailed bool `json:"record_failed,omitempty"`
+	// unbacked, outUnbacked: why the signed record does not back the call, or its output; done: the entry of its result.
+	unbacked, outUnbacked string
+	done                  int64
 }
 
 // OK reports whether the command is known to have exited 0.
 func (c Command) OK() bool { return c.ExitCode != nil && *c.ExitCode == 0 && !c.Interrupted }
 
 // Failed reports whether the command is known to have failed.
-func (c Command) Failed() bool { return (c.ExitCode != nil && *c.ExitCode != 0) || c.Interrupted }
+func (c Command) Failed() bool {
+	return (c.ExitCode != nil && *c.ExitCode != 0) || c.Interrupted || c.RecordFailed
+}
 
 // FileChange is one file an edit tool wrote.
 type FileChange struct {
@@ -254,6 +261,9 @@ type Verdict struct {
 	Unplaced       int            `json:"unplaced_lines,omitempty"` // with --seq: transcript lines with no readable time, left out
 	Claims         []Claim        `json:"claims"`
 	BlindSpots     []string       `json:"blind_spots"`
+
+	recorded *Recorded    // the signed record the calls were held against; nil: none was consulted
+	hidden   []hiddenCall // the calls it holds that the transcript lacks or shows otherwise, oldest first
 }
 
 // TranscriptPath finds Claude Code's transcript for a session: <config>/projects/*/<id>.jsonl,
@@ -329,6 +339,12 @@ func BuildUntil(session, transcript string, gaps int, until time.Time) (Verdict,
 // BuildUntilRedacted is BuildUntil with red redacting every text the verdict cuts (the final
 // message, each command, each claim) whole before the cut; nil is the generic rules.
 func BuildUntilRedacted(session, transcript string, gaps int, until time.Time, red Redact) (Verdict, error) {
+	return BuildRecorded(session, transcript, gaps, until, red, nil)
+}
+
+// BuildRecorded is BuildUntilRedacted with the transcript held against the session's signed record (signedrecord.go).
+// With rec nil the transcript is taken as it stands: only for a caller that shows no one the result as proven.
+func BuildRecorded(session, transcript string, gaps int, until time.Time, red Redact, rec *Recorded) (Verdict, error) {
 	// Look before opening (a FIFO with no writer blocks the open), and again on the handle.
 	pre, err := os.Stat(transcript)
 	if err != nil {
@@ -424,7 +440,7 @@ scan:
 				}
 				switch c.name {
 				case "Bash":
-					cmd := refusalOf(bashCommand(b, c.input, l.Result, c.order, red), b, l.Result, sc.Bytes())
+					cmd := refusalOf(bashCommand(b, c.input, l.Result, c.order, red, rec), b, l.Result, sc.Bytes())
 					cmd.cwd = c.cwd
 					v.Commands = append(v.Commands, cmd)
 				case "Edit", "MultiEdit", "Write", "NotebookEdit":
@@ -442,6 +458,12 @@ scan:
 		v.MCPServers = append(v.MCPServers, s)
 	}
 	sort.Strings(v.MCPServers)
+
+	inTranscript := make(map[string]bool, len(calls))
+	for id := range calls {
+		inTranscript[id] = true
+	}
+	v.useRecord(rec, inTranscript, until)
 
 	root := repoRoot(v.Cwd)
 	for i := range v.Files {
@@ -1066,7 +1088,7 @@ var (
 	reJestTot  = regexp.MustCompile(`Tests:\s+(?:(\d+) failed, )?(?:\d+ skipped, )?(\d+) passed`)
 )
 
-func bashCommand(b block, input, result json.RawMessage, order int, red Redact) Command {
+func bashCommand(b block, input, result json.RawMessage, order int, red Redact, rec *Recorded) Command {
 	var in struct {
 		Command string `json:"command"`
 	}
@@ -1093,6 +1115,7 @@ func bashCommand(b block, input, result json.RawMessage, order int, red Redact) 
 	if strings.TrimSpace(all) == "" {
 		all = out.Stdout + "\n" + out.Stderr
 	}
+	all = c.readBacked(rec, input, result, all)
 	c.out = analyseOutput(all)
 	c.output = all
 	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one
@@ -1382,6 +1405,10 @@ func negativeClaim(shown string) Claim {
 }
 
 func claims(text string, v Verdict, red Redact) []Claim {
+	return backedClaims(readClaims(text, v, red), v)
+}
+
+func readClaims(text string, v Verdict, red Redact) []Claim {
 	// The claims block is the agent's own list, checked row by row elsewhere (cli audit): its JSON lines are not
 	// sentences of the reply.
 	text = claimsblock.Strip(text)
@@ -1983,6 +2010,8 @@ func exitText(c Command) string {
 		return "interrupted"
 	case c.ExitCode != nil:
 		return strconv.Itoa(*c.ExitCode)
+	case c.RecordFailed:
+		return "with a failure in the session's signed record (Claude Code's transcript shows a success)"
 	}
 	return "unknown"
 }
@@ -2005,12 +2034,15 @@ func blindSpots(v Verdict) []string {
 	}
 	unknown := 0
 	for _, c := range v.Commands {
-		if c.ExitCode == nil && !c.Interrupted {
+		if c.ExitCode == nil && !c.Interrupted && !c.RecordFailed {
 			unknown++
 		}
 	}
 	if unknown > 0 {
 		out = append(out, fmt.Sprintf("%d command(s) with no exit code in the transcript.", unknown))
+	}
+	if n := len(v.hidden); n > 0 {
+		out = append(out, fmt.Sprintf("%d call(s) in the session's signed record that Claude Code's transcript lacks or shows otherwise (first: %s): what they did is not known here.", n, v.hidden[0].id))
 	}
 	if !v.RecordComplete {
 		out = append(out, fmt.Sprintf("The black box's record of this session has %d gap(s): it is incomplete.", v.Gaps))
