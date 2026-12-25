@@ -10,7 +10,8 @@
 // never the key, a header or a body. A redirect is never followed.
 //
 // The outcome is read from the signed record itself (the DSSE envelope's payload, an in-toto Statement whose
-// predicate holds outcome, finding and reason), never from text beside it.
+// predicate holds outcome, finding and reason), never from text beside it, and only after its signature was checked with
+// the witness's own key and the record was found to be about the claim that was sent (verify.go).
 package claimcheck
 
 import (
@@ -27,6 +28,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/egress"
@@ -63,7 +65,9 @@ type Options struct {
 	Version string // the kit's version, for the User-Agent
 	HTTP    *http.Client
 	Now     func() time.Time
-	Agent   *Agent // when set, each claim_check is signed with the agent's own key (agent.go); nil: unsigned, as before
+	Keys    *KeyList         // the witness's keys; nil: the kit's own for the address (BuiltinKeys)
+	NewKeys func(raw []byte) // called with a newer key list a trusted key signed, to be kept
+	Agent   *Agent           // when set, each claim_check is signed with the agent's own key (agent.go); nil: unsigned, as before
 }
 
 // Client talks to one claim witness.
@@ -72,6 +76,8 @@ type Client struct {
 	base *url.URL
 	poll time.Duration                              // how long to wait between claim_job calls for a pending check
 	wait func(context.Context, time.Duration) error // the wait after a rate limit (ratelimit.go); nil = a real wait
+
+	keysMu sync.Mutex // guards o.Keys (verify.go)
 }
 
 // The kinds of an Evidence item. The zero Kind is an object.
@@ -179,6 +185,9 @@ func New(o Options) (*Client, error) {
 	if strings.TrimSpace(o.Key) == "" || strings.ContainsAny(o.Key, " \t\r\n") {
 		return nil, errors.New("no claim witness key (or a key with spaces in it)")
 	}
+	if o.Keys == nil {
+		o.Keys = BuiltinKeys(o.URL)
+	}
 	return &Client{o: o, base: u, poll: 2 * time.Second}, nil
 }
 
@@ -209,6 +218,9 @@ func (c *Client) now() time.Time {
 
 // Check sends one claim and returns the signed record's outcome. ctx bounds the whole exchange.
 func (c *Client) Check(ctx context.Context, cl Claim) (Result, error) {
+	if c.o.Keys == nil {
+		return Result{}, ErrNoKeys // before anything is sent
+	}
 	args, err := c.arguments(cl)
 	if err != nil {
 		return Result{}, err
@@ -267,12 +279,12 @@ func (c *Client) Check(ctx context.Context, cl Claim) (Result, error) {
 		}
 		switch j.State {
 		case "done":
-			return decodeAnswer(j.Answer)
+			return c.verified(ctx, j.Answer, cl)
 		case "failed":
 			return Result{}, &ServiceError{Status: http.StatusBadGateway, Code: "job-failed", Message: str(j.Error)}
 		}
 	}
-	return decodeAnswer(payload)
+	return c.verified(ctx, payload, cl)
 }
 
 // pendingJob is the job id of a "still running" answer ({job_id, pending: true, state}), else "".

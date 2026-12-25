@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **An answer of the claim witness counts only when the witness signed it for exactly this claim** (B9, `onedroid audit`). Indie
+  checks the signature with the keys of OneDroid's witnesses, which it holds, and that the signed record names the claim and the
+  evidence it sent. A kept answer is checked the same way each time it is used. Anything else is "not checked", with the reason.
+  **If you use a private Evidence instance:** run `onedroid claims remote url https://...` once more in a terminal. Indie shows
+  the instance's signing key, you compare it with what its operator gave you, and take it. Until then nothing is sent to it.
+  `--yes` alone cannot take a new witness any more (PRODUCT.md T6).
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither

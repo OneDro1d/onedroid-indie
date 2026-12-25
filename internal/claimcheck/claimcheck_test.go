@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck/claimtest"
 	"github.com/OneDro1d/onedroid-indie/internal/egress"
 )
 
@@ -34,6 +35,9 @@ type fakeWitness struct {
 	tools   []string         // tools/call names in order
 	authBad bool
 	anyTool bool // also answer claim_job (through reply)
+
+	claim    map[string]any // the arguments of the last claim_check
+	unsigned bool           // send the answer as reply made it, not signed for the claim
 }
 
 func (f *fakeWitness) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +86,14 @@ func (f *fakeWitness) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.args = append(f.args, req.Params.Arguments)
 		f.mu.Unlock()
 		result = f.reply(req.Params.Arguments)
+		if req.Params.Name == "claim_check" {
+			f.mu.Lock()
+			f.claim = req.Params.Arguments
+			f.mu.Unlock()
+		}
+		if m, ok := result.(map[string]any); ok && !f.unsigned {
+			claimtest.Sign(m, f.claim)
+		}
 	default:
 		f.t.Errorf("fake witness: method %q", req.Method)
 	}
@@ -123,11 +135,21 @@ func okResult(answer map[string]any) map[string]any {
 
 func newClient(t *testing.T, srv *httptest.Server, home string) *Client {
 	t.Helper()
-	c, err := New(Options{URL: srv.URL + "/mcp", Key: testKey, Home: home, Cmd: "hook stop", Version: "test", HTTP: srv.Client()})
+	c, err := New(Options{URL: srv.URL + "/mcp", Key: testKey, Home: home, Cmd: "hook stop", Version: "test", HTTP: srv.Client(), Keys: testKeys(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// testKeys is the stand-in's key list.
+func testKeys(t *testing.T) *KeyList {
+	t.Helper()
+	l, err := ReadKeyList(claimtest.List(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
 }
 
 func testsPassClaim() Claim {
@@ -239,7 +261,7 @@ func TestABadKeyIsAServiceError401(t *testing.T) {
 	f := &fakeWitness{t: t}
 	srv := httptest.NewServer(f)
 	defer srv.Close()
-	c, err := New(Options{URL: srv.URL + "/mcp", Key: "odk_wrong", Home: t.TempDir(), HTTP: srv.Client()})
+	c, err := New(Options{URL: srv.URL + "/mcp", Keys: testKeys(t), Key: "odk_wrong", Home: t.TempDir(), HTTP: srv.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}

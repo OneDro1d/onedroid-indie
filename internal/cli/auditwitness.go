@@ -951,11 +951,17 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "onedroid audit witness: %s, so nothing was sent. %s\n", why, setInstanceURL)
 		return 2
 	}
+	keys := witnessKeys(s, witnessURL)
+	if keys == nil && !dryRun {
+		fmt.Fprintf(stderr, "onedroid audit witness: %s\n", noWitnessKeys(witnessURL))
+		return 2
+	}
 	var agent *claimcheck.Agent
 	if !dryRun { // a dry run signs nothing, so it does not look the agent key up at the witness
 		agent, _ = remoteAgent(s, witnessURL, key, false, "audit witness")
 	}
-	client, err := claimcheck.New(claimcheck.Options{URL: witnessURL, Key: key, Home: s.Dir, Cmd: "audit witness", Version: kitVersion(), Agent: agent})
+	client, err := claimcheck.New(claimcheck.Options{URL: witnessURL, Key: key, Home: s.Dir, Cmd: "audit witness", Version: kitVersion(), Agent: agent,
+		Keys: keys, NewKeys: func(raw []byte) { saveWitnessKeys(s, witnessURL, raw) }})
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
 		return 2

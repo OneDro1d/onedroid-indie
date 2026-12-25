@@ -18,6 +18,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck/claimtest"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
 
 // The remote claims check (product decision, 26 Nov 2026: at the end of the turn Indie calls the claim witness and gets SUPPORTED,
@@ -75,6 +78,7 @@ type rcFake struct {
 
 	agentKeys func() rcReply // claim_agent_keys; nil: the tool is unknown (as on a witness without it)
 	keyLists  int            // claim_agent_keys calls
+	unsigned  bool           // send the answer as reply made it, not signed for the claim
 }
 
 func (f *rcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +182,9 @@ func (f *rcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result = rep.Result
+		if m, ok := result.(map[string]any); ok && !f.unsigned {
+			claimtest.Sign(m, a)
+		}
 	default:
 		http.Error(w, "method", 400)
 		return
@@ -254,6 +261,7 @@ func rcStart(t *testing.T, f *rcFake, calls []auditCall, mode string, extra ...s
 	if code := run([]string{"claims", "remote", "key"}, strings.NewReader(rcKey+"\n"), &o, &e); code != 0 {
 		t.Fatalf("claims remote key: %d %s %s", code, o.String(), e.String())
 	}
+	knownWitness(t, srv.URL)
 	if mode != "" {
 		o.Reset()
 		e.Reset()
@@ -263,6 +271,14 @@ func rcStart(t *testing.T, f *rcFake, calls []auditCall, mode string, extra ...s
 		}
 	}
 	return dir, tp, srv
+}
+
+// knownWitness is a person's earlier yes to the stand-in's keys (`claims remote url` in a terminal).
+func knownWitness(t *testing.T, url string) {
+	t.Helper()
+	if err := saveWitnessKeys(recorder.Store{Dir: recorder.Home()}, url, claimtest.List()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func rcRun(t *testing.T, stdin string, args ...string) (int, string, string) {
@@ -399,6 +415,7 @@ func TestRemoteShowAndFixNeedAKeyAndConsent(t *testing.T) {
 	}
 	// consent given: on, with the time recorded
 	before := time.Now().UTC().Add(-time.Second)
+	knownWitness(t, "http://127.0.0.1:1/mcp")
 	if code, out, errs := rcRun(t, "", "fix", "--yes", "--rounds", "4", "--url", "http://127.0.0.1:1/mcp"); code != 0 {
 		t.Fatalf("fix --yes: %d %s %s", code, out, errs)
 	}

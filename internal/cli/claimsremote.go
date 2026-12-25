@@ -440,18 +440,22 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		fmt.Fprintf(stderr, "onedroid claims remote %s: %s. Nothing was changed. %s\n", mode, why, setInstanceURL)
 		return 1
 	}
+	in := bufio.NewReader(stdin)
+	if code := acceptWitness(s, remoteURL(c), stdin, in, stdout, stderr, "claims remote "+mode); code != 0 {
+		return code
+	}
 	text := consentFor(mode, remoteURL(c), kinds)
 	if per {
 		text += fmt.Sprintf("This is for session %s only: other sessions of this home are not sent.\n", session)
 	}
 	if !*yes {
 		fmt.Fprint(stdout, text)
-		if !isTerminal(stdin) {
+		if !witnessTTY(stdin) {
 			fmt.Fprintf(stderr, "onedroid claims remote %s: not turned on. Agree to the above with --yes: onedroid claims remote %s --yes\n", mode, mode)
 			return 1
 		}
 		fmt.Fprint(stdout, "Turn it on? [y/N] ")
-		ans, _ := bufio.NewReader(stdin).ReadString('\n')
+		ans, _ := in.ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
 			fmt.Fprintln(stderr, "onedroid claims remote: not turned on")
 			return 1

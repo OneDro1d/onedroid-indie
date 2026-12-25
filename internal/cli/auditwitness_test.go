@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck/claimtest"
 	"github.com/OneDro1d/onedroid-indie/internal/claims"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
@@ -155,7 +156,9 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 			}
-			result = awTool(f.answerCheck(c))
+			m := awTool(f.answerCheck(c))
+			claimtest.Sign(m, req.Params.Arguments)
+			result = m
 		case "claim_keep":
 			f.mu.Lock()
 			f.keeps++
@@ -429,6 +432,7 @@ func awStart(t *testing.T, f *awFake, consent, key bool) *awEnv {
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
+	knownWitness(t, srv.URL)
 	e := &awEnv{f: f, srv: srv, store: recorder.Store{Dir: recorder.Home()}}
 	cfg := recorder.LoadConfig(e.store)
 	cfg.ClaimsRemoteURL = srv.URL + "/mcp"
