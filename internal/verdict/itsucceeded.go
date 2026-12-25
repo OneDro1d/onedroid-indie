@@ -18,7 +18,7 @@ var (
 )
 
 // itAsCommand writes the command of the sentence before for the "It" of "It succeeded". For the reading only: a claim keeps
-// the sentence as the agent wrote it. The tests have a reading of their own (resolveItPass).
+// the sentence as the agent wrote it.
 func itAsCommand(before []string, s string) string {
 	m := reItWentWell.FindStringSubmatchIndex(s)
 	if m == nil || len(before) == 0 {
@@ -26,7 +26,7 @@ func itAsCommand(before []string, s string) string {
 	}
 	prev := strings.TrimSpace(before[len(before)-1])
 	ran := reJustRan.FindStringSubmatch(reItLedByWords.ReplaceAllString(prev, ""))
-	if ran == nil || !looksLikeCommand(cleanCited(strings.Trim(ran[1], "`"))) || mentionsTests(prev) {
+	if ran == nil || !looksLikeCommand(cleanCited(strings.Trim(ran[1], "`"))) {
 		return s
 	}
 	return ran[1] + s[m[2]:]
