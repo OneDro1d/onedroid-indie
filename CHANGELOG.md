@@ -9,6 +9,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither
   do "Neither of the tests passes" and "Zero tests pass".
 - **"`make build` succeeded on main and exits 1 here" is no longer 🔴.** It says itself that the command fails here, as "fails here" does.
+- **"I ran `make build`. It succeeded." is read as a claim about that run.** The second sentence names no command, so nothing was read
+  in it, and a build that failed went unnoticed. It is 🔴 after a failed run now (PRODUCT.md B1).
+- **A sentence that cites hundreds of commands no longer holds up the end of a turn.** The time to read it grew with the square of
+  their number.
 - **The replayed demo cannot write into your real record.** When the `onedroid` it finds is a wrapper that sets `VALOR_HOME` or
   `CLAUDE_CONFIG_DIR` itself, it stops before it installs anything, and names the folder.
 

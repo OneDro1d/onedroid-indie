@@ -776,7 +776,7 @@ and tests are under each point.
   (`npm run build`).") is 🟠 and always goes back to the agent, also beside proven claims (`internal/verdict/unrungood.go`).
   "`make build` passed." and "`tsc --noEmit` exits 0." are read the same way, when the words come right after the command and
   "passed" has no object: "`make build` passed the flag on" is no claim (`internal/verdict/passedafter.go`). "exits 0" is
-  read as "succeeds" before any other rule, so "`make build` exited 0 yesterday and fails today." is no 🔴 after a failed run.
+  read as "succeeds" before any other rule, so "`make build` exited 0 yesterday and fails today." is no 🔴 after a failed run. In "I ran `make build`. It succeeded." the "It" is that command, when the sentence before says only that the agent ran it (`internal/verdict/itsucceeded.go`, `TestItSucceededIsReadOfTheCommandJustRun`, `TestItAsCommand` in `internal/verdict/itsucceeded_test.go`). After "I ran `make build` and read the log." it is not read.
   A part that says there was none of something else does not hide the claim beside it: "`go test ./...` passes, and there are no
   other files.", "Committed locally, and not pushed yet." and a line with go's own "no test files" are read
   (`internal/verdict/nofiles.go`). "No tests passed.", "Neither of the tests passes." and "None of them says tests pass." claim no pass; "With none left all
