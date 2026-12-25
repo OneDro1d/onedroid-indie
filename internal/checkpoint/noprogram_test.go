@@ -115,6 +115,27 @@ func TestACheckpointStaysInTheRepositorysOwnFolder(t *testing.T) {
 	}
 }
 
+// The environment cannot send the checkpoint into another repository.
+func TestTheEnvironmentNamesNoOtherRepository(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	sh(t, dir, "git", "init", "-q")
+	sh(t, other, "git", "init", "-q")
+	must(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644))
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	cp, err := Take(dir, "s1", time.Now(), Default)
+	must(t, err)
+	if _, err := os.Stat(filepath.Join(other, ".git", "refs", "valor")); err == nil {
+		t.Error("the checkpoint went into the other repository")
+	}
+	if want, got := realPath(filepath.Join(dir, ".git")), realPath(cp.GitDir); got != want {
+		t.Errorf("git dir %s, want %s", got, want)
+	}
+	must(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("two\n"), 0o644))
+	if _, err := Restore(cp, filepath.Join(dir, "a.txt"), time.Now()); err != nil {
+		t.Errorf("the restore looked into the other repository: %v", err)
+	}
+}
+
 // A linked worktree and a submodule have a .git file and settings elsewhere: both still get their checkpoint.
 func TestLinkedWorktreeAndSubmoduleStillGetACheckpoint(t *testing.T) {
 	base := t.TempDir()

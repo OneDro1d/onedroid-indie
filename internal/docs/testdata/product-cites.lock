@@ -1,6 +1,6 @@
 # The text of every span docs/PRODUCT.md cites in a .go or .py file, as sha256. See internal/docs/cites_test.go.
 internal/account/account.go:47 4c5a9d55e091e5d9aff6842c3fd46abe5793bc4173e964fb2493c2401b19d198
-internal/checkpoint/checkpoint.go:510 174a68d6f3560a9a7d8f68c52f31331d8ae3a9259665bf6cdcf773f16ae6389b
+internal/checkpoint/checkpoint.go:520 174a68d6f3560a9a7d8f68c52f31331d8ae3a9259665bf6cdcf773f16ae6389b
 internal/checkpoint/checkpoint_test.go:101 1ce53c35120c112f0c27cf896adfb9cb3b5b115e46b72782c20a6f8d1d09376a
 internal/claimcheck/claimcheck.go:171 ec7a3deec0fd5259d041f917feaf5fd3f153dc6fc227a91b0adf9ec985a25da6
 internal/claimcheck/claimcheck.go:185-201 25150722662e29192301375c988573cce7b7ab18a2e76b05f1f0da6bece904b6
