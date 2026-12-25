@@ -256,6 +256,10 @@ func TestASecondResultDoesNotUndoTheFirst(t *testing.T) {
 	if cs := saidOf(t, store(t), []ran{bad, good}, []ran{good}, "All tests pass.", nil); len(cs) != 1 || markOf(cs[0]) != "unproven" {
 		t.Errorf("two outputs: %+v", cs)
 	}
+	other := okRun("toolu_x", "echo ok", "ok  \tx\t0.1s")
+	if cs := saidOf(t, store(t), []ran{other, pass}, []ran{pass}, "All tests pass.", nil); len(cs) != 1 || markOf(cs[0]) != "unproven" {
+		t.Errorf("two commands: %+v", cs)
+	}
 }
 
 // A record of a pass, with signatures that are not this home's for this session, put in the place of the real one.
