@@ -13,7 +13,9 @@
 // nothing (git deduplicates by content).
 //
 // What it does not do: take ignored files (build output, .env files listed in .gitignore),
-// nested repositories or submodules, or files over the caps (listed in Skipped). The ref is not
+// nested repositories or submodules, or files over the caps (listed in Skipped). It runs none of the
+// repository's own programs (hooks, filters: gitx.WithoutPrograms), so a changed file that a filter would
+// convert (Git LFS) is taken as it is on disk. The ref is not
 // pushed by a plain `git push`, but `git push --mirror` would push it.
 package checkpoint
 
@@ -95,11 +97,15 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 		return nil, ErrNotRepo
 	}
 	top = filepath.Clean(filepath.FromSlash(top))
+	none, err := gitx.WithoutPrograms(left(), top) // this runs at every session start, in whatever folder it is
+	if err != nil {
+		return nil, err
+	}
 	g := func(env []string, stdin []byte, args ...string) ([]byte, error) {
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("checkpoint took longer than %s", lim.Budget)
 		}
-		return gitx.RunRaw(gitx.Opts{Dir: top, Env: env, Stdin: stdin, Timeout: left()}, args...)
+		return gitx.RunRaw(gitx.Opts{Dir: top, Env: env, Stdin: stdin, Timeout: left(), Without: none}, args...)
 	}
 	str := func(env []string, stdin []byte, args ...string) (string, error) {
 		b, err := g(env, stdin, args...)
@@ -292,7 +298,11 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 	if rel != "." {
 		args = append(args, "--", rel)
 	}
-	o := gitx.Opts{Dir: root, Env: []string{"GIT_LITERAL_PATHSPECS=1"}, Timeout: time.Minute}
+	none, err := gitx.WithoutPrograms(gitx.Timeout, root)
+	if err != nil {
+		return nil, err
+	}
+	o := gitx.Opts{Dir: root, Env: []string{"GIT_LITERAL_PATHSPECS=1"}, Timeout: time.Minute, Without: none}
 	out, err := gitx.RunRaw(o, args...)
 	if err != nil {
 		return nil, err

@@ -58,6 +58,7 @@ type Opts struct {
 	Env     []string // added to the environment, e.g. GIT_INDEX_FILE=…
 	Stdin   []byte
 	Timeout time.Duration // 0 = Timeout
+	Without *NoPrograms   // set: none of the repository's own programs runs (untrusted.go)
 }
 
 // RunRaw runs git with o and returns its standard output untouched (a blob's bytes stay exact).
@@ -68,10 +69,13 @@ func RunRaw(o Opts, args ...string) ([]byte, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
-	full := append([]string{"-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "log.showSignature=false"}, args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
+	pre, env := []string{"-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "log.showSignature=false"}, append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	if o.Without != nil {
+		pre, env = append([]string{}, o.Without.Args...), append([]string{}, o.Without.Env...)
+	}
+	cmd := exec.CommandContext(ctx, "git", append(pre, args...)...)
 	cmd.Dir = o.Dir
-	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"), o.Env...)
+	cmd.Env = append(env, o.Env...)
 	if o.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(o.Stdin)
 	}
