@@ -257,3 +257,72 @@ func TestASecondResultDoesNotUndoTheFirst(t *testing.T) {
 		t.Errorf("two outputs: %+v", cs)
 	}
 }
+
+// A record of a pass, with signatures that are not this home's for this session, put in the place of the real one.
+func TestSignaturesThatAreNotThisSessionsBackNothing(t *testing.T) {
+	pass := okRun("toolu_x", testCmd, "ok  \tx\t0.1s")
+	parts := []string{".jsonl", ".manifests.jsonl", ".sigs", ".seq"}
+	read := func(base string) map[string][]byte {
+		out := map[string][]byte{}
+		for _, p := range parts {
+			b, err := os.ReadFile(base + p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[p] = b
+		}
+		return out
+	}
+	elsewhere := store(t) // another home, with a key of its own
+	fire(t, elsewhere, "SessionStart", map[string]any{"source": "startup"})
+	pass.record(t, elsewhere)
+	theirs := read(filepath.Join(elsewhere.sessions(), hbSession))
+
+	for _, c := range []struct {
+		name string
+		make func(s Store) map[string][]byte
+	}{
+		{"another home's key", func(Store) map[string][]byte { return theirs }},
+		{"another home's signatures under this home's key", func(s Store) map[string][]byte {
+			key, err := homePublicKey(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := map[string][]byte{}
+			for p, b := range theirs {
+				out[p] = b
+			}
+			var ls []string
+			for _, l := range strings.Split(strings.TrimSpace(string(theirs[".sigs"])), "\n") {
+				var sl SigLine
+				json.Unmarshal([]byte(l), &sl)
+				sl.Key = key
+				b, _ := json.Marshal(sl)
+				ls = append(ls, string(b)+"\n")
+			}
+			out[".sigs"] = []byte(strings.Join(ls, ""))
+			return out
+		}},
+		{"another session of this home", func(s Store) map[string][]byte {
+			const other = "99999999-2222-3333-4444-555555555555"
+			fire(t, s, "SessionStart", map[string]any{"source": "startup", "session_id": other})
+			for _, ev := range []string{"PreToolUse", "PostToolUse"} {
+				p := fmt.Sprintf(`{"session_id":%q,"tool_name":"Bash","tool_use_id":%q,"tool_input":%s,"tool_response":%s}`, other, pass.id, pass.input, pass.out)
+				Hook(s, ev, strings.NewReader(p), time.Now())
+			}
+			return read(filepath.Join(s.sessions(), other))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := store(t)
+			cs := saidOf(t, s, []ran{failedRun("toolu_x", testCmd, "FAIL")}, []ran{pass}, "All tests pass.", func(base, _ string) {
+				for p, b := range c.make(s) {
+					os.WriteFile(base+p, b, 0o600)
+				}
+			})
+			if len(cs) != 1 || markOf(cs[0]) != "unproven" {
+				t.Errorf("%+v", cs)
+			}
+		})
+	}
+}

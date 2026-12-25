@@ -151,7 +151,8 @@ func signedSpan(session, key string, sigs, rec, man []byte) (from, to int64) {
 		if len(raw) == 0 {
 			return
 		}
-		broken := func() { from, to = int64(len(rec)), 0 } // nothing up to here holds
+		// nothing up to here holds; the next line then starts past rEnd, so what follows it may hold again
+		broken := func() { from, to = int64(len(rec)), 0 }
 		var l SigLine
 		if json.Unmarshal(raw, &l) != nil {
 			broken()
@@ -180,7 +181,7 @@ func signedSpan(session, key string, sigs, rec, man []byte) (from, to int64) {
 			broken()
 			return
 		}
-		if follows != m[10] || first != nextSeq || rOff != rEnd || mOff != mEnd || from > rOff {
+		if follows != m[10] || first != nextSeq || rOff != rEnd || mOff != mEnd {
 			from = rOff // what was before this line may have been cut or changed: only what follows holds
 		}
 		rEnd, mEnd, nextSeq = rOff+rLen, mOff+mLen, next

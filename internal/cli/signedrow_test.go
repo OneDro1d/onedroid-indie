@@ -51,3 +51,39 @@ func TestASubmittedClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 		})
 	}
 }
+
+// `onedroid verdict` holds the transcript against the record too, and says which call it is about.
+func TestTheVerdictCommandReadsTheSignedRecord(t *testing.T) {
+	_, tp := auditSession(t, []auditCall{{id: "toolu_x", cmd: "go test ./...", out: "FAIL\n", fail: true}})
+	b, _ := os.ReadFile(tp)
+	b = bytes.ReplaceAll(b, []byte(`Exit code 1\nFAIL\n`), []byte(`ok  \tx\t0.1s`))
+	b = bytes.ReplaceAll(b, []byte(`"is_error":true`), []byte(`"is_error":false`))
+	b = append(b, []byte(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"All tests pass."}]}}`+"\n")...)
+	os.WriteFile(tp, b, 0o600)
+	var o, e bytes.Buffer
+	if code := run([]string{"verdict", "aaaaaaaa-1111-2222-3333-444444444444"}, nil, &o, &e); code != 0 || !strings.Contains(o.String(), "[contradicted]") ||
+		!strings.Contains(o.String(), "a failure in the session's signed record") || !strings.Contains(o.String(), "failed      go test") {
+		t.Errorf("%d %s %s", code, o.String(), e.String())
+	}
+}
+
+// An output the record does not back is not sent to the claim witness, whichever kind of pointer names it.
+func TestAnOutputTheRecordDoesNotBackIsNotSent(t *testing.T) {
+	for _, pointer := range []string{`"command":"go test ./..."`, `"test":"TestX"`} {
+		for _, honest := range []bool{true, false} {
+			f := &rcFake{reply: rcSupported}
+			dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_x", cmd: "go test ./...", out: "FAIL one\n"}}, "show")
+			out := "FAIL one\n"
+			if !honest {
+				b, _ := os.ReadFile(tp)
+				os.WriteFile(tp, bytes.ReplaceAll(b, []byte("FAIL one"), []byte("ok   one")), 0o600)
+				out = "ok   one\n"
+			}
+			chdirTest(t, dir)
+			stopWith(t, dir, tp, block(`{"id":"C-001","text":"it ran","kind":"process","evidence":[{`+pointer+`,"output_sha256":"`+sha(out)+`"}]}`))
+			if n := len(f.claimCalls()); n != map[bool]int{true: 1, false: 0}[honest] {
+				t.Errorf("%s, honest %v: %d claims sent", pointer, honest, n)
+			}
+		}
+	}
+}
