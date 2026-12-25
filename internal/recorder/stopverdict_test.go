@@ -80,7 +80,7 @@ func TestVerdictAtStopUsesThePayloadMessage(t *testing.T) {
 	}
 }
 
-// No transcript path, or VALOR_VERDICT=off: the turn ends as before, with nothing saved.
+// No transcript path, or VALOR_VERDICT=off: the turn ends as before, with nothing saved. The record says when it was off.
 func TestVerdictAtStopSkipped(t *testing.T) {
 	s := store(t)
 	fire(t, s, "Stop", map[string]any{"last_assistant_message": "done"})
@@ -89,10 +89,9 @@ func TestVerdictAtStopSkipped(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(s.Dir, "verdicts")); err == nil {
 		t.Fatal("a verdict was saved")
 	}
-	for _, e := range entries(t, s, "1111") {
-		if strings.Contains(e.Summary, "verdict:") {
-			t.Fatalf("summary %q", e.Summary)
-		}
+	es := entries(t, s, "1111")
+	if strings.Contains(es[0].Summary, "verdict:") || !strings.Contains(es[1].Summary, "verdict: off (VALOR_VERDICT)") {
+		t.Fatalf("summaries %q, %q", es[0].Summary, es[1].Summary)
 	}
 }
 

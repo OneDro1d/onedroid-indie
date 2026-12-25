@@ -286,7 +286,8 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   reason, and `onedroid restore` refuses to put an old version over one of them.
 - A plain `git push` does not push the checkpoint refs, but `git push --mirror` would. Delete them
   with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`.
-- `VALOR_CHECKPOINT=off` in Claude Code's environment turns it off.
+- `VALOR_CHECKPOINT=off` in your own environment, or in the `env` of your user settings, turns it off. In a project's
+  `.claude/settings.json` it does nothing.
 
 ## What the kit itself connects to
 
@@ -437,4 +438,5 @@ Left behind on purpose, whatever you run:
 | `~/.valor/plane/` | only once connected: the plane's address and ids, the credential (0600), what was delivered, the batch in flight, refused batches. By file: `connection.json` (address and ids), `credential`, `state.json` (outcome of the last delivery), `cursors.json` (how far each session was sent), `pending.json` (the batch in flight), `refused/` (batches the plane refused), `skipped.jsonl` (lines never sent), `runner-refusals.jsonl` (runner requests this machine refused), `runs/` (signed pass lists of runs the plane asked for), `centre.pub` (the plane's public key for run requests) and `sync.lock` |
 | `~/.valor/passlist.key`, `~/.valor/machine-id` | this machine's signing key (a private key: keep it secret, 0600; it signs the session record, pass lists and claim records, and only `onedroid` reads it) and its id (random, not secret) |
 
-`VALOR_HOME` moves `~/.valor`. Folders are created 0700 and files 0600.
+`VALOR_HOME` moves `~/.valor`: set it when you run `onedroid init --claude`, which writes the folder into the hooks' commands
+(`--home`). A project's settings cannot move it. Folders are created 0700 and files 0600.

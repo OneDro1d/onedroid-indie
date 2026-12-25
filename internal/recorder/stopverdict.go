@@ -90,10 +90,13 @@ func SavedVerdict(s Store, session string) (*verdict.Verdict, error) {
 }
 
 // verdictAtStop builds and saves the session's verdict and returns the tally for the Stop
-// summary, or "" when there is nothing to say (no transcript, turned off, or too large).
+// summary, or "" when there is nothing to say (no transcript).
 func verdictAtStop(s Store, g *guard, session, transcriptPath, lastMessage string) string {
-	if transcriptPath == "" || strings.EqualFold(os.Getenv("VALOR_VERDICT"), "off") {
+	if transcriptPath == "" {
 		return ""
+	}
+	if strings.EqualFold(os.Getenv("VALOR_VERDICT"), "off") {
+		return " | verdict: off (VALOR_VERDICT)" // said, or a turn that was not checked looks like one that was
 	}
 	fi, err := os.Stat(transcriptPath)
 	if err != nil || !fi.Mode().IsRegular() {

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -400,6 +401,16 @@ func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 		// JSON when the prompt or tool call is blocked, and, at Stop with `onedroid claims ask on`,
 		// the one ask for a claims block (recorder/claims.go).
 		if len(args) > 1 {
+			home := ""
+			if len(args) > 3 && args[2] == "--home" && filepath.IsAbs(args[3]) {
+				home = args[3] // the folder `init --claude` was told, not the one the environment names (recorder/projectenv.go)
+			}
+			cwd, _ := os.Getwd()
+			if _, why := recorder.HookSetup(home, cwd); why != "" && (args[1] == "UserPromptSubmit" || args[1] == "PreToolUse") {
+				answered = true
+				stdout.Write(recorder.CannotCheck(args[1], why))
+				return 0
+			}
 			store := recorder.Store{Dir: recorder.Home()}
 			in, payload := stdin, []byte(nil)
 			if (args[1] == "Stop" || args[1] == "SessionStart") && stdin != nil {

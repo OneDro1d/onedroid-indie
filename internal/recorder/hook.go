@@ -161,7 +161,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	var stopAnswer []byte     // Stop: the ask for a claims block, when one is due
 	switch event {
 	case "SessionStart":
-		e.Summary = "session started" + g.kv("source", h.Source) + g.hide(takeCheckpoint(s, h, now))
+		e.Summary = "session started" + g.kv("source", h.Source) + g.hide(takeCheckpoint(s, h, now)) + noteProjectEnv(projectTook)
 	case "SubagentStart":
 		e.Summary = "sub-agent started" + g.kv("type", h.AgentType)
 	case "SubagentStop":

@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and
+  `settings.local.json` to every hook. The hooks no longer take `VALOR_*`, `ONEDROID_*`, `HOME` or `CLAUDE_CONFIG_DIR` from there, and
+  the session's start in the record says what a project tried to set (PRODUCT.md A0). **After updating, run `onedroid init --claude`
+  once:** the hooks' commands then name the folder of your record. A turn whose check you switched off (`VALOR_VERDICT=off`) says so
+  in the record now.
+- **`onedroid doctor` names a session that no hook recorded.** One line in a project's settings (`disableAllHooks`) switches off every
+  hook in Claude Code, yours too, and nothing said so (PRODUCT.md A0).
 - **The prompt hook and the tool-call hook refuse when they cannot do their check.** An unreadable input, a broken `keys.json` or
   `config.json`, a pause file that cannot be opened or a crash let the prompt or call through; each is a refusal now that says what
   to repair, and `onedroid resume` lifts a pause whose file cannot be read. **Update if you rely on the pause or on refused keys**

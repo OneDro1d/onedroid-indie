@@ -34,7 +34,8 @@ their owners), and the boundaries below, which are deliberate.
 tool-call hooks (UserPromptSubmit and PreToolUse) to block on failure. The hooks themselves refuse
 too when they run and cannot do their check: input they cannot read, a `keys.json` or `config.json`
 that is there and broken, a pause file that cannot be opened, a crash. The refusal says what to
-repair. They are a guard, not a sandbox: the agent runs as your user, and a program that runs as
+repair. They take none of their own settings from a project's `.claude/settings.json` or
+`settings.local.json`, which come with a repository. They are a guard, not a sandbox: the agent runs as your user, and a program that runs as
 you can change Indie's files and Claude Code's settings. The other side of blocking: if the binary the
 hooks name is missing or moved, Claude Code refuses every prompt and tool call until you run
 `onedroid uninstall --claude` (or reinstall the binary at the same path, or remove the
