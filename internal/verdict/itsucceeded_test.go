@@ -95,6 +95,23 @@ func TestItAsCommand(t *testing.T) {
 	}
 }
 
+// Both sides must be counts, whichever is read first.
+func TestOppositeNeedsACountOnEachSide(t *testing.T) {
+	for _, r := range []struct {
+		left, right string
+		want        bool
+	}{
+		{"57 of 58 tests pass", "one fails", true},
+		{"The build is slow", "one test fails", false},
+		{"57 of 58 tests pass", "the build is slow", false},
+		{"The build is slow", "the log is long", false},
+	} {
+		if got := opposite(r.left, r.right); got != r.want {
+			t.Errorf("%q | %q: got %v, want %v", r.left, r.right, got, r.want)
+		}
+	}
+}
+
 // Each joint of a sentence once read the whole sentence before it, so 400 commands took seconds while the Stop hook waited
 // (trilix, 24 Dec 2026). Twice the commands may take about twice the time, not four times.
 func TestReadingTimeDoesNotGrowWithTheSquare(t *testing.T) {
