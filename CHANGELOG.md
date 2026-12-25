@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
+  with its hooks and filters. It and `onedroid restore` now run git with hooks, filters, fetches and git settings from the
+  environment off. **Update if you open repositories you did not make** (PRODUCT.md D5).
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither
