@@ -52,36 +52,22 @@ func RunTimeout(d time.Duration, dir string, args ...string) (string, error) {
 	return strings.TrimRight(out.String(), "\r\n"), nil
 }
 
-// Opts is a git call with more than a directory: extra environment, standard input, and raw output.
-type Opts struct {
-	Dir     string
-	Env     []string // added to the environment, e.g. GIT_INDEX_FILE=…
-	Stdin   []byte
-	Timeout time.Duration // 0 = Timeout
-	Without *NoPrograms   // set: none of the repository's own programs runs (untrusted.go)
-}
-
-// RunRaw runs git with o and returns its standard output untouched (a blob's bytes stay exact).
-func RunRaw(o Opts, args ...string) ([]byte, error) {
-	d := o.Timeout
-	if d == 0 {
-		d = Timeout
-	}
+// raw runs git with the environment and the standard input given, and returns its standard output untouched (a blob's
+// bytes stay exact).
+func raw(d time.Duration, dir string, env []string, stdin []byte, args []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
-	pre, env := []string{"-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "log.showSignature=false"}, append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-	if o.Without != nil {
-		pre, env = append([]string{}, o.Without.Args...), append([]string{}, o.Without.Env...)
-	}
-	cmd := exec.CommandContext(ctx, "git", append(pre, args...)...)
-	cmd.Dir = o.Dir
-	cmd.Env = append(env, o.Env...)
-	if o.Stdin != nil {
-		cmd.Stdin = bytes.NewReader(o.Stdin)
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir, cmd.Env = dir, env
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
 	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
+		for len(args) > 2 && args[0] == "-c" {
+			args = args[2:]
+		}
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("git %s: %w after %s", args[0], ErrTimeout, d)
 		}
@@ -92,12 +78,6 @@ func RunRaw(o Opts, args ...string) ([]byte, error) {
 		return nil, errors.New("git " + args[0] + ": " + msg)
 	}
 	return out.Bytes(), nil
-}
-
-// RunOpts is RunRaw with the output trimmed, as Run returns it.
-func RunOpts(o Opts, args ...string) (string, error) {
-	b, err := RunRaw(o, args...)
-	return strings.TrimRight(string(b), "\r\n"), err
 }
 
 // Lines splits output into non-empty lines.

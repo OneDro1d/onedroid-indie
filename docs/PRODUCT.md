@@ -3155,11 +3155,15 @@ From checkpoint 0 of session aaaaaaaa-1111-4111-8111-000000000001, taken 2026-11
 The snapshot is a git commit under `refs/valor/checkpoints/<session>/<n>` in the repository's own `.git`; your index,
 HEAD, branches and stash are untouched. Files over 5 MiB, ignored files and nested repositories are listed as not
 captured. `VALOR_CHECKPOINT=off` turns it off.
-Taking and restoring a checkpoint runs none of the programs a repository can name for git: no hook, no filter, no fsmonitor, no
-fetch, and no git setting from the environment. So a changed file that a filter would convert (Git LFS) is kept as it is on
-disk. The git commands you or the agent run are not touched by this.
-Source: `internal/checkpoint/checkpoint.go:520` (`Find`); `internal/gitx/untrusted.go` (`WithoutPrograms`).
-Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
+Taking and restoring a checkpoint runs none of the programs a repository can name for git (hooks, filters, an fsmonitor, a
+fetch): git works in a temporary folder of the kit's own, over the repository's objects, and takes over from the settings only
+those that say how files are read and which are ignored (`ownSettings`). In the repository's own folder git is only asked for
+paths, settings and refs. So a changed file that a filter would convert (Git LFS) is kept as it is on disk. The git commands you
+or the agent run are not touched by this. A repository that keeps its refs as a reftable gets no checkpoint on Windows without
+the right to make links.
+Source: `internal/checkpoint/checkpoint.go:493` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
+`TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`.
 
 ---

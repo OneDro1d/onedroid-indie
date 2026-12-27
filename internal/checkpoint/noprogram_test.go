@@ -30,6 +30,19 @@ func TestTheRepositoryRunsNoProgram(t *testing.T) {
 			sh(t, dir, "git", "config", "filter.x.y=z."+key, run+tail)
 		}
 	}
+	emptyFilter := func(key, tail string) func(*testing.T, string, string) {
+		return func(t *testing.T, dir, run string) {
+			must(t, os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("* filter=\n"), 0o644))
+			sh(t, dir, "git", "config", "filter.."+key, run+tail)
+			sh(t, dir, "git", "config", "filter..required", "true")
+		}
+	}
+	setting := func(event string) func(*testing.T, string, string) {
+		return func(t *testing.T, dir, run string) { // git 2.54 and later
+			sh(t, dir, "git", "config", "hook.any.event", event)
+			sh(t, dir, "git", "config", "hook.any.command", run)
+		}
+	}
 	for _, r := range []struct {
 		name string
 		set  func(t *testing.T, dir, run string)
@@ -48,7 +61,15 @@ func TestTheRepositoryRunsNoProgram(t *testing.T) {
 			sh(t, dir, "git", "config", "--remove-section", "filter.x.y=z")
 			sh(t, dir, "git", "config", "include.path", "../more")
 		}},
+		{"clean filter with an empty name", emptyFilter("clean", "; cat")},
+		{"filter process with an empty name", emptyFilter("process", "")},
+		{"a filter of the person, chosen by the repository", func(t *testing.T, dir, run string) {
+			must(t, os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("* filter=mine\n"), 0o644))
+			sh(t, dir, "git", "config", "--global", "filter.mine.clean", run+"; cat")
+		}},
 		{"reference-transaction hook", hook("reference-transaction")},
+		{"reference-transaction hook in the settings", setting("reference-transaction")},
+		{"post-index-change hook in the settings", setting("post-index-change")},
 		{"post-index-change hook", hook("post-index-change")},
 		{"hooks in a folder of the repository", func(t *testing.T, dir, run string) {
 			must(t, os.MkdirAll(filepath.Join(dir, "h"), 0o755))
@@ -70,6 +91,7 @@ func TestTheRepositoryRunsNoProgram(t *testing.T) {
 		}},
 	} {
 		t.Run(r.name, func(t *testing.T) {
+			isolate(t)
 			dir, ran := t.TempDir(), filepath.Join(t.TempDir(), "ran")
 			sh(t, dir, "git", "init", "-q")
 			must(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644))

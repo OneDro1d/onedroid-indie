@@ -14,8 +14,8 @@
 //
 // What it does not do: take ignored files (build output, .env files listed in .gitignore),
 // nested repositories or submodules, or files over the caps (listed in Skipped). It runs none of the
-// repository's own programs (hooks, filters: gitx.WithoutPrograms), so a changed file that a filter would
-// convert (Git LFS) is taken as it is on disk. The ref is not
+// repository's own programs (hooks, filters): git works in a folder of the kit's own (gitx.Own), without the
+// repository's settings. So a changed file that a filter would convert (Git LFS) is taken as it is on disk. The ref is not
 // pushed by a plain `git push`, but `git push --mirror` would push it.
 package checkpoint
 
@@ -97,64 +97,37 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 		return nil, ErrNotRepo
 	}
 	top = filepath.Clean(filepath.FromSlash(top))
-	none, err := gitx.WithoutPrograms(left(), top) // this runs at every session start, in whatever folder it is
+	own, err := gitx.OpenOwn(top, left) // this runs at every session start, in whatever folder it is
 	if err != nil {
 		return nil, err
 	}
+	defer own.Close()
 	g := func(env []string, stdin []byte, args ...string) ([]byte, error) {
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("checkpoint took longer than %s", lim.Budget)
 		}
-		return gitx.RunRaw(gitx.Opts{Dir: top, Env: env, Stdin: stdin, Timeout: left(), Without: none}, args...)
+		return own.Run(env, stdin, args...)
 	}
 	str := func(env []string, stdin []byte, args ...string) (string, error) {
 		b, err := g(env, stdin, args...)
 		return strings.TrimRight(string(b), "\r\n"), err
 	}
-	abs := func(p string) string {
-		p = filepath.FromSlash(p)
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(top, p)
-		}
-		return filepath.Clean(p)
-	}
-	common, err := str(nil, nil, "rev-parse", "--git-common-dir")
-	if err != nil {
-		return nil, err
-	}
-	index, err := str(nil, nil, "rev-parse", "--git-path", "index")
-	if err != nil {
-		return nil, err
-	}
-	head, _ := str(nil, nil, "rev-parse", "--verify", "-q", "HEAD^{commit}") // empty before the first commit
+	head, _ := own.Ask("rev-parse", "--verify", "-q", "HEAD^{commit}") // empty before the first commit
 
-	// A copy of the developer's index: its stat cache makes the scan fast, and the copy is the
+	// own's index is a copy of the developer's: its stat cache makes the scan fast, and the copy is the
 	// only index this package ever writes.
-	tmp, err := os.CreateTemp("", "valor-index-*")
+	out, err := g(nil, nil, "ls-files", "-z", "--modified", "--others", "--deleted", "--exclude-standard")
 	if err != nil {
 		return nil, err
 	}
-	tmpPath := tmp.Name()
-	tmp.Close()
-	defer os.Remove(tmpPath)
-	if b, rerr := os.ReadFile(abs(index)); rerr == nil {
-		if err := os.WriteFile(tmpPath, b, 0o600); err != nil {
-			return nil, err
-		}
-	} else {
-		os.Remove(tmpPath) // no index yet: git starts from an empty one
-	}
-	env := []string{"GIT_INDEX_FILE=" + tmpPath, "GIT_LITERAL_PATHSPECS=1"}
-
-	out, err := g(env, nil, "ls-files", "-z", "--modified", "--others", "--deleted", "--exclude-standard")
-	if err != nil {
-		return nil, err
-	}
-	cp := &Checkpoint{SessionID: session, Head: head, Worktree: top, GitDir: abs(common), At: now.UTC()}
+	cp := &Checkpoint{SessionID: session, Head: head, Worktree: top, GitDir: own.Common, At: now.UTC()}
 	var take, regular []string
 	size := map[string]int64{}
 	var total int64
 	for _, p := range uniq(splitNul(out)) {
+		if strings.Contains("/"+p, "/"+filepath.Base(own.Dir)+"/") {
+			continue // the folder for temporary files is in the worktree, and own with it
+		}
 		fi, err := os.Lstat(filepath.Join(top, filepath.FromSlash(strings.TrimSuffix(p, "/"))))
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -183,27 +156,27 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 	cp.Changed = len(take)
 
 	if len(take) > 0 {
-		cp.NewBytes, err = newBytes(g, env, regular, size)
+		cp.NewBytes, err = newBytes(g, regular, size)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := g(env, []byte(strings.Join(take, "\x00")+"\x00"),
+		if _, err := g(nil, []byte(strings.Join(take, "\x00")+"\x00"),
 			"add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 			return nil, err
 		}
 	}
-	tree, err := str(env, nil, "write-tree")
+	tree, err := str(nil, nil, "write-tree", "--missing-ok") // a partial clone's index names objects that are not here
 	if err != nil {
 		return nil, err
 	}
-	files, err := g(env, nil, "ls-files", "-z")
+	files, err := g(nil, nil, "ls-files", "-z")
 	if err != nil {
 		return nil, err
 	}
 	cp.Tree, cp.Files = tree, bytes.Count(files, []byte{0})
 
 	key := refKey(session)
-	existing, err := str(nil, nil, "for-each-ref", "--format=%(refname)", "refs/valor/checkpoints/"+key+"/")
+	existing, err := own.Ask("for-each-ref", "--format=%(refname)", "refs/valor/checkpoints/"+key+"/")
 	if err != nil {
 		return nil, err
 	}
@@ -219,11 +192,11 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 	}
 	msg := fmt.Sprintf("valor checkpoint: session %s, start %d\n\nThe worktree when the session started, untracked files included.\nBring a file back with: onedroid restore %s <path>\n", session, cp.N, session)
 	args = append(args, "-m", msg)
-	if cp.Commit, err = str(append(env, who...), nil, args...); err != nil {
+	if cp.Commit, err = str(who, nil, args...); err != nil {
 		return nil, err
 	}
-	// An empty old value: the ref must not exist yet, so a checkpoint never replaces another.
-	if _, err := g(nil, nil, "update-ref", "-m", "valor checkpoint", cp.Ref, cp.Commit, ""); err != nil {
+	// The ref must not exist yet, so a checkpoint never replaces another.
+	if err := own.NewRef(cp.Ref, cp.Commit); err != nil {
 		return nil, err
 	}
 	cp.TookMS = time.Since(start).Milliseconds()
@@ -232,7 +205,7 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 
 // newBytes: the content of the files about to be taken that the object store does not hold yet.
 // The files are hashed without writing (the same filters as git add), then looked up.
-func newBytes(g func([]string, []byte, ...string) ([]byte, error), env []string, regular []string, size map[string]int64) (int64, error) {
+func newBytes(g func([]string, []byte, ...string) ([]byte, error), regular []string, size map[string]int64) (int64, error) {
 	var paths []string
 	var n int64
 	for _, p := range regular {
@@ -245,7 +218,7 @@ func newBytes(g func([]string, []byte, ...string) ([]byte, error), env []string,
 	if len(paths) == 0 {
 		return n, nil
 	}
-	out, err := g(env, []byte(strings.Join(paths, "\n")+"\n"), "hash-object", "--stdin-paths")
+	out, err := g(nil, []byte(strings.Join(paths, "\n")+"\n"), "hash-object", "--stdin-paths")
 	if err != nil {
 		return 0, err
 	}
@@ -298,12 +271,12 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 	if rel != "." {
 		args = append(args, "--", rel)
 	}
-	none, err := gitx.WithoutPrograms(gitx.Timeout, root)
+	own, err := gitx.OpenOwn(root, func() time.Duration { return time.Minute })
 	if err != nil {
 		return nil, err
 	}
-	o := gitx.Opts{Dir: root, Env: []string{"GIT_LITERAL_PATHSPECS=1"}, Timeout: time.Minute, Without: none}
-	out, err := gitx.RunRaw(o, args...)
+	defer own.Close()
+	out, err := own.Run(nil, nil, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +315,7 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 			res = append(res, r)
 			continue
 		}
-		body, err := gitx.RunRaw(o, "cat-file", "blob", e.sha)
+		body, err := own.Run(nil, nil, "cat-file", "blob", e.sha)
 		if err != nil {
 			return res, err
 		}
