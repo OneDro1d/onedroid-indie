@@ -441,7 +441,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		return 1
 	}
 	in := bufio.NewReader(stdin)
-	if code := acceptWitness(s, remoteURL(c), stdin, in, stdout, stderr, "claims remote "+mode); code != 0 {
+	if code := acceptWitness(s, remoteURL(c), "", stdin, in, stdout, stderr, "claims remote "+mode); code != 0 {
 		return code
 	}
 	text := consentFor(mode, remoteURL(c), kinds)

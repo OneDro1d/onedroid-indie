@@ -75,6 +75,96 @@ func TestAnUnknownWitnessIsTakenByAPersonOnly(t *testing.T) {
 	}
 }
 
+// A private instance answers claims at one address and publishes its keys at another, or its operator hands out a file.
+// Where the list is from changes nothing else: a person takes it, at a terminal, after seeing whose key it is.
+func TestAPrivateWitnesssKeysComeFromWhereItsOperatorSays(t *testing.T) {
+	asked := []string{}
+	mcp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }))
+	defer mcp.Close()
+	var list map[string]json.RawMessage
+	json.Unmarshal(claimtest.List(), &list)
+	wellKnown, _ := json.Marshal(map[string]any{"witness_id": "witness:test", "key_list": list["envelope"]})
+	witness := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+		w.Write(wellKnown)
+	}))
+	defer witness.Close()
+	t.Setenv("ONEDROID_WITNESS_KEY", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	dir := t.TempDir()
+	file := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	nested, _ := json.Marshal(map[string]any{"key_list": json.RawMessage(claimtest.List())})
+	at, addr := witness.URL+"/.well-known/witness.json", mcp.URL+"/mcp"
+	for _, r := range []struct {
+		name, keys, typed string
+		terminal          bool
+		code              int
+		says              string
+	}{
+		{"its address", at, "y\n", true, 0, "witness:test sha256:"},
+		{"a file of the document", file("doc.json", wellKnown), "y\n", true, 0, "witness:test sha256:"},
+		{"a file of the list", file("list.json", list["envelope"]), "y\n", true, 0, "witness:test sha256:"},
+		{"a file with both wrappers", file("nested.json", nested), "y\n", true, 0, "witness:test sha256:"},
+		{"a no", at, "n\n", true, 1, "not taken"},
+		{"no terminal", at, "y\n", false, 1, "must be taken by a person"},
+		{"not given", "", "y\n", true, 1, "--keys FILE-OR-ADDRESS"},
+		{"no such file", filepath.Join(dir, "none.json"), "y\n", true, 1, "could not be read"},
+		{"a folder", dir, "y\n", true, 1, "not a file"},
+		{"no list", file("other.json", []byte(`{"key_list":{}}`)), "y\n", true, 1, "could not be read"},
+		{"another machine without https", "http://witness.example.com/.well-known/witness.json", "y\n", true, 1, "https://"},
+	} {
+		t.Setenv("VALOR_HOME", filepath.Join(t.TempDir(), "valor"))
+		s := recorder.Store{Dir: recorder.Home()}
+		atTerminal(t, r.terminal)
+		args := []string{"url", addr, "--yes"}
+		if r.keys != "" {
+			args = append(args, "--keys", r.keys)
+		}
+		code, out, errs := rcRun(t, r.typed, args...)
+		if code != r.code || !strings.Contains(out+errs, r.says) {
+			t.Errorf("%s: %d %s %s", r.name, code, out, errs)
+		}
+		if took := witnessKeys(s, addr) != nil; took != (r.code == 0) || took != (recorder.LoadConfig(s).ClaimsRemoteURL == addr) {
+			t.Errorf("%s: keys taken %v, address %q", r.name, took, recorder.LoadConfig(s).ClaimsRemoteURL)
+		}
+	}
+	for _, a := range asked {
+		if a != "GET /.well-known/witness.json " {
+			t.Errorf("asked %q", a)
+		}
+	}
+
+	// known already: without --keys nothing is asked, with it the new list is shown and takes the old one's place
+	s := recorder.Store{Dir: recorder.Home()}
+	if err := saveWitnessKeys(s, addr, claimtest.List()); err != nil {
+		t.Fatal(err)
+	}
+	atTerminal(t, false)
+	if code, _, errs := rcRun(t, "", "url", addr); code != 0 {
+		t.Errorf("known: %d %s", code, errs)
+	}
+	if code, _, errs := rcRun(t, "y\n", "url", addr, "--keys", at); code != 1 || !strings.Contains(errs, "must be taken by a person") {
+		t.Errorf("a new list without a terminal: %d %s", code, errs)
+	}
+	atTerminal(t, true)
+	if code, _, errs := rcRun(t, "y\n", "url", addr, "--keys", at); code != 0 {
+		t.Errorf("a new list: %d %s", code, errs)
+	}
+	if b, _ := os.ReadFile(witnessKeysPath(s, addr)); !bytes.Equal(b, wellKnown) {
+		t.Errorf("kept %.80s", b)
+	}
+	// OneDroid's own keys are the program's
+	if code, _, errs := rcRun(t, "y\n", "url", "https://evidence.onedroid.ai/mcp", "--keys", at); code != 2 || !strings.Contains(errs, "not for it") {
+		t.Errorf("OneDroid's own: %d %s", code, errs)
+	}
+}
+
 // OneDroid's own witnesses need no such yes.
 func TestOneDroidsOwnWitnessesAreKnown(t *testing.T) {
 	t.Setenv("VALOR_HOME", filepath.Join(t.TempDir(), "valor"))

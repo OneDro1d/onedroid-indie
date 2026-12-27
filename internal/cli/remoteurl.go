@@ -17,7 +17,7 @@ import (
 // setInstanceURL ends every refusal of publicWitnessRefusal: what to do, and the command.
 const setInstanceURL = "Save the instance's address, then run your command again: onedroid claims remote url https://..."
 
-// remoteURLCmd is `onedroid claims remote url ADDRESS [--yes]`: it saves the claim witness's address and nothing else. The
+// remoteURLCmd is `onedroid claims remote url ADDRESS [--keys FILE-OR-ADDRESS] [--yes]`: it saves the claim witness's address and nothing else. The
 // mode, its options and each session's own setting stay. While a check is on, claims would go to another witness than
 // the one agreed to, so it asks like `show` does. A witness whose key is not known here is taken by a person only
 // (acceptWitness). Any other word gets the usage of `claims remote`.
@@ -29,12 +29,13 @@ func remoteURLCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 	fs := flag.NewFlagSet("claims remote url", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	yes := fs.Bool("yes", false, "agree to what is sent to the new address, without asking (not to an unknown witness's key: that takes a person)")
+	keys := fs.String("keys", "", "where the key list of a witness that is not OneDroid's own is: a file, or an https:// address")
 	addr, rest := "", args[1:]
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		addr, rest = strings.TrimSpace(rest[0]), rest[1:]
 	}
 	if err := fs.Parse(rest); err != nil || addr == "" && fs.NArg() != 1 || addr != "" && fs.NArg() != 0 {
-		fmt.Fprintln(stderr, "usage: onedroid claims remote url https://host/path [--yes]")
+		fmt.Fprintln(stderr, "usage: onedroid claims remote url https://host/path [--keys FILE-OR-ADDRESS] [--yes]")
 		return 2
 	}
 	if addr == "" {
@@ -51,7 +52,7 @@ func remoteURLCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		}
 	}
 	in := bufio.NewReader(stdin)
-	if code := acceptWitness(s, addr, stdin, in, stdout, stderr, "claims remote url"); code != 0 {
+	if code := acceptWitness(s, addr, strings.TrimSpace(*keys), stdin, in, stdout, stderr, "claims remote url"); code != 0 {
 		return code
 	}
 	c := recorder.LoadConfig(s)

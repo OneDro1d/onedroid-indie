@@ -3556,7 +3556,14 @@ at a terminal: they read the witness's key list from its host (`/api/witness/key
 witness's id and the fingerprint of its keys, and take them when you type `y`. Compare the fingerprint with what the operator
 gave you: whoever holds that key decides what counts as witnessed on this machine. Without a terminal they refuse with exit 1,
 also with `--yes`, and change nothing. The keys are kept in `claims-remote/keys/`. Nothing is sent to a witness whose keys are
-not known. (The outputs in this section are from before this rule: `https://witness.example.internal/mcp --yes` is refused now
+not known. A private Evidence instance publishes its list only at its own address, not beside the claims address. Give the list
+there, or a file of it from its operator, with `--keys`; this also replaces the keys after the operator changed them:
+
+```sh
+onedroid claims remote url http://localhost:8081/mcp --keys http://localhost:8082/.well-known/witness.json
+```
+
+An address given to `--keys` follows the rules of `--url`: `https://`, or `http://` to this machine only. (The outputs in this section are from before this rule: `https://witness.example.internal/mcp --yes` is refused now
 until its keys were taken.)
 
 Name only a host you run or trust. The consent text always points

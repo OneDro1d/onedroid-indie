@@ -66,14 +66,37 @@ func noWitnessKeys(addr string) string {
 	return fmt.Sprintf("the signing key of the claim witness at %s is not known here, so its answers could not be checked and nothing was sent. In a terminal, run once: onedroid claims remote url %s", witnessHost(addr), addr)
 }
 
+// readWitnessKeys is the key list of the witness at addr, from a file or an address, or as the witness publishes it.
+func readWitnessKeys(ctx context.Context, addr, from string, o claimcheck.Options) ([]byte, error) {
+	switch {
+	case from == "":
+		return claimcheck.FetchKeyList(ctx, addr, o)
+	case strings.Contains(from, "://"):
+		return claimcheck.FetchKeyListAt(ctx, from, o)
+	}
+	if fi, err := os.Stat(from); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() || fi.Size() > 1<<20 {
+		return nil, fmt.Errorf("%s is not a file of at most 1 MiB", from)
+	}
+	return os.ReadFile(from)
+}
+
 // witnessTTY says whether the input is a terminal; a test replaces it.
 var witnessTTY = isTerminal
 
 // acceptWitness makes sure the keys of the witness at addr are known: OneDroid's own are, and so are those a person took
 // before. Any other list is shown to a person, who compares it with what the witness's operator gave them. --yes does not
 // answer this question: whatever runs a command could then name a witness of its own, and it would sign what it likes.
-func acceptWitness(s recorder.Store, addr string, stdin io.Reader, in *bufio.Reader, stdout, stderr io.Writer, cmd string) int {
-	if witnessKeys(s, addr) != nil {
+//
+// from is where the list is: a file, or an address; empty asks the witness itself. A private instance does not publish it
+// beside its claims address. With from, a list taken before is replaced, as its operator may have changed the key.
+func acceptWitness(s recorder.Store, addr, from string, stdin io.Reader, in *bufio.Reader, stdout, stderr io.Writer, cmd string) int {
+	switch {
+	case from != "" && claimcheck.BuiltinKeys(addr) != nil:
+		fmt.Fprintf(stderr, "onedroid %s: %s is OneDroid's own claim witness, whose keys are part of this program: --keys is not for it. Nothing was changed.\n", cmd, witnessHost(addr))
+		return 2
+	case from == "" && witnessKeys(s, addr) != nil:
 		return 0
 	}
 	if !witnessTTY(stdin) {
@@ -82,13 +105,16 @@ func acceptWitness(s recorder.Store, addr string, stdin io.Reader, in *bufio.Rea
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	raw, err := claimcheck.FetchKeyList(ctx, addr, claimcheck.Options{Home: s.Dir, Cmd: cmd, Version: kitVersion()})
+	raw, err := readWitnessKeys(ctx, addr, from, claimcheck.Options{Home: s.Dir, Cmd: cmd, Version: kitVersion()})
 	var l *claimcheck.KeyList
 	if err == nil {
 		l, err = claimcheck.ReadKeyList(raw, nil)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "onedroid %s: the signing key of the witness at %s could not be read: %v. Nothing was changed.\n", cmd, witnessHost(addr), err)
+		if from == "" {
+			fmt.Fprintf(stderr, "If its operator gave you the key list, or its address (https://.../.well-known/witness.json): onedroid claims remote url %s --keys FILE-OR-ADDRESS\n", addr)
+		}
 		return 1
 	}
 	fmt.Fprintf(stdout, "%s is not one of OneDroid's own claim witnesses. It signs its answers as\n  %s\nCompare this with what its operator gave you: whoever holds that key decides what counts as witnessed here.\nTake this key? [y/N] ", witnessHost(addr), l.Fingerprint())

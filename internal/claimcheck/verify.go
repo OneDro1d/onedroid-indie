@@ -286,17 +286,26 @@ func signedEvidence(v any) string {
 
 // ---------- the key list ----------
 
-// ReadKeyList reads a published key list (a DSSE envelope, or an object that holds one as "envelope"). With trusted set,
+// ReadKeyList reads a published key list: a DSSE envelope, or an object that holds one as "envelope", or, as a witness's
+// own /.well-known/witness.json does, as "key_list". With trusted set,
 // the list counts only when a key already trusted signed it, it is the same witness's, it is not older, and it changes no
 // key already known. Without, it is signed by a key of its own, which proves nothing about whose it is: a person must
 // accept it (KeyList.Fingerprint).
 func ReadKeyList(raw []byte, trusted *KeyList) (*KeyList, error) {
-	var wrap struct {
-		Envelope json.RawMessage `json:"envelope"`
-	}
 	env := json.RawMessage(raw)
-	if json.Unmarshal(raw, &wrap) == nil && len(wrap.Envelope) > 0 {
-		env = wrap.Envelope
+	for i := 0; i < 2; i++ { // the one may hold the other
+		var wrap struct {
+			Envelope json.RawMessage `json:"envelope"`
+			KeyList  json.RawMessage `json:"key_list"`
+		}
+		if json.Unmarshal(env, &wrap) != nil {
+			break
+		}
+		if len(wrap.KeyList) > 0 {
+			env = wrap.KeyList
+		} else if len(wrap.Envelope) > 0 {
+			env = wrap.Envelope
+		}
 	}
 	bad := func(why string) (*KeyList, error) { return nil, errors.New("the claim witness's key list " + why) }
 	var e envelope
@@ -360,7 +369,15 @@ func FetchKeyList(ctx context.Context, rawURL string, o Options) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	k := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/api/witness/keys"}
+	return FetchKeyListAt(ctx, (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/api/witness/keys"}).String(), o)
+}
+
+// FetchKeyListAt is FetchKeyList from the address of the list itself.
+func FetchKeyListAt(ctx context.Context, rawURL string, o Options) ([]byte, error) {
+	k, err := checkURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
 	client := &http.Client{Timeout: 20 * time.Second}
 	if o.HTTP != nil {
 		cp := *o.HTTP
@@ -406,7 +423,7 @@ func (c *Client) verified(ctx context.Context, answer json.RawMessage, cl Claim)
 	if errors.Is(err, errUnknownKey) {
 		raw, ferr := FetchKeyList(ctx, c.o.URL, c.o)
 		if ferr != nil {
-			return Result{}, notWitnessed("it is signed with a key that is not known here, and the witness's key list could not be read: %v", ferr)
+			return Result{}, notWitnessed("it is signed with a key that is not known here, and the witness's key list could not be read: %v. If its operator changed the key, take the new list in a terminal: onedroid claims remote url %s --keys FILE-OR-ADDRESS", ferr, c.o.URL)
 		}
 		newer, lerr := ReadKeyList(raw, list)
 		if lerr != nil {
