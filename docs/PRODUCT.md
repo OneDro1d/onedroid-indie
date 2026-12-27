@@ -2934,9 +2934,9 @@ v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) befo
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
 Source: `redact/redact.go:457` (`Redact`), `:463` (`Settle`), `:523` (`BesideMarkers`), `:510`
 (`keptJoiners`), `:590` (`Cut`), `:63` (`private-key` v4), `:81` (`aws-access-key-id` v2), `:85`
-(`slack-token` v2); `internal/recorder/guard.go:245` (`AddKey`), `:319` (`KeysToAddAgain`), `:526` (`own`),
-`:798` (`withOwn`), `:880` (`redacted`), `:919` (`hide`), `:935` (`rehide`), `:939` (`kept`), `:1265` (`Pause`),
-`:1351` (`refuseReason`), `:1370` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+(`slack-token` v2); `internal/recorder/guard.go:281` (`AddKey`), `:355` (`KeysToAddAgain`), `:557` (`own`),
+`:829` (`withOwn`), `:911` (`redacted`), `:950` (`hide`), `:966` (`rehide`), `:970` (`kept`), `:1296` (`Pause`),
+`:1390` (`refuseReason`), `:1409` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
 `internal/verdict/verdict.go:1254` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
@@ -3077,8 +3077,8 @@ Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
 To see what an alert was about: its event link opens the session's timeline at that event, with the call and
 what it returned. The text itself, with the value, is only in Claude Code's own transcript
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
-Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:784` (`findings`), `:1050` (`appendAlerts`),
-`:1175` (`SetAlertStatus`); patterns in `redact/`.
+Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:815` (`findings`), `:1081` (`appendAlerts`),
+`:1206` (`SetAlertStatus`); patterns in `redact/`.
 Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
 `TestAlertStatusIsAppended`.
 
@@ -3101,13 +3101,16 @@ The dashboard's session page has the same Pause and Resume button (UI2).
 
 The prompt hook and the tool-call hook also refuse when they cannot do their check, because Claude Code takes a hook that
 prints nothing as a yes: input that cannot be read or is over 64 MiB, a `keys.json` or `config.json` that is there and cannot be
-used, a crash of the check. The refusal names the file to repair in a terminal. A pause file that is there and cannot be opened
-is a pause, and `onedroid resume` lifts it. A home without these files is a new install and refuses nothing. Not covered: the
-event could not be written to the record (the call is judged as usual, and stderr says what was lost).
-Source: `internal/recorder/guard.go:1265` (`Pause`), `:1283` (`Resume`), `:1370` (`pauseReason`);
-`internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`).
+used, an entry of `keys.json` that could not recognise its key (its hash or length is not one the kit writes), a home or
+`sessions` folder that is there and cannot be looked into, a crash of the check. The refusal names what to repair in a terminal.
+A pause file that is there and cannot be opened is a pause, and `onedroid resume` lifts it. A home without these files is a new
+install and refuses nothing. Not covered: the event could not be written to the record (the call is judged as usual, and stderr
+says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
+Source: `internal/recorder/guard.go:1296` (`Pause`), `:1314` (`Resume`), `:1409` (`pauseReason`);
+`internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
 Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
-`TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds` (`internal/recorder/cannotcheck_test.go`).
+`TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
+`TestADamagedKeyCanBeRemoved` (`internal/recorder/cannotcheck_test.go`).
 
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
 

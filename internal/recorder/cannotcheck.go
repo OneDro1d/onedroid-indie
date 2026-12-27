@@ -3,10 +3,12 @@
 package recorder
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 )
 
@@ -28,6 +30,52 @@ const (
 	whyLarge   = "what Claude Code handed to the hook is too large. Send it in smaller parts."
 	whyCrashed = "the check crashed. Run `onedroid doctor` in a terminal, and please report it."
 )
+
+// closedFolder: a folder of the store is there and cannot be looked into, so nothing is known of its files.
+type closedFolder struct {
+	dir string
+	err error
+}
+
+func (e closedFolder) Error() string {
+	return "the folder " + e.dir + " cannot be read (" + errClass(e.err) + ")"
+}
+
+// closed is why the store's folder, or the one that holds path, cannot be looked into; nil when it can or is not there.
+func (s Store) closed(path string) error {
+	for _, p := range []string{configPath(s), path} {
+		dir := filepath.Dir(p)
+		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+			return nil // a new install
+		}
+		fi, err := os.Stat(dir)
+		if err == nil && !fi.IsDir() {
+			err = errors.New("not a folder")
+		}
+		if err == nil {
+			if _, err = os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+				err = nil
+			}
+		}
+		if err != nil {
+			return closedFolder{dir, err}
+		}
+	}
+	return nil
+}
+
+func whyFolder(err error) string {
+	return err.Error() + ". In a terminal, make it a folder your user can open again, or move it away (what it holds is not used then)."
+}
+
+// whyKeys: the registered keys, or one of them, cannot be looked for.
+func whyKeys(s Store, err error) string {
+	var d damagedKey
+	if errors.As(err, &d) {
+		return fmt.Sprintf("the entry %s in keys.json in %s is damaged, so that registered key would not be recognised. In a terminal, remove it (`onedroid keys remove <label>`) and add the key again.", d.label, s.Dir)
+	}
+	return whyFile(s, "keys.json")
+}
 
 // whyFile: a file of the store is there and cannot be used.
 func whyFile(s Store, name string) string {
@@ -56,6 +104,9 @@ func brokenConfig(s Store) error {
 	var c Config
 	if err := json.Unmarshal(b, &c); err != nil {
 		return fmt.Errorf("config.json is not valid: %w", err)
+	}
+	if string(bytes.TrimSpace(b)) == "null" {
+		return errors.New("config.json holds nothing")
 	}
 	return nil
 }
