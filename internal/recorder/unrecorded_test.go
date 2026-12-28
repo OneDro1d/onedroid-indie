@@ -30,6 +30,9 @@ func TestDoctorNamesASessionNoHookRecorded(t *testing.T) {
 	const a, b = "aaaaaaaa-0000-0000-0000-000000000001", "aaaaaaaa-0000-0000-0000-000000000002"
 	ran(a, filepath.Join(project, "sub"), later, "assistant")
 	ran("before-the-install", project, time.Now().Add(-time.Hour), "assistant")
+	// one that began before the install and went on after it: its file is new, the session is not
+	ran("before-and-after", project, time.Now().Add(-time.Hour), "assistant")
+	os.Chtimes(filepath.Join(filepath.Dir(settings), "projects", "-w", "before-and-after.jsonl"), later, later)
 	ran("no-answer-yet", project, later, "user")
 	ran(hbSession, project, later, "assistant")
 	fire(t, s, "SessionStart", map[string]any{"source": "startup"}) // hbSession is recorded

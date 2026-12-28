@@ -133,6 +133,13 @@ func TestThePersonsOwnEnvironmentIsFollowed(t *testing.T) {
 	if es, err := recorder.SessionEntries(p.store, "aaaaaaaa-1111-2222-3333-444444444444"); err != nil || len(es) != 1 {
 		t.Errorf("%d entries, %v", len(es), err)
 	}
+	// also when nothing in the folder says the hooks were installed for it
+	if err := os.Remove(filepath.Join(p.store.Dir, "claude-install.json")); err != nil {
+		t.Fatal(err)
+	}
+	if out := p.hook("PreToolUse", true, map[string]string{"OTHER": "x"}, lsCall()); out != "" {
+		t.Errorf("refused with no note of the install: %q", out)
+	}
 }
 
 // What a project tries to switch off stays on, and the session's start says it. What the person switches off is off, and
