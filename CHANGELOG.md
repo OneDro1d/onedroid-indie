@@ -8,6 +8,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
   no longer missed. **Update if you open repositories you did not make** (PRODUCT.md D5).
+- **The prompt hook and the tool-call hook refuse when they cannot do their check.** An unreadable input, a broken `keys.json` or
+  `config.json`, a damaged entry in `keys.json`, a folder of the home or a pause file that cannot be opened or a crash let the prompt
+  or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
+  **Update if you rely on the pause or on refused keys**
+  (SECURITY.md, PRODUCT.md D3).
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither
