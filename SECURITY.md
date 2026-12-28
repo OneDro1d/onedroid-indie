@@ -44,8 +44,9 @@ before you delete or move the binary. `onedroid doctor` reports a missing binary
 **2. `onedroid runner` runs what the connected plane sends, as you.** Once this machine is
 connected to a plane (`onedroid connect`), `onedroid runner` takes work from that plane, including
 scenarios that run shell commands, and runs it with your user's rights on this machine. Requests
-must be signed by the plane's pinned key and addressed to this machine, but whoever controls the
-plane controls what runs. Only connect a plane you trust, and only run `onedroid runner` on a
+must be signed by the plane's pinned key, be of the organisation this machine is connected to, be
+addressed to this machine and be valid for 7 days at most, and each runs once: a request that comes
+a second time runs nothing. Still, whoever controls the plane controls what runs. Only connect a plane you trust, and only run `onedroid runner` on a
 machine where that is acceptable.
 
 **3. `onedroid ui` has no login.** The page serves your session record on a loopback address

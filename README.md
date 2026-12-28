@@ -189,6 +189,9 @@ The full guide, with credentials, pause, checkpoints and the plane:
     is your claim witness key, one line, mode 0600, never printed or logged; `records/<id>.json` the signed
     records the witness returned; `cache/` its answers by claim and evidence, so an identical check is not sent
     again. Nothing is sent, and none of it is written, while the check is off.
+  - `runs-taken/`: one small file for each run request `onedroid runner` took from the plane (its id, when it was taken
+    and when it expires), so no request runs twice. It stays over `onedroid disconnect`, and a file goes a day after its
+    request expired. No text of yours.
   - `ui.json` and `ui.log`: the address and process of the dashboard `onedroid ui` runs in the
     background, and what it printed; `ui.lock` and `ui.start.lock` keep two starts from racing. No
     text of yours.

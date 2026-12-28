@@ -3282,7 +3282,8 @@ Left behind on purpose: the binary, a repository's `.git/valor/` and `refs/valor
 
 Not shown here: it needs a plane. Tests: `internal/cli/connectcmd_test.go`, `internal/plane`. What is sent and
 when: [INSTALL-CODER.md](INSTALL-CODER.md), "Connecting to OneDroid Enterprise". `onedroid runner` runs what that
-plane sends, as you (SECURITY.md, boundary 2).
+plane sends, as you (SECURITY.md, boundary 2), and each request once. When the plane did not get a result, the runner
+sends it again and runs nothing. Tests: `internal/cli/runnercmd_test.go`, `internal/plane/taken_test.go`.
 
 ---
 
