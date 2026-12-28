@@ -251,16 +251,22 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	}
 	cfgErr := error(nil)
 	if blocking {
+		if err := s.closed(configPath(s)); err != nil && answer == nil {
+			answer = CannotCheck(event, whyFolder(err))
+		}
 		if cfgErr = brokenConfig(s); cfgErr != nil && answer == nil {
 			answer = CannotCheck(event, whyFile(s, "config.json"))
 		}
 		if g.keysErr != nil && answer == nil {
-			answer = CannotCheck(event, whyFile(s, "keys.json"))
+			answer = CannotCheck(event, whyKeys(s, g.keysErr))
 		}
 	}
 	// A person's pause refuses every tool call of the session until they resume it.
 	if event == "PreToolUse" {
-		if p := pauseInForce(s, h.SessionID); p != nil {
+		switch p, err := pauseInForce(s, h.SessionID); {
+		case err != nil && answer == nil:
+			answer = CannotCheck(event, whyFolder(err))
+		case p != nil:
 			answer = refusal(event, pauseReason(g, h.SessionID, p))
 			e.Summary = "refused, session paused: " + e.Summary
 		}

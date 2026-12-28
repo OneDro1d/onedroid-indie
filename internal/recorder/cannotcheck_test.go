@@ -47,6 +47,21 @@ func TestAHookThatCannotCheckRefuses(t *testing.T) {
 			}
 		}
 	}
+	mac := strings.Repeat("ab", 32) // of the right form
+	keys := func(entries string) string { return `{"salt":"` + mac + `","keys":[` + entries + `]}` }
+	entry := func(label, mac, length string) string {
+		return `{"label":"` + label + `","mac":"` + mac + `","len":` + length + `}`
+	}
+	file := func(path func(Store) string) func(*testing.T, Store) {
+		return func(t *testing.T, s Store) { // a file where a folder is expected: closed to root too
+			if err := os.RemoveAll(path(s)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path(s), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	read := func(x string) func() io.Reader { return func() io.Reader { return strings.NewReader(x) } }
 	for _, r := range []struct {
 		name  string
@@ -65,6 +80,19 @@ func TestAHookThatCannotCheckRefuses(t *testing.T) {
 		{"keys.json not JSON", put("keys.json", "{"), read(okCall), "keys.json"},
 		{"keys.json with a broken salt", put("keys.json", `{"salt":"zz","keys":[{"label":"a","mac":"00","len":12}]}`), read(okCall), "keys.json"},
 		{"keys.json unreadable", folder(keysPath), read(okCall), "keys.json"},
+		{"keys.json null", put("keys.json", " null\n"), read(okCall), "keys.json"},
+		{"keys.json without a salt", put("keys.json", `{"keys":[`+entry("a", mac, "20")+`]}`), read(okCall), "keys.json"},
+		{"keys.json with a short salt", put("keys.json", `{"salt":"abab","keys":[`+entry("a", mac, "20")+`]}`), read(okCall), "keys.json"},
+		{"a mac that is not hex", put("keys.json", keys(entry("bad", "zz"+mac[2:], "20"))), read(okCall), "entry bad"},
+		{"a short mac", put("keys.json", keys(entry("bad", mac[2:], "20"))), read(okCall), "entry bad"},
+		{"no mac", put("keys.json", keys(`{"label":"bad","len":20}`)), read(okCall), "entry bad"},
+		{"length 0", put("keys.json", keys(entry("bad", mac, "0"))), read(okCall), "entry bad"},
+		{"a length below zero", put("keys.json", keys(entry("bad", mac, "-1"))), read(okCall), "entry bad"},
+		{"a length no key has", put("keys.json", keys(entry("bad", mac, "513"))), read(okCall), "entry bad"},
+		{"the second entry damaged", put("keys.json", keys(entry("good", mac, "20")+","+entry("bad", "", "20"))), read(okCall), "entry bad"},
+		{"a null entry", put("keys.json", keys(entry("good", mac, "20")+",null")), read(okCall), "entry number 2"},
+		{"config.json null", put("config.json", "null"), read(okCall), "config.json"},
+		{"the home is a file", file(func(s Store) string { return s.Dir }), read(okCall), "cannot be read (not a folder)"},
 		{"config.json not JSON", put("config.json", "{"), read(okCall), "config.json"},
 		{"config.json unreadable", folder(configPath), read(okCall), "config.json"},
 	} {
@@ -89,6 +117,85 @@ func TestAHookThatCannotCheckRefuses(t *testing.T) {
 				t.Errorf("%s, %s: the refusal does not say %q: %s", r.name, event, r.says, out)
 			}
 		}
+	}
+}
+
+// Whether a session is paused is not known when its folder cannot be looked into. The refusal says so: it names no person
+// and no `onedroid resume`, which could not help.
+func TestAFolderThatCannotBeReadIsNoPause(t *testing.T) {
+	call := map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_1", "tool_input": map[string]any{"command": "ls"}}
+	for _, r := range []struct {
+		name string
+		set  func(Store) error
+	}{
+		{"sessions is a file", func(s Store) error { return os.WriteFile(s.sessions(), nil, 0o600) }},
+		{"sessions leads nowhere", func(s Store) error { return os.Symlink(filepath.Join(s.Dir, "gone"), s.sessions()) }},
+		{"sessions is closed", func(s Store) error { return os.Mkdir(s.sessions(), 0) }},
+		{"the home is closed", func(s Store) error { return os.Chmod(s.Dir, 0) }},
+	} {
+		t.Run(r.name, func(t *testing.T) {
+			s := store(t)
+			if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.set(s); err != nil {
+				t.Skip(err) // Windows without the right to make links
+			}
+			t.Cleanup(func() { os.Chmod(s.Dir, 0o700) })
+			if strings.HasSuffix(r.name, "closed") {
+				if _, err := os.Lstat(pausedPath(s, sess)); err == nil || errors.Is(err, os.ErrNotExist) {
+					t.Skip("this user can open every folder")
+				}
+			}
+			// before the hook: writing its record, it opens a folder of its own user again
+			if Paused(s, sess) {
+				t.Error("Paused says yes")
+			}
+			if ok, err := Resume(s, sess, time.Now()); ok || err == nil {
+				t.Errorf("resume: %v %v, want an error", ok, err)
+			}
+			out := string(answer(t, s, "PreToolUse", call))
+			if !refuses("PreToolUse", []byte(out)) || !strings.Contains(out, "the folder ") || !strings.Contains(out, filepath.Base(s.Dir)) {
+				t.Errorf("want a refusal that names the folder, got %q", out)
+			}
+			if r.name == "sessions is a file" && !strings.Contains(out, "(not a folder)") {
+				t.Errorf("the refusal does not say what is there: %q", out)
+			}
+			if strings.Contains(out, "resume") || strings.Contains(out, "paused") {
+				t.Errorf("the refusal speaks of a pause: %q", out)
+			}
+		})
+	}
+}
+
+// A damaged entry refuses, and removing it in a terminal, as the refusal says, ends that.
+func TestADamagedKeyCanBeRemoved(t *testing.T) {
+	s := store(t)
+	if err := AddKey(s, "good", "good-key-0123456789", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	kf, err := loadKeys(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kf.Keys = append(kf.Keys, ownKey{Label: "bad", MAC: "00", Len: 20})
+	if err := saveKeys(s, kf); err != nil {
+		t.Fatal(err)
+	}
+	call := func(c string) map[string]any {
+		return map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_1", "tool_input": map[string]any{"command": c}}
+	}
+	if out := string(answer(t, s, "PreToolUse", call("ls"))); !strings.Contains(out, "onedroid keys remove") {
+		t.Fatalf("want a refusal that says how to repair it, got %q", out)
+	}
+	if out := string(answer(t, s, "PreToolUse", call("echo good-key-0123456789"))); !refuses("PreToolUse", []byte(out)) || strings.Contains(out, "damaged") {
+		t.Errorf("the good key beside it is no longer recognised: %q", out)
+	}
+	if ok, err := RemoveKey(s, "bad"); !ok || err != nil {
+		t.Fatalf("remove: %v %v", ok, err)
+	}
+	if out := answer(t, s, "PreToolUse", call("ls")); len(out) != 0 {
+		t.Errorf("after the removal: %q", out)
 	}
 }
 
