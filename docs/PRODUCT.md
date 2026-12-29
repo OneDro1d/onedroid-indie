@@ -1374,10 +1374,11 @@ onedroid sessions verify aaaaaaaa
 Session aaaaaaaa-...: 8 signature line(s), key ssh-ed25519 AAAAC3Nz...
   record: 2817 of 2817 bytes signed from the start without a break
   OK: every byte of the record and its manifests is signed, in one chain, by that key.
-  What this proves: the record was not changed after it was written, by whoever held the key. The key is a file in this home, so it does not prove the agent could not sign (integrity only).
+  What this proves: nobody without that key changed the record after it was written. It does not show an end that was cut off, nor who held the key: the key is a file in this home, so the agent could have signed too (integrity only).
 ```
 
-Format: [SIGNING.md](SIGNING.md). Tests: `internal/recorder` signing tests, `claimrecord/sshverify_test.go`.
+When a check fails, it exits 1, lists each problem and ends with "Not verified".
+Format: [SIGNING.md](SIGNING.md). Tests: `TestSessionsVerifySaysOnlyWhatItProves` (`internal/cli/verifytext_test.go`), `internal/recorder` signing tests, `claimrecord/sshverify_test.go`.
 **Limit:** this is integrity, not authenticity: whoever can read `~/.valor/passlist.key` can sign as this machine.
 
 ### B8. `onedroid test` runs the open basic pack (B1 to B10) against Claude Code in throwaway repositories and writes a signed pass list that `onedroid verify` checks offline. (not yet shown)
@@ -1646,7 +1647,9 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
 1. It needs `python3` 3.12 or newer and `claude` on your PATH; without one it says which and stops.
 2. It asks for consent and prints the most the run can cost (below).
 3. It starts Claude Code with the argus-claims plugin, which ships inside the binary (`plugins/argus-claims`, embedded
-   by `plugins/plugins.go`). The plugin fetches the page (or reads the file), lists every claim in it, and ranks them.
+   by `plugins/plugins.go`). It runs as one file packed from its own source, in its data folder; a file there that is not
+   the same byte for byte, or that an account other than yours and root can write to, is built again (`_is_the_zip`,
+   `plugins/argus-claims/toolkit/plugin_launch.py`). The plugin fetches the page (or reads the file), lists every claim in it, and ranks them.
    A web page is read as its text: the `<head>`, the content of each `<script>`, `<style>` and `<noscript>` element,
    and each HTML comment are not (`Source._hidden`, `plugins/argus-claims/toolkit/locate.py`), as the witness reads it.
    So the title, structured data such as JSON-LD, and text shown only without JavaScript are not audited. For the same
