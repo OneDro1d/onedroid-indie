@@ -44,8 +44,10 @@ func TestThePlaneFoldersAreClosedToOthers(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := os.WriteFile(path(home, "connection.json"), []byte("{}"), 0o600); err != nil {
-			t.Fatal(err)
+		for _, f := range []string{"connection.json", "pending.json"} { // setting a batch aside removes the pending one
+			if err := os.WriteFile(path(home, f), []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := os.Chmod(c.dir(home), 0o777); err != nil {
 			t.Fatal(err)
