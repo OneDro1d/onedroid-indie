@@ -205,6 +205,9 @@ var (
 	reWholeToken = regexp.MustCompile(`^[A-Za-z0-9_\-+/.~=]{12,512}$`)
 )
 
+// ownKeyMin and ownKeyMax are the lengths reWholeToken takes.
+const ownKeyMin, ownKeyMax = 12, 512
+
 func loadKeys(s Store) (keyFile, error) {
 	var kf keyFile
 	b, err := os.ReadFile(keysPath(s))
@@ -217,7 +220,40 @@ func loadKeys(s Store) (keyFile, error) {
 	if err := json.Unmarshal(b, &kf); err != nil {
 		return kf, fmt.Errorf("keys.json is not valid JSON: %w", err)
 	}
+	if kf.Salt == "" { // the kit never writes such a file; "null" and "{}" end here too
+		return kf, errors.New("keys.json has no salt")
+	}
 	return kf, nil
+}
+
+// saltLen is the size of the salt AddKey makes.
+const saltLen = 32
+
+// damagedKey: an entry of keys.json no text can match, so its key would pass unseen.
+type damagedKey struct{ label string }
+
+func (e damagedKey) Error() string { return "keys.json has a damaged entry: " + e.label }
+
+// usable is the salt and the entries that can recognise their key; the error names what cannot. A value changed into
+// another one of the right form cannot be told from a good one.
+func (kf keyFile) usable() (salt []byte, keys []ownKey, err error) {
+	salt, err = hex.DecodeString(kf.Salt)
+	if err != nil || len(salt) != saltLen {
+		return nil, nil, errors.New("keys.json has a broken salt")
+	}
+	for i, k := range kf.Keys {
+		if m, merr := hex.DecodeString(k.MAC); merr == nil && len(m) == sha256.Size && k.Len >= ownKeyMin && k.Len <= ownKeyMax {
+			keys = append(keys, k)
+			continue
+		}
+		if err == nil {
+			err = damagedKey{k.Label}
+			if !reLabel.MatchString(k.Label) { // not text to repeat
+				err = damagedKey{fmt.Sprintf("number %d", i+1)}
+			}
+		}
+	}
+	return salt, keys, err
 }
 
 func saveKeys(s Store, kf keyFile) error {
@@ -484,12 +520,7 @@ func loadGuard(s Store) *guard {
 	if len(kf.Keys) == 0 {
 		return g
 	}
-	salt, err := hex.DecodeString(kf.Salt)
-	if err != nil || len(salt) == 0 {
-		g.keysErr = errors.New("keys.json has a broken salt")
-		return g
-	}
-	g.salt, g.keys = salt, kf.Keys
+	g.salt, g.keys, g.keysErr = kf.usable()
 	return g
 }
 
@@ -1281,7 +1312,7 @@ func Pause(s Store, session, reason string, now time.Time) error {
 // Resume lifts a person's pause and records it as a resume entry; false when the session was not
 // paused.
 func Resume(s Store, session string, now time.Time) (bool, error) {
-	p, err := pausedState(s, session)
+	p, err := pauseInForce(s, session)
 	if err != nil {
 		return false, err
 	}
@@ -1298,8 +1329,21 @@ func Resume(s Store, session string, now time.Time) (bool, error) {
 
 // Paused reports whether a person has paused the session.
 func Paused(s Store, session string) bool {
-	p, err := pausedState(s, session)
+	p, err := pauseInForce(s, session)
 	return err == nil && p != nil
+}
+
+// pauseInForce is the session's pause. A pause file that is there and cannot be opened is a pause too. The error is a
+// folder that cannot be looked into: whether the session is paused is not known then, and resuming cannot help.
+func pauseInForce(s Store, session string) (*pauseState, error) {
+	if err := s.closed(pausedPath(s, session)); err != nil {
+		return nil, err
+	}
+	p, err := pausedState(s, session)
+	if err != nil {
+		return &pauseState{PausedBy: "person", Reason: "the pause file cannot be read"}, nil
+	}
+	return p, nil
 }
 
 // ---------- the answer to Claude Code ----------

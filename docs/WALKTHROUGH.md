@@ -18,7 +18,7 @@ v0.6.39:** Homebrew, the login (0.3), the prompts to a live Claude in scenes 1 t
 | 1. Caught over-claim | The agent says the tests pass after a failing run. Indie marks the claim 🔴 at the end of the turn and sends it back; the agent corrects itself. | 6 min |
 | 2. Leaked key | A prompt holding a registered key is refused before the model sees it; a second credential raises an alert. | 3 min |
 | 3. Cost per commit | The agent's commit carries a `Valor:` line with tokens and cost; the dashboard's Costs page shows it. | 3 min |
-| 4. Tamper-evident record | One command shows every byte of the session is covered by one signed chain. | 1 min |
+| 4. Signed record | One command shows every byte of the session is covered by one signed chain. | 1 min |
 | 5. (optional) Claim witness | A second, independent check: the OneDroid claim witness answers SUPPORTED / NOT SUPPORTED beside Indie's mark. | 4 min |
 
 ## 0. Prepare
@@ -134,12 +134,12 @@ cd ~/indie-demo/repo
 onedroid ui
 ```
 
-It prints `OneDroid Indie dashboard: http://127.0.0.1:<port>/` and keeps running in the background. Open that link
+It prints `OneDroid Indie dashboard: http://127.0.0.1:<port>/?key=<key>` and keeps running in the background. Open that link
 in the browser and keep it beside the terminal: it refreshes itself every 15 seconds. To fix the port in advance,
-use `onedroid ui --port 8791` and open `http://127.0.0.1:8791/`. It answers only on this machine.
+use `onedroid ui --port 8791`. It answers only on this machine, and only in a browser that opened the link.
 
 > **Say:** "This is one local page. Nothing leaves this machine. Every Claude Code session is recorded here as a
-> signed, append-only record: Is it recording?, credential alerts, sessions."
+> signed record: Is it recording?, credential alerts, sessions."
 
 ### Scene 1: the agent is caught over-claiming
 
@@ -232,19 +232,19 @@ onedroid report --by commit
 ```
 
 `git log -1` shows `Valor:` lines with tokens per model and the ticket `ABC-7`. The report totals cost per commit at
-list prices. In the browser, open the Costs page: `http://127.0.0.1:<port>/costs`.
+list prices. In the same browser, open the Costs page: `http://127.0.0.1:<port>/costs`.
 
 > **Say:** "Every commit carries what the AI cost to make it, read from Claude Code's own transcripts.
 > No proxy, no API in between."
 
-### Scene 4: the record cannot be quietly changed
+### Scene 4: a change made without the key shows
 
 ```sh
 onedroid sessions verify <session-id>
 ```
 
 It shows that every byte of the session's record is covered by one signed chain from this machine's key. (Rehearsal
-scenario 1 also shows the check failing after one character of a record is changed.)
+scenario 1 also shows the check failing after one character of a record is changed.) The key is a file your own account can read and replace, so this does not rule out a rewrite by a program that runs as you, and an end that was cut off does not show ([SIGNING.md](SIGNING.md)).
 
 ### Scene 5 (optional): connect the OneDroid claim witness
 

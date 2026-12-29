@@ -8,6 +8,7 @@ import (
 
 	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
 	"github.com/OneDro1d/onedroid-indie/internal/claims"
+	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 )
 
 // A row with `quote` whose cited command output holds that text goes to the witness's mechanical method quote.in-source
@@ -82,7 +83,7 @@ func TestRemoteQuoteRemovedByRedactionFallsBackToJudgeSupports(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 	red := func(s string) string { return strings.ReplaceAll(s, "SECRET-VALUE-1", "[redacted]") }
-	c, _ := remoteClaim(rows[0], nil, 0, t.TempDir(), map[string]string{"call": out}, red)
+	c, _ := remoteClaim(rows[0], nil, 0, t.TempDir(), map[string]verdict.CallOutput{"call": {Text: out}}, red)
 	if c == nil || c.Method != "judge.supports" || len(c.Params) != 0 || c.Statement != "the build id is printed" {
 		t.Fatalf("claim %+v, want judge.supports with the row's text and no params", c)
 	}
@@ -92,7 +93,7 @@ func TestRemoteQuoteRemovedByRedactionFallsBackToJudgeSupports(t *testing.T) {
 		}
 	}
 	// without redaction the same row goes to quote.in-source
-	c, _ = remoteClaim(rows[0], nil, 0, t.TempDir(), map[string]string{"call": out}, func(s string) string { return s })
+	c, _ = remoteClaim(rows[0], nil, 0, t.TempDir(), map[string]verdict.CallOutput{"call": {Text: out}}, func(s string) string { return s })
 	if c == nil || c.Method != "quote.in-source" || c.Params["quote"] != "SECRET-VALUE-1" {
 		t.Fatalf("claim %+v, want quote.in-source", c)
 	}

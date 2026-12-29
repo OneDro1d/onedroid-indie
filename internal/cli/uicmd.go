@@ -20,6 +20,7 @@ import (
 
 	"github.com/OneDro1d/onedroid-indie/internal/gitx"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/internal/ui"
 )
 
@@ -33,6 +34,7 @@ import (
 type uiState struct {
 	URL string `json:"url"`
 	PID int    `json:"pid"`
+	Key string `json:"key,omitempty"` // what opens the page (ui.Link); none in a dashboard older than 0.6.40
 }
 
 func uiStatePath(s recorder.Store) string { return filepath.Join(s.Dir, "ui.json") }
@@ -138,7 +140,12 @@ func uiBackground(s recorder.Store, host string, port int, repos []string, stdou
 	}
 	defer start.Close()
 	if u := runningUI(s); u != "" {
-		fmt.Fprintf(stdout, "OneDroid Indie dashboard: %s\nAlready running; it refreshes itself. Stop it: onedroid ui stop\n", u)
+		st, _ := readUIState(s)
+		if st.Key == "" {
+			fmt.Fprintf(stderr, "onedroid ui: the dashboard at %s was started by an older version, and opens for every user of this machine. Restart it: onedroid ui stop, then onedroid ui\n", u)
+			return 1
+		}
+		fmt.Fprintf(stdout, "OneDroid Indie dashboard: %s\nAlready running; it refreshes itself. Stop it: onedroid ui stop\n", ui.Link(u, st.Key))
 		return 0
 	}
 	if uiServing(s) {
@@ -183,7 +190,8 @@ func uiBackground(s recorder.Store, host string, port int, repos []string, stdou
 		case <-time.After(100 * time.Millisecond):
 		}
 		if u := runningUI(s); u != "" {
-			fmt.Fprintf(stdout, "OneDroid Indie dashboard: %s\nRunning in the background (process %d); keep it open, it refreshes itself. Stop it: onedroid ui stop\n", u, pid)
+			st, _ := readUIState(s)
+			fmt.Fprintf(stdout, "OneDroid Indie dashboard: %s\nRunning in the background (process %d); keep it open, it refreshes itself. Stop it: onedroid ui stop\n", ui.Link(u, st.Key), pid)
 			return 0
 		}
 	}
@@ -263,11 +271,13 @@ func uiServe(s recorder.Store, host string, port int, repos []string, named bool
 		defer cancel()
 		srv.Shutdown(c)
 	}()
-	link := fmt.Sprintf("http://%s/", l.Addr())
+	base := fmt.Sprintf("http://%s/", l.Addr())
+	link := ui.Link(base, sv.Key())
 	if named {
-		b, _ := json.Marshal(uiState{URL: link, PID: os.Getpid()})
+		link = base // this goes to ui.log; the key is in ui.json alone
+		b, _ := json.Marshal(uiState{URL: base, PID: os.Getpid(), Key: sv.Key()})
 		os.MkdirAll(s.Dir, 0o700)
-		if err := os.WriteFile(uiStatePath(s), b, 0o600); err != nil {
+		if err := safefile.WriteAtomic(uiStatePath(s), b, 0o600); err != nil { // a new file: never one others can read
 			fmt.Fprintln(stderr, "onedroid ui:", err)
 		}
 		defer func() {
