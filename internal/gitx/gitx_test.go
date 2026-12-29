@@ -4,6 +4,7 @@ package gitx
 
 import (
 	"errors"
+	"os"
 	"testing"
 )
 
@@ -15,8 +16,8 @@ func TestACallOutOfTimeIsATimeout(t *testing.T) {
 	if _, err := RunTimeout(-1, dir, "version"); !errors.Is(err, ErrTimeout) {
 		t.Errorf("RunTimeout out of time: err = %v, want ErrTimeout", err)
 	}
-	if _, err := RunRaw(Opts{Dir: dir, Timeout: -1}, "version"); !errors.Is(err, ErrTimeout) {
-		t.Errorf("RunRaw out of time: err = %v, want ErrTimeout", err)
+	if _, err := raw(-1, dir, os.Environ(), nil, []string{"-c", "a.b=c", "version"}); !errors.Is(err, ErrTimeout) {
+		t.Errorf("raw out of time: err = %v, want ErrTimeout", err)
 	}
 }
 
