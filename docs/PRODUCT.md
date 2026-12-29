@@ -672,8 +672,9 @@ that ran:
   later edit of a file: the code may have changed. Of a later call that the record holds no result of (it still runs, or was
   stopped), the call itself must be there. A sub-agent's calls are not counted. Submitted rows that say the tests pass are held to
   the same.
-- An entry that no signature covers can count against a claim, never for it. While the end of the record is not signed, nothing is
-  backed: what stood there may have been a later call.
+- An entry that no signature covers can count against a claim, never for it: where a call stands is read from its signed entries. A
+  hash is read only from manifests that a signature covers. While the end of the record or of its manifests is not signed, nothing
+  is backed: what stood there may have been a later call.
 - What Indie could not compare is not backed, also when the transcript cannot be read to its end.
 - A session with no record, a call from before the record began (a resumed or moved session), and a call made while the hooks
   were off back nothing. Run the command again.
@@ -687,7 +688,8 @@ earlier run unproven. Of an edit's result only success or failure is compared: C
 transcript, so its hash cannot be checked. Which file was edited, and how, is compared.
 Source: `internal/verdict/signedrecord.go` (`comparison`, `backedClaims`; `Outputs` for submitted claims and `onedroid claims
 hash`), `internal/recorder/signedcalls.go` (`SignedCalls`).
-Tests: `TestAClaimIsHeldAgainstTheSignedRecord`, `TestAnExcuseIsReadFromSignedEntriesOnly`, `TestSignedCallsWaitForAnAppendToEnd`
+Tests: `TestAClaimIsHeldAgainstTheSignedRecord`, `TestAnExcuseIsReadFromSignedEntriesOnly`, `TestAnUnsignedManifestSaysNothingHeldAgainstTheRecord`,
+`TestAnUnsignedEntryMovesNoCallHeldAgainstTheRecord`, `TestSignedCallsWaitForAnAppendToEnd`
 (`internal/recorder/signedcalls_test.go`), `TestARowIsHeldBackByAHiddenLaterCall` (`internal/cli/signedrow_test.go`), `TestOutputsAreHeldAgainstTheRecord`
 (`internal/verdict/outputs_test.go`), `TestASubmittedClaimIsHeldAgainstTheSignedRecord` (`internal/cli/signedrow_test.go`).
 

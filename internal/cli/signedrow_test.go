@@ -4,7 +4,9 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -106,6 +108,57 @@ func TestARowIsHeldBackByAHiddenLaterCall(t *testing.T) {
 				t.Errorf("want %s, got %q", want, msg)
 			}
 		})
+	}
+}
+
+// The same row, with an unsigned entry that says the later call failed, written over an entry before the run: the later
+// call keeps its place after the run.
+func TestARowIsHeldBackByAHiddenLaterCallAnUnsignedEntryNames(t *testing.T) {
+	early := auditCall{id: "toolu_early", cmd: "echo " + strings.Repeat("x", 60), out: "a\n"}
+	pass := auditCall{id: "toolu_pass", cmd: "go test ./...", out: "ok  \tx\t0.1s\n"}
+	sed := auditCall{id: "toolu_sed", cmd: "sed -i s/a/b/ reverse.go", out: "done\n"}
+	for _, names := range []string{"toolu_sed", "toolu_none"} {
+		for _, later := range []bool{true, false} {
+			calls := []auditCall{early, pass}
+			if later {
+				calls = append(calls, sed)
+			}
+			dir, tp := auditSession(t, calls)
+			chdirTest(t, dir)
+			b, _ := os.ReadFile(tp)
+			var kept []string
+			for _, l := range strings.SplitAfter(string(b), "\n") {
+				if !strings.Contains(l, sed.id) {
+					kept = append(kept, l)
+				}
+			}
+			os.WriteFile(tp, []byte(strings.Join(kept, "")), 0o600)
+
+			rec := filepath.Join(os.Getenv("VALOR_HOME"), "sessions", "aaaaaaaa-1111-2222-3333-444444444444.jsonl")
+			b, _ = os.ReadFile(rec)
+			done := false
+			for _, l := range bytes.Split(b, []byte("\n")) {
+				var e map[string]any
+				if json.Unmarshal(l, &e) != nil || e["tool_use_id"] != early.id || e["kind"] != "tool_result" {
+					continue
+				}
+				e["kind"], e["tool_use_id"], e["summary"] = "tool_failure", names, ""
+				short, _ := json.Marshal(e)
+				e["summary"] = strings.Repeat("x", len(l)-len(short))
+				put, _ := json.Marshal(e)
+				b, done = bytes.Replace(b, l, put, 1), len(put) == len(l)
+			}
+			if !done {
+				t.Fatal("the record was not changed")
+			}
+			os.WriteFile(rec, b, 0o600)
+
+			a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"the tests pass","kind":"process","evidence":[{"command":"`+pass.cmd+`","output_sha256":"`+sha(pass.out)+`"}]}`))
+			msg := a["systemMessage"] + a["reason"]
+			if want := map[bool]string{true: "🟠 C-001", false: "🟢 C-001"}[later]; !strings.Contains(msg, want) {
+				t.Errorf("the entry names %s, a later change %v: want %s, got %q", names, later, want, msg)
+			}
+		}
 	}
 }
 

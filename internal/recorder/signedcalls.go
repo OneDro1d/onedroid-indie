@@ -32,21 +32,34 @@ const (
 
 // SignedCalls is what the session's signed record says of its Bash calls and file edits, for the verdict to hold the
 // transcript against. A call backs something only when its entries, and everything after them, are covered by signed
-// lines that verify in one chain. An entry no such line covers may count against a claim, never for it: that a sub-agent
-// made the call, that the kit refused it, and when it was made are taken from signed entries only. A record whose end no
-// signed line covers backs nothing: what stood there may have been a later call. It never fails: what cannot be read
-// backs nothing, and Why says so.
+// lines that verify in one chain, and a hash counts only from manifests that they cover too. An entry no such line covers
+// may count against a claim, never for it: it leaves its call unbacked, and once the call has a signed entry nothing else
+// is read from an unsigned one, so where the call stands is what its signed entries say. A record whose end no signed line
+// covers backs nothing: what stood there may have been a later call. It never fails: what cannot be read backs nothing,
+// and Why says so.
 func SignedCalls(s Store, session string) *verdict.Recorded {
 	base := filepath.Join(s.sessions(), fileKey(session))
-	r, openEnd := signedCalls(s, session, base)
+	r, tail := signedCalls(s, session, base)
+	open := tail.rec || tail.manSigned < tail.man
 	// The end is also unsigned while a hook that runs at the same time appends (a sub-agent's call): read it again once
-	// that is over.
-	for end := time.Now().Add(appendWait); openEnd; time.Sleep(20 * time.Millisecond) {
-		_, err := os.Lstat(base + ".lock")
-		r, openEnd = signedCalls(s, session, base)
-		if err != nil || time.Now().After(end) {
+	// that is over. An append writes the manifests first, so those that came since the last look may wait for their
+	// signature; those that were there then may not.
+	quiet := 0 // looks in a row with no append under way
+	for end := time.Now().Add(appendWait); open; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Lstat(base + ".lock"); err != nil {
+			quiet++
+		} else {
+			quiet = 0
+		}
+		had := tail.man
+		r, tail = signedCalls(s, session, base)
+		open = tail.rec || tail.manSigned < min(had, tail.man)
+		if quiet == 2 || time.Now().After(end) {
 			break
 		}
+	}
+	if open && r.Why == "" {
+		r.Why = whyOpenEnd
 	}
 	return r
 }
@@ -54,8 +67,15 @@ func SignedCalls(s Store, session string) *verdict.Recorded {
 // appendWait is how long SignedCalls waits for an append to end; a var so a test can lower it.
 var appendWait = 3 * time.Second
 
-// signedCalls reads the record once. openEnd: its last entries are not covered by a signed line.
-func signedCalls(s Store, session, base string) (r *verdict.Recorded, openEnd bool) {
+// unsignedTail: rec, the record's last entries are not covered by a signed line; man, the size of the manifests, and
+// manSigned, how far signed lines cover them.
+type unsignedTail struct {
+	rec            bool
+	manSigned, man int64
+}
+
+// signedCalls reads the record once.
+func signedCalls(s Store, session, base string) (r *verdict.Recorded, tail unsignedTail) {
 	r = &verdict.Recorded{Calls: map[string]verdict.RecordedCall{}}
 	// An append writes the manifests, the record, its signature line and then .seq. They are read the other way round,
 	// so an append that runs meanwhile only leaves bytes at the end that no signature line read here covers.
@@ -72,37 +92,46 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, openEnd bo
 	case rerr != nil || serr != nil || merr != nil && !errors.Is(merr, os.ErrNotExist):
 		r.Why = whyUnreadable
 	}
-	from, to := int64(0), int64(0)
+	var entries, manifests span
 	if r.Why == "" {
 		if key, err := homePublicKey(s); err != nil {
 			r.Why = whyNoKey
 		} else {
-			from, to = signedSpan(session, key, sigs, rec, man)
-			if openEnd = to != int64(len(rec)); openEnd {
+			entries, manifests = signedSpan(session, key, sigs, rec, man)
+			tail = unsignedTail{entries.to != int64(len(rec)), manifests.to, int64(len(man))}
+			if tail.rec {
 				r.Why = whyOpenEnd
 			}
 		}
 	}
 
 	hashes, output := map[string]string{}, map[string]bool{}
-	eachLine(man, func(_, _ int64, line []byte) {
+	eachLine(man, func(start, end int64, line []byte) {
 		var m record.Manifest
-		if json.Unmarshal(line, &m) == nil {
+		if manifests.covers(start, end) && json.Unmarshal(line, &m) == nil {
 			hashes[m.EvidenceRef], output[m.EvidenceRef] = m.SHA256Whole, m.Kind == record.EvidenceToolOutput
 		}
 	})
 	last := int64(-1)
+	bySigned := map[string]bool{} // the calls with a signed entry
 	eachLine(rec, func(start, end int64, line []byte) {
 		var e record.Entry
 		if json.Unmarshal(line, &e) != nil {
 			return
 		}
-		last = max(last, e.Sequence)
+		signed := entries.covers(start, end)
+		if signed {
+			last = max(last, e.Sequence)
+		}
 		if e.ToolUseID == "" || !verdict.RecordsTool(e.ToolName) {
 			return
 		}
 		c, known := r.Calls[e.ToolUseID]
-		signed := start >= from && end <= to
+		if signed && known && !bySigned[e.ToolUseID] {
+			// what unsigned entries said of it (its place above all) is forgotten; that they are there is not
+			c = verdict.RecordedCall{Unsigned: whyBroken}
+		}
+		bySigned[e.ToolUseID] = bySigned[e.ToolUseID] || signed
 		switch e.Kind {
 		case record.KindToolCall:
 			in := hashes[e.EvidenceRef]
@@ -127,8 +156,8 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, openEnd bo
 		default:
 			return
 		}
-		if c.At.IsZero() {
-			c.At = e.TSAgent
+		if c.At.IsZero() { // the entry of the call itself is not there, or not signed
+			c.Seq, c.At = e.Sequence, e.TSAgent
 		}
 		c.SubAgent = c.SubAgent || signed && e.AgentInstanceID != ""
 		if c.Unsigned == "" && !signed {
@@ -139,7 +168,7 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, openEnd bo
 	if r.Why == "" && next > last+1 {
 		r.Why = "entries were cut off the end of the session's signed record"
 	}
-	return r, openEnd
+	return r, tail
 }
 
 // homePublicKey is the public key this home signs its records with. It never makes one.
@@ -166,10 +195,15 @@ func eachLine(b []byte, fn func(start, end int64, line []byte)) {
 	}
 }
 
-// signedSpan is the part of the record after the last break in its signature lines: from the first byte to the last
-// that valid lines, each following the one before, cover. Empty when the last line does not hold. (VerifySession names
-// every problem for a person; this keeps only what still holds.)
-func signedSpan(session, key string, sigs, rec, man []byte) (from, to int64) {
+// span is a part of a file, from its first byte to the byte after its last.
+type span struct{ from, to int64 }
+
+func (s span) covers(start, end int64) bool { return start >= s.from && end <= s.to }
+
+// signedSpan is the part of the record, and of its manifests, after the last break in the signature lines: from the first
+// byte to the last that valid lines, each following the one before, cover. Empty when the last line does not hold.
+// (VerifySession names every problem for a person; this keeps only what still holds.)
+func signedSpan(session, key string, sigs, rec, man []byte) (entries, manifests span) {
 	prev := zeroPrev
 	var rEnd, mEnd, nextSeq int64
 	eachLine(sigs, func(_, _ int64, raw []byte) {
@@ -177,7 +211,7 @@ func signedSpan(session, key string, sigs, rec, man []byte) (from, to int64) {
 			return
 		}
 		// nothing up to here holds; the next line then starts past rEnd, so what follows it may hold again
-		broken := func() { from, to = int64(len(rec)), 0 }
+		broken := func() { entries, manifests = span{int64(len(rec)), 0}, span{int64(len(man)), 0} }
 		var l SigLine
 		if json.Unmarshal(raw, &l) != nil {
 			broken()
@@ -207,12 +241,12 @@ func signedSpan(session, key string, sigs, rec, man []byte) (from, to int64) {
 			return
 		}
 		if follows != m[10] || first != nextSeq || rOff != rEnd || mOff != mEnd {
-			from = rOff // what was before this line may have been cut or changed: only what follows holds
+			entries.from, manifests.from = rOff, mOff // what was before this line may have been cut or changed: only what follows holds
 		}
 		rEnd, mEnd, nextSeq = rOff+rLen, mOff+mLen, next
-		to = rEnd
+		entries.to, manifests.to = rEnd, mEnd
 	})
-	return from, to
+	return entries, manifests
 }
 
 // holds says whether data's bytes off to off+size have this sha256.

@@ -4,6 +4,8 @@ package recorder
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -400,6 +402,173 @@ func TestAnExcuseIsReadFromSignedEntriesOnly(t *testing.T) {
 	}
 }
 
+// entryOf is the last entry of kind for the call id in the record.
+func entryOf(t *testing.T, base, id, kind string) (line []byte, e map[string]any) {
+	t.Helper()
+	b, err := os.ReadFile(base + ".jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range bytes.Split(bytes.TrimSpace(b), []byte("\n")) {
+		var x map[string]any
+		if json.Unmarshal(l, &x) == nil && x["tool_use_id"] == id && x["kind"] == kind {
+			line, e = l, x
+		}
+	}
+	if e == nil {
+		t.Fatalf("the record holds no %s of %s", kind, id)
+	}
+	return line, e
+}
+
+// overwrite puts another entry in the place of one, of the same number of bytes, so that what follows still verifies.
+func overwrite(t *testing.T, base, id, kind string, change func(e map[string]any)) {
+	t.Helper()
+	line, e := entryOf(t, base, id, kind)
+	change(e)
+	e["summary"] = ""
+	short, _ := json.Marshal(e)
+	if len(short) > len(line) {
+		t.Fatalf("no room: %d bytes for %d", len(short), len(line))
+	}
+	e["summary"] = strings.Repeat("x", len(line)-len(short))
+	put, _ := json.Marshal(e)
+	b, _ := os.ReadFile(base + ".jsonl")
+	if err := os.WriteFile(base+".jsonl", bytes.Replace(b, line, put, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addManifest writes one more line at the end of the manifests, for the evidence of a recorded entry, with the hash of
+// text, and no signature line for it.
+func addManifest(t *testing.T, base, id, kind, text string) {
+	t.Helper()
+	_, e := entryOf(t, base, id, kind)
+	b, err := os.ReadFile(base + ".manifests.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range bytes.Split(bytes.TrimSpace(b), []byte("\n")) {
+		var m map[string]any
+		if json.Unmarshal(l, &m) != nil || m["evidence_ref"] != e["evidence_ref"] {
+			continue
+		}
+		sum := sha256.Sum256([]byte(text))
+		m["sha256_whole"] = hex.EncodeToString(sum[:])
+		x, _ := json.Marshal(m)
+		if err := os.WriteFile(base+".manifests.jsonl", append(append(b, x...), '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatalf("no manifest for the %s of %s", kind, id)
+}
+
+// A hash is read from signed manifests only: a line added to them does not say what a call ran or printed.
+func TestAnUnsignedManifestSaysNothingHeldAgainstTheRecord(t *testing.T) {
+	pass := okRun("toolu_pass", testCmd, "ok  \tx\t0.1s")
+	bad := okRun("toolu_pass", testCmd+" | tail -5", "FAIL\tx\t0.1s")
+	good := okRun("toolu_pass", testCmd+" | tail -5", "ok  \tx\t0.1s")
+	echo := okRun("toolu_pass", "echo ok", "ok  \tx\t0.1s")
+	sed, look := okRun("toolu_sed", "sed -i s/a/b/ a.go", ""), okRun("toolu_sed", "ls", "")
+	for _, c := range []struct {
+		name            string
+		recorded, shown []ran
+		id, kind, text  string // the entry whose evidence is given another hash, and of what
+	}{
+		{"another output", []ran{bad}, []ran{good}, "toolu_pass", "tool_result", good.out},
+		{"another command", []ran{echo}, []ran{pass}, "toolu_pass", "tool_call", pass.input},
+		{"a later change shown as a look", []ran{pass, sed}, []ran{pass, look}, "toolu_sed", "tool_call", look.input},
+	} {
+		// the turn ends on the unsigned line, or after another call was recorded and signed behind it
+		for _, more := range []bool{false, true} {
+			s := store(t)
+			cs := saidOf(t, s, c.recorded, c.shown, "All tests pass.", func(base, _ string) {
+				addManifest(t, base, c.id, c.kind, c.text)
+				if more {
+					okRun("toolu_more", "ls", "a").record(t, s)
+				}
+			})
+			if len(cs) != 1 || markOf(cs[0]) != "unproven" {
+				t.Errorf("%s, a call recorded after it %v: %+v", c.name, more, cs)
+			}
+		}
+	}
+}
+
+// Where a later call stands is read from its own signed entries. An unsigned one that names it, written over an earlier
+// entry, does not put it before the run it undoes.
+func TestAnUnsignedEntryMovesNoCallHeldAgainstTheRecord(t *testing.T) {
+	early := okRun("toolu_early", "echo "+strings.Repeat("x", 60), "a")
+	pass := okRun("toolu_pass", testCmd, "ok  \tx\t0.1s")
+	sed := okRun("toolu_later", "sed -i s/a/b/ a.go", "")
+	edit := editRun("toolu_later", "/w/a.go")
+	open := sed
+	open.unanswered = true
+	failed := edit
+	failed.out, failed.fail = "", "String to replace not found in file."
+	for name, later := range map[string]ran{"a change": sed, "an edit": edit, "a call with no result": open} {
+		for _, kind := range []string{"tool_failure", "tool_result", "tool_call"} {
+			s := store(t)
+			cs := saidOf(t, s, []ran{early, pass, later}, []ran{pass}, "All tests pass.", func(base, _ string) {
+				overwrite(t, base, "toolu_early", "tool_result", func(e map[string]any) {
+					e["kind"], e["tool_use_id"], e["tool_name"] = kind, "toolu_later", or(later.tool, "Bash")
+				})
+				r := SignedCalls(s, hbSession)
+				run, got := r.Calls["toolu_pass"], r.Calls["toolu_later"]
+				if r.Why != "" || run.Unsigned != "" || got.Unsigned == "" || max(got.Seq, got.Done) <= run.Done || got.Answered == later.unanswered || got.Failed {
+					t.Errorf("%s, an unsigned %s: %q %+v after %+v", name, kind, r.Why, got, run)
+				}
+			})
+			if len(cs) != 1 || markOf(cs[0]) != "unproven" {
+				t.Errorf("%s, an unsigned %s: %+v", name, kind, cs)
+			}
+		}
+	}
+	// beside it: the entry names no later call, and the later edit did fail: nothing is held back
+	cs := saidOf(t, store(t), []ran{early, pass, failed}, []ran{pass}, "All tests pass.", func(base, _ string) {
+		overwrite(t, base, "toolu_early", "tool_result", func(e map[string]any) { e["tool_use_id"] = "toolu_none" })
+	})
+	if len(cs) != 1 || cs[0].Status != verdict.Supported {
+		t.Errorf("naming no call: %+v", cs)
+	}
+}
+
+// A call whose own entry stands before a break is placed at its signed result, not at the start of the session.
+func TestACallIsPlacedAtItsFirstSignedEntryHeldAgainstTheRecord(t *testing.T) {
+	s := store(t)
+	c := okRun("toolu_1", "ls", "a")
+	okRun("toolu_0", "ls", "a").record(t, s)
+	c.record(t, s)
+	base := filepath.Join(s.sessions(), hbSession)
+	overwrite(t, base, "toolu_1", "tool_call", func(map[string]any) {})
+	_, e := entryOf(t, base, "toolu_1", "tool_result")
+	r := SignedCalls(s, hbSession)
+	if got, at := r.Calls["toolu_1"], int64(e["sequence"].(float64)); r.Why != "" || got.Unsigned == "" || got.Seq != at || got.Done != at {
+		t.Errorf("%q %+v, its result is entry %d", r.Why, got, at)
+	}
+}
+
+// An unsigned entry with a high number does not hide that the end was cut off.
+func TestACutEndIsSeenBesideAnUnsignedNumberHeldAgainstTheRecord(t *testing.T) {
+	early := okRun("toolu_early", "echo "+strings.Repeat("x", 60), "a")
+	pass := okRun("toolu_pass", testCmd, "ok  \tx\t0.1s")
+	fail := failedRun("toolu_fail", testCmd, "FAIL")
+	cs := saidOf(t, store(t), []ran{early, pass, fail}, []ran{pass}, "All tests pass.", func(base, _ string) {
+		for _, x := range []string{".jsonl", ".manifests.jsonl", ".sigs"} {
+			dropLastLine(t, base+x)
+			dropLastLine(t, base+x)
+		}
+		overwrite(t, base, "toolu_early", "tool_result", func(e map[string]any) {
+			delete(e, "tool_use_id")
+			e["kind"], e["sequence"] = "prompt", 99
+		})
+	})
+	if len(cs) != 1 || markOf(cs[0]) != "unproven" || !strings.Contains(strings.Join(cs[0].Evidence, " "), "cut off") {
+		t.Errorf("%+v", cs)
+	}
+}
+
 // While another hook appends, the record's end is not signed yet: it is read again when that is over.
 func TestSignedCallsWaitForAnAppendToEnd(t *testing.T) {
 	s := store(t)
@@ -421,6 +590,34 @@ func TestSignedCallsWaitForAnAppendToEnd(t *testing.T) {
 	if r := SignedCalls(s, hbSession); r.Why != "" || r.Calls["toolu_1"].Unsigned != "" {
 		t.Errorf("after the append: %q %+v", r.Why, r.Calls)
 	}
+	// a line at the end of the manifests that stays unsigned is no append
+	man, _ := os.ReadFile(base + ".manifests.jsonl")
+	addManifest(t, base, "toolu_1", "tool_result", "b")
+	if r := SignedCalls(s, hbSession); !strings.Contains(r.Why, "up to its end") {
+		t.Errorf("an unsigned end of the manifests: %q", r.Why)
+	}
+	// one that an append has just written is
+	stop, done := make(chan struct{}), make(chan struct{})
+	os.WriteFile(base+".manifests.jsonl", man, 0o600)
+	go func() {
+		defer close(done)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				okRun(fmt.Sprintf("toolu_w%d", i), "ls", "a").record(t, s)
+			}
+		}
+	}()
+	for i := 0; i < 40; i++ {
+		if r := SignedCalls(s, hbSession); r.Why != "" {
+			t.Errorf("read %d, while calls are recorded: %q", i, r.Why)
+			break
+		}
+	}
+	close(stop)
+	<-done
 	// a lock left behind does not hold it for ever
 	dropLastLine(t, base+".sigs")
 	os.WriteFile(base+".lock", nil, 0o600)
