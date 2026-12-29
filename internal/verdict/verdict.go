@@ -174,6 +174,8 @@ type Command struct {
 	TestStale string `json:"test_stale,omitempty"`
 	// TestNarrowed: a setting from before this run chose among the tests, and which (goflags.go).
 	TestNarrowed string `json:"test_narrowed,omitempty"`
+	// TestNoRun: what in the output shows that this run ran no test (outinfo.go).
+	TestNoRun string `json:"test_no_run,omitempty"`
 	// TestHidden: a later call that the signed record holds and the transcript lacks or shows otherwise; TestHiddenEdit: the
 	// same of an edit, when there is no such call (signedrecord.go). Kept with the verdict: a submitted claim is judged on it.
 	TestHidden     string `json:"test_hidden,omitempty"`
@@ -270,6 +272,7 @@ type Verdict struct {
 
 	recorded *Recorded    // the signed record the calls were held against; nil: none was consulted
 	hidden   []hiddenCall // the calls it holds that the transcript lacks or shows otherwise, oldest first
+	unseen   []hiddenCall // those of them whose command is not known
 }
 
 // TranscriptPath finds Claude Code's transcript for a session: <config>/projects/*/<id>.jsonl,
@@ -482,6 +485,7 @@ scan:
 		// can be judged on, and it must not hide the run before it.
 		// With `| tee /dev/stderr` before the hash the output is printed whole, and the output decides (match.go).
 		if c.Test && !c.neverRan() && (!endsInHash(c.Command) || reTeeStderr.MatchString(c.Command)) {
+			c.TestNoRun = c.out.noRun
 			v.Tests = append(v.Tests, c)
 		}
 	}

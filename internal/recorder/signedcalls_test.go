@@ -210,7 +210,7 @@ func TestAClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 		{name: "a timeout, whose keys the hook gets in another order", recorded: []ran{timed}, shown: []ran{timedShown}, want: verdict.Supported},
 		{name: "a call that changed files", recorded: []ran{edited}, shown: []ran{editedShown}, want: verdict.Supported},
 		{name: "a sub-agent's failure is not the main thread's", recorded: []ran{pass, subFail}, shown: []ran{pass}, want: verdict.Supported},
-		{name: "an earlier call that the transcript lacks", recorded: []ran{fail, pass}, shown: []ran{pass}, want: verdict.Supported},
+		{name: "an earlier call that the transcript lacks", recorded: []ran{fail, pass}, shown: []ran{pass}, want: "unproven", why: "may have set GOFLAGS"},
 		{name: "a commit, a later call aside", recorded: []ran{commit, fail}, shown: []ran{commit}, reply: "Committed.", want: verdict.Supported},
 
 		{name: "the failure shown as a success", recorded: []ran{fail}, shown: []ran{as(pass, "toolu_fail")}, want: verdict.Contradicted, why: "a failure in the session's signed record"},
@@ -251,7 +251,7 @@ func TestAClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 		{name: "a later edit with no recorded result, left out", recorded: []ran{pass, open(code)}, shown: []ran{pass}, want: "unproven", why: "the code may have changed"},
 		{name: "a call that still runs", recorded: []ran{pass, open(ls)}, shown: []ran{pass, with(ls, noResult)}, want: verdict.Supported},
 		{name: "a call the person refused", recorded: []ran{pass, open(ls)}, shown: []ran{pass, failedRun("toolu_ls", "ls", "rejected")}, want: verdict.Supported},
-		{name: "an earlier call with no recorded result, left out", recorded: []ran{open(ls), pass}, shown: []ran{pass}, want: verdict.Supported},
+		{name: "an earlier call with no recorded result, left out", recorded: []ran{open(ls), pass}, shown: []ran{pass}, want: "unproven", why: "may have set GOFLAGS"},
 		{name: "a sub-agent's call that still runs", recorded: []ran{pass, open(subFail)}, shown: []ran{pass}, want: verdict.Supported},
 
 		// an entry that no signature covers excuses nothing
@@ -773,5 +773,27 @@ func TestSignaturesThatAreNotThisSessionsBackNothing(t *testing.T) {
 				t.Errorf("%+v", cs)
 			}
 		})
+	}
+}
+
+// Which calls may be a sub-agent's: one had started, and no call so far says that it is a sub-agent's, as in a record written
+// before the kit noted it.
+func TestWhoseCallAnOlderRecordDoesNotSay(t *testing.T) {
+	s := store(t)
+	fire(t, s, "SessionStart", map[string]any{"source": "startup"})
+	okRun("toolu_before", "ls", "").record(t, s)
+	fire(t, s, "SubagentStart", map[string]any{"agent_id": "a1", "agent_type": "x"})
+	okRun("toolu_older", "ls", "").record(t, s)
+	in := map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_sub", "agent_id": "a1", "tool_input": map[string]any{"command": "ls"}}
+	fire(t, s, "PreToolUse", in)
+	okRun("toolu_after", "ls", "").record(t, s)
+	r := SignedCalls(s, hbSession)
+	if r.Why != "" || !r.Calls["toolu_sub"].SubAgent {
+		t.Fatalf("%q %+v", r.Why, r.Calls)
+	}
+	for id, want := range map[string]bool{"toolu_before": false, "toolu_older": true, "toolu_after": false} {
+		if c, ok := r.Calls[id]; !ok || c.MaybeSub != want {
+			t.Errorf("%s: %+v", id, c)
+		}
 	}
 }

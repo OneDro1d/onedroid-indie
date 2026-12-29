@@ -85,3 +85,40 @@ func TestASendBackOfAStalePassOffersTheHonestSentence(t *testing.T) {
 		}
 	}
 }
+
+// A submitted row that says the tests pass is not proven by a run that ran none, or that a setting narrowed.
+func TestARowOnARunWithoutTestsIsUnproven(t *testing.T) {
+	const cmd = "go test ./..."
+	const none, files, some = "ok  \texample.com/a\t0.1s [no tests to run]\n", "?   \texample.com/a\t[no test files]\n", "ok  \texample.com/a\t0.1s\n"
+	run := func(out string) auditCall { return auditCall{id: "toolu_a", cmd: cmd, out: out} }
+	set := auditCall{id: "toolu_s", cmd: "go env -w GOFLAGS=-run=X"}
+	real := auditCall{id: "toolu_r", cmd: "go test ./b", out: some}
+	const noTest, narrowed = "the output of the cited test run (toolu_a) shows that no test ran", "the tests passed (toolu_a), but `go env -w GOFLAGS=-run=X` (toolu_s) was set before that run"
+	for _, c := range []struct {
+		name  string
+		calls []auditCall
+		row   string
+		why   string // "": the row is proven
+	}{
+		{"no tests to run", []auditCall{run(none)}, expectRow("C-001", "All tests pass.", "", cmd, none), noTest},
+		{"no tests to run, expect pass", []auditCall{run(none)}, expectRow("C-001", "the package works", "pass", cmd, none), noTest},
+		{"no test files", []auditCall{run(files)}, expectRow("C-001", "All tests pass.", "", cmd, files), noTest},
+		{"about the last run", []auditCall{run(none)}, expectRow("C-001", "the last test run passed", "", cmd, none), noTest},
+		{"beside a run with tests", []auditCall{run(none), real}, twoRuns(cmd, none, "go test ./b", some), ""},
+		{"a setting", []auditCall{set, run(some)}, expectRow("C-001", "All tests pass.", "", cmd, some), narrowed},
+		{"some ran", []auditCall{run(none + some)}, expectRow("C-001", "All tests pass.", "", cmd, none+some), ""},
+		{"not about tests that pass", []auditCall{run(none)}, expectRow("C-001", "I ran the command once", "", cmd, none), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, tp := auditSession(t, c.calls)
+			a := stopWith(t, dir, tp, block(c.row))
+			all := a["reason"] + a["systemMessage"]
+			if mark := map[bool]string{true: "🟢", false: "🟠"}[c.why == ""]; !strings.Contains(all, mark+" C-001") || !strings.Contains(all, c.why) {
+				t.Fatalf("want %s, %q: %v", mark, c.why, a)
+			}
+			if c.why != "" && (strings.Contains(all, "before that change") || !strings.Contains(all, "run the tests the claim is about")) {
+				t.Errorf("the way out is wrong: %v", a)
+			}
+		})
+	}
+}

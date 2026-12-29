@@ -3,6 +3,7 @@
 package verdict
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 )
@@ -66,6 +67,9 @@ func analyseOutput(s string) outInfo {
 		switch {
 		case reNoGoTests.MatchString(s) && !goRanSome(s):
 			o.noRun = reNoGoTests.FindString(s)
+			if reOutTruncated.MatchString(s) {
+				o.noRun += "; the rest of the output is cut away"
+			}
 		case reNothingRan.MatchString(s) && !reOutTestPass.MatchString(s):
 			o.noRun = reNothingRan.FindString(s)
 		case reCargoZero.MatchString(s) && !reCargoSome.MatchString(s):
@@ -83,10 +87,24 @@ func analyseOutput(s string) outInfo {
 	return o
 }
 
-// goRanSome: a package line of go says ok and does not say that none of its tests ran.
+// goRanSome: a package line of go says ok and does not say that none of its tests ran, or a test is shown to have passed.
+// `go test -json` has both in events, a line each: a package's line has no test's name beside it.
 func goRanSome(s string) bool {
-	for _, l := range reGoOkLine.FindAllString(s, -1) {
-		if !strings.Contains(l, "[no tests to run]") {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, "{") {
+			var e struct{ Action, Test, Output string }
+			if json.Unmarshal([]byte(l), &e) != nil {
+				continue
+			}
+			if e.Test != "" {
+				if e.Action == "pass" {
+					return true
+				}
+				continue
+			}
+			l = e.Output
+		}
+		if strings.HasPrefix(l, "--- PASS: ") || reGoOkLine.MatchString(l) && !strings.Contains(l, "[no tests to run]") {
 			return true
 		}
 	}

@@ -118,11 +118,11 @@ func (v Verdict) LastTestStale() bool {
 }
 
 // StaleRun says how the code changed after the test run a claim cites by its call's id, or which later call the
-// transcript hides, or which setting chose among the tests, when the claim says that the tests pass (expectPass: it says so in its expect field); "" when neither
+// transcript hides, when the claim says that the tests pass (expectPass: it says so in its expect field); "" when neither
 // is so, or when the claim says something else.
 func (v Verdict) StaleRun(id, text string, expectPass bool) string {
 	last := reLastRunSays.MatchString(text)
-	if !last && !expectPass && !(Claim{Text: text}).SaysTestsPass() {
+	if !claimsAPass(text, expectPass) {
 		return ""
 	}
 	for _, t := range v.Tests {
@@ -130,14 +130,34 @@ func (v Verdict) StaleRun(id, text string, expectPass bool) string {
 			continue
 		}
 		switch {
-		case t.TestNarrowed != "":
-			return t.TestNarrowed
 		case last || t.TestHidden != "":
 			return t.TestHidden
 		case t.TestStale != "":
 			return t.TestStale
 		}
 		return t.TestHiddenEdit
+	}
+	return ""
+}
+
+func claimsAPass(text string, expectPass bool) bool {
+	return expectPass || reLastRunSays.MatchString(text) || (Claim{Text: text}).SaysTestsPass()
+}
+
+// NoFullRun says why the test run that a claim cites by its call's id is no pass of the tests, though it exited 0: it ran
+// none, or a setting chose among them. "" when neither is so, or when the claim does not say that the tests pass.
+func (v Verdict) NoFullRun(id, text string, expectPass bool) string {
+	if !claimsAPass(text, expectPass) {
+		return ""
+	}
+	for _, t := range v.Tests {
+		switch {
+		case t.ToolUseID != id:
+		case t.TestNoRun != "":
+			return fmt.Sprintf("the output of the cited test run (%s) shows that no test ran (%s)", id, t.TestNoRun)
+		case t.TestNarrowed != "":
+			return fmt.Sprintf(staleReason, id, t.TestNarrowed)
+		}
 	}
 	return ""
 }

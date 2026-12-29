@@ -57,6 +57,7 @@ type RecordedCall struct {
 	Failed   bool
 	Refused  bool   // the kit refused it: it never ran
 	SubAgent bool   // a sub-agent made it: it is not in the main transcript
+	MaybeSub bool   // a sub-agent had started, and the record, one of an older version, does not say whose the call is
 	Unsigned string // why its entries back nothing; "" when signed lines cover them
 }
 
@@ -460,16 +461,25 @@ func (v *Verdict) useRecord(cmp *comparison, until time.Time) {
 			continue // after the turn end judged
 		}
 		how, done := cmp.hides(id, rc.Answered), rc.Done
+		// one whose command is not known here, not only its output: what it did before a run counts too (goflags.go)
+		s := cmp.calls[id]
+		unseen := s != nil && (s.why != "" || !s.answered || refused[id]) || (s == nil || s.tool == "") && !rc.MaybeSub
 		if !rc.Answered {
 			done = rc.Seq
 		} else if refused[id] {
 			how = "Claude Code's transcript says it was refused before it ran"
 		}
 		if how != "" {
-			v.hidden = append(v.hidden, hiddenCall{id: id, how: how, done: done, edit: signed && editTools[rc.Tool]})
+			h := hiddenCall{id: id, how: how, done: done, edit: signed && editTools[rc.Tool]}
+			v.hidden = append(v.hidden, h)
+			if unseen && signed && !h.edit {
+				v.unseen = append(v.unseen, h)
+			}
 		}
 	}
-	sort.Slice(v.hidden, func(i, j int) bool { return v.hidden[i].done < v.hidden[j].done })
+	for _, hs := range [][]hiddenCall{v.hidden, v.unseen} {
+		sort.Slice(hs, func(i, j int) bool { return hs[i].done < hs[j].done })
+	}
 }
 
 // backedClaims lowers each supported claim whose calls the signed record does not back: to unproven, never to
