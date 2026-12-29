@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The dashboard opens only with its own link.** `onedroid ui` prints a link with a key made fresh for each run. Opening it
+  signs that browser in; every other request gets a 403, on every address of the page. **After updating, run `onedroid ui stop` and
+  `onedroid ui` once,** and open the new link: a bookmark of the address alone works only in a browser that has opened it
+  (PRODUCT.md UI2).
 - **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is

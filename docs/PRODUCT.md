@@ -283,21 +283,23 @@ missing hook): `TestScenarioMissingBinary`, `internal/cli/scenario_test.go:266`.
 
 One command, one link: `onedroid ui` starts the dashboard in the background and prints its link; run again,
 it prints the same link; `onedroid ui stop` stops it (`--foreground` serves in the terminal until Ctrl-C).
+The link carries a key of this run, and opening it signs that browser in (UI2).
 Every page reloads itself every 15 seconds, so it can stay open beside Claude Code.
 
 ```sh
 onedroid ui --port 8791
 onedroid ui
-curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:8791/
-curl -s http://127.0.0.1:8791/ | grep -o -E "<h2>[^<]*"
+link='http://127.0.0.1:8791/?key=<key>'   # as printed
+curl -sL -c jar -o /dev/null -w "%{http_code} %{content_type}\n" "$link"
+curl -s -b jar http://127.0.0.1:8791/ | grep -o -E "<h2>[^<]*"
 ```
 
 Output:
 
 ```
-OneDroid Indie dashboard: http://127.0.0.1:8791/
+OneDroid Indie dashboard: http://127.0.0.1:8791/?key=<key>
 Running in the background (process 2334933); keep it open, it refreshes itself. Stop it: onedroid ui stop
-OneDroid Indie dashboard: http://127.0.0.1:8791/
+OneDroid Indie dashboard: http://127.0.0.1:8791/?key=<key>
 Already running; it refreshes itself. Stop it: onedroid ui stop
 200 text/html; charset=utf-8
 <h2>Is it recording?
@@ -357,20 +359,32 @@ Tests: `TestRunningUI` (`internal/cli/uirunning_test.go`), `TestIndexShowsSessio
 (`internal/transcript/folder_test.go`), `TestSessionKeepsLastPromptAndReply`, `TestReplyOf`
 (`internal/recorder/lastturn_test.go`).
 
-### UI2. The page answers only on a loopback address, refuses a request that names another host, and writes nothing to the record except a person's Pause or Resume.
+### UI2. The page answers only on a loopback address and only to a browser that opened its link, refuses a request that names another host, and writes nothing to the record except a person's Pause or Resume.
 
 ```sh
 onedroid ui --host 0.0.0.0
 curl -s -o /dev/null -w "%{http_code}\n" -H "Host: evil.example" http://127.0.0.1:8791/
+curl -s -w "%{http_code}\n" http://127.0.0.1:8791/
 ```
 
-The second command printed `421`. The first exited 2 with
+The second command printed `421`; the third, which has no key, a sentence that says how to open the page, and `403`. The first exited 2 with
 `onedroid ui: the page is served on a loopback address only (127.0.0.1, ::1 or localhost): "0.0.0.0"`
-(refused before a socket opens). The Pause and Resume button needs a token made fresh for
-each run of `onedroid ui`; the page has no login, so anyone who can reach that port on the
-machine can read it ([SECURITY.md](../SECURITY.md), boundary 3).
+(refused before a socket opens).
+
+Other people and programs of the same machine can open the port, so every address of the page needs a sign-in. Each
+run of `onedroid ui` makes a key of 32 random bytes. It is in the link the command prints and in `~/.valor/ui.json`,
+which only you can read. Opening the link gives the browser a cookie that scripts cannot read and that ends with the
+browser session, and leads on to the same page without the key. The Pause and Resume button needs, besides, a token made
+fresh for each run, and a request from the page's own address. The link to a session at a turn's end (B0) is without the
+key, because Claude Code keeps that text: it opens in a browser that has opened the dashboard's link.
+
+**Limits:** a program that runs as you can read `ui.json`, as it can read the record itself. A browser sends a cookie to
+every port of an address, so another web server on this machine's loopback address gets this one too if you open it in
+the same browser while the dashboard runs ([SECURITY.md](../SECURITY.md), boundary 3).
 
 Source: `internal/ui/ui.go:46` (`Loopback`), `:50` (listen refuses), `:109-110` (421).
+The sign-in: `internal/ui/signin.go` (`signedIn`); tests `TestNothingWithoutTheKey` and `TestTheLinkSignsTheBrowserIn`
+(`internal/ui/signin_test.go`).
 Tests: `TestListenLoopbackOnly` (`internal/ui/ui_test.go:185`), `TestOtherHostRefused` (`:236`),
 `TestPauseNeedsThePageToken` (`:398`), `TestTokenIsPerRun` (`:471`), `TestPagesWriteNothing` (`:488`),
 `TestNoExternalAssets` (`:361`).
@@ -387,8 +401,9 @@ whose transcript is gone.
 
 ```sh
 onedroid ui --port 18765 --repo <scratch>/alpha --repo <scratch>/beta &
-curl -s http://127.0.0.1:18765/costs | grep -o -E "<h2>[^<]*"
-curl -s -o /dev/null -w "POST /costs -> %{http_code}\n" -X POST http://127.0.0.1:18765/costs
+curl -sL -c jar -o /dev/null "<the link it printed>"
+curl -s -b jar http://127.0.0.1:18765/costs | grep -o -E "<h2>[^<]*"
+curl -s -o /dev/null -w "POST /costs -> %{http_code}\n" -b jar -X POST http://127.0.0.1:18765/costs
 ```
 
 Output (trimmed):
@@ -420,7 +435,7 @@ large `~/.claude`.
 
 ```sh
 onedroid test --only B4,B6 --runs 1 --out <scratch>/elsewhere.json
-curl -s http://127.0.0.1:18765/tests | grep -o -E "signature verifies|<td>B[0-9]</td><td>[a-z_]*"
+curl -s -b jar http://127.0.0.1:18765/tests | grep -o -E "signature verifies|<td>B[0-9]</td><td>[a-z_]*"
 ```
 
 Output (a stand-in for Claude Code that records nothing, so each run is a harness error):
@@ -3695,12 +3710,12 @@ Tests: `TestScenarioAmend` and `TestScenarioReportCSV` (`internal/cli/scenario_t
 
 ```sh
 onedroid ui --port 8794
-curl -s -o /dev/null -w '%{http_code} %{content_type}\n' http://127.0.0.1:8794/
+curl -sL -c jar -o /dev/null -w '%{http_code} %{content_type}\n' '<the link it printed>'
 onedroid ui stop
 onedroid doctor
 ```
 
-Output (trimmed): `OneDroid Indie dashboard: http://127.0.0.1:8794/`, `200 text/html; charset=utf-8`,
+Output (trimmed): `OneDroid Indie dashboard: http://127.0.0.1:8794/?key=<key>`, `200 text/html; charset=utf-8`,
 `Stopped the dashboard at http://127.0.0.1:8794/`. `onedroid doctor` in each clone, after setup:
 
 ```
@@ -3771,8 +3786,8 @@ Each is stated by the product or its docs, not found by this page.
 - **A paused session does not stop a command already running**, or a tool Claude Code runs on its own servers (D3).
 - **The hooks fail closed on prompts and tool calls.** If the binary is moved or deleted, Claude Code refuses
   everything until `onedroid uninstall --claude` (SECURITY.md, boundary 1).
-- **`onedroid ui` has no login.** Loopback only, but anyone who can open a connection to the port on a shared
-  machine can read it while it runs (SECURITY.md, boundary 3).
+- **The dashboard's link is its login.** Whoever has the link `onedroid ui` printed can read the page from this machine
+  while that dashboard runs (UI2; SECURITY.md, boundary 3).
 - **Opting in shows spend per author** in `git log` to anyone who can read the repository (C1).
 - **A commit the agent makes itself does not carry its own spend**; it goes on the next commit, never lost
   ([COST-LINES.md](COST-LINES.md), "A commit the agent makes itself").

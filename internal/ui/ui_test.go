@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -102,7 +103,16 @@ func server(t *testing.T, s recorder.Store) *Server {
 	return sv
 }
 
+// do is a request of a browser that opened the dashboard's link; stranger is one of any other program of the machine.
 func do(sv *Server, method, target string, body io.Reader, hdr map[string]string) *httptest.ResponseRecorder {
+	h := map[string]string{"Cookie": sv.cookieName() + "=" + sv.key}
+	for k, v := range hdr {
+		h[k] = v
+	}
+	return stranger(sv, method, target, body, h)
+}
+
+func stranger(sv *Server, method, target string, body io.Reader, hdr map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, "http://127.0.0.1:8123"+target, body)
 	for k, v := range hdr {
 		if k == "Host" {
@@ -217,10 +227,12 @@ func TestServedOverLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: server(t, s)}
+	sv := server(t, s)
+	srv := &http.Server{Handler: sv}
 	go srv.Serve(l)
 	defer srv.Close()
-	resp, err := http.Get("http://" + l.Addr().String() + "/")
+	jar, _ := cookiejar.New(nil)
+	resp, err := (&http.Client{Jar: jar}).Get(Link("http://"+l.Addr().String()+"/", sv.Key()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,6 +426,8 @@ func TestPauseNeedsThePageToken(t *testing.T) {
 		{"same-site fetch", ok, map[string]string{"Sec-Fetch-Site": "same-site"}, 403},
 		{"other origin", ok, map[string]string{"Origin": "http://evil.example"}, 403},
 		{"null origin", ok, map[string]string{"Origin": "null"}, 403},
+		{"another port of this machine", ok, map[string]string{"Origin": "http://127.0.0.1:9999"}, 403},
+		{"no sign-in", ok, map[string]string{"Cookie": ""}, 403},
 		{"unknown session", url.Values{"token": {sv.token}, "session": {"22222222-0000-0000-0000-000000000000"}, "action": {"pause"}}, nil, 404},
 		{"session prefix", url.Values{"token": {sv.token}, "session": {"1111"}, "action": {"pause"}}, nil, 404},
 		{"bad action", url.Values{"token": {sv.token}, "session": {sid}, "action": {"delete"}}, nil, 400},

@@ -217,8 +217,9 @@ pointing `VALOR_HOME` at the run's `home/`.
 ## The page
 
 ```sh
-onedroid ui              # prints http://127.0.0.1:<random port>/ ; Ctrl-C stops it
+onedroid ui              # prints http://127.0.0.1:<random port>/?key=<key> and runs in the background
 onedroid ui --port 8765  # a fixed port
+onedroid ui stop
 ```
 
 The sessions, each session's timeline, the verdict saved at its last Stop, the credential alerts,
@@ -228,14 +229,15 @@ a person's Pause or Resume, from the button on a session's page.
 - It is served on a loopback address only: `--host` takes 127.0.0.1, ::1 or localhost, and refuses
   any other before a socket opens. A request that names another host (a site pointing its own name at
   127.0.0.1) gets a 421 and no record.
+- It opens only with the link the command prints. The link's key is made fresh for each run and signs your browser in;
+  any other request gets a 403. Run `onedroid ui` again for the same link.
 - The Pause and Resume button carries a token made fresh for each run of `onedroid ui`. A request
   without it, or from another site, is refused. Nothing on the page is fetched from outside it.
 - Doctor's findings are shown without being written: a gap found here goes into the session's record
   only when `onedroid doctor` runs.
 - On a remote workspace, forward the port to your own machine (for Coder: `coder port-forward
-  <workspace> --tcp 8765:8765` after `onedroid ui --port 8765`), then open http://127.0.0.1:8765/.
-  Anyone else who can reach that port while it runs can read the page: see
-  [SECURITY.md](../SECURITY.md).
+  <workspace> --tcp 8765:8765` after `onedroid ui --port 8765`), then open the link it printed, with its
+  key. Whoever has the link can read the page: see [SECURITY.md](../SECURITY.md).
 
 ## Is it recording?
 
