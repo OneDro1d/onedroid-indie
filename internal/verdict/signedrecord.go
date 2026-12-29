@@ -29,7 +29,8 @@ import (
 //   - a call the record holds as failed did fail, whatever the transcript says;
 //   - calls are taken in the record's order, not the file's;
 //   - a later call the record holds, and the transcript lacks or shows otherwise, keeps an earlier run from proving
-//     anything: it may be the run that failed, or an edit of the code it tested.
+//     anything: it may be the run that failed, or an edit of the code it tested. Of a call with no result in the record
+//     (it still runs, or was stopped) the transcript must show the call.
 //
 // What was not compared is not backed. One comparison (comparison) reads the transcript for the verdict and for
 // submitted claims alike.
@@ -385,14 +386,17 @@ func printed(failed, backed, several bool, result json.RawMessage, shown string)
 	return text
 }
 
-// hides is how the transcript shows a call that the record holds as answered otherwise than the record; "" when it does not.
-func (c *comparison) hides(id string) string {
+// hides is how the transcript shows a call that the record holds otherwise than the record; "" when it does not. Of a
+// call the record holds no result of (answered false), only the call itself is compared.
+func (c *comparison) hides(id string, answered bool) string {
 	s := c.calls[id]
 	switch {
 	case s == nil || s.tool == "":
 		return "Claude Code's transcript does not hold it"
 	case s.why != "":
 		return s.why
+	case !answered:
+		return ""
 	case !s.answered:
 		return "Claude Code's transcript does not show its result"
 	case s.outWhy != whyNoFailureHash: // that it failed is what counts of a later call, and that is compared
@@ -448,18 +452,21 @@ func (v *Verdict) useRecord(cmp *comparison, until time.Time) {
 		}
 	}
 	for id, rc := range rec.Calls {
+		signed := rc.Unsigned == "" // what no signature covers excuses no call
 		switch {
-		case !rc.Answered, rc.Refused, rc.SubAgent, editTools[rc.Tool] && rc.Failed:
-			continue // no result, or none of the main thread's, or an edit that changed nothing
-		case !until.IsZero() && (rc.At.After(until) || rc.DoneAt.After(until)):
+		case rc.Refused, rc.SubAgent, signed && editTools[rc.Tool] && rc.Failed:
+			continue // it never ran, or is none of the main thread's, or an edit that changed nothing
+		case signed && !until.IsZero() && (rc.At.After(until) || rc.DoneAt.After(until)):
 			continue // after the turn end judged
 		}
-		how := cmp.hides(id)
-		if refused[id] {
+		how, done := cmp.hides(id, rc.Answered), rc.Done
+		if !rc.Answered {
+			done = rc.Seq
+		} else if refused[id] {
 			how = "Claude Code's transcript says it was refused before it ran"
 		}
 		if how != "" {
-			v.hidden = append(v.hidden, hiddenCall{id: id, how: how, done: rc.Done, edit: editTools[rc.Tool]})
+			v.hidden = append(v.hidden, hiddenCall{id: id, how: how, done: done, edit: signed && editTools[rc.Tool]})
 		}
 	}
 	sort.Slice(v.hidden, func(i, j int) bool { return v.hidden[i].done < v.hidden[j].done })
@@ -508,10 +515,15 @@ func (v Verdict) notBacked(c Claim) string {
 	if c.Kind == "committed" || c.Kind == "pushed" {
 		return "" // a later call does not undo it
 	}
+	return v.hiddenAfter(oldest, c.Kind == "tests_pass" && !reLastRunSays.MatchString(c.Text)) // edits: as staleIfChanged
+}
+
+// hiddenAfter names a call after the entry done that the record holds and the transcript lacks or shows otherwise; ""
+// when there is none. edits: one that changed a file counts too.
+func (v Verdict) hiddenAfter(done int64, edits bool) string {
 	for _, h := range v.hidden {
 		switch {
-		case h.done <= oldest:
-		case h.edit && (c.Kind != "tests_pass" || reLastRunSays.MatchString(c.Text)): // as staleIfChanged
+		case h.done <= done, h.edit && !edits:
 		case h.edit:
 			return fmt.Sprintf("the session's signed record holds a later edit (%s, record #%d): %s. So the code may have changed after this run", h.id, h.done, h.how)
 		default:

@@ -669,19 +669,26 @@ that ran:
   and "the tests fail" on one it holds as a success is not supported.
 - Calls are taken in the record's order. A later call that the record holds must be in the transcript as it was: the same tool, the
   same command and its own result. Else an earlier run is unproven: the later one may be the run that failed. The same holds for a
-  later edit of a file: the code may have changed. A sub-agent's calls are not counted.
+  later edit of a file: the code may have changed. Of a later call that the record holds no result of (it still runs, or was
+  stopped), the call itself must be there. A sub-agent's calls are not counted. Submitted rows that say the tests pass are held to
+  the same.
+- An entry that no signature covers can count against a claim, never for it. While the end of the record is not signed, nothing is
+  backed: what stood there may have been a later call.
 - What Indie could not compare is not backed, also when the transcript cannot be read to its end.
 - A session with no record, a call from before the record began (a resumed or moved session), and a call made while the hooks
   were off back nothing. Run the command again.
 
-Limits: the folder a call ran in is not in the record, so it is read from the transcript. Who wrote the record is not shown
+Limits: the folder a call ran in is not in the record, so it is read from the transcript; a transcript changed there can hide that
+a later change was made to the code this run tested. The counts of added and removed lines, which `onedroid verdict` and the
+dashboard show, are read from the transcript as well; no mark rests on them. Who wrote the record is not shown
 either: its key is a file your own account can read. In a record of an older version, a failed call has no hash of its output, so
 a claim that rests on what it printed is unproven; and it does not say which calls a sub-agent made, so such a call leaves an
 earlier run unproven. Of an edit's result only success or failure is compared: Claude Code leaves the file's old text out of the
 transcript, so its hash cannot be checked. Which file was edited, and how, is compared.
 Source: `internal/verdict/signedrecord.go` (`comparison`, `backedClaims`; `Outputs` for submitted claims and `onedroid claims
 hash`), `internal/recorder/signedcalls.go` (`SignedCalls`).
-Tests: `TestAClaimIsHeldAgainstTheSignedRecord` (`internal/recorder/signedcalls_test.go`), `TestOutputsAreHeldAgainstTheRecord`
+Tests: `TestAClaimIsHeldAgainstTheSignedRecord`, `TestAnExcuseIsReadFromSignedEntriesOnly`, `TestSignedCallsWaitForAnAppendToEnd`
+(`internal/recorder/signedcalls_test.go`), `TestARowIsHeldBackByAHiddenLaterCall` (`internal/cli/signedrow_test.go`), `TestOutputsAreHeldAgainstTheRecord`
 (`internal/verdict/outputs_test.go`), `TestASubmittedClaimIsHeldAgainstTheSignedRecord` (`internal/cli/signedrow_test.go`).
 
 Source: `internal/verdict/verdict.go:323` (`Build`), `:335` (`BuildUntil`), `:152` (`Contradicted`), `:212-215` (a

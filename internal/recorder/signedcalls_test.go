@@ -25,6 +25,7 @@ type ran struct {
 	// how the transcript shows it, where that is not how it was
 	shownTool, shownInput, shownOut string
 	noResult, resultFirst           bool
+	unanswered                      bool // no hook told its result
 }
 
 // editRun is an Edit, as Claude Code writes it: the transcript has the input's keys in another order, and not the file's
@@ -64,6 +65,9 @@ func (c ran) hook(t *testing.T, s Store, event, more string) {
 func (c ran) record(t *testing.T, s Store) {
 	t.Helper()
 	c.hook(t, s, "PreToolUse", "")
+	if c.unanswered {
+		return
+	}
 	if c.out != "" {
 		c.hook(t, s, "PostToolUse", `,"tool_response":`+c.out)
 		return
@@ -129,6 +133,29 @@ func markOf(c verdict.Claim) string {
 
 const testCmd = "go test ./..."
 
+// addUnsigned writes one more entry at the end of the record, a copy of the last one of the call id with change made to
+// it, and no signature line for it.
+func addUnsigned(t *testing.T, base, id string, change func(e map[string]any)) {
+	t.Helper()
+	b, err := os.ReadFile(base + ".jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e map[string]any
+	for _, l := range bytes.Split(bytes.TrimSpace(b), []byte("\n")) {
+		var x map[string]any
+		if json.Unmarshal(l, &x) == nil && x["tool_use_id"] == id {
+			e = x
+		}
+	}
+	if e == nil {
+		t.Fatalf("the record holds no %s", id)
+	}
+	change(e)
+	l, _ := json.Marshal(e)
+	os.WriteFile(base+".jsonl", append(append(b, l...), '\n'), 0o600)
+}
+
 func dropLastLine(t *testing.T, path string) {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -161,6 +188,7 @@ func TestAClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 
 	with := func(c ran, change func(*ran)) ran { change(&c); return c }
 	noResult := func(c *ran) { c.noResult = true }
+	open := func(c ran) ran { c.unanswered = true; return c }
 	ls := okRun("toolu_ls", "ls", "a")
 	code, notes := editRun("toolu_edit", "/w/a.go"), editRun("toolu_edit", "/w/NOTES.md")
 	failedEdit := code
@@ -211,6 +239,45 @@ func TestAClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 		{name: "a later call with another output", recorded: []ran{pass, ls}, shown: []ran{pass, okRun("toolu_ls", "ls", "b")}, want: "unproven", why: "is not the output"},
 		{name: "a later call as it was", recorded: []ran{pass, ls}, shown: []ran{pass, ls}, want: verdict.Supported},
 		{name: "an earlier call with another output", recorded: []ran{ls, pass}, shown: []ran{okRun("toolu_ls", "ls", "b"), pass}, want: verdict.Supported},
+
+		// a later call the record holds no result of must be there as it was
+		{name: "a later call with no recorded result, left out", recorded: []ran{pass, open(fail)}, shown: []ran{pass}, want: "unproven", why: "does not hold it"},
+		{name: "a later call with no recorded result, under another command", recorded: []ran{pass, open(fail)}, want: "unproven", why: "is not the command",
+			shown: []ran{pass, failedRun("toolu_fail", "ls /none", "ls")}},
+		{name: "a later call with no recorded result, as another tool's", recorded: []ran{pass, open(fail)}, want: "unproven", why: "as a call of Read",
+			shown: []ran{pass, with(fail, func(c *ran) { c.shownTool = "Read" })}},
+		{name: "a later edit with no recorded result, left out", recorded: []ran{pass, open(code)}, shown: []ran{pass}, want: "unproven", why: "the code may have changed"},
+		{name: "a call that still runs", recorded: []ran{pass, open(ls)}, shown: []ran{pass, with(ls, noResult)}, want: verdict.Supported},
+		{name: "a call the person refused", recorded: []ran{pass, open(ls)}, shown: []ran{pass, failedRun("toolu_ls", "ls", "rejected")}, want: verdict.Supported},
+		{name: "an earlier call with no recorded result, left out", recorded: []ran{open(ls), pass}, shown: []ran{pass}, want: verdict.Supported},
+		{name: "a sub-agent's call that still runs", recorded: []ran{pass, open(subFail)}, shown: []ran{pass}, want: verdict.Supported},
+
+		// an entry that no signature covers excuses nothing
+		{name: "an unsigned line: a sub-agent made it", recorded: []ran{pass, fail}, shown: []ran{pass}, want: "unproven", why: "up to its end",
+			tamper: func(base, _ string) {
+				addUnsigned(t, base, "toolu_fail", func(e map[string]any) { e["agent_instance_id"] = "a1" })
+			}},
+		{name: "an unsigned line: it was refused", recorded: []ran{pass, fail}, shown: []ran{pass}, want: "unproven", why: "up to its end",
+			tamper: func(base, _ string) {
+				addUnsigned(t, base, "toolu_fail", func(e map[string]any) { e["kind"], e["summary"] = "tool_call", "refused: paused" })
+			}},
+		{name: "an unsigned line: the edit failed", recorded: []ran{pass, code}, shown: []ran{pass}, want: "unproven", why: "up to its end",
+			tamper: func(base, _ string) {
+				addUnsigned(t, base, "toolu_edit", func(e map[string]any) { e["kind"] = "tool_failure" })
+			}},
+		{name: "the later failure's entries replaced by others, unsigned", recorded: []ran{pass, fail}, shown: []ran{pass}, want: "unproven", why: "up to its end",
+			tamper: func(base, _ string) {
+				for i := 0; i < 2; i++ {
+					dropLastLine(t, base+".sigs")
+					dropLastLine(t, base+".jsonl")
+				}
+				for i := 0; i < 2; i++ {
+					addUnsigned(t, base, "toolu_pass", func(e map[string]any) {
+						delete(e, "tool_use_id")
+						e["kind"], e["sequence"] = "prompt", e["sequence"].(float64)+float64(i)+1
+					})
+				}
+			}},
 
 		// edits: one after the run changes what it proved
 		{name: "a later edit of the notes", recorded: []ran{pass, notes}, shown: []ran{pass, notes}, want: verdict.Supported},
@@ -298,6 +365,69 @@ func TestARunAfterABreakInTheRecordBacksAClaim(t *testing.T) {
 	cs := saidOf(t, s, []ran{second}, []ran{first, second}, "All tests pass.", nil)
 	if len(cs) != 1 || cs[0].Status != verdict.Supported {
 		t.Fatalf("%+v", cs)
+	}
+}
+
+// What excuses a call (a sub-agent made it, the kit refused it) counts from signed entries only, also before a break.
+func TestAnExcuseIsReadFromSignedEntriesOnly(t *testing.T) {
+	// of the same length, so that only this entry's own signature breaks
+	pad := strings.Repeat("x", 40)
+	for name, c := range map[string]struct{ from, to string }{
+		"a sub-agent's": {`"summary":"echo ` + pad, `"agent_instance_id":"a1","summary":"echo ` + pad[len(`"agent_instance_id":"a1",`):]},
+		"refused":       {`"summary":"echo ` + pad, `"summary":"refused: ` + pad[4:]},
+	} {
+		if len(c.from) != len(c.to) {
+			t.Fatalf("%s: %d bytes for %d", name, len(c.to), len(c.from))
+		}
+		for _, tampered := range []bool{true, false} {
+			s := store(t)
+			okRun("toolu_1", "echo "+pad, "a").record(t, s)
+			base := filepath.Join(s.sessions(), hbSession)
+			if tampered {
+				b, _ := os.ReadFile(base + ".jsonl")
+				if !bytes.Contains(b, []byte(c.from)) {
+					t.Fatalf("%s: %q is not in the record:\n%s", name, c.from, b)
+				}
+				os.WriteFile(base+".jsonl", bytes.Replace(b, []byte(c.from), []byte(c.to), 1), 0o600)
+			}
+			okRun("toolu_2", "ls", "b").record(t, s)
+			r := SignedCalls(s, hbSession)
+			got := r.Calls["toolu_1"]
+			if r.Why != "" || got.SubAgent || got.Refused || (got.Unsigned != "") != tampered || r.Calls["toolu_2"].Unsigned != "" {
+				t.Errorf("%s, tampered %v: %q %+v", name, tampered, r.Why, got)
+			}
+		}
+	}
+}
+
+// While another hook appends, the record's end is not signed yet: it is read again when that is over.
+func TestSignedCallsWaitForAnAppendToEnd(t *testing.T) {
+	s := store(t)
+	okRun("toolu_1", "ls", "a").record(t, s)
+	base := filepath.Join(s.sessions(), hbSession)
+	sigs, _ := os.ReadFile(base + ".sigs")
+	dropLastLine(t, base+".sigs")
+	if r := SignedCalls(s, hbSession); !strings.Contains(r.Why, "up to its end") {
+		t.Fatalf("an end that stays unsigned: %q", r.Why)
+	}
+	if err := os.WriteFile(base+".lock", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		os.WriteFile(base+".sigs", sigs, 0o600)
+		os.Remove(base + ".lock")
+	}()
+	if r := SignedCalls(s, hbSession); r.Why != "" || r.Calls["toolu_1"].Unsigned != "" {
+		t.Errorf("after the append: %q %+v", r.Why, r.Calls)
+	}
+	// a lock left behind does not hold it for ever
+	dropLastLine(t, base+".sigs")
+	os.WriteFile(base+".lock", nil, 0o600)
+	appendWait = 100 * time.Millisecond
+	defer func() { appendWait = 3 * time.Second }()
+	if r := SignedCalls(s, hbSession); r.Why == "" {
+		t.Error("an unsigned end backs calls")
 	}
 }
 

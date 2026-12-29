@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/OneDro1d/onedroid-indie/claimrecord"
 	"github.com/OneDro1d/onedroid-indie/internal/passlist"
@@ -26,15 +27,36 @@ const (
 	whyNoKey      = "this home has no signing key, so the session's record cannot be checked"
 	whyUnreadable = "the session's signed record could not be read"
 	whyBroken     = "the session's record is not signed without a break from this call on (onedroid sessions verify says where)"
+	whyOpenEnd    = "the session's record is not signed without a break up to its end (onedroid sessions verify says where)"
 )
 
 // SignedCalls is what the session's signed record says of its Bash calls and file edits, for the verdict to hold the
 // transcript against. A call backs something only when its entries, and everything after them, are covered by signed
-// lines that verify in one chain. An entry no such line covers still counts against a claim: an unsigned failure is a
-// failure. It never fails: what cannot be read backs nothing, and Why says so.
+// lines that verify in one chain. An entry no such line covers may count against a claim, never for it: that a sub-agent
+// made the call, that the kit refused it, and when it was made are taken from signed entries only. A record whose end no
+// signed line covers backs nothing: what stood there may have been a later call. It never fails: what cannot be read
+// backs nothing, and Why says so.
 func SignedCalls(s Store, session string) *verdict.Recorded {
-	r := &verdict.Recorded{Calls: map[string]verdict.RecordedCall{}}
 	base := filepath.Join(s.sessions(), fileKey(session))
+	r, openEnd := signedCalls(s, session, base)
+	// The end is also unsigned while a hook that runs at the same time appends (a sub-agent's call): read it again once
+	// that is over.
+	for end := time.Now().Add(appendWait); openEnd; time.Sleep(20 * time.Millisecond) {
+		_, err := os.Lstat(base + ".lock")
+		r, openEnd = signedCalls(s, session, base)
+		if err != nil || time.Now().After(end) {
+			break
+		}
+	}
+	return r
+}
+
+// appendWait is how long SignedCalls waits for an append to end; a var so a test can lower it.
+var appendWait = 3 * time.Second
+
+// signedCalls reads the record once. openEnd: its last entries are not covered by a signed line.
+func signedCalls(s Store, session, base string) (r *verdict.Recorded, openEnd bool) {
+	r = &verdict.Recorded{Calls: map[string]verdict.RecordedCall{}}
 	// An append writes the manifests, the record, its signature line and then .seq. They are read the other way round,
 	// so an append that runs meanwhile only leaves bytes at the end that no signature line read here covers.
 	next := int64(0)
@@ -56,6 +78,9 @@ func SignedCalls(s Store, session string) *verdict.Recorded {
 			r.Why = whyNoKey
 		} else {
 			from, to = signedSpan(session, key, sigs, rec, man)
+			if openEnd = to != int64(len(rec)); openEnd {
+				r.Why = whyOpenEnd
+			}
 		}
 	}
 
@@ -77,6 +102,7 @@ func SignedCalls(s Store, session string) *verdict.Recorded {
 			return
 		}
 		c, known := r.Calls[e.ToolUseID]
+		signed := start >= from && end <= to
 		switch e.Kind {
 		case record.KindToolCall:
 			in := hashes[e.EvidenceRef]
@@ -84,7 +110,7 @@ func SignedCalls(s Store, session string) *verdict.Recorded {
 				c.Unsigned = "the session's signed record holds this call twice, with two commands"
 			}
 			c.Tool, c.Seq, c.At, c.Input = e.ToolName, e.Sequence, e.TSAgent, in
-			c.Refused = strings.HasPrefix(e.Summary, "refused")
+			c.Refused = signed && strings.HasPrefix(e.Summary, "refused")
 		case record.KindToolResult:
 			out := hashes[e.EvidenceRef]
 			if c.Answered && !c.Failed && c.Output != out {
@@ -104,8 +130,8 @@ func SignedCalls(s Store, session string) *verdict.Recorded {
 		if c.At.IsZero() {
 			c.At = e.TSAgent
 		}
-		c.SubAgent = c.SubAgent || e.AgentInstanceID != ""
-		if c.Unsigned == "" && (start < from || end > to) {
+		c.SubAgent = c.SubAgent || signed && e.AgentInstanceID != ""
+		if c.Unsigned == "" && !signed {
 			c.Unsigned = whyBroken
 		}
 		r.Calls[e.ToolUseID] = c
@@ -113,7 +139,7 @@ func SignedCalls(s Store, session string) *verdict.Recorded {
 	if r.Why == "" && next > last+1 {
 		r.Why = "entries were cut off the end of the session's signed record"
 	}
-	return r
+	return r, openEnd
 }
 
 // homePublicKey is the public key this home signs its records with. It never makes one.

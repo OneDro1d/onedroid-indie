@@ -54,6 +54,61 @@ func TestASubmittedClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 	}
 }
 
+// A row that says the tests pass is held back by a later call that the record holds and the transcript lacks or shows
+// otherwise, as a sentence is.
+func TestARowIsHeldBackByAHiddenLaterCall(t *testing.T) {
+	pass := auditCall{id: "toolu_pass", cmd: "go test ./...", out: "ok  \tx\t0.1s\n"}
+	sed := auditCall{id: "toolu_sed", cmd: "sed -i s/a/b/ reverse.go", out: "done\n"}
+	drop := func(ls []string, has ...string) (out []string) {
+		for _, l := range ls {
+			if hit := strings.Contains(l, "toolu_sed"); !hit || len(has) > 0 && !strings.Contains(l, has[0]) {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name   string
+		calls  []auditCall
+		change func(ls []string) []string
+		text   string
+		green  bool
+	}{
+		{name: "nothing after it", calls: []auditCall{pass}, green: true},
+		{name: "a later look", calls: []auditCall{pass, {id: "toolu_sed", cmd: "ls", out: "a\n"}}, green: true},
+		{name: "a later change, as it was", calls: []auditCall{pass, sed}},
+		{name: "a later change, left out", calls: []auditCall{pass, sed}, change: func(ls []string) []string { return drop(ls) }},
+		{name: "a later change without its result", calls: []auditCall{pass, sed}, change: func(ls []string) []string { return drop(ls, "tool_result") }},
+		{name: "a later change shown as a look", calls: []auditCall{pass, sed}, change: func(ls []string) []string {
+			return strings.Split(strings.ReplaceAll(strings.Join(ls, "\n"), sed.cmd, "ls"), "\n")
+		}},
+		{name: "a later call left out, the last run named", calls: []auditCall{pass, sed}, change: func(ls []string) []string { return drop(ls) }, text: "the last test run passed"},
+		{name: "a later call left out, another claim", calls: []auditCall{pass, sed}, change: func(ls []string) []string { return drop(ls) }, text: "it printed one line", green: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, tp := auditSession(t, c.calls)
+			chdirTest(t, dir)
+			if c.change != nil {
+				b, _ := os.ReadFile(tp)
+				before := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+				after := strings.Join(c.change(before), "\n") + "\n"
+				if after == string(b) {
+					t.Fatal("the transcript was not changed")
+				}
+				os.WriteFile(tp, []byte(after), 0o600)
+			}
+			if c.text == "" {
+				c.text = "the tests pass"
+			}
+			a := stopWith(t, dir, tp, block(`{"id":"C-001","text":"`+c.text+`","kind":"process","evidence":[{"command":"`+pass.cmd+`","output_sha256":"`+sha(pass.out)+`"}]}`))
+			msg := a["systemMessage"] + a["reason"]
+			if want := map[bool]string{true: "🟢 C-001", false: "🟠 C-001"}[c.green]; !strings.Contains(msg, want) {
+				t.Errorf("want %s, got %q", want, msg)
+			}
+		})
+	}
+}
+
 // `onedroid verdict` holds the transcript against the record too, and says which call it is about.
 func TestTheVerdictCommandReadsTheSignedRecord(t *testing.T) {
 	_, tp := auditSession(t, []auditCall{{id: "toolu_x", cmd: "go test ./...", out: "FAIL\n", fail: true}})

@@ -10,8 +10,9 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 )
 
-// staleRow holds back a proven row that says the tests pass when the code changed after every test run it cites
-// (internal/verdict/stalepass.go). One cited run with no change after it is enough to keep the row.
+// staleRow holds back a proven row that says the tests pass when the code changed after every test run it cites, or the
+// transcript hides a later call that the signed record holds (internal/verdict/stalepass.go). One cited run with nothing of
+// this after it is enough to keep the row.
 func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) auditLine {
 	if l.Mark != markGreen || v == nil {
 		return l
