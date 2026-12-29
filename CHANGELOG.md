@@ -4,6 +4,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The first lines of the docs say what the record's signature shows, and what it does not.** README.md, PRODUCT.md and QUESTIONS.md
+  called the record "signed, append-only". The signature shows a change made without the signing key, except an end that was cut off, and that key is a file
+  your own account can read and replace, so an agent that runs as you could sign as well. Only the session record is signed, not the claims,
+  verdicts, audits and token counts beside it.
+- **The dashboard opens only with its own link.** `onedroid ui` prints a link with a key made fresh for each run. Opening it
+  signs that browser in; every other request gets a 403, on every address of the page. **After updating, run `onedroid ui stop` and
+  `onedroid ui` once,** and open the new link: a bookmark of the address alone works only in a browser that has opened it
+  (PRODUCT.md UI2).
+- **The dashboard's Pause and Resume buttons work in a browser.** They answered `refused: the request came from "null"`: the page told
+  the browser to name no sender, and then refused its own form for having none. `onedroid pause` and `onedroid resume` were not affected.
 - **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and
   `settings.local.json` to every hook. The hooks no longer take `VALOR_*`, `ONEDROID_*`, `HOME` or `CLAUDE_CONFIG_DIR` from there, and
   the session's start in the record says what a project tried to set (PRODUCT.md A0). **After updating, run `onedroid init --claude`
@@ -20,6 +30,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
   **Update if you rely on the pause or on refused keys**
   (SECURITY.md, PRODUCT.md D3).
+- **🟢 needs the signed record now, not only Claude Code's transcript.** The transcript is an ordinary file, so Indie holds each call
+  it reads there against the hashes its hooks signed while the session ran: the command and what it printed must be the same.
+  Whether a call failed is the record's to say. A call the record does not hold is 🟠, with the reason, and so is a run after which
+  the record holds a call or an edit that the transcript lacks or shows otherwise.
+  This holds for the reply's sentences, for submitted claims and for `onedroid claims hash` (PRODUCT.md B1). **You may see it
+  after resuming an older session**: runs from before its record began have to be run again. The record now also keeps the hash
+  of what a failed call printed, and which calls a sub-agent made.
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither

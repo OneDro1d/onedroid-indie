@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -16,21 +17,57 @@ func noHashRow(id, text, cmd string) string {
 	return `{"id":"` + id + `","text":"` + text + `","kind":"process","evidence":[{"command":"` + jsonText(cmd) + `"}]}`
 }
 
-// submitRows writes rows to onedroid-claims.jsonl with a recorded Write and submits the file, as the skill says.
+// submitRows writes rows to onedroid-claims.jsonl with a recorded Write and submits the file, as the skill says. Both calls
+// are in the record and, as Claude Code writes them, in the transcript.
 func submitRows(t *testing.T, dir, rows string) (code int, answer string) {
 	t.Helper()
 	chdirTest(t, dir)
+	tps, _ := filepath.Glob(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects", "*", "*.jsonl"))
+	if len(tps) != 1 {
+		t.Fatalf("one transcript wanted: %v", tps)
+	}
+	before, err := os.ReadFile(tps[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	nth := strconv.Itoa(bytes.Count(before, []byte(`"id":"toolu_fs`))) // each submit has calls of its own
+	var lines []byte
+	line := func(l map[string]any) {
+		b, _ := json.Marshal(l)
+		lines = append(append(lines, b...), '\n')
+	}
+	call := func(id, tool string, in any) {
+		cliHook(t, "PreToolUse", map[string]any{"tool_name": tool, "tool_use_id": id, "cwd": dir, "tool_input": in})
+		line(map[string]any{"type": "assistant", "cwd": dir, "message": map[string]any{"role": "assistant", "content": []any{
+			map[string]any{"type": "tool_use", "id": id, "name": tool, "input": in}}}})
+	}
+	result := func(id, tool string, in, result any, text string, failed bool) {
+		if failed {
+			cliHook(t, "PostToolUseFailure", map[string]any{"tool_name": tool, "tool_use_id": id, "cwd": dir, "tool_input": in, "error": text})
+			result = "Error: " + text
+		} else {
+			cliHook(t, "PostToolUse", map[string]any{"tool_name": tool, "tool_use_id": id, "cwd": dir, "tool_input": in, "tool_response": result})
+		}
+		line(map[string]any{"type": "user", "toolUseResult": result, "message": map[string]any{"role": "user", "content": []any{
+			map[string]any{"type": "tool_result", "tool_use_id": id, "is_error": failed, "content": text}}}})
+	}
 	file := filepath.Join(dir, "onedroid-claims.jsonl")
 	in := map[string]any{"file_path": file, "content": rows + "\n"}
-	cliHook(t, "PreToolUse", map[string]any{"tool_name": "Write", "tool_use_id": "toolu_fw", "cwd": dir, "tool_input": in})
+	call("toolu_fw"+nth, "Write", in)
 	os.WriteFile(file, []byte(rows+"\n"), 0o600)
-	cliHook(t, "PostToolUse", map[string]any{"tool_name": "Write", "tool_use_id": "toolu_fw", "cwd": dir, "tool_input": in,
-		"tool_response": map[string]any{"type": "create", "filePath": file}})
-	cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_fs", "cwd": dir,
-		"tool_input": map[string]any{"command": "onedroid claims submit onedroid-claims.jsonl"}})
+	result("toolu_fw"+nth, "Write", in, map[string]any{"type": "create", "filePath": file}, "File created", false)
+	cmd := map[string]any{"command": "onedroid claims submit onedroid-claims.jsonl"}
+	call("toolu_fs"+nth, "Bash", cmd)
 	var o, e bytes.Buffer
 	code = run([]string{"claims", "submit", "onedroid-claims.jsonl"}, nil, &o, &e)
-	return code, o.String() + e.String()
+	answer = o.String() + e.String()
+	if code == 0 {
+		result("toolu_fs"+nth, "Bash", cmd, map[string]any{"stdout": o.String(), "stderr": e.String()}, answer, false)
+	} else {
+		result("toolu_fs"+nth, "Bash", cmd, nil, "Exit code 1\n"+answer, true)
+	}
+	os.WriteFile(tps[0], append(before, lines...), 0o600)
+	return code, answer
 }
 
 type keptLine struct {
@@ -103,6 +140,7 @@ func TestSubmitFillsInTheHashOfTheNewestRun(t *testing.T) {
 // The hash is of the run named at the submit, also when the command runs again before the turn ends.
 func TestTheFilledHashStaysWithItsRun(t *testing.T) {
 	dir, tp := auditSession(t, []auditCall{{id: "toolu_a", cmd: "date", out: "one\n"}})
+	first, _ := os.ReadFile(tp)
 	if code, got := submitRows(t, dir, noHashRow("C-001", "date ran", "date")); code != 0 {
 		t.Fatalf("submit: %d %q", code, got)
 	}
@@ -110,11 +148,9 @@ func TestTheFilledHashStaysWithItsRun(t *testing.T) {
 	cliHook(t, "PreToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_z", "tool_input": again, "transcript_path": tp})
 	cliHook(t, "PostToolUse", map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_z", "tool_input": again,
 		"tool_response": map[string]any{"stdout": "two\n"}})
+	newer := strings.NewReplacer("toolu_a", "toolu_z", `one\n`, `two\n`).Replace(string(first[bytes.IndexByte(first, '\n')+1:]))
 	b, _ := os.ReadFile(tp)
-	os.WriteFile(tp, append(b, bytes.ReplaceAll(b[bytes.IndexByte(b, '\n')+1:], []byte("toolu_a"), []byte("toolu_z"))...), 0o600)
-	b, _ = os.ReadFile(tp)
-	i := bytes.LastIndex(b, []byte("one"))
-	os.WriteFile(tp, append(append(append([]byte{}, b[:i]...), "two"...), b[i+3:]...), 0o600)
+	os.WriteFile(tp, append(b, newer...), 0o600)
 	a := stopWith(t, dir, tp, "Done.")
 	if !strings.Contains(a["systemMessage"], "🟢 C-001") || !strings.Contains(lastKept(t).Block, sha("one\n")) {
 		t.Errorf("the row does not keep the run named at the submit: %v", a)
