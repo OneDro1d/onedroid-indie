@@ -49,7 +49,7 @@ func TestThePlaneFoldersAreClosedToOthers(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := os.Chmod(c.dir(home), 0o777); err != nil {
+		if err := os.Chmod(c.dir(home), 0o710); err != nil {
 			t.Fatal(err)
 		}
 		if err := c.use(home); err != nil {
@@ -58,6 +58,34 @@ func TestThePlaneFoldersAreClosedToOthers(t *testing.T) {
 		if got := perm(t, c.dir(home)); got != 0o700 {
 			t.Errorf("%s: the folder is %v after it", name, got)
 		}
+	}
+}
+
+// Connecting closes a folder that was open to others, and writes no credential behind a link.
+func TestConnectWritesTheCredentialIntoAClosedFolder(t *testing.T) {
+	f := newFake(t)
+	home := t.TempDir()
+	if runtime.GOOS != "windows" {
+		if err := os.MkdirAll(Dir(home), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(Dir(home), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Connect(home, f.srv.URL, goodCode, opts(f)); err != nil {
+			t.Fatal(err)
+		}
+		if got := perm(t, Dir(home)); got != 0o700 {
+			t.Errorf("the folder is %v after connecting", got)
+		}
+	}
+	linked, out := t.TempDir(), t.TempDir()
+	plant(t, out, Dir(linked))
+	if _, err := Connect(linked, f.srv.URL, goodCode, opts(f)); err == nil {
+		t.Error("connected through a link")
+	}
+	if left, _ := os.ReadDir(out); len(left) != 0 {
+		t.Errorf("written behind the link: %v", left)
 	}
 }
 
