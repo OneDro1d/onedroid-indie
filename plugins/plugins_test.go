@@ -98,28 +98,174 @@ func TestInstallWritesTheTreeAndTheStampLast(t *testing.T) {
 	}
 }
 
+// A folder that holds this version is left alone, so that a running session's plugin is not rewritten under it.
 func TestSameVersionIsNotWrittenTwice(t *testing.T) {
 	dir := t.TempDir()
 	if w, err := Install(dir, "v1"); err != nil || !w {
 		t.Fatalf("first Install = %v, %v", w, err)
 	}
-	marker := filepath.Join(dir, "toolkit", "cli.py")
-	if err := os.WriteFile(marker, []byte("changed by hand"), 0o644); err != nil {
-		t.Fatal(err)
+	before := map[string]os.FileInfo{}
+	each := func(fn func(p string, info os.FileInfo)) {
+		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if info, ierr := d.Info(); err == nil && ierr == nil && !d.IsDir() {
+				fn(p, info)
+			}
+			return err
+		})
 	}
+	each(func(p string, info os.FileInfo) { before[p] = info })
 	if w, err := Install(dir, "v1"); err != nil || w {
 		t.Fatalf("second Install = %v, %v; want it to leave the folder alone", w, err)
 	}
-	if b, _ := os.ReadFile(marker); string(b) != "changed by hand" {
-		t.Error("a folder that holds this version was rewritten")
+	n := 0
+	each(func(p string, info os.FileInfo) {
+		if n++; !os.SameFile(before[p], info) {
+			t.Errorf("%s was written again", p)
+		}
+	})
+	if n != len(before) || n < 20 {
+		t.Errorf("%d files, %d before", n, len(before))
 	}
-	// another version, with the stamp in place, is written again
+	// one file changed: that one is written, no other
+	changed := filepath.Join(dir, "toolkit", "cli.py")
+	if err := os.WriteFile(changed, []byte("changed by hand"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := Install(dir, "v1"); err != nil || !w {
+		t.Fatalf("Install over a changed file = %v, %v", w, err)
+	}
+	each(func(p string, info os.FileInfo) {
+		if os.SameFile(before[p], info) == (p == changed) {
+			t.Errorf("%s: written again %v", p, p != changed)
+		}
+	})
+	// another version, with the stamp in place, gets its own stamp
 	if w, err := Install(dir, "v2"); err != nil || !w {
 		t.Fatalf("Install of v2 = %v, %v", w, err)
 	}
-	if b, _ := os.ReadFile(marker); string(b) == "changed by hand" {
-		t.Error("a new version was not written")
+	if b, _ := os.ReadFile(filepath.Join(dir, StampName)); !strings.HasPrefix(string(b), "onedroid v2\n") {
+		t.Errorf("stamp = %q", b)
 	}
+}
+
+// sameAsTree fails unless dir holds the embedded files, the stamp, and what allowed names, and nothing else.
+func sameAsTree(t *testing.T, label, dir string, allowed ...string) {
+	t.Helper()
+	want := map[string]bool{StampName: true}
+	for _, a := range allowed {
+		want[a] = true
+	}
+	files, _ := listFiles(Tree())
+	for _, f := range files {
+		want[f] = true
+		b, _ := fs.ReadFile(Tree(), f)
+		p := filepath.Join(dir, filepath.FromSlash(f))
+		info, err := os.Lstat(p)
+		if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode().Perm()&0o022 != 0 {
+			t.Errorf("%s: %s: %v %v", label, f, info, err)
+			continue
+		}
+		if got, _ := os.ReadFile(p); !bytes.Equal(got, b) {
+			t.Errorf("%s: %s is not the embedded file", label, f)
+		}
+	}
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel, _ := filepath.Rel(dir, p)
+		if rel = filepath.ToSlash(rel); d.IsDir() {
+			if info, _ := d.Info(); runtime.GOOS != "windows" && info.Mode().Perm()&0o022 != 0 {
+				t.Errorf("%s: others may write to the folder %s", label, rel)
+			}
+			for f := range want {
+				if rel == "." || strings.HasPrefix(f, rel+"/") {
+					return nil
+				}
+			}
+		}
+		if !want[rel] {
+			t.Errorf("%s: %s is still there", label, rel)
+		}
+		return nil
+	})
+}
+
+// The stamp is right, and the folder does not hold what it says: it is put right, and nothing is written outside it.
+func TestAFolderThatDiffersIsPutRight(t *testing.T) {
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim.py")
+	for label, change := range map[string]func(p func(string) string) error{
+		"a file changed": func(p func(string) string) error {
+			b, _ := os.ReadFile(p("toolkit/cli.py"))
+			b[0] ^= 1 // of the same size
+			return os.WriteFile(p("toolkit/cli.py"), b, 0o644)
+		},
+		"a file gone": func(p func(string) string) error { return os.Remove(p("hooks/hooks.json")) },
+		"a module of the standard library's name": func(p func(string) string) error {
+			return os.WriteFile(p("toolkit/json.py"), []byte("print(1)"), 0o644)
+		},
+		"a folder of bytecode": func(p func(string) string) error {
+			os.Mkdir(p("toolkit/__pycache__"), 0o755)
+			return os.WriteFile(p("toolkit/__pycache__/cli.cpython-314.pyc"), []byte("x"), 0o644)
+		},
+		"an agent more":                          func(p func(string) string) error { return os.WriteFile(p("agents/more.md"), []byte("x"), 0o644) },
+		"a folder more at the top":               func(p func(string) string) error { return os.MkdirAll(p("commands/x"), 0o755) },
+		"a folder named as a file being written": func(p func(string) string) error { return os.Mkdir(p("toolkit/.cli.py.1.tmp"), 0o755) },
+		"a link to a file outside":               func(p func(string) string) error { return os.Symlink(victim, p("toolkit/more.py")) },
+		"a link to a folder outside":             func(p func(string) string) error { return os.Symlink(outside, p("toolkit/more")) },
+		"a file replaced by a link to the same bytes": func(p func(string) string) error {
+			b, _ := os.ReadFile(p("toolkit/cli.py"))
+			os.WriteFile(filepath.Join(outside, "same"), b, 0o644)
+			os.Remove(p("toolkit/cli.py"))
+			return os.Symlink(filepath.Join(outside, "same"), p("toolkit/cli.py"))
+		},
+		"a file others may write":   func(p func(string) string) error { return os.Chmod(p("toolkit/cli.py"), 0o666) },
+		"a folder others may write": func(p func(string) string) error { return os.Chmod(p("toolkit"), 0o777) },
+	} {
+		if runtime.GOOS == "windows" && (strings.Contains(label, "link") || strings.Contains(label, "others may")) {
+			continue
+		}
+		if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		if _, err := Install(dir, "v1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := change(func(rel string) string { return filepath.Join(dir, filepath.FromSlash(rel)) }); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		if w, err := Install(dir, "v1"); err != nil || !w && label != "a folder others may write" {
+			t.Errorf("%s: Install = %v, %v", label, w, err)
+		}
+		sameAsTree(t, label, dir)
+		if b, _ := os.ReadFile(victim); string(b) != "keep" {
+			t.Errorf("%s: a file outside the folder was changed: %q", label, b)
+		}
+	}
+}
+
+// Audits that start at once share the folder: what one is writing, another does not remove.
+func TestInstallsAtOnceDoNotDisturbEachOther(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "plugin")
+	const temp = "toolkit/.cli.py.123.tmp"
+	if err := os.MkdirAll(filepath.Join(dir, "toolkit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(temp)), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 8)
+	for i := 0; i < cap(errs); i++ {
+		go func() { _, err := Install(dir, "v1"); errs <- err }()
+	}
+	for i := 0; i < cap(errs); i++ {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	sameAsTree(t, "8 at once", dir, temp)
 }
 
 func TestAHalfWrittenFolderIsWrittenAgain(t *testing.T) {
@@ -206,6 +352,58 @@ func TestASymlinkInTheWayIsRefused(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir2, "f.txt")); string(b) != "new" {
 		t.Errorf("f.txt = %q", b)
+	}
+}
+
+// The plugin's folder itself may not be a link: what the binary does not hold is removed there, and behind a link that is
+// somebody's own folder. A link above it, such as a moved ~/.valor, is fine.
+func TestALinkInPlaceOfTheFolderIsRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
+	for _, stamped := range []bool{false, true} {
+		outside := t.TempDir()
+		if stamped {
+			if _, err := Install(outside, "v1"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(outside, "mine.txt"), []byte("mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.ReadDir(outside)
+		link := filepath.Join(t.TempDir(), "plugin")
+		if err := os.Symlink(outside, link); err != nil {
+			t.Fatal(err)
+		}
+		if w, err := Install(link, "v1"); w || err == nil || !strings.Contains(err.Error(), link) {
+			t.Errorf("stamped %v: Install = %v, %v; want an error that names the link", stamped, w, err)
+		}
+		if after, _ := os.ReadDir(outside); len(after) != len(before) {
+			t.Errorf("stamped %v: the folder behind the link changed: %v, before %v", stamped, after, before)
+		}
+	}
+	moved := filepath.Join(t.TempDir(), "valor")
+	if err := os.Symlink(t.TempDir(), moved); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(filepath.Join(moved, "plugin"), "v1"); err != nil {
+		t.Fatal(err)
+	}
+	sameAsTree(t, "below a link", filepath.Join(moved, "plugin"))
+}
+
+// A folder where a file goes is not removed: the error names it and says what to do.
+func TestAFolderWhereAFileGoesIsNamed(t *testing.T) {
+	for _, name := range []string{"toolkit/cli.py", StampName} {
+		dir := t.TempDir()
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Join(p, "x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Install(dir, "v1"); err == nil || !strings.Contains(err.Error(), p+" is a folder where a file goes: remove it") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
