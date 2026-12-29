@@ -119,7 +119,7 @@ func TestDifferingResultsForOneCallProveNoOutput(t *testing.T) {
 	if o, ok := outs["toolu_1"]; ok {
 		t.Errorf("a call with two differing results has the output %q", o)
 	}
-	if outs["toolu_2"] != "b\n" {
+	if outs["toolu_2"].Text != "b\n" {
 		t.Errorf("a result line written twice, alike, lost its output: %q", outs["toolu_2"])
 	}
 	for _, h := range []string{"first\n", "second\n"} {

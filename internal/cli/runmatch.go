@@ -73,7 +73,7 @@ const notShown = "in another folder, which is not shown (a command of this sessi
 // session's signed record, up to upTo (0: all), whose whole command in Claude Code's transcript is exactly the cited
 // text (sameCommand) in the folder the call ran in, and which the record backs (the record's own text of the call is
 // the transcript's, folded). `onedroid claims hash` and the turn audit both decide by this, so they cannot disagree.
-func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string, upTo int64) runSet {
+func matchRuns(entries []recordEntry, outs map[string]verdict.CallOutput, cited, dir string, upTo int64) runSet {
 	rs := runSet{elseSeq: -1}
 	if len(entries) == 0 {
 		return rs
@@ -95,13 +95,13 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 		refused := strings.HasPrefix(en.Summary, "refused")
 		succeeded := callSucceeded(entries, en) // from the signed record: a failed call's cd may not have run
 		if !conflicting && sameCommandAt(cited, dir, ran, rdir, succeeded) {
-			o, have := outs[en.ToolUseID]
-			rs.runs = append(rs.runs, cmdRun{en: en, out: o, haveOut: have, refused: refused, unbacked: recordWhy(session, en.ToolUseID)})
+			o, have, why := outputOf(outs, en.ToolUseID)
+			rs.runs = append(rs.runs, cmdRun{en: en, out: o, haveOut: have, refused: refused, unbacked: why})
 			continue
 		}
 		if f, c, ok := ranElsewhere(cited, dir, ran, rdir, succeeded); ok && !refused && !conflicting {
-			o, have := outs[en.ToolUseID]
-			rs.others = append(rs.others, cmdRun{en: en, out: o, haveOut: have, dir: f, cite: c, unbacked: recordWhy(session, en.ToolUseID)})
+			o, have, why := outputOf(outs, en.ToolUseID)
+			rs.others = append(rs.others, cmdRun{en: en, out: o, haveOut: have, dir: f, cite: c, unbacked: why})
 			rs.elseSeq, rs.elseDir, rs.elseCite = en.Sequence, f, c
 			continue
 		}
@@ -112,6 +112,16 @@ func matchRuns(entries []recordEntry, outs map[string]string, cited, dir string,
 		}
 	}
 	return rs
+}
+
+// outputOf is what a call printed and why the signed record does not back it. A call the reader does not name was not
+// compared.
+func outputOf(outs map[string]verdict.CallOutput, id string) (out string, have bool, why string) {
+	o, have := outs[id]
+	if !have {
+		return "", false, "its result in Claude Code's transcript was not held against the session's signed record"
+	}
+	return o.Text, true, o.Why
 }
 
 // sameText says whether ran, a call whose folder is not known, is the cited command's text, the folder aside. It decides

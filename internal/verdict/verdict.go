@@ -377,6 +377,7 @@ func BuildRecorded(session, transcript string, gaps int, until time.Time, red Re
 		cwd   string
 	}
 	calls := map[string]call{}
+	cmp := newComparison(rec)
 	var lastText string
 	order := 0
 	mcp := map[string]bool{}
@@ -415,6 +416,7 @@ scan:
 		if json.Unmarshal(l.Message.Content, &blocks) != nil {
 			continue // a plain-string prompt
 		}
+		cmp.line(l.Type, blocks, l.Result)
 		for _, b := range blocks {
 			order++
 			switch {
@@ -459,11 +461,7 @@ scan:
 	}
 	sort.Strings(v.MCPServers)
 
-	inTranscript := make(map[string]bool, len(calls))
-	for id := range calls {
-		inTranscript[id] = true
-	}
-	v.useRecord(rec, inTranscript, until)
+	v.useRecord(cmp, until)
 
 	root := repoRoot(v.Cwd)
 	for i := range v.Files {
@@ -1115,7 +1113,7 @@ func bashCommand(b block, input, result json.RawMessage, order int, red Redact, 
 	if strings.TrimSpace(all) == "" {
 		all = out.Stdout + "\n" + out.Stderr
 	}
-	all = c.readBacked(rec, input, result, all)
+	all = c.readBacked(rec, input, b.IsError != nil && *b.IsError, result, all)
 	c.out = analyseOutput(all)
 	c.output = all
 	classifyTest(&c) // the same matcher the witness uses (internal/shellcmd): a command that only mentions a test run is not one

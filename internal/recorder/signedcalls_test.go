@@ -21,6 +21,27 @@ type ran struct {
 	out       string // the result's JSON; "" for a call that failed
 	fail      string // what a failed call printed
 	agent     string // the sub-agent that made it
+	tool      string // "" is Bash
+	// how the transcript shows it, where that is not how it was
+	shownTool, shownInput, shownOut string
+	noResult, resultFirst           bool
+}
+
+// editRun is an Edit, as Claude Code writes it: the transcript has the input's keys in another order, and not the file's
+// old text.
+func editRun(id, path string) ran {
+	return ran{id: id, tool: "Edit",
+		input:      fmt.Sprintf(`{"file_path":%q,"old_string":"a","new_string":"b","replace_all":false}`, path),
+		shownInput: fmt.Sprintf(`{"replace_all":false,"file_path":%q,"old_string":"a","new_string":"b"}`, path),
+		out:        fmt.Sprintf(`{"filePath":%q,"oldString":"a","newString":"b","originalFile":"a\n","structuredPatch":[],"userModified":false,"replaceAll":false}`, path),
+		shownOut:   fmt.Sprintf(`{"filePath":%q,"oldString":"a","newString":"b","originalFile":null,"structuredPatch":[],"userModified":false,"replaceAll":false}`, path)}
+}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 func okRun(id, command, stdout string) ran {
@@ -35,8 +56,8 @@ func failedRun(id, command, printed string) ran {
 // hook fires one event with a payload whose tool_input and tool_response keep their bytes.
 func (c ran) hook(t *testing.T, s Store, event, more string) {
 	t.Helper()
-	p := fmt.Sprintf(`{"session_id":%q,"hook_event_name":%q,"tool_name":"Bash","tool_use_id":%q,"agent_id":%q,"tool_input":%s%s}`,
-		hbSession, event, c.id, c.agent, c.input, more)
+	p := fmt.Sprintf(`{"session_id":%q,"hook_event_name":%q,"tool_name":%q,"tool_use_id":%q,"agent_id":%q,"tool_input":%s%s}`,
+		hbSession, event, or(c.tool, "Bash"), c.id, c.agent, c.input, more)
 	Hook(s, event, strings.NewReader(p), time.Now())
 }
 
@@ -52,12 +73,24 @@ func (c ran) record(t *testing.T, s Store) {
 }
 
 func (c ran) lines() []string {
-	use := fmt.Sprintf(`{"type":"assistant","cwd":"/w","message":{"role":"assistant","content":[{"type":"tool_use","id":%q,"name":"Bash","input":%s}]}}`, c.id, c.input)
+	ls := c.both()
+	switch {
+	case c.noResult:
+		return ls[:1]
+	case c.resultFirst:
+		return []string{ls[1], ls[0]}
+	}
+	return ls
+}
+
+func (c ran) both() []string {
+	use := fmt.Sprintf(`{"type":"assistant","cwd":"/w","message":{"role":"assistant","content":[{"type":"tool_use","id":%q,"name":%q,"input":%s}]}}`, c.id, or(c.shownTool, or(c.tool, "Bash")), or(c.shownInput, c.input))
 	if c.out == "" {
 		text, _ := json.Marshal("Exit code 1\n" + c.fail)
 		tur, _ := json.Marshal("Error: Exit code 1\n" + c.fail)
 		return []string{use, fmt.Sprintf(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"is_error":true,"content":%s}]},"toolUseResult":%s}`, c.id, text, tur)}
 	}
+	c.out = or(c.shownOut, c.out)
 	var o struct{ Stdout string }
 	json.Unmarshal([]byte(c.out), &o)
 	text, _ := json.Marshal(o.Stdout)
@@ -126,6 +159,13 @@ func TestAClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 	subFail := as(fail, "toolu_sub")
 	subFail.agent = "a1"
 
+	with := func(c ran, change func(*ran)) ran { change(&c); return c }
+	noResult := func(c *ran) { c.noResult = true }
+	ls := okRun("toolu_ls", "ls", "a")
+	code, notes := editRun("toolu_edit", "/w/a.go"), editRun("toolu_edit", "/w/NOTES.md")
+	failedEdit := code
+	failedEdit.out, failedEdit.fail = "", "String to replace not found in file."
+
 	for _, c := range []struct {
 		name            string
 		recorded, shown []ran
@@ -160,6 +200,42 @@ func TestAClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 				b = bytes.Replace(b, []byte(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_fail"`),
 					[]byte(`{"type":"user","toolDenialKind":"user-rejected","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_fail"`), 1)
 				os.WriteFile(tp, b, 0o600)
+			}},
+
+		// a later call that is shown must be shown as it was
+		{name: "the later failure without its result", recorded: []ran{pass, fail}, shown: []ran{pass, with(fail, noResult)}, want: "unproven", why: "does not show its result"},
+		{name: "the later failure as a call of another tool", recorded: []ran{pass, fail}, want: "unproven", why: "as a call of Read",
+			shown: []ran{pass, with(fail, func(c *ran) { c.shownTool = "Read" })}},
+		{name: "the later failure with its result before it", recorded: []ran{pass, fail}, want: "unproven", why: "stands before the call",
+			shown: []ran{pass, with(fail, func(c *ran) { c.resultFirst = true })}},
+		{name: "a later call with another output", recorded: []ran{pass, ls}, shown: []ran{pass, okRun("toolu_ls", "ls", "b")}, want: "unproven", why: "is not the output"},
+		{name: "a later call as it was", recorded: []ran{pass, ls}, shown: []ran{pass, ls}, want: verdict.Supported},
+		{name: "an earlier call with another output", recorded: []ran{ls, pass}, shown: []ran{okRun("toolu_ls", "ls", "b"), pass}, want: verdict.Supported},
+
+		// edits: one after the run changes what it proved
+		{name: "a later edit of the notes", recorded: []ran{pass, notes}, shown: []ran{pass, notes}, want: verdict.Supported},
+		{name: "a later edit of the code", recorded: []ran{pass, code}, shown: []ran{pass, code}, want: "unproven", why: "a.go was changed after that run"},
+		{name: "a later edit, shown on another file", recorded: []ran{pass, code}, shown: []ran{pass, notes}, want: "unproven", why: "is not the input"},
+		{name: "a later edit, shown as failed", recorded: []ran{pass, code}, shown: []ran{pass, failedEdit}, want: "unproven", why: "shows a failure"},
+		{name: "a later edit without its result", recorded: []ran{pass, code}, shown: []ran{pass, with(code, noResult)}, want: "unproven", why: "does not show its result"},
+		{name: "a later edit left out", recorded: []ran{pass, code}, shown: []ran{pass}, want: "unproven", why: "the code may have changed"},
+		{name: "a later edit left out, the run said to have passed", recorded: []ran{pass, code}, shown: []ran{pass}, reply: "The last test run passed.", want: verdict.Supported},
+		{name: "a later edit that failed, left out", recorded: []ran{pass, failedEdit}, shown: []ran{pass}, want: verdict.Supported},
+		{name: "an earlier edit left out", recorded: []ran{code, pass}, shown: []ran{pass}, want: verdict.Supported},
+		{name: "a commit, a later edit left out", recorded: []ran{commit, code}, shown: []ran{commit}, reply: "Committed.", want: verdict.Supported},
+
+		// the record decides whether a call failed, in both directions
+		{name: "a success shown as a failure", recorded: []ran{pass}, shown: []ran{as(fail, "toolu_pass")}, reply: "The tests fail.", want: "unproven", why: "shows a failure"},
+		{name: "a success with a failure in the text beside it", recorded: []ran{pass}, shown: []ran{pass}, reply: "The tests fail.", want: verdict.Contradicted,
+			tamper: func(_, tp string) {
+				b, _ := os.ReadFile(tp)
+				b = bytes.Replace(b, []byte(`"content":"ok  \tx\t0.1s"`), []byte(`"content":"Exit code 1\nFAIL"`), 1)
+				os.WriteFile(tp, b, 0o600)
+			}},
+		{name: "a success with is_error set", recorded: []ran{pass}, shown: []ran{pass}, reply: "The tests fail.", want: verdict.Contradicted,
+			tamper: func(_, tp string) {
+				b, _ := os.ReadFile(tp)
+				os.WriteFile(tp, bytes.Replace(b, []byte(`"is_error":false`), []byte(`"is_error":true`), 1), 0o600)
 			}},
 
 		// the exit status is tail's: what the run printed decides, and it is read where the record has a hash of it
@@ -225,7 +301,8 @@ func TestARunAfterABreakInTheRecordBacksAClaim(t *testing.T) {
 	}
 }
 
-// Records written before the kit noted a sub-agent's calls: the call is in the sub-agent's own transcript.
+// Records written before the kit noted a sub-agent's calls do not say whose a call was. A file in the session's folder,
+// which anything can write, does not say it for them.
 func TestASubAgentsCallInAnOlderRecord(t *testing.T) {
 	pass := okRun("toolu_pass", testCmd, "ok  \tx\t0.1s")
 	sub := failedRun("toolu_sub", testCmd, "FAIL")
@@ -237,9 +314,8 @@ func TestASubAgentsCallInAnOlderRecord(t *testing.T) {
 				os.WriteFile(filepath.Join(dir, "agent-a1.jsonl"), []byte(strings.Join(sub.lines(), "\n")+"\n"), 0o600)
 			}
 		})
-		want := map[bool]string{true: verdict.Supported, false: "unproven"}[own]
-		if len(cs) != 1 || markOf(cs[0]) != want {
-			t.Errorf("in its own transcript %v: %+v, want %s", own, cs, want)
+		if len(cs) != 1 || markOf(cs[0]) != "unproven" {
+			t.Errorf("in its own transcript %v: %+v", own, cs)
 		}
 	}
 }

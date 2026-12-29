@@ -141,7 +141,7 @@ func TestSeveralResultsInOneLine(t *testing.T) {
 	f.WriteString(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_a","content":"A\n"},{"type":"tool_result","tool_use_id":"toolu_b","content":"B\n"}]},"toolUseResult":{"stdout":"A\n","stderr":""}}` + "\n")
 	f.Close()
 	outs := transcriptOutputs("aaaaaaaa-1111-2222-3333-444444444444")
-	if outs["toolu_a"] != "A\n" || outs["toolu_b"] != "B\n" {
+	if outs["toolu_a"].Text != "A\n" || outs["toolu_b"].Text != "B\n" {
 		t.Errorf("several results in one line: %q %q", outs["toolu_a"], outs["toolu_b"])
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -33,8 +32,8 @@ const (
 // transcript against. A call backs something only when its entries, and everything after them, are covered by signed
 // lines that verify in one chain. An entry no such line covers still counts against a claim: an unsigned failure is a
 // failure. It never fails: what cannot be read backs nothing, and Why says so.
-func SignedCalls(s Store, session, transcriptPath string) *verdict.Recorded {
-	r := &verdict.Recorded{Calls: map[string]verdict.RecordedCall{}, SubAgentCall: subAgentCalls(transcriptPath)}
+func SignedCalls(s Store, session string) *verdict.Recorded {
+	r := &verdict.Recorded{Calls: map[string]verdict.RecordedCall{}}
 	base := filepath.Join(s.sessions(), fileKey(session))
 	// An append writes the manifests, the record, its signature line and then .seq. They are read the other way round,
 	// so an append that runs meanwhile only leaves bytes at the end that no signature line read here covers.
@@ -92,11 +91,11 @@ func SignedCalls(s Store, session, transcriptPath string) *verdict.Recorded {
 				c.Unsigned = "the session's signed record holds two results of this call"
 			}
 			if c.Answered = true; !c.Failed {
-				c.Done, c.Output = e.Sequence, out
+				c.Done, c.DoneAt, c.Output = e.Sequence, e.TSAgent, out
 			}
 		case record.KindToolFailure:
-			c.Answered, c.Failed, c.Done, c.Output = true, true, e.Sequence, "" // a result written beside it does not undo it
-			if output[e.EvidenceRef] {                                          // an older record has a hash of the whole hook payload here
+			c.Answered, c.Failed, c.Done, c.DoneAt, c.Output = true, true, e.Sequence, e.TSAgent, "" // a result written beside it does not undo it
+			if output[e.EvidenceRef] {                                                               // an older record has a hash of the whole hook payload here
 				c.Output = hashes[e.EvidenceRef]
 			}
 		default:
@@ -198,41 +197,4 @@ func holds(data []byte, off, size int64, sum string) bool {
 	}
 	h := sha256.Sum256(data[off : off+size])
 	return hex.EncodeToString(h[:]) == sum
-}
-
-// maxSubAgentBytes bounds how much of a session's sub-agent transcripts subAgentCalls reads.
-const maxSubAgentBytes = 64 << 20
-
-// subAgentCalls says whether a call is in one of the session's sub-agent transcripts, which Claude Code keeps in a
-// folder named after the main one. Records written before the kit noted a sub-agent's calls need it. The folder is
-// read once, and only when it is asked.
-func subAgentCalls(transcriptPath string) func(id string) bool {
-	var text [][]byte
-	read := false
-	return func(id string) bool {
-		if !read {
-			read = true
-			left := int64(maxSubAgentBytes)
-			filepath.WalkDir(strings.TrimSuffix(transcriptPath, ".jsonl"), func(p string, d fs.DirEntry, err error) error {
-				if err != nil || !d.Type().IsRegular() || filepath.Ext(p) != ".jsonl" {
-					return nil
-				}
-				fi, err := d.Info()
-				if err != nil || fi.Size() > left {
-					return nil
-				}
-				if b, err := os.ReadFile(p); err == nil {
-					left -= int64(len(b))
-					text = append(text, b)
-				}
-				return nil
-			})
-		}
-		for _, b := range text {
-			if bytes.Contains(b, []byte(`"`+id+`"`)) {
-				return true
-			}
-		}
-		return false
-	}
 }

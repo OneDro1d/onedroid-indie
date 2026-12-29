@@ -26,7 +26,6 @@ func TestASubmittedClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir, tp := auditSession(t, []auditCall{{id: "toolu_x", cmd: c.cmd, out: c.out, fail: c.fail}})
 			chdirTest(t, dir)
-			unbacked = map[string]map[string]string{} // a new process reads the transcript afresh
 			cmd, out := c.cmd, c.out
 			if c.from != "" {
 				b, _ := os.ReadFile(tp)

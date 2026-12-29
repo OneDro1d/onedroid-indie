@@ -17,6 +17,9 @@ import (
 // auditSession is one recorded session with a transcript: a Bash call per cmd (its output out, exit 1 when fail), each
 // both in Claude Code's transcript and in the session record (Pre/PostToolUse hooks), in a repository folder dir with
 // reverse.go (5 lines).
+// noOutputText is what Claude Code shows the model for a Bash call that printed nothing.
+const noOutputText = "(Bash completed with no output)"
+
 type auditCall struct {
 	id, cmd, out string
 	fail         bool
@@ -72,6 +75,9 @@ func auditSession(t *testing.T, calls []auditCall) (dir, tp string) {
 		res := map[string]any{"type": "user", "timestamp": ts(), "message": map[string]any{"role": "user", "content": []any{
 			map[string]any{"type": "tool_result", "tool_use_id": c.id, "is_error": c.fail, "content": content}}}}
 		var result any = map[string]any{"stdout": c.out, "stderr": c.stderr}
+		if c.fail {
+			result = "Error: " + content // as Claude Code writes it: only the text beside it is what the hook got
+		}
 		if c.result != nil {
 			result = c.result
 		}

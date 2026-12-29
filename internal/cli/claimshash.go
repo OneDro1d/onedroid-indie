@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 )
 
 // claimsHash: `onedroid claims hash '<command>'` prints the sha256 of what the session's last run of exactly that
@@ -57,7 +58,7 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // submit` fills it in, so both take the same run and refuse with the same words.
 type outputHasher struct {
 	entries []recordEntry
-	outs    map[string]string
+	outs    map[string]verdict.CallOutput
 	dir     string
 	clean   func(string) string
 }

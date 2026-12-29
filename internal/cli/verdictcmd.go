@@ -92,7 +92,7 @@ func verdictCmd(args []string, stdout, stderr io.Writer) int {
 	if kerr != nil {
 		fmt.Fprintln(stderr, "onedroid verdict: your registered keys could not be read, so only the generic rules hid credentials in this output:", kerr)
 	}
-	v, err := verdict.BuildRecorded(id, path, gaps, until, red, recorder.SignedCalls(s, id, path))
+	v, err := verdict.BuildRecorded(id, path, gaps, until, red, recorder.SignedCalls(s, id))
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid verdict:", err)
 		return 1

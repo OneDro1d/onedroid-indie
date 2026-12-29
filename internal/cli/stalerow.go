@@ -12,7 +12,7 @@ import (
 
 // staleRow holds back a proven row that says the tests pass when the code changed after every test run it cites
 // (internal/verdict/stalepass.go). One cited run with no change after it is enough to keep the row.
-func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]string) auditLine {
+func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) auditLine {
 	if l.Mark != markGreen || v == nil {
 		return l
 	}
@@ -40,7 +40,7 @@ func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []rec
 }
 
 // citedRun is the id of the call a command pointer cites: the newest that ran the command and printed what the hash is of.
-func citedRun(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]string) string {
+func citedRun(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) string {
 	rs := matchRuns(entries, outs, p.Command, dir, upTo)
 	for i := len(rs.runs) - 1; i >= 0; i-- {
 		if r := rs.runs[i]; !r.refused && r.unbacked == "" && r.haveOut && hashIn(strings.ToLower(p.Hash), r.out) {
