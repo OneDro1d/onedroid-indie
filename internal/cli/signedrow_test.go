@@ -37,6 +37,9 @@ func TestASubmittedClaimIsHeldAgainstTheSignedRecord(t *testing.T) {
 				back := strings.NewReplacer(`\n`, "\n", `\t`, "\t")
 				cmd, out = strings.ReplaceAll(cmd, c.from, c.to), back.Replace(strings.ReplaceAll(raw.Replace(out), c.from, c.to))
 			}
+			if c.fail {
+				out = "Exit code 1\n" + out // the text Claude Code keeps of a failed call, and the hook got
+			}
 			var o, e bytes.Buffer
 			code := run([]string{"claims", "hash", cmd}, nil, &o, &e)
 			if honest := c.why == ""; honest != (code == 0) || !strings.Contains(e.String(), c.why) {

@@ -14,12 +14,12 @@ import (
 	"time"
 )
 
-// auditSession is one recorded session with a transcript: a Bash call per cmd (its output out, exit 1 when fail), each
-// both in Claude Code's transcript and in the session record (Pre/PostToolUse hooks), in a repository folder dir with
-// reverse.go (5 lines).
 // noOutputText is what Claude Code shows the model for a Bash call that printed nothing.
 const noOutputText = "(Bash completed with no output)"
 
+// auditSession is one recorded session with a transcript: a Bash call per cmd (its output out, exit 1 when fail), each
+// both in Claude Code's transcript and in the session record (Pre/PostToolUse hooks), in a repository folder dir with
+// reverse.go (5 lines).
 type auditCall struct {
 	id, cmd, out string
 	fail         bool
