@@ -22,16 +22,69 @@ import (
 
 // The test binary is also the kit's hook (`<bin> hook claude <Event>`) and a fake `claude` that
 // fires the hooks the settings file names, the way Claude Code does, and runs real commands.
+//
+// Whatever the fake claude starts is a hook or nothing: a process that took another role there would fire the hooks
+// again, each copy starting the next, until the machine is full. So a hook is known by its first word, whatever
+// follows it, and everything below a fake claude carries belowFake, which leaves no other role.
 func TestMain(m *testing.M) {
-	if len(os.Args) == 4 && os.Args[1] == "hook" && os.Args[2] == "claude" {
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "hook":
+		if len(os.Args) < 4 || os.Args[2] != "claude" {
+			fmt.Fprintf(os.Stderr, "not a hook command of the kit: %q\n", os.Args[1:])
+			os.Exit(2)
+		}
 		out := recorder.Hook(recorder.Store{Dir: recorder.Home()}, os.Args[3], os.Stdin, time.Now())
 		os.Stdout.Write(out)
 		os.Exit(0)
-	}
-	if os.Getenv("FAKE_CLAUDE") == "1" {
+	case os.Getenv(belowFake) != "":
+		fmt.Fprintf(os.Stderr, "started by the fake claude, and not a hook: %q\n", os.Args[1:])
+		os.Exit(2)
+	case os.Getenv("FAKE_CLAUDE") == "1":
+		os.Setenv(belowFake, "1")
 		os.Exit(fakeClaude())
 	}
 	os.Exit(m.Run())
+}
+
+// belowFake marks every process a fake claude starts.
+const belowFake = "FAKE_CLAUDE_STARTED_THIS"
+
+// A process the fake claude starts never becomes a second fake claude, nor a second run of these tests.
+func TestAHookNeverStartsAnotherRun(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		below bool
+		args  []string
+		code  int
+	}{
+		{"a hook command with more words after it", false, []string{"hook", "claude", "SessionStart", "--more", "x"}, 0},
+		{"the same, below a fake claude", true, []string{"hook", "claude", "SessionStart", "--more", "x"}, 0},
+		{"a hook command that is cut", false, []string{"hook", "claude"}, 2},
+		{"another command below a fake claude", true, []string{"claude", "SessionStart"}, 2},
+		{"no command below a fake claude", true, nil, 2},
+	} {
+		dir := t.TempDir()
+		started := filepath.Join(dir, "started")
+		os.MkdirAll(filepath.Join(dir, ".claude"), 0o700)
+		b, _ := json.Marshal(map[string]any{"hooks": map[string]any{"SessionStart": []any{
+			map[string]any{"hooks": []any{map[string]any{"command": "echo x >> started"}}}}}})
+		os.WriteFile(filepath.Join(dir, ".claude", "settings.local.json"), b, 0o600)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cmd := exec.CommandContext(ctx, os.Args[0], c.args...)
+		cmd.Dir, cmd.Stdin = dir, strings.NewReader(`{"session_id":"11111111-1111-4111-8111-111111111111","source":"startup"}`)
+		cmd.Env = append(os.Environ(), "FAKE_CLAUDE=1", "VALOR_HOME="+filepath.Join(dir, "home"), "VALOR_CHECKPOINT=off")
+		if c.below {
+			cmd.Env = append(cmd.Env, belowFake+"=1")
+		}
+		out, _ := cmd.CombinedOutput()
+		cancel()
+		if got := cmd.ProcessState.ExitCode(); got != c.code {
+			t.Errorf("%s: exit %d, want %d: %s", c.name, got, c.code, out)
+		}
+		if _, err := os.Stat(started); err == nil {
+			t.Errorf("%s: it fired the hooks of the settings file", c.name)
+		}
+	}
 }
 
 func fakeClaude() int {
