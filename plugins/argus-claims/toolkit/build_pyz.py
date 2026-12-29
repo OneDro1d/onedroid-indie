@@ -14,6 +14,7 @@ one stderr line `BUILD_REFUSED: <detail>`, exit 3, and no output file. Stdlib on
 """
 import ast
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -106,19 +107,27 @@ def entries(root=HERE):
     return files
 
 
+def pack(files):
+    """The zip's bytes for `files` (what entries gives). The launcher compares a zip it finds with them."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for name in sorted(files):
+            info = zipfile.ZipInfo(name, DATE)
+            info.compress_type = zipfile.ZIP_STORED
+            info.external_attr = MODE
+            info.create_system = 3
+            z.writestr(info, files[name])
+    return buf.getvalue()
+
+
 def build(out, root=HERE):
     out = pathlib.Path(out)
     files = entries(root)
     tmp = None
     try:
         fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=".argus-claims.", suffix=".tmp")
-        with os.fdopen(fd, "wb") as f, zipfile.ZipFile(f, "w", zipfile.ZIP_STORED) as z:
-            for name in sorted(files):
-                info = zipfile.ZipInfo(name, DATE)
-                info.compress_type = zipfile.ZIP_STORED
-                info.external_attr = MODE
-                info.create_system = 3
-                z.writestr(info, files[name])
+        with os.fdopen(fd, "wb") as f:
+            f.write(pack(files))
         os.chmod(tmp, 0o644)
         os.replace(tmp, out)
     except OSError as e:
