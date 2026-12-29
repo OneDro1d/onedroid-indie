@@ -15,6 +15,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/OneDro1d/onedroid-indie/internal/checkpoint"
 	"github.com/OneDro1d/onedroid-indie/internal/gitx"
 	"github.com/OneDro1d/onedroid-indie/internal/install"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
@@ -179,7 +180,7 @@ func uninstallCmd(args []string, stdout, stderr io.Writer) int {
 var storeNames = []string{"sessions", "verdicts", "keys.json", "config.json", "alerts.jsonl", "alerts.lock",
 	"errors.log", "egress.jsonl", "checkpoints.jsonl", "passlist.key", "machine-id", "claude-install.json", "plane",
 	"claims", "claims-ask", "usage", "claude-skills.json", "passlists", "audits", "ui.json", "ui.lock", "ui.log",
-	"ui.start.lock", "claims-remote"}
+	"ui.start.lock", "claims-remote", checkpoint.PrivateDir}
 
 // statOK says whether the path exists.
 func statOK(p string) bool {

@@ -10,7 +10,8 @@
 // files with `git add -A`; `git write-tree` and `git commit-tree` turn it into a commit;
 // refs/valor/checkpoints/<session>/<n> keeps it alive through gc. The developer's own index,
 // HEAD, branches and stash are never touched. Unchanged files are already objects, so they cost
-// nothing (git deduplicates by content).
+// nothing (git deduplicates by content). The content of a changed or untracked file that not everybody could read is
+// kept in the kit's own home instead (private.go): everybody who can enter the repository can read its objects.
 //
 // What it does not do: take ignored files (build output, .env files listed in .gitignore),
 // nested repositories or submodules, or files over the caps (listed in Skipped). It runs none of the
@@ -56,7 +57,7 @@ var Default = Limits{MaxFile: 5 << 20, MaxTotal: 100 << 20, Budget: 20 * time.Se
 
 // Skipped is a file the checkpoint did not take, and why.
 type Skipped struct {
-	Path   string `json:"path"`
+	Path   Name   `json:"path"`
 	Size   int64  `json:"size,omitempty"`
 	Reason string `json:"reason"`
 }
@@ -74,16 +75,16 @@ type Checkpoint struct {
 	At        time.Time `json:"at"`
 	Files     int       `json:"files"`     // files in the snapshot
 	Changed   int       `json:"changed"`   // changed, deleted and untracked files taken on top of the index
-	NewBytes  int64     `json:"new_bytes"` // file content the object store did not hold yet, before compression
+	NewBytes  int64     `json:"new_bytes"` // file content that was not kept yet, before compression
 	Skipped   []Skipped `json:"skipped,omitempty"`
-	// Private holds the permission bits of the taken files that not everybody could read: git keeps only whether a
-	// file is executable, and a restored 0600 file must not come back readable by all.
-	Private map[string]fs.FileMode `json:"private,omitempty"`
-	TookMS  int64                  `json:"took_ms"`
+	// PrivateList names the list of the files and folders that were not open to all, in the kit's home (private.go);
+	// empty when all were.
+	PrivateList string `json:"private_list,omitempty"`
+	TookMS      int64  `json:"took_ms"`
 }
 
-// Take snapshots the worktree that dir is in. It returns ErrNotRepo outside a git worktree.
-func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
+// Take snapshots the worktree that dir is in; store is the kit's home. It returns ErrNotRepo outside a git worktree.
+func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 	start := time.Now()
 	deadline := start.Add(lim.Budget)
 	left := func() time.Duration {
@@ -124,6 +125,12 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 		return nil, err
 	}
 	cp := &Checkpoint{SessionID: session, Head: head, Worktree: top, GitDir: own.Common, At: now.UTC()}
+	keep, err := newKeeper(store, top, own.Common, lim.MaxFile)
+	if err != nil {
+		return nil, err
+	}
+	defer keep.top.Close()
+	kitDir, inTop := inside(realPath(top), realPath(filepath.Join(store, PrivateDir)))
 	var take, regular []string
 	size := map[string]int64{}
 	var total int64
@@ -131,38 +138,47 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 		if strings.Contains("/"+p, "/"+filepath.Base(own.Dir)+"/") {
 			continue // the folder for temporary files is in the worktree, and own with it
 		}
+		if inTop && strings.HasPrefix(p, kitDir+"/") {
+			continue // the kit's home is in the worktree: what earlier checkpoints kept is not taken again
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("checkpoint took longer than %s", lim.Budget)
+		}
 		fi, err := os.Lstat(filepath.Join(top, filepath.FromSlash(strings.TrimSuffix(p, "/"))))
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			take = append(take, p) // deleted since the index: the snapshot records it as gone
 		case err != nil:
-			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Reason: "could not be read"})
+			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Reason: "could not be read"})
 		case fi.IsDir():
-			cp.Skipped = append(cp.Skipped, Skipped{Path: strings.TrimSuffix(p, "/"), Reason: "a nested repository, not taken"})
+			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(strings.TrimSuffix(p, "/")), Reason: "a nested repository, not taken"})
 		case fi.Mode()&fs.ModeSymlink != 0:
 			take = append(take, p)
 		case !fi.Mode().IsRegular():
-			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Reason: "not a regular file"})
+			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Reason: "not a regular file"})
 		case fi.Size() > lim.MaxFile:
-			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Size: fi.Size(),
+			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Size: fi.Size(),
 				Reason: "larger than the per-file cap of " + Human(lim.MaxFile)})
 		case total+fi.Size() > lim.MaxTotal:
-			cp.Skipped = append(cp.Skipped, Skipped{Path: p, Size: fi.Size(),
+			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Size: fi.Size(),
 				Reason: "the total cap of " + Human(lim.MaxTotal) + " was reached"})
+		case keep.private(p, fi.Mode().Perm()):
+			n, why, err := keep.keep(p)
+			if err != nil {
+				return nil, err
+			}
+			if why != "" {
+				cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Reason: why})
+			}
+			total += n
 		default:
 			total += fi.Size()
 			take = append(take, p)
 			regular = append(regular, p)
 			size[p] = fi.Size()
-			if perm := fi.Mode().Perm(); perm&0o044 != 0o044 {
-				if cp.Private == nil {
-					cp.Private = map[string]fs.FileMode{}
-				}
-				cp.Private[p] = perm
-			}
 		}
 	}
-	cp.Changed = len(take)
+	cp.Changed = len(take) + len(keep.kept)
 
 	if len(take) > 0 {
 		cp.NewBytes, err = newBytes(g, regular, size)
@@ -182,7 +198,20 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	cp.Tree, cp.Files = tree, bytes.Count(files, []byte{0})
+	cp.Tree, cp.Files = tree, bytes.Count(files, []byte{0})+len(keep.kept)
+	for _, p := range uniq(splitNul(files)) {
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("checkpoint took longer than %s", lim.Budget)
+		}
+		if keep.kept[p] {
+			cp.Files-- // git's index has it too
+		}
+		keep.note(p)
+	}
+	cp.NewBytes += keep.fresh
+	if cp.PrivateList, err = keep.save(); err != nil {
+		return nil, err
+	}
 
 	key := refKey(session)
 	existing, err := own.Ask("for-each-ref", "--format=%(refname)", "refs/valor/checkpoints/"+key+"/")
@@ -259,8 +288,8 @@ type Restored struct {
 
 // Restore brings target (a file or a folder) back to how it was in cp. A file that is there and
 // differs is kept beside it as <name>.valor-bak-<time>. It never writes outside cp's worktree, and a file it writes is
-// never readable by more people than the one taken, or the one it replaces.
-func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
+// never readable by more people than the one taken, or the one it replaces. store is the kit's home.
+func Restore(store string, cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 	root := realPath(cp.Worktree)
 	full, err := filepath.Abs(target)
 	if err != nil {
@@ -272,10 +301,14 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 	}
 	skipped := map[string]string{}
 	for _, s := range cp.Skipped {
-		skipped[s.Path] = s.Reason
+		skipped[string(s.Path)] = s.Reason
 	}
 	if why, ok := skipped[rel]; ok {
 		return nil, fmt.Errorf("%s was not captured at session start: %s", rel, why)
+	}
+	then, err := cp.private(store)
+	if err != nil {
+		return nil, err
 	}
 	args := []string{"ls-tree", "-r", "-z", "--full-tree", cp.Commit}
 	if rel != "." {
@@ -296,6 +329,7 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		return nil, err
 	}
 	type entry struct{ mode, typ, sha, path string }
+	wanted := func(p string) bool { return rel == "." || p == rel || strings.HasPrefix(p, rel+"/") }
 	var es []entry
 	for _, rec := range splitNul(out) {
 		meta, path, ok := strings.Cut(rec, "\t")
@@ -303,10 +337,20 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		if !ok || len(f) != 3 {
 			continue
 		}
-		if rel == "." || path == rel || strings.HasPrefix(path, rel+"/") {
+		if wanted(path) && then.files[path].SHA256 == "" {
 			es = append(es, entry{f[0], f[1], f[2], path})
 		}
 	}
+	for p, f := range then.files {
+		if f.SHA256 != "" && wanted(p) { // its content is in the kit's home
+			mode := "100644"
+			if f.Perm&0o100 != 0 {
+				mode = "100755"
+			}
+			es = append(es, entry{mode, "blob", "", p})
+		}
+	}
+	sort.Slice(es, func(i, j int) bool { return es[i].path < es[j].path })
 	if len(es) == 0 {
 		return nil, fmt.Errorf("%s is not in the checkpoint of session %s: it was ignored by .gitignore, deleted before the session started, or never there", rel, cp.SessionID)
 	}
@@ -331,7 +375,15 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 			res = append(res, r)
 			continue
 		}
-		body, err := own.Run(nil, nil, "cat-file", "blob", e.sha)
+		file, private := then.files[e.path]
+		var body []byte
+		if file.SHA256 != "" {
+			if body, err = get(store, file.SHA256); err != nil {
+				err = fmt.Errorf("%s: what the checkpoint kept of it cannot be read: %w", e.path, err)
+			}
+		} else {
+			body, err = own.Run(nil, nil, "cat-file", "blob", e.sha)
+		}
 		if err != nil {
 			return res, err
 		}
@@ -340,12 +392,22 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		if exec {
 			perm = 0o755
 		}
-		if was, ok := cp.Private[e.path]; ok {
-			perm, known = was.Perm(), true
+		if private {
+			perm, known = file.Perm, true
 		}
-		if fi, err := os.Lstat(dest); err == nil {
-			if same(dest, fi, body, link, exec) {
-				r.Unchanged = true
+		perm &^= then.opened(below, e.path)
+		name := filepath.Join(filepath.FromSlash(dir), filepath.Base(dest)) // below the worktree
+		if fi, err := below.Lstat(name); err == nil {
+			if same(below, name, fi, body, link, exec) {
+				now := fi.Mode().Perm()
+				if narrow := noWider(now, perm); !link && narrow != now { // the same bytes, open to more people since
+					err = chmod(below, name, narrow)
+				} else {
+					r.Unchanged = true
+				}
+				if err != nil {
+					return res, err
+				}
 				res = append(res, r)
 				continue
 			}
@@ -362,14 +424,14 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 				return res, err
 			}
 		}
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		if err := then.makeFolders(below, dir); err != nil {
 			return res, err
 		}
 		if link {
 			err = os.Symlink(string(body), dest)
 		} else {
 			betweenCheckAndWrite()
-			err = writeNew(below, filepath.Join(filepath.FromSlash(dir), filepath.Base(dest)), body, perm, known)
+			err = writeNew(below, name, body, perm, known)
 		}
 		if err != nil {
 			return res, err
@@ -413,16 +475,12 @@ func noWider(perm, now os.FileMode) os.FileMode {
 	return perm
 }
 
-func same(path string, fi fs.FileInfo, body []byte, link, exec bool) bool {
+func same(root *os.Root, name string, fi fs.FileInfo, body []byte, link, exec bool) bool {
 	if link {
-		t, err := os.Readlink(path)
+		t, err := os.Readlink(filepath.Join(root.Name(), name))
 		return err == nil && fi.Mode()&fs.ModeSymlink != 0 && t == string(body)
 	}
-	if !fi.Mode().IsRegular() || (fi.Mode().Perm()&0o100 != 0) != exec {
-		return false
-	}
-	b, err := os.ReadFile(path)
-	return err == nil && bytes.Equal(b, body)
+	return fi.Mode().IsRegular() && (fi.Mode().Perm()&0o100 != 0) == exec && sameBytes(root, name, body)
 }
 
 // inside reports p's path relative to root (slash-separated) when p is root or below it.

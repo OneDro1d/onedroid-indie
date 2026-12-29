@@ -16,6 +16,20 @@ import (
 
 const sess = "0f0e0d0c-1111-2222-3333-444455556666"
 
+// kitHome stands for the kit's home in these tests.
+var kitHome string
+
+func TestMain(m *testing.M) {
+	d, err := os.MkdirTemp("", "kit-home-")
+	if err != nil {
+		panic(err)
+	}
+	kitHome = d
+	code := m.Run()
+	os.RemoveAll(d)
+	os.Exit(code)
+}
+
 // git runs git in dir for a test, with no user or system config able to change the outcome.
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -88,7 +102,7 @@ func repo(t *testing.T) string {
 
 func take(t *testing.T, dir string, lim Limits) *Checkpoint {
 	t.Helper()
-	cp, err := Take(dir, sess, time.Now(), lim)
+	cp, err := Take(kitHome, dir, sess, time.Now(), lim)
 	if err != nil {
 		t.Fatalf("Take: %v", err)
 	}
@@ -114,7 +128,7 @@ func TestRestoresSessionStartState(t *testing.T) {
 		"a.txt": "a committed\n", "b.txt": "b edited, not staged\n", "c.txt": "c edited and staged\n",
 		"new.txt": "untracked work\n",
 	} {
-		if _, err := Restore(cp, filepath.Join(d, path), time.Now()); err != nil {
+		if _, err := Restore(kitHome, cp, filepath.Join(d, path), time.Now()); err != nil {
 			t.Fatalf("restore %s: %v", path, err)
 		}
 		if got := read(t, filepath.Join(d, path)); got != want {
@@ -122,7 +136,7 @@ func TestRestoresSessionStartState(t *testing.T) {
 		}
 	}
 	// A whole folder.
-	res, err := Restore(cp, filepath.Join(d, "src"), time.Now())
+	res, err := Restore(kitHome, cp, filepath.Join(d, "src"), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +144,7 @@ func TestRestoresSessionStartState(t *testing.T) {
 		t.Fatalf("folder restore: %+v", res)
 	}
 	for _, p := range []string{"debug.log", "d.txt"} {
-		if _, err := Restore(cp, filepath.Join(d, p), time.Now()); err == nil {
+		if _, err := Restore(kitHome, cp, filepath.Join(d, p), time.Now()); err == nil {
 			t.Errorf("%s restored, but it was not in the worktree's tracked or untracked files", p)
 		}
 	}
@@ -184,17 +198,17 @@ func TestCapsSkipAndSaySo(t *testing.T) {
 	cp := take(t, d, Limits{MaxFile: 1024, MaxTotal: 1 << 20, Budget: Default.Budget})
 	skipped := map[string]string{}
 	for _, s := range cp.Skipped {
-		skipped[s.Path] = s.Reason
+		skipped[string(s.Path)] = s.Reason
 	}
 	if !strings.Contains(skipped["big.bin"], "per-file") || !strings.Contains(skipped["a.txt"], "per-file") {
 		t.Fatalf("skipped %+v", cp.Skipped)
 	}
-	if _, err := Restore(cp, filepath.Join(d, "a.txt"), time.Now()); err == nil || !strings.Contains(err.Error(), "not captured") {
+	if _, err := Restore(kitHome, cp, filepath.Join(d, "a.txt"), time.Now()); err == nil || !strings.Contains(err.Error(), "not captured") {
 		t.Fatalf("restore of a skipped file: %v", err)
 	}
 	// Restoring the whole worktree must not put a.txt's committed version over the developer's
 	// edit: the snapshot only holds the committed one, because the edit was over the cap.
-	res, err := Restore(cp, d, time.Now())
+	res, err := Restore(kitHome, cp, d, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +243,7 @@ func TestCapsSkipAndSaySo(t *testing.T) {
 // Outside a git worktree there is nothing to take, and that is not an error the agent sees.
 func TestNotARepository(t *testing.T) {
 	isolate(t)
-	if _, err := Take(t.TempDir(), sess, time.Now(), Default); !errors.Is(err, ErrNotRepo) {
+	if _, err := Take(kitHome, t.TempDir(), sess, time.Now(), Default); !errors.Is(err, ErrNotRepo) {
 		t.Fatalf("err = %v, want ErrNotRepo", err)
 	}
 }
@@ -240,24 +254,24 @@ func TestRestoreKeepsCurrentAndStaysInside(t *testing.T) {
 	d := repo(t)
 	cp := take(t, d, Default)
 	write(t, filepath.Join(d, "b.txt"), "agent's version\n")
-	res, err := Restore(cp, filepath.Join(d, "b.txt"), time.Now())
+	res, err := Restore(kitHome, cp, filepath.Join(d, "b.txt"), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res) != 1 || res[0].Backup == "" || read(t, res[0].Backup) != "agent's version\n" {
 		t.Fatalf("result %+v", res)
 	}
-	res, err = Restore(cp, filepath.Join(d, "b.txt"), time.Now())
+	res, err = Restore(kitHome, cp, filepath.Join(d, "b.txt"), time.Now())
 	if err != nil || len(res) != 1 || !res[0].Unchanged || res[0].Backup != "" {
 		t.Fatalf("second restore %+v %v", res, err)
 	}
 	outside := filepath.Join(filepath.Dir(d), "elsewhere.txt")
-	if _, err := Restore(cp, outside, time.Now()); err == nil || !strings.Contains(err.Error(), "outside") {
+	if _, err := Restore(kitHome, cp, outside, time.Now()); err == nil || !strings.Contains(err.Error(), "outside") {
 		t.Fatalf("outside path: %v", err)
 	}
 	sibling := d + "-x"
 	os.MkdirAll(sibling, 0o755)
-	if _, err := Restore(cp, filepath.Join(sibling, "a.txt"), time.Now()); err == nil || !strings.Contains(err.Error(), "outside the worktree this checkpoint") {
+	if _, err := Restore(kitHome, cp, filepath.Join(sibling, "a.txt"), time.Now()); err == nil || !strings.Contains(err.Error(), "outside the worktree this checkpoint") {
 		t.Fatalf("a sibling folder sharing the worktree's name as a prefix: %v", err)
 	}
 }
@@ -273,7 +287,7 @@ func TestExecutableBit(t *testing.T) {
 	os.Chmod(p, 0o755)
 	cp := take(t, d, Default)
 	os.Remove(p)
-	if _, err := Restore(cp, p, time.Now()); err != nil {
+	if _, err := Restore(kitHome, cp, p, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if fi, _ := os.Stat(p); fi.Mode().Perm()&0o100 == 0 {
@@ -292,7 +306,7 @@ func TestUnbornRepository(t *testing.T) {
 		t.Errorf("head %q", cp.Head)
 	}
 	os.Remove(filepath.Join(d, "first.txt"))
-	if _, err := Restore(cp, filepath.Join(d, "first.txt"), time.Now()); err != nil {
+	if _, err := Restore(kitHome, cp, filepath.Join(d, "first.txt"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, filepath.Join(d, "first.txt")) != "nothing committed\n" {
@@ -309,7 +323,7 @@ func TestSurvivesGC(t *testing.T) {
 	cp := take(t, d, Default)
 	os.Remove(filepath.Join(d, "new.txt"))
 	git(t, d, "gc", "-q", "--prune=now")
-	if _, err := Restore(cp, filepath.Join(d, "new.txt"), time.Now()); err != nil {
+	if _, err := Restore(kitHome, cp, filepath.Join(d, "new.txt"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, filepath.Join(d, "new.txt")) != "untracked work\n" {
@@ -363,7 +377,7 @@ func TestLinkedWorktree(t *testing.T) {
 		t.Error("the main worktree's status changed")
 	}
 	os.Remove(filepath.Join(linked, "only-here.txt"))
-	if _, err := Restore(cp, filepath.Join(linked, "only-here.txt"), time.Now()); err != nil {
+	if _, err := Restore(kitHome, cp, filepath.Join(linked, "only-here.txt"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, filepath.Join(linked, "only-here.txt")) != "untracked in the linked worktree\n" {
@@ -377,7 +391,7 @@ func TestLinkedWorktree(t *testing.T) {
 // Past its budget a checkpoint fails and says so, and leaves no ref behind.
 func TestBudgetExceeded(t *testing.T) {
 	d := repo(t)
-	_, err := Take(d, sess, time.Now(), Limits{MaxFile: Default.MaxFile, MaxTotal: Default.MaxTotal, Budget: time.Nanosecond})
+	_, err := Take(kitHome, d, sess, time.Now(), Limits{MaxFile: Default.MaxFile, MaxTotal: Default.MaxTotal, Budget: time.Nanosecond})
 	if err == nil || !strings.Contains(err.Error(), "longer than") {
 		t.Fatalf("err = %v", err)
 	}
@@ -396,7 +410,7 @@ func TestASlowFirstGitCallIsOverBudgetNotOutsideAWorktree(t *testing.T) {
 		return old(-1, dir, args...)
 	}
 	t.Cleanup(func() { showToplevel = old })
-	_, err := Take(d, sess, time.Now(), Default)
+	_, err := Take(kitHome, d, sess, time.Now(), Default)
 	if err == nil || errors.Is(err, ErrNotRepo) || !strings.Contains(err.Error(), "longer than") {
 		t.Fatalf("err = %v, want the budget error", err)
 	}
@@ -411,7 +425,7 @@ func TestOutsideAWorktreeIsStillNotARepo(t *testing.T) {
 	if _, err := gitxTop(d); err == nil {
 		t.Skip("the temp folder is inside a git worktree here")
 	}
-	if _, err := Take(d, sess, time.Now(), Default); !errors.Is(err, ErrNotRepo) {
+	if _, err := Take(kitHome, d, sess, time.Now(), Default); !errors.Is(err, ErrNotRepo) {
 		t.Fatalf("err = %v, want ErrNotRepo", err)
 	}
 }
@@ -423,7 +437,7 @@ func gitxTop(dir string) (string, error) {
 // A session id that is not a plain name never becomes a ref outside the kit's namespace.
 func TestRefNameIsSafe(t *testing.T) {
 	d := repo(t)
-	cp, err := Take(d, "../../heads/main", time.Now(), Default)
+	cp, err := Take(kitHome, d, "../../heads/main", time.Now(), Default)
 	if err != nil {
 		t.Fatal(err)
 	}

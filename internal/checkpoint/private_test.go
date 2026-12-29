@@ -5,13 +5,19 @@
 package checkpoint
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
+
+// The files these tests make are open to all unless a test says otherwise, whatever the umask of the machine is.
+func init() { syscall.Umask(0o022) }
 
 func mode(t *testing.T, p string) os.FileMode {
 	t.Helper()
@@ -44,6 +50,9 @@ func TestARestoredFileIsNoMoreReadable(t *testing.T) {
 				{"group-now-private.txt", 0o640, 0o600, 0o600},
 				{"open.txt", 0o644, 0, 0o644 &^ os.FileMode(umask)},
 				{"open.sh", 0o755, 0, 0o755 &^ os.FileMode(umask)},
+				{"kept.txt", 0o600, 0, 0o600},   // committed, and unchanged when the session starts
+				{"staged.txt", 0o600, 0, 0o600}, // staged, never committed
+				{"kept-now-open.txt", 0o640, 0o644, 0o640},
 			}
 			put := func(name, body string, m os.FileMode) {
 				p := filepath.Join(d, name)
@@ -55,6 +64,9 @@ func TestARestoredFileIsNoMoreReadable(t *testing.T) {
 			for _, f := range files {
 				put(f.name, "synthetic "+f.name, f.taken)
 			}
+			git(t, d, "add", "kept.txt", "kept-now-open.txt")
+			git(t, d, "commit", "-q", "-m", "two")
+			git(t, d, "add", "staged.txt")
 			cp := take(t, d, Default)
 			store := t.TempDir() // as the command reads it: through the kit's store
 			if err := Append(store, cp); err != nil {
@@ -72,7 +84,7 @@ func TestARestoredFileIsNoMoreReadable(t *testing.T) {
 				if f.now != 0 {
 					put(f.name, "changed", f.now)
 				}
-				if _, err := Restore(cp, p, time.Now()); err != nil {
+				if _, err := Restore(kitHome, cp, p, time.Now()); err != nil {
 					t.Fatal(err)
 				}
 				if got := mode(t, p); got != f.want || read(t, p) != "synthetic "+f.name {
@@ -114,7 +126,7 @@ func TestRestoreDoesNotWriteThroughALinkPutThereMeanwhile(t *testing.T) {
 			planted := false
 			betweenCheckAndWrite = func() { planted = true; plant(t, d, out) }
 			t.Cleanup(func() { betweenCheckAndWrite = func() {} })
-			if _, err := Restore(cp, p, time.Now()); err == nil {
+			if _, err := Restore(kitHome, cp, p, time.Now()); err == nil {
 				t.Error("no error")
 			}
 			if left, _ := os.ReadDir(out); len(left) != 0 || !planted {
@@ -124,5 +136,331 @@ func TestRestoreDoesNotWriteThroughALinkPutThereMeanwhile(t *testing.T) {
 				t.Error("another file of the worktree was written through the link")
 			}
 		})
+	}
+}
+
+// again is cp as the restore command reads it: through the kit's store.
+func again(t *testing.T, cp *Checkpoint) *Checkpoint {
+	t.Helper()
+	store := t.TempDir()
+	if err := Append(store, cp); err != nil {
+		t.Fatal(err)
+	}
+	cp, err := Find(store, sess, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cp
+}
+
+func setMode(t *testing.T, p string, m os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(p, m); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func setUmask(t *testing.T, m int) {
+	old := syscall.Umask(m)
+	t.Cleanup(func() { syscall.Umask(old) })
+}
+
+// A folder that not everybody could enter comes back as it was; when it is open now, the files made in it are not.
+func TestAFileOfAClosedFolderIsNoMoreReadable(t *testing.T) {
+	setUmask(t, 0o022)
+	for name, c := range map[string]struct {
+		folder  os.FileMode // as taken
+		now     os.FileMode // 0: the folder is gone
+		commit  bool
+		wantDir os.FileMode
+		want    os.FileMode
+	}{
+		"gone":                            {0o700, 0, false, 0o700, 0o644},
+		"gone, its files committed":       {0o700, 0, true, 0o700, 0o644},
+		"gone, open to the group":         {0o750, 0, false, 0o750, 0o644},
+		"gone, only its names private":    {0o711, 0, false, 0o711, 0o644},
+		"open now":                        {0o700, 0o755, false, 0o755, 0o600},
+		"open now, its files committed":   {0o700, 0o755, true, 0o755, 0o600},
+		"open to the group now":           {0o700, 0o750, false, 0o750, 0o600},
+		"was open to the group, open now": {0o750, 0o755, false, 0o755, 0o640},
+		"still closed":                    {0o700, 0o700, false, 0o700, 0o644},
+		"was open, gone":                  {0o755, 0, false, 0o755, 0o644},
+		"was open, closed now":            {0o755, 0o700, false, 0o700, 0o644},
+	} {
+		d := repo(t)
+		setMode(t, d, 0o755)
+		dir, p := filepath.Join(d, "conf"), filepath.Join(d, "conf", "deep", "a.txt")
+		write(t, p, "synthetic\n")
+		if c.commit {
+			git(t, d, "add", "conf")
+			git(t, d, "commit", "-q", "-m", "two")
+		}
+		setMode(t, dir, c.folder)
+		cp := again(t, take(t, d, Default))
+		if c.now == 0 {
+			os.RemoveAll(dir)
+		} else {
+			os.Remove(p)
+			setMode(t, dir, c.now)
+		}
+		if _, err := Restore(kitHome, cp, d, time.Now()); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := mode(t, p); got != c.want || read(t, p) != "synthetic\n" {
+			t.Errorf("%s: the file came back as %v, want %v", name, got, c.want)
+		}
+		if got := mode(t, dir).Perm(); got != c.wantDir {
+			t.Errorf("%s: the folder is %v, want %v", name, got, c.wantDir)
+		}
+		if got := mode(t, filepath.Dir(p)).Perm(); got != 0o755 {
+			t.Errorf("%s: the open folder in it is %v", name, got)
+		}
+	}
+}
+
+// The worktree itself was closed and is open now: what comes back is not open.
+func TestAFileOfAClosedWorktreeIsNoMoreReadable(t *testing.T) {
+	setUmask(t, 0o022)
+	d := repo(t)
+	setMode(t, d, 0o700)
+	cp := again(t, take(t, d, Default))
+	setMode(t, d, 0o755)
+	p := filepath.Join(d, "a.txt")
+	os.Remove(p)
+	if _, err := Restore(kitHome, cp, p, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := mode(t, p); got != 0o600 {
+		t.Errorf("it came back as %v", got)
+	}
+}
+
+// inGit is every object the repository holds, one after the other.
+func inGit(t *testing.T, d string) string {
+	t.Helper()
+	return git(t, d, "cat-file", "--batch-all-objects", "--batch")
+}
+
+// The content of a file that not everybody could read does not go into the repository, and comes back from the kit's home.
+func TestAPrivateFilesContentStaysOutOfTheRepository(t *testing.T) {
+	setUmask(t, 0o022)
+	d := repo(t)
+	setMode(t, d, 0o755)
+	for name, m := range map[string]os.FileMode{"new.key": 0o600, "group.key": 0o640, "a.txt": 0o600, "open.txt": 0o644, "run.sh": 0o700} {
+		write(t, filepath.Join(d, name), "content of "+name)
+		setMode(t, filepath.Join(d, name), m)
+	}
+	write(t, filepath.Join(d, "closed", "deep", "in.txt"), "content of in.txt")
+	setMode(t, filepath.Join(d, "closed"), 0o700)
+	private := map[string]os.FileMode{"new.key": 0o600, "group.key": 0o640, "a.txt": 0o600, "run.sh": 0o700, "closed/deep/in.txt": 0o644}
+	first := again(t, take(t, d, Default))
+	held := inGit(t, d)
+	if !strings.Contains(held, "content of open.txt") {
+		t.Fatal("the objects do not hold the open file: this looks at the wrong thing")
+	}
+	for p := range private {
+		if strings.Contains(held, "content of "+filepath.Base(p)) {
+			t.Errorf("the repository holds the content of %s", p)
+		}
+	}
+	// its own files, and open.txt, new.txt, y.go, b.txt, c.txt; d.txt is gone
+	if first.Files != 12 || first.Changed != 10 || len(first.Skipped) != 0 {
+		t.Errorf("files %d, changed %d, skipped %v", first.Files, first.Changed, first.Skipped)
+	}
+	if second := take(t, d, Default); second.NewBytes != 0 || first.NewBytes == 0 {
+		t.Errorf("new bytes: %d, then %d", first.NewBytes, second.NewBytes)
+	}
+	filepath.WalkDir(filepath.Join(kitHome, PrivateDir), func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := mode(t, p); got.Perm()&0o077 != 0 {
+			t.Errorf("%s in the kit's home is %v", p, got)
+		}
+		return nil
+	})
+	for p := range private {
+		os.Remove(filepath.Join(d, p))
+	}
+	write(t, filepath.Join(d, "new.key"), "changed")
+	if _, err := Restore(kitHome, first, d, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for p, m := range private {
+		if got := mode(t, filepath.Join(d, p)); got != m || read(t, filepath.Join(d, p)) != "content of "+filepath.Base(p) {
+			t.Errorf("%s came back as %v with %q", p, got, read(t, filepath.Join(d, p)))
+		}
+	}
+}
+
+// A linked worktree in a closed folder: its git folder is elsewhere, and others may be able to enter that.
+func TestAClosedLinkedWorktreesContentStaysOutOfTheRepository(t *testing.T) {
+	setUmask(t, 0o022)
+	d := repo(t)
+	linked := filepath.Join(t.TempDir(), "linked")
+	git(t, d, "worktree", "add", "-q", linked)
+	write(t, filepath.Join(linked, "more.txt"), "content of more.txt")
+	setMode(t, linked, 0o700)
+	cp := again(t, take(t, linked, Default))
+	if strings.Contains(inGit(t, d), "content of more.txt") {
+		t.Error("the repository holds it")
+	}
+	p := filepath.Join(linked, "more.txt")
+	os.Remove(p)
+	if _, err := Restore(kitHome, cp, p, time.Now()); err != nil || read(t, p) != "content of more.txt" {
+		t.Errorf("%v", err)
+	}
+}
+
+// A name that is not UTF-8 is a name like any other.
+func TestANameThatIsNotUTF8(t *testing.T) {
+	setUmask(t, 0o022)
+	d := repo(t)
+	key, big := filepath.Join(d, "k\xffy"), filepath.Join(d, "b\xffg")
+	if err := os.WriteFile(key, []byte("synthetic"), 0o600); err != nil {
+		t.Skip("this file system takes no such name: ", err)
+	}
+	write(t, filepath.Join(d, "k\xfey"), "another")
+	write(t, big, "small")
+	git(t, d, "add", "b\xffg")
+	write(t, big, strings.Repeat("large", 100))
+	dir := filepath.Join(d, "d\xffr")
+	write(t, filepath.Join(dir, "in.txt"), "synthetic")
+	setMode(t, dir, 0o700)
+	cp := again(t, take(t, d, Limits{MaxFile: 300, MaxTotal: 1 << 20, Budget: Default.Budget}))
+	os.Remove(key)
+	os.RemoveAll(dir)
+	for _, p := range []string{key, dir} {
+		if _, err := Restore(kitHome, cp, p, time.Now()); err != nil {
+			t.Fatalf("%q: %v", p, err)
+		}
+	}
+	if mode(t, key) != 0o600 || read(t, key) != "synthetic" || mode(t, dir).Perm() != 0o700 {
+		t.Errorf("the file came back as %v, its folder as %v", mode(t, key), mode(t, dir))
+	}
+	// one that was too large to take is not replaced by what the index has
+	if _, err := Restore(kitHome, cp, big, time.Now()); err == nil || !strings.Contains(err.Error(), "not captured") {
+		t.Errorf("%v", err)
+	}
+}
+
+// A file with the bytes it had that more people can read since is closed again.
+func TestAnUnchangedFileThatWasOpenedIsClosedAgain(t *testing.T) {
+	setUmask(t, 0o022)
+	d := repo(t)
+	p, same := filepath.Join(d, "token.txt"), filepath.Join(d, "same.txt")
+	write(t, p, "synthetic")
+	setMode(t, p, 0o600)
+	write(t, same, "open")
+	cp := again(t, take(t, d, Default))
+	setMode(t, p, 0o644)
+	for _, f := range []struct {
+		p         string
+		want      os.FileMode
+		unchanged bool
+	}{{p, 0o600, false}, {p, 0o600, true}, {same, 0o644, true}} {
+		res, err := Restore(kitHome, cp, f.p, time.Now())
+		if err != nil || len(res) != 1 || res[0].Unchanged != f.unchanged || res[0].Backup != "" || mode(t, f.p) != f.want {
+			t.Errorf("%s: %+v %v %v", f.p, res, err, mode(t, f.p))
+		}
+	}
+}
+
+// When what the checkpoint kept of private files is gone or changed, restore says so and writes nothing.
+func TestRestoreWithoutThePrivateFilesSaysSo(t *testing.T) {
+	setUmask(t, 0o022)
+	for name, harm := range map[string]func(p string) error{
+		"gone":    os.Remove,
+		"changed": func(p string) error { return os.WriteFile(p, []byte(`{"files":[]}`), 0o600) },
+	} {
+		for _, what := range []string{"the list", "the content"} {
+			d, home := repo(t), t.TempDir()
+			p := filepath.Join(d, "a.txt") // committed: git has an older version of it, open to all
+			write(t, p, "synthetic")
+			setMode(t, p, 0o600)
+			cp, err := Take(home, d, sess, time.Now(), Default)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := cp.PrivateList
+			if what == "the content" {
+				then, err := cp.private(home)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sum = then.files["a.txt"].SHA256
+			}
+			if err := harm(filepath.Join(home, PrivateDir, sum[:2], sum)); err != nil {
+				t.Fatal(err)
+			}
+			os.Remove(p)
+			if _, err := Restore(home, cp, p, time.Now()); err == nil {
+				t.Errorf("%s %s: no error", what, name)
+			}
+			if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s %s: something was written", what, name)
+			}
+		}
+	}
+}
+
+// A file kept once and damaged since is kept again.
+func TestDamagedContentIsKeptAgain(t *testing.T) {
+	home := t.TempDir()
+	sum, _, err := put(home, []byte("synthetic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(home, PrivateDir, sum[:2], sum), []byte("synthetix"), 0o600)
+	if _, fresh, err := put(home, []byte("synthetic")); err != nil || !fresh {
+		t.Errorf("fresh %v, %v", fresh, err)
+	}
+	if b, err := get(home, sum); err != nil || string(b) != "synthetic" {
+		t.Errorf("%q %v", b, err)
+	}
+}
+
+// The kit's home inside the worktree does not take in what it kept before.
+func TestTheKitsHomeInTheWorktreeIsNotTakenAgain(t *testing.T) {
+	d := repo(t)
+	home := filepath.Join(d, "kit")
+	write(t, filepath.Join(d, "token.txt"), "synthetic")
+	setMode(t, filepath.Join(d, "token.txt"), 0o600)
+	var n [3]int
+	for i := range n {
+		cp, err := Take(home, d, sess, time.Now(), Default)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n[i] = cp.Files
+	}
+	if n[1] != n[0] || n[2] != n[0] {
+		t.Errorf("files taken: %v", n)
+	}
+}
+
+// A private file that cannot be read is named, and the rest is taken.
+func TestAPrivateFileThatCannotBeRead(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	d := repo(t)
+	write(t, filepath.Join(d, "none.txt"), "synthetic")
+	setMode(t, filepath.Join(d, "none.txt"), 0)
+	cp := take(t, d, Default)
+	if len(cp.Skipped) != 1 || cp.Skipped[0].Path != "none.txt" || cp.Skipped[0].Reason != "could not be read" {
+		t.Errorf("%+v", cp.Skipped)
+	}
+}
+
+// A checkpoint from before the kit kept such a list still restores.
+func TestAnOlderCheckpointRestores(t *testing.T) {
+	d := repo(t)
+	cp := take(t, d, Default)
+	cp.PrivateList = ""
+	p := filepath.Join(d, "a.txt")
+	os.Remove(p)
+	if _, err := Restore(t.TempDir(), cp, p, time.Now()); err != nil || read(t, p) != "a committed\n" {
+		t.Errorf("%v", err)
 	}
 }

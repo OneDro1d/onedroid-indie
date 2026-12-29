@@ -101,7 +101,7 @@ func TestTheRepositoryRunsNoProgram(t *testing.T) {
 			os.Remove(ran) // what the setup itself set off
 			must(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("two\n"), 0o644))
 			must(t, os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new\n"), 0o644))
-			cp, err := Take(dir, "s1", time.Now(), Default)
+			cp, err := Take(kitHome, dir, "s1", time.Now(), Default)
 			if _, serr := os.Stat(ran); serr == nil {
 				os.Remove(ran)
 				t.Error("the checkpoint ran a program of the repository")
@@ -110,7 +110,7 @@ func TestTheRepositoryRunsNoProgram(t *testing.T) {
 				t.Fatalf("no checkpoint: %v", err)
 			}
 			must(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("three\n"), 0o644))
-			if _, err := Restore(cp, filepath.Join(dir, "a.txt"), time.Now()); err != nil {
+			if _, err := Restore(kitHome, cp, filepath.Join(dir, "a.txt"), time.Now()); err != nil {
 				t.Errorf("restore: %v", err)
 			}
 			if _, serr := os.Stat(ran); serr == nil {
@@ -131,7 +131,7 @@ func TestACheckpointStaysInTheRepositorysOwnFolder(t *testing.T) {
 	sh(t, dir, "git", "init", "-q")
 	must(t, os.WriteFile(filepath.Join(home, "private.txt"), []byte("private\n"), 0o644))
 	sh(t, dir, "git", "config", "core.worktree", home)
-	cp, err := Take(dir, "s1", time.Now(), Default)
+	cp, err := Take(kitHome, dir, "s1", time.Now(), Default)
 	if err == nil {
 		t.Fatalf("a checkpoint of %s was taken, %d files", cp.Worktree, cp.Files)
 	}
@@ -144,7 +144,7 @@ func TestTheEnvironmentNamesNoOtherRepository(t *testing.T) {
 	sh(t, other, "git", "init", "-q")
 	must(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644))
 	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
-	cp, err := Take(dir, "s1", time.Now(), Default)
+	cp, err := Take(kitHome, dir, "s1", time.Now(), Default)
 	must(t, err)
 	if _, err := os.Stat(filepath.Join(other, ".git", "refs", "valor")); err == nil {
 		t.Error("the checkpoint went into the other repository")
@@ -153,7 +153,7 @@ func TestTheEnvironmentNamesNoOtherRepository(t *testing.T) {
 		t.Errorf("git dir %s, want %s", got, want)
 	}
 	must(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("two\n"), 0o644))
-	if _, err := Restore(cp, filepath.Join(dir, "a.txt"), time.Now()); err != nil {
+	if _, err := Restore(kitHome, cp, filepath.Join(dir, "a.txt"), time.Now()); err != nil {
 		t.Errorf("the restore looked into the other repository: %v", err)
 	}
 }
@@ -173,7 +173,7 @@ func TestLinkedWorktreeAndSubmoduleStillGetACheckpoint(t *testing.T) {
 	sh(t, main, "git", "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", sub, "inner")
 	for _, d := range []string{filepath.Join(base, "linked"), filepath.Join(main, "inner")} {
 		must(t, os.WriteFile(filepath.Join(d, "new.txt"), []byte("new\n"), 0o644))
-		cp, err := Take(d, "s1", time.Now(), Default)
+		cp, err := Take(kitHome, d, "s1", time.Now(), Default)
 		if err != nil || cp.Files != 2 {
 			t.Errorf("%s: %+v %v", d, cp, err)
 		}

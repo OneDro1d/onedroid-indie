@@ -79,7 +79,7 @@ func restoreCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid restore:", err)
 		return 1
 	}
-	res, err := checkpoint.Restore(cp, rest[1], time.Now())
+	res, err := checkpoint.Restore(recorder.Home(), cp, rest[1], time.Now())
 	for _, r := range res {
 		p := filepath.Join(cp.Worktree, filepath.FromSlash(r.Path))
 		switch {
