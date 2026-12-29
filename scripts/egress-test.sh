@@ -141,21 +141,21 @@ check "resume" 0 "$BIN" resume "$S"
 check "checkpoints" 0 "$BIN" checkpoints
 
 PORT=18765
-"$BIN" ui --port "$PORT" >"$T/ui.log" 2>&1 &
-UIPID=$!
-code=1
-i=0
-while [ $i -lt 50 ]; do
-	if curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
-		code=0
-		break
-	fi
-	i=$((i + 1))
-	sleep 0.1
-done
-kill "$UIPID" 2>/dev/null
-wait "$UIPID" 2>/dev/null
-result "ui (page on 127.0.0.1)" 0 "$code" "$(cat "$T/ui.log")"
+# `onedroid ui` answers once the dashboard runs, in the background: only `ui stop` ends it, also when this script breaks off.
+trap '"$BIN" ui stop >/dev/null 2>&1; rm -rf "$T"' EXIT
+wrong=""
+out=$("$BIN" ui --port "$PORT" 2>&1) || wrong="$wrong; it did not start"
+link=$(printf '%s\n' "$out" | sed -n 's/^OneDroid Indie dashboard: //p')
+case "$(curl -sfL -b "$T/cookies" -c "$T/cookies" "$link" 2>&1)" in
+*"<h2>Sessions"*) ;;
+*) wrong="$wrong; its link does not open the page" ;;
+esac
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/")
+[ "$code" = 403 ] || wrong="$wrong; without the link it answers $code, want 403"
+"$BIN" ui stop >/dev/null 2>&1 || wrong="$wrong; ui stop failed"
+if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then wrong="$wrong; it still answers after ui stop"; fi
+result "ui (page on 127.0.0.1)" 0 "$([ -z "$wrong" ] && echo 0 || echo 1)" "${wrong#; }
+$out"
 
 if [ -n "$PASSLIST" ]; then
 	check "verify pass list (no network)" 0 "$BIN" verify "$PASSLIST" --pubkey "$PUBKEY"

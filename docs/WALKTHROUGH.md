@@ -134,9 +134,9 @@ cd ~/indie-demo/repo
 onedroid ui
 ```
 
-It prints `OneDroid Indie dashboard: http://127.0.0.1:<port>/` and keeps running in the background. Open that link
+It prints `OneDroid Indie dashboard: http://127.0.0.1:<port>/?key=<key>` and keeps running in the background. Open that link
 in the browser and keep it beside the terminal: it refreshes itself every 15 seconds. To fix the port in advance,
-use `onedroid ui --port 8791` and open `http://127.0.0.1:8791/`. It answers only on this machine.
+use `onedroid ui --port 8791`. It answers only on this machine, and only in a browser that opened the link.
 
 > **Say:** "This is one local page. Nothing leaves this machine. Every Claude Code session is recorded here as a
 > signed record: Is it recording?, credential alerts, sessions."
@@ -232,7 +232,7 @@ onedroid report --by commit
 ```
 
 `git log -1` shows `Valor:` lines with tokens per model and the ticket `ABC-7`. The report totals cost per commit at
-list prices. In the browser, open the Costs page: `http://127.0.0.1:<port>/costs`.
+list prices. In the same browser, open the Costs page: `http://127.0.0.1:<port>/costs`.
 
 > **Say:** "Every commit carries what the AI cost to make it, read from Claude Code's own transcripts.
 > No proxy, no API in between."
