@@ -23,6 +23,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The audit plugin starts only the program its own source gives.** It packs its Python files into one file in its data folder. A
   file already there was used when it named the right version. Now it must be the same byte for byte, and no other account but root
   may be able to write to it; else it is built again (PRODUCT.md, `onedroid audit`).
+- **`onedroid audit` compares its plugin's folder with the binary's own copy at every start.** What differs is written again, and what
+  the binary does not hold is removed, so do not keep files of your own in `~/.valor/plugins/argus-claims-…`.
 
 ## v0.6.39 (24 Dec 2026)
 
