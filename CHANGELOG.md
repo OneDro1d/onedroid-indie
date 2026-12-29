@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid sessions verify` no longer says that the record was not changed when it found that it was.** The line "What this proves" came
+  after a failed check too, below the problems and exit 1. It comes only with OK now, and says that a cut-off end does not show; a failed check ends with
+  "Not verified" (PRODUCT.md B7).
 - **The first lines of the docs say what the record's signature shows, and what it does not.** README.md, PRODUCT.md and QUESTIONS.md
   called the record "signed, append-only". The signature shows a change made without the signing key, except an end that was cut off, and that key is a file
   your own account can read and replace, so an agent that runs as you could sign as well. Only the session record is signed, not the claims,
@@ -37,6 +40,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
   **Update if you rely on the pause or on refused keys**
   (SECURITY.md, PRODUCT.md D3).
+- **🟢 needs the signed record now, not only Claude Code's transcript.** The transcript is an ordinary file, so Indie holds each call
+  it reads there against the hashes its hooks signed while the session ran: the command and what it printed must be the same.
+  Whether a call failed is the record's to say. A call the record does not hold is 🟠, with the reason, and so is a run after which
+  the record holds a call or an edit that the transcript lacks or shows otherwise.
+  This holds for the reply's sentences, for submitted claims and for `onedroid claims hash` (PRODUCT.md B1). **You may see it
+  after resuming an older session**: runs from before its record began have to be run again. The record now also keeps the hash
+  of what a failed call printed, and which calls a sub-agent made.
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither
@@ -47,6 +57,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **The audit plugin starts only the program its own source gives.** It packs its Python files into one file in its data folder. A
   file already there was used when it named the right version. Now it must be the same byte for byte, and no other account but root
   may be able to write to it; else it is built again (PRODUCT.md, `onedroid audit`).
+- **`onedroid audit` compares its plugin's folder with the binary's own copy at every start.** What differs is written again, and what
+  the binary does not hold is removed, so do not keep files of your own in `~/.valor/plugins/argus-claims-…`. If that folder is
+  itself a link, or belongs to another account but root, the audit stops and names it.
 
 ## v0.6.39 (24 Dec 2026)
 

@@ -23,13 +23,10 @@ package cli
 // message. A turn with no claim says nothing.
 
 import (
-	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -176,7 +173,7 @@ func replyLine(c verdict.Claim) auditLine {
 }
 
 // blockLine marks one row of the claims block: the worst of its evidence pointers.
-func blockLine(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]string, clean func(string) string) auditLine {
+func blockLine(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput, clean func(string) string) auditLine {
 	l := auditLine{ID: row.ID, Text: row.Text, Source: "block"}
 	if len(row.Problems) > 0 {
 		l.Mark, l.Why = markOrange, "not valid: "+strings.Join(row.Problems, "; ")
@@ -233,7 +230,7 @@ type pointer struct {
 	Record  string `json:"record"`
 }
 
-func pointerMark(raw json.RawMessage, entries []recordEntry, upTo int64, dir string, outs map[string]string, clean func(string) string) (mark, why, prove string) {
+func pointerMark(raw json.RawMessage, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput, clean func(string) string) (mark, why, prove string) {
 	var p pointer
 	if json.Unmarshal(raw, &p) != nil {
 		return markOrange, "a pointer that is not an object", "write the pointer as the format says"
@@ -265,14 +262,14 @@ func pointerMark(raw json.RawMessage, entries []recordEntry, upTo int64, dir str
 // block, and is the output hash it cites the sha256 of what that call printed, as Claude Code recorded it (what
 // `onedroid claims hash '<command>'` prints). A hash the agent computed in the shell is not taken: a shell line can
 // print any hash it likes, so it proves nothing about the output.
-func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]string, dir string, clean func(string) string) (mark, why, prove string) {
+func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]verdict.CallOutput, dir string, clean func(string) string) (mark, why, prove string) {
 	cmd := shorten(clean(p.Command), 60)
 	// the whole command, not cut: the agent pastes it (redacted when it holds a credential)
 	plain := clean(trimEnds(reHashPipe.ReplaceAllString(p.Command, "")))
 	rerun := fmt.Sprintf("run `%s` as its own call (no pipe, nothing else in the call), then %s", plain, citeAgain)
 	rs := matchRuns(entries, outs, p.Command, dir, upTo)
 	hash := strings.ToLower(p.Hash)
-	ran, printed := 0, 0
+	ran, printed, notBacked := 0, 0, ""
 	for i := len(rs.runs) - 1; i >= 0; i-- { // the newest run first: the one `onedroid claims hash` names
 		r := rs.runs[i]
 		if r.refused {
@@ -283,8 +280,15 @@ func commandMark(p pointer, entries []recordEntry, upTo int64, outs map[string]s
 			printed++
 		}
 		if r.haveOut && hashIn(hash, r.out) {
+			if r.unbacked != "" {
+				notBacked = fmt.Sprintf("record #%d: %s", r.en.Sequence, r.unbacked)
+				continue
+			}
 			return markGreen, fmt.Sprintf("record #%d ran it; the hash is the sha256 of what it printed", r.en.Sequence), ""
 		}
+	}
+	if notBacked != "" {
+		return markOrange, notBacked, rerun
 	}
 	for _, o := range rs.others { // the cited hash is of the same text run in another folder: say which, and how to cite it
 		if o.haveOut && hashIn(hash, o.out) {
@@ -517,129 +521,14 @@ func hashIn(hash, out string) bool {
 // citeAgain is how to cite a command after a new run: the submit takes the hash of that run from the record.
 const citeAgain = "cite that command without an output_sha256: `onedroid claims submit` fills it in"
 
-// transcriptOutputs reads what each Bash call printed, by tool_use id, from Claude Code's transcript of the session.
-func transcriptOutputs(session string) map[string]string {
-	out := map[string]string{}
-	seen, conflict := map[string]string{}, map[string]bool{}
+// transcriptOutputs reads what each Bash call printed, by tool_use id, from Claude Code's transcript of the session, with
+// the signed record's answer to it (verdict.Outputs).
+func transcriptOutputs(session string) map[string]verdict.CallOutput {
 	path, err := verdict.TranscriptPath(session)
 	if err != nil {
-		return out
+		return nil
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return out
-	}
-	defer f.Close()
-	// A long session outgrows the limit: read its end, where this turn's calls are, and drop the cut first line.
-	skipFirst := false
-	if fi, err := f.Stat(); err == nil && fi.Size() > verdict.MaxTranscriptBytes {
-		if _, err := f.Seek(fi.Size()-verdict.MaxTranscriptBytes-1, io.SeekStart); err != nil {
-			return out
-		}
-		var prev [1]byte
-		if _, err := io.ReadFull(f, prev[:]); err != nil {
-			return out
-		}
-		skipFirst = prev[0] != '\n' // the cut falls inside a line
-	}
-	sc := bufio.NewScanner(io.LimitReader(f, verdict.MaxTranscriptBytes))
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
-	for sc.Scan() {
-		if skipFirst {
-			skipFirst = false
-			continue
-		}
-		var l struct {
-			Type    string `json:"type"`
-			Message *struct {
-				Content json.RawMessage `json:"content"`
-			} `json:"message"`
-			Result json.RawMessage `json:"toolUseResult"`
-		}
-		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Type != "user" || l.Message == nil {
-			continue
-		}
-		var blocks []struct {
-			Type    string          `json:"type"`
-			ID      string          `json:"tool_use_id"`
-			Content json.RawMessage `json:"content"`
-		}
-		if json.Unmarshal(l.Message.Content, &blocks) != nil {
-			continue
-		}
-		var res struct {
-			Stdout *string `json:"stdout"`
-			Stderr string  `json:"stderr"`
-		}
-		isObject := json.Unmarshal(l.Result, &res) == nil && strings.HasPrefix(strings.TrimSpace(string(l.Result)), "{")
-		if isObject && res.Stdout == nil {
-			empty := ""
-			res.Stdout = &empty // an object without stdout printed none: its stderr, or nothing
-		}
-		nres := 0
-		for _, b := range blocks {
-			if b.Type == "tool_result" {
-				nres++
-			}
-		}
-		if nres > 1 { // one toolUseResult cannot be every result's: each takes its own text
-			res.Stdout = nil
-		}
-		for _, b := range blocks {
-			if b.Type != "tool_result" || b.ID == "" {
-				continue
-			}
-			// What the command printed, once: its stdout as Claude Code kept it, else its stderr; only a result with no
-			// toolUseResult (an error) is the result's text. Never the line Claude Code shows the model for a call that
-			// printed nothing: that is Claude Code's, not the command's.
-			var text string
-			switch {
-			case res.Stdout != nil && *res.Stdout != "":
-				text = *res.Stdout
-			case res.Stdout != nil:
-				text = res.Stderr
-			default:
-				text = contentString(b.Content)
-			}
-			if text == noOutputText {
-				text = ""
-			}
-			// Results for one call that differ: which it printed is not known, so it has none. Claude Code writing a
-			// line twice, alike, is one result.
-			if prev, ok := seen[b.ID]; ok && prev != text {
-				conflict[b.ID] = true
-			}
-			seen[b.ID] = text
-			if conflict[b.ID] {
-				delete(out, b.ID)
-				continue
-			}
-			out[b.ID] = text
-		}
-	}
-	return out
-}
-
-// noOutputText is what Claude Code shows the model for a Bash call that printed nothing.
-const noOutputText = "(Bash completed with no output)"
-
-// contentString is a tool_result's content as text: a string, or the text of its blocks.
-func contentString(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var bs []struct {
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &bs) == nil {
-		var parts []string
-		for _, b := range bs {
-			parts = append(parts, b.Text)
-		}
-		return strings.Join(parts, "\n")
-	}
-	return ""
+	return verdict.Outputs(path, recorder.SignedCalls(recorder.Store{Dir: recorder.Home()}, session))
 }
 
 func shorten(s string, n int) string {

@@ -35,7 +35,7 @@ func TestFailedCallsCdMovesNoFolder(t *testing.T) {
 	chdirTest(t, dir)
 	o.Reset()
 	e.Reset()
-	if code := run([]string{"claims", "hash", "cd gone && Y"}, nil, &o, &e); code != 0 || !strings.HasPrefix(o.String(), sha(errText)) {
+	if code := run([]string{"claims", "hash", "cd gone && Y"}, nil, &o, &e); code != 0 || !strings.HasPrefix(o.String(), sha("Exit code 1\n"+errText)) {
 		t.Errorf("claims hash for the whole failed line: %d %q %q", code, o.String(), e.String())
 	}
 }
@@ -138,10 +138,11 @@ func TestCdFolderSidesAndShellCharacters(t *testing.T) {
 func TestSeveralResultsInOneLine(t *testing.T) {
 	_, tp := auditSession(t, []auditCall{{id: "toolu_1", cmd: "echo one", out: "one\n"}})
 	f, _ := os.OpenFile(tp, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_a","name":"Bash","input":{"command":"echo A"}},{"type":"tool_use","id":"toolu_b","name":"Bash","input":{"command":"echo B"}}]}}` + "\n")
 	f.WriteString(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_a","content":"A\n"},{"type":"tool_result","tool_use_id":"toolu_b","content":"B\n"}]},"toolUseResult":{"stdout":"A\n","stderr":""}}` + "\n")
 	f.Close()
 	outs := transcriptOutputs("aaaaaaaa-1111-2222-3333-444444444444")
-	if outs["toolu_a"] != "A\n" || outs["toolu_b"] != "B\n" {
+	if outs["toolu_a"].Text != "A\n" || outs["toolu_b"].Text != "B\n" {
 		t.Errorf("several results in one line: %q %q", outs["toolu_a"], outs["toolu_b"])
 	}
 }

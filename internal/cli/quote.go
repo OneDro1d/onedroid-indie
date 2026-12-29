@@ -8,6 +8,7 @@ import (
 
 	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
 	"github.com/OneDro1d/onedroid-indie/internal/claims"
+	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 )
 
 // The optional row field `quote` says the output a command or test pointer cites holds that exact text. The witness has a
@@ -59,7 +60,7 @@ func quoteIn(out, quote string) (found, sure bool) {
 
 // quoteOutputs are the recorded outputs the row's command and test pointers cite (the ones whose output_sha256 matches),
 // in pointer order, not redacted.
-func quoteOutputs(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]string) []string {
+func quoteOutputs(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) []string {
 	var res []string
 	for _, raw := range row.Evidence {
 		var p pointer
@@ -76,7 +77,7 @@ func quoteOutputs(row claims.Checked, entries []recordEntry, upTo int64, dir str
 // quoteMark is the audit's verdict on a row's quote: disproven only when at least one cited output was found and none of
 // them holds the quote, and the kit is sure of that. Anything else leaves the pointers' mark as it is: a quote that is
 // found never makes a row better, and a hash that matches no output (nothing to look in) is the pointers' business.
-func quoteMark(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]string) (disproven bool) {
+func quoteMark(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) (disproven bool) {
 	q := row.QuoteValue()
 	if q == "" {
 		return false
@@ -102,7 +103,7 @@ func quoteMark(row claims.Checked, entries []recordEntry, upTo int64, dir string
 // The claim is the witness's own form for it (verified at claim_witness 47923d2): method quote.in-source 1, params
 // {"quote": q} and nothing else, assertion true, no statement (a mechanical method refuses one), and the output as the one
 // evidence item in the slot source.
-func quoteClaim(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]string, red func(string) string) *claimcheck.Claim {
+func quoteClaim(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput, red func(string) string) *claimcheck.Claim {
 	q := row.QuoteValue()
 	if q == "" {
 		return nil
