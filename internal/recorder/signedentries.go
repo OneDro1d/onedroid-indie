@@ -21,11 +21,16 @@ import (
 func SplitEntries(s Store, session string) (signed, unsigned []record.Entry, why string) {
 	base := filepath.Join(s.sessions(), fileKey(session))
 	signed, unsigned, why = splitEntries(s, session, base)
-	// as SignedCalls: the end is also unsigned while a hook appends
+	// as SignedCalls: the end is also unsigned while a hook appends, so two looks in a row with no append under way decide
+	quiet := 0
 	for end := time.Now().Add(appendWait); why == whyOpenEnd; time.Sleep(20 * time.Millisecond) {
-		_, err := os.Lstat(base + ".lock")
+		if _, err := os.Lstat(base + ".lock"); err != nil {
+			quiet++
+		} else {
+			quiet = 0
+		}
 		signed, unsigned, why = splitEntries(s, session, base)
-		if err != nil || time.Now().After(end) {
+		if quiet == 2 || time.Now().After(end) {
 			break
 		}
 	}
@@ -40,7 +45,7 @@ func splitEntries(s Store, session, base string) (signed, unsigned []record.Entr
 	sigs, serr := os.ReadFile(base + ".sigs")
 	rec, rerr := os.ReadFile(base + ".jsonl")
 	man, merr := os.ReadFile(base + ".manifests.jsonl")
-	from, to := int64(0), int64(0)
+	var entries span
 	switch key, kerr := homePublicKey(s); {
 	case errors.Is(rerr, os.ErrNotExist) || errors.Is(serr, os.ErrNotExist):
 		why = whyNoSignatures
@@ -49,9 +54,9 @@ func splitEntries(s Store, session, base string) (signed, unsigned []record.Entr
 	case kerr != nil:
 		why = whyNoKey
 	default:
-		if from, to = signedSpan(session, key, sigs, rec, man); to != int64(len(rec)) {
+		if entries, _ = signedSpan(session, key, sigs, rec, man); entries.to != int64(len(rec)) {
 			why = whyOpenEnd
-		} else if from > 0 {
+		} else if entries.from > 0 {
 			why = whyBrokenBefore
 		}
 	}
@@ -61,14 +66,14 @@ func splitEntries(s Store, session, base string) (signed, unsigned []record.Entr
 		if json.Unmarshal(line, &e) != nil {
 			return
 		}
-		last = max(last, e.Sequence)
-		if start >= from && end <= to {
+		if entries.covers(start, end) {
+			last = max(last, e.Sequence)
 			signed = append(signed, e)
 		} else {
 			unsigned = append(unsigned, e)
 		}
 	})
-	if why == "" && next > last+1 {
+	if (why == "" || why == whyBrokenBefore) && next > last+1 { // of the two a cut end is the one to know
 		why = whyCutOff
 	}
 	return signed, unsigned, why

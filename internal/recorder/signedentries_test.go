@@ -40,6 +40,14 @@ func TestSplitEntriesPartsTheRecordByItsSignatures(t *testing.T) {
 			dropLastLine(t, base+".sigs")
 			dropLastLine(t, base+".manifests.jsonl")
 		}, "[0 1 2]", "[]", whyCutOff},
+		"the last entry cut off, the first one with a high number": {func(t *testing.T, _ Store, base string) {
+			for _, x := range []string{".jsonl", ".sigs", ".manifests.jsonl"} {
+				dropLastLine(t, base+x)
+			}
+			b, _ := os.ReadFile(base + ".jsonl") // of the same length, so what follows still verifies
+			b = bytes.Replace(b, []byte(`"sequence":0,`), []byte(`"sequence":99,`), 1)
+			os.WriteFile(base+".jsonl", bytes.Replace(b, []byte("Bash: true"), []byte("Bash: tru"), 1), 0o600)
+		}, "[1 2]", "[99]", whyCutOff},
 		"no signatures": {func(t *testing.T, _ Store, base string) { os.Remove(base + ".sigs") }, "[]", "[0 1 2 3]", whyNoSignatures},
 		"no key":        {func(t *testing.T, s Store, _ string) { os.Remove(filepath.Join(s.Dir, "passlist.key")) }, "[]", "[0 1 2 3]", whyNoKey},
 		"no record":     {func(t *testing.T, _ Store, base string) { os.Remove(base + ".jsonl") }, "[]", "[]", whyNoSignatures},
@@ -72,6 +80,27 @@ func TestSplitEntriesWaitsForAnAppendToEnd(t *testing.T) {
 	if signed, unsigned, why := SplitEntries(s, hbSession); why != "" || len(unsigned) != 0 || len(signed) != 2 {
 		t.Errorf("after the append: %d signed, %d unsigned, %q", len(signed), len(unsigned), why)
 	}
+	// one append after the other
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				okRun(fmt.Sprintf("toolu_w%d", i), "ls", "a").record(t, s)
+			}
+		}
+	}()
+	for i := 0; i < 40; i++ {
+		if _, unsigned, why := SplitEntries(s, hbSession); why != "" || len(unsigned) != 0 {
+			t.Errorf("read %d, while calls are recorded: %d unsigned, %q", i, len(unsigned), why)
+			break
+		}
+	}
+	close(stop)
+	<-done
 	dropLastLine(t, base+".sigs")
 	os.WriteFile(base+".lock", nil, 0o600)
 	appendWait = 100 * time.Millisecond
