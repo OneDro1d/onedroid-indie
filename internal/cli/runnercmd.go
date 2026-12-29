@@ -23,6 +23,7 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/plane"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/internal/runner"
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/runset"
 )
 
@@ -274,9 +275,14 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 		return true, fmt.Errorf("request %s: the signed pass list is not JSON: %v", req.RequestID, err)
 	}
 	dir := filepath.Join(plane.Dir(r.home), "runs")
-	if err := os.MkdirAll(dir, 0o700); err == nil {
-		os.WriteFile(filepath.Join(dir, req.RequestID+".passlist.json"), signed, 0o600) //nolint:errcheck // the plane gets it either way
+	// The copies on this machine; the plane gets the result either way.
+	notKept := safefile.PrivateDir(dir)
+	keep := func(name string, b []byte) {
+		if notKept == nil {
+			safefile.WriteAtomic(filepath.Join(dir, req.RequestID+name), b, 0o600) //nolint:errcheck // a local copy only
+		}
 	}
+	keep(".passlist.json", signed)
 	// one run record per scenario (SPEC 13): kept here, its artefacts in the bundle when the organisation keeps bytes
 	parts, notes := runRecords(runRecordsIn{req: req, order: order, files: byName, results: results, logs: logs, key: r.key, passList: signed,
 		keep: bnd != nil, agentVersion: r.agentVersion, now: r.clock().UTC()})
@@ -284,6 +290,9 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 	for _, rp := range parts {
 		id, p := rp.ID, rp.Part
 		pf, err := p.Files()
+		if err == nil {
+			err = notKept
+		}
 		if err == nil {
 			err = claimrecord.Write(filepath.Join(dir, req.RequestID+".records", safeFolder(id)), pf)
 		}
@@ -317,7 +326,7 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 		bnd.add("passlist.json", signed)
 		data, err := bnd.tar()
 		if err == nil {
-			os.WriteFile(filepath.Join(dir, req.RequestID+".bundle.tar"), data, 0o600) //nolint:errcheck // a local copy only
+			keep(".bundle.tar", data)
 			bundle, err = uploadBundle(r.home, r.o, data)
 		}
 		if err != nil {

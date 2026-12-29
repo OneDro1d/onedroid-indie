@@ -57,7 +57,7 @@ func WasTaken(home, requestID string) (Taken, bool, error) {
 // Take marks requestID as taken. Of two runners that try at once, one succeeds: first is false for the other. On an
 // error nothing may be run: without the mark the same request could run again.
 func Take(home, requestID string, expires, now time.Time) (first bool, err error) {
-	if err := os.MkdirAll(TakenDir(home), 0o700); err != nil {
+	if err := safefile.PrivateDir(TakenDir(home)); err != nil {
 		return false, err
 	}
 	forgetTaken(home, now)
@@ -112,7 +112,7 @@ func unsentPath(home, requestID string) string {
 
 // KeepUnsent keeps a result's body until the plane has it, so it can be sent again without running anything.
 func KeepUnsent(home, requestID string, body []byte) error {
-	if err := os.MkdirAll(filepath.Join(Dir(home), "runs"), 0o700); err != nil {
+	if err := safefile.PrivateDir(filepath.Join(Dir(home), "runs")); err != nil {
 		return err
 	}
 	return writeAtomic(unsentPath(home, requestID), body)

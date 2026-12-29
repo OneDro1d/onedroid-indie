@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The folders of the plane connection are closed to other users.** A `plane/`, `plane/runs/` or `runs-taken/` folder in the kit's home that
+  others may enter is set to this user only, and a link in its place is refused. A run's files there are never written through a link.
 - **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is

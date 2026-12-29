@@ -335,6 +335,28 @@ func TestRunnerKeepsNoSentResult(t *testing.T) {
 	}
 }
 
+// A link in place of the runs folder: nothing is written behind it, and the plane still gets the result.
+func TestRunnerWritesNoCopyBehindALink(t *testing.T) {
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	out := t.TempDir()
+	if err := os.Symlink(out, filepath.Join(plane.Dir(home), "runs")); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	code, said, errs := runnerOnce(t)
+	if code != 0 || len(p.results["req_1"]) == 0 {
+		t.Fatalf("runner: %d\n%s\n%s", code, said, errs)
+	}
+	if left, _ := os.ReadDir(out); len(left) != 0 {
+		t.Errorf("written behind the link: %v", left)
+	}
+	if !strings.Contains(said, "could not be kept on this machine") {
+		t.Errorf("it does not say that nothing was kept:\n%s", said)
+	}
+}
+
 func TestRunnerRunsNothingItCannotMark(t *testing.T) {
 	centre := seed(1)
 	p := newRunnerPlane(t, centre)
