@@ -94,8 +94,10 @@ func sessionsVerifyCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		if v.OK() {
 			fmt.Fprintln(stdout, "  OK: every byte of the record and its manifests is signed, in one chain, by that key.")
+			fmt.Fprintln(stdout, "  What this proves: nobody without that key changed the record after it was written. It does not show an end that was cut off, nor who held the key: the key is a file in this home, so the agent could have signed too (integrity only).")
+		} else {
+			fmt.Fprintln(stdout, "  Not verified: for the reasons above, this does not show that the record is as it was written.")
 		}
-		fmt.Fprintln(stdout, "  What this proves: the record was not changed after it was written, by whoever held the key. The key is a file in this home, so it does not prove the agent could not sign (integrity only).")
 	}
 	if !v.OK() {
 		return 1
