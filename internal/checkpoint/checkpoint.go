@@ -336,7 +336,7 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 			return res, err
 		}
 		link, exec := e.mode == "120000", e.mode == "100755"
-		perm := os.FileMode(0o644) // less the umask, as git writes it
+		perm, known := os.FileMode(0o644), false // not known: less the umask, as git writes it
 		if exec {
 			perm = 0o755
 		}
@@ -352,7 +352,7 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 				continue
 			}
 			if fi.Mode().IsRegular() {
-				perm = noWider(perm, fi.Mode().Perm())
+				perm, known = noWider(perm, fi.Mode().Perm()), true
 			}
 			r.Backup = dest + ".valor-bak-" + stamp
 			if err := os.Rename(dest, r.Backup); err != nil {
@@ -366,10 +366,10 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 			err = os.Symlink(string(body), dest)
 		} else {
 			if was, ok := cp.Private[e.path]; ok {
-				perm = was.Perm()
+				perm, known = was.Perm(), true
 			}
 			betweenCheckAndWrite()
-			err = writeNew(below, filepath.Join(filepath.FromSlash(dir), filepath.Base(dest)), body, perm)
+			err = writeNew(below, filepath.Join(filepath.FromSlash(dir), filepath.Base(dest)), body, perm, known)
 		}
 		if err != nil {
 			return res, err
@@ -382,11 +382,18 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 // betweenCheckAndWrite does nothing; a test replaces it to put a link in the way at the worst moment.
 var betweenCheckAndWrite = func() {}
 
-// writeNew writes a file that must not be there (a link at its name is refused, not followed), below root.
-func writeNew(root *os.Root, name string, body []byte, perm os.FileMode) error {
+// writeNew writes a file that must not be there (a link at its name is refused, not followed), below root, with exactly
+// the bits perm, or (exactly false) with those the umask leaves of them.
+func writeNew(root *os.Root, name string, body []byte, perm os.FileMode, exactly bool) error {
 	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err
+	}
+	if exactly {
+		if err := f.Chmod(perm); err != nil {
+			f.Close()
+			return err
+		}
 	}
 	_, werr := f.Write(body)
 	if cerr := f.Close(); werr == nil {
