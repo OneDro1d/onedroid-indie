@@ -4,7 +4,8 @@ package plane
 
 // evidence.go — `onedroid evidence push`: a claims-snapshot folder (what `onedroid claims snapshot` or `bundle` wrote)
 // sent to the connected plane's evidence service (POST /evidence/v1/records), and the store's receipt checked
-// here: its signature by the key the plane names, over the line that names this folder's manifest sha256.
+// here: its signature by the store's key, over the line that names this folder's manifest sha256. Only what the manifest
+// names is sent, each file with the hash it names. The store's key is pinned by the first receipt, as the centre key is.
 
 import (
 	"archive/tar"
@@ -42,7 +43,10 @@ type Receipt struct {
 	Kind        string `json:"kind"`
 	Anchor      string `json:"anchor"`
 	Existed     bool   `json:"-"` // the plane held this manifest already: the first record's receipt
-	Receipt     struct {
+
+	NotSent []string `json:"-"` // files of the folder that its manifest does not name
+
+	Receipt struct {
 		Line      string `json:"line"`
 		Signature string `json:"signature"`
 		StoreKey  string `json:"store_key"`
@@ -87,6 +91,62 @@ func ReadFolder(dir string) (map[string][]byte, error) {
 	return files, nil
 }
 
+// named returns the files the folder's manifest names, checked against the hashes there, with the format's own files the
+// manifest never names (claimrecord.Structural); rest are the others, which are not sent.
+func named(files map[string][]byte) (send map[string][]byte, rest []string, err error) {
+	var m struct {
+		Files map[string]string `json:"files"`
+	}
+	if err := json.Unmarshal(files["manifest.json"], &m); err != nil {
+		return nil, nil, fmt.Errorf("manifest.json does not read: %v", err)
+	}
+	if len(m.Files) == 0 {
+		return nil, nil, errors.New("manifest.json names no files: nothing was sent (onedroid claims snapshot | bundle writes a folder with them)")
+	}
+	send = map[string][]byte{}
+	for f, b := range files {
+		want, ok := m.Files[f]
+		switch {
+		case ok:
+			if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != want {
+				return nil, nil, fmt.Errorf("%s is not the file manifest.json names (another sha256): nothing was sent", f)
+			}
+			send[f] = b
+		case claimrecord.Structural[f]:
+			send[f] = b
+		default:
+			rest = append(rest, f)
+		}
+	}
+	for f := range m.Files {
+		if _, ok := files[f]; !ok {
+			return nil, nil, fmt.Errorf("manifest.json names %s, which is not in the folder: nothing was sent", f)
+		}
+	}
+	sort.Strings(rest)
+	return send, rest, nil
+}
+
+// storeKeyFile holds the evidence store's key, from the first receipt this machine checked.
+const storeKeyFile = "evidence-store.pub"
+
+// ErrStoreKeyChanged: a receipt is signed with another key than the pinned one.
+var ErrStoreKeyChanged = errors.New("the receipt is signed with another key than the evidence store's key pinned on this machine: the plane answered that it has the folder, but this receipt does not prove it (once the plane's administrator confirms a new key, `onedroid connect` again pins it)")
+
+// pinStoreKey keeps key as the store's key when none is pinned; a pinned one must be the same.
+func pinStoreKey(home, key string) error {
+	b, err := os.ReadFile(path(home, storeKeyFile))
+	switch {
+	case err == nil && strings.TrimSpace(string(b)) == strings.TrimSpace(key):
+		return nil
+	case err == nil:
+		return ErrStoreKeyChanged
+	case errors.Is(err, fs.ErrNotExist):
+		return writeAtomic(path(home, storeKeyFile), []byte(strings.TrimSpace(key)+"\n"))
+	}
+	return err
+}
+
 // tarOf is the folder as a tar stream: sorted paths, regular files 0644, a fixed time (the same folder, the same bytes).
 func tarOf(files map[string][]byte) ([]byte, error) {
 	paths := make([]string, 0, len(files))
@@ -125,6 +185,10 @@ func Push(home, dir string, o Options) (Receipt, error) {
 	if err != nil {
 		return r, err
 	}
+	files, notSent, err := named(files)
+	if err != nil {
+		return r, err
+	}
 	body, err := tarOf(files)
 	if err != nil {
 		return r, err
@@ -154,7 +218,7 @@ func Push(home, dir string, o Options) (Receipt, error) {
 	if err := json.Unmarshal(out, &r); err != nil {
 		return r, fmt.Errorf("the plane's answer does not read: %v", err)
 	}
-	r.Existed = status == http.StatusOK
+	r.Existed, r.NotSent = status == http.StatusOK, notSent
 	// the receipt is about this folder, and the store signed it
 	sum := sha256.Sum256(files["manifest.json"])
 	want := hex.EncodeToString(sum[:])
@@ -165,5 +229,5 @@ func Push(home, dir string, o Options) (Receipt, error) {
 	if err := claimrecord.VerifySSH(r.Receipt.StoreKey, "evidence-store", []byte(r.Receipt.Line), []byte(r.Receipt.Signature)); err != nil {
 		return r, fmt.Errorf("the receipt's signature does not verify with the store key the plane names: %v", err)
 	}
-	return r, nil
+	return r, pinStoreKey(home, r.Receipt.StoreKey)
 }

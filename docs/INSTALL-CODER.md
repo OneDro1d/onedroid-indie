@@ -276,7 +276,7 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
 ```
 
 - If a file is there and differs, it is kept beside the restored one as `<name>.valor-bak-<time>`.
-  A file that is already the same is left alone.
+  A file that is already the same is left alone. A file only you could read comes back that way.
 - The snapshot is a git commit in the repository's own object store, under
   `refs/valor/checkpoints/<session>/<n>`. Your index, HEAD, branches and stash are not touched.
   Unchanged files cost nothing. The cost shown is the file content git did not already hold,
@@ -338,7 +338,9 @@ onedroid disconnect                          # forget the plane on this machine
   the plane still gets only the first 511 characters of each summary, then "…". Tool names, hosts,
   file paths and short labels are sent as they are in every mode. Usage rows (tokens per message) are sent too. Alerts, claims and verdicts
   are not part of it; `onedroid evidence push <folder>` sends a claims folder you made, and only
-  when you run it. A folder made with `--with-record` holds the session record as it is, so in
+  when you run it, and of it only the files its `manifest.json` names (it lists the others as not
+  sent). The first receipt pins the evidence store's key on this machine; a receipt signed with another
+  key is refused until you run `onedroid connect` again. A folder made with `--with-record` holds the session record as it is, so in
   `full` mode that push sends whole texts.
 - **From when:** only what is recorded after you connect. `onedroid connect --history <url> <code>`
   sends the earlier sessions too. A session already running when you connect starts part way in;

@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid restore` keeps a private file private.** A file only you could read comes back that way, and never replaces a file by one
+  that more people can read. It writes a new file inside the worktree, never through a link at that place (PRODUCT.md D5).
+- **`onedroid evidence push` sends the files the folder's `manifest.json` names, and no others.** It lists the others as not sent, and
+  sends nothing when a named file is missing or is another file. The first receipt pins the evidence store's key; a receipt signed
+  with another key is refused until `onedroid connect` runs again.
+- **A file taken into a claims folder is checked and read through one handle**, so a folder swapped for a link meanwhile cannot lead
+  outside `--dir`.
 - **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is

@@ -76,7 +76,10 @@ type Checkpoint struct {
 	Changed   int       `json:"changed"`   // changed, deleted and untracked files taken on top of the index
 	NewBytes  int64     `json:"new_bytes"` // file content the object store did not hold yet, before compression
 	Skipped   []Skipped `json:"skipped,omitempty"`
-	TookMS    int64     `json:"took_ms"`
+	// Private holds the permission bits of the taken files that not everybody could read: git keeps only whether a
+	// file is executable, and a restored 0600 file must not come back readable by all.
+	Private map[string]fs.FileMode `json:"private,omitempty"`
+	TookMS  int64                  `json:"took_ms"`
 }
 
 // Take snapshots the worktree that dir is in. It returns ErrNotRepo outside a git worktree.
@@ -151,6 +154,12 @@ func Take(dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
 			take = append(take, p)
 			regular = append(regular, p)
 			size[p] = fi.Size()
+			if perm := fi.Mode().Perm(); perm&0o044 != 0o044 {
+				if cp.Private == nil {
+					cp.Private = map[string]fs.FileMode{}
+				}
+				cp.Private[p] = perm
+			}
 		}
 	}
 	cp.Changed = len(take)
@@ -249,7 +258,8 @@ type Restored struct {
 }
 
 // Restore brings target (a file or a folder) back to how it was in cp. A file that is there and
-// differs is kept beside it as <name>.valor-bak-<time>. It never writes outside cp's worktree.
+// differs is kept beside it as <name>.valor-bak-<time>. It never writes outside cp's worktree, and a file it writes is
+// never readable by more people than the one taken, or the one it replaces.
 func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 	root := realPath(cp.Worktree)
 	full, err := filepath.Abs(target)
@@ -276,6 +286,11 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		return nil, err
 	}
 	defer own.Close()
+	below, err := os.OpenRoot(root) // files are made through it: a folder swapped for a link cannot lead them out
+	if err != nil {
+		return nil, err
+	}
+	defer below.Close()
 	out, err := own.Run(nil, nil, args...)
 	if err != nil {
 		return nil, err
@@ -310,7 +325,8 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 			continue
 		}
 		dest := filepath.Join(root, filepath.FromSlash(e.path))
-		if _, ok := inside(root, realPath(filepath.Dir(dest))); !ok {
+		dir, ok := inside(root, realPath(filepath.Dir(dest)))
+		if !ok {
 			r.Skipped = "its folder now leads outside the worktree"
 			res = append(res, r)
 			continue
@@ -320,6 +336,10 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 			return res, err
 		}
 		link, exec := e.mode == "120000", e.mode == "100755"
+		perm := os.FileMode(0o644) // less the umask, as git writes it
+		if exec {
+			perm = 0o755
+		}
 		if fi, err := os.Lstat(dest); err == nil {
 			if same(dest, fi, body, link, exec) {
 				r.Unchanged = true
@@ -330,6 +350,9 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 				r.Skipped = "a folder is there now"
 				res = append(res, r)
 				continue
+			}
+			if fi.Mode().IsRegular() {
+				perm = noWider(perm, fi.Mode().Perm())
 			}
 			r.Backup = dest + ".valor-bak-" + stamp
 			if err := os.Rename(dest, r.Backup); err != nil {
@@ -342,13 +365,11 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		if link {
 			err = os.Symlink(string(body), dest)
 		} else {
-			perm := os.FileMode(0o644)
-			if exec {
-				perm = 0o755
+			if was, ok := cp.Private[e.path]; ok {
+				perm = was.Perm()
 			}
-			if err = os.WriteFile(dest, body, perm); err == nil {
-				err = os.Chmod(dest, perm)
-			}
+			betweenCheckAndWrite()
+			err = writeNew(below, filepath.Join(filepath.FromSlash(dir), filepath.Base(dest)), body, perm)
 		}
 		if err != nil {
 			return res, err
@@ -356,6 +377,33 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		res = append(res, r)
 	}
 	return res, nil
+}
+
+// betweenCheckAndWrite does nothing; a test replaces it to put a link in the way at the worst moment.
+var betweenCheckAndWrite = func() {}
+
+// writeNew writes a file that must not be there (a link at its name is refused, not followed), below root.
+func writeNew(root *os.Root, name string, body []byte, perm os.FileMode) error {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(body)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
+}
+
+// noWider is perm without what now does not let the group or others read.
+func noWider(perm, now os.FileMode) os.FileMode {
+	if now&0o040 == 0 {
+		perm &^= 0o070
+	}
+	if now&0o004 == 0 {
+		perm &^= 0o007
+	}
+	return perm
 }
 
 func same(path string, fi fs.FileInfo, body []byte, link, exec bool) bool {

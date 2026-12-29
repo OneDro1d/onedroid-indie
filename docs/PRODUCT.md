@@ -3172,10 +3172,14 @@ those that say how files are read and which are ignored (`ownSettings`). In the 
 paths, settings and refs. So a changed file that a filter would convert (Git LFS) is kept as it is on disk. The git commands you
 or the agent run are not touched by this. A repository that keeps its refs as a reftable gets no checkpoint on Windows without
 the right to make links.
-Source: `internal/checkpoint/checkpoint.go:493` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+A restored file is readable by no more people than the one taken: the snapshot keeps the permission bits of a changed or
+untracked file that not everybody could read, and a file that is there now is not replaced by a more readable one. Git keeps no such
+bits, so a private file that was committed and unchanged at the start, and is deleted now, comes back as git would write it.
+Source: `internal/checkpoint/checkpoint.go:541` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
-`TestRestoreKeepsCurrentAndStaysInside`.
+`TestRestoreKeepsCurrentAndStaysInside`, `TestARestoredFileIsNoMoreReadable`,
+`TestRestoreDoesNotWriteThroughALinkPutThereMeanwhile` (`internal/checkpoint/private_test.go`).
 
 ---
 
