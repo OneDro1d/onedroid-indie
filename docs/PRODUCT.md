@@ -4,7 +4,7 @@ What can I do with it? See [What you can do](https://docs.onedroid.ai/indie-use-
 
 OneDroid Indie is one binary, `onedroid`, free under Apache-2.0.
 
-- It records every Claude Code session on your machine as a signed, append-only record.
+- It records every Claude Code session on your machine and signs what it writes: a change made without the signing key shows, except an end that was cut off. Your own account can read that key, and so can an agent that runs as you (B7).
 - It reads what an agent said it did and compares it with what the record shows.
 - It writes the AI token cost of each ticket into your commit messages, if a repository opts in.
 - It watches prompts, tool calls and tool results for credentials, and can refuse them or pause a session.
