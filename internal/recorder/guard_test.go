@@ -338,7 +338,6 @@ func TestAlertStatusIsAppended(t *testing.T) {
 	}
 }
 
-// The blocking hooks are installed to fail closed; the recording-only ones are not.
 // Running init again puts "onFailure": "block" back where a hook can refuse, and nowhere else; the user's own hooks and
 // other fields stay as they are.
 func TestInstallAgainPutsTheRefusalBack(t *testing.T) {
@@ -390,6 +389,7 @@ func TestInstallAgainPutsTheRefusalBack(t *testing.T) {
 	}
 }
 
+// The blocking hooks are installed to fail closed; the recording-only ones are not.
 func TestInstallFailClosed(t *testing.T) {
 	s := store(t)
 	settings := filepath.Join(t.TempDir(), "settings.json")
