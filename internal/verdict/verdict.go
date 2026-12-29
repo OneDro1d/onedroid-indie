@@ -172,8 +172,12 @@ type Command struct {
 	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
 	// TestStale: the code changed after this run, and how (stalepass.go).
 	TestStale string `json:"test_stale,omitempty"`
-	out       outInfo
-	cwd       string // the folder the call ran in, as Claude Code noted it
+	// TestHidden: a later call that the signed record holds and the transcript lacks or shows otherwise; TestHiddenEdit: the
+	// same of an edit, when there is no such call (signedrecord.go). Kept with the verdict: a submitted claim is judged on it.
+	TestHidden     string `json:"test_hidden,omitempty"`
+	TestHiddenEdit string `json:"test_hidden_edit,omitempty"`
+	out            outInfo
+	cwd            string // the folder the call ran in, as Claude Code noted it
 	// narrowSel: the run is noted only for the part of the suite it selects by path, package or name (the words that
 	// select), nil when something else makes it unproven or narrower.
 	narrowSel []string
@@ -481,6 +485,7 @@ scan:
 	}
 	markAfterRed(&v)
 	markStale(&v)
+	markHidden(&v)
 	for _, f := range v.Files {
 		if f.Test {
 			v.TestFiles = append(v.TestFiles, f)

@@ -518,6 +518,16 @@ func (v Verdict) notBacked(c Claim) string {
 	return v.hiddenAfter(oldest, c.Kind == "tests_pass" && !reLastRunSays.MatchString(c.Text)) // edits: as staleIfChanged
 }
 
+// markHidden notes on each test run the first later call the transcript hides.
+func markHidden(v *Verdict) {
+	for i := range v.Tests {
+		t := &v.Tests[i]
+		if t.TestHidden = v.hiddenAfter(t.done, false); t.TestHidden == "" {
+			t.TestHiddenEdit = v.hiddenAfter(t.done, true)
+		}
+	}
+}
+
 // hiddenAfter names a call after the entry done that the record holds and the transcript lacks or shows otherwise; ""
 // when there is none. edits: one that changed a file counts too.
 func (v Verdict) hiddenAfter(done int64, edits bool) string {

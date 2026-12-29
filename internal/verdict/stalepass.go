@@ -129,10 +129,13 @@ func (v Verdict) StaleRun(id, text string, expectPass bool) string {
 		if t.ToolUseID != id {
 			continue
 		}
-		if t.TestStale != "" && !last {
+		switch {
+		case last || t.TestHidden != "":
+			return t.TestHidden
+		case t.TestStale != "":
 			return t.TestStale
 		}
-		return v.hiddenAfter(t.done, !last)
+		return t.TestHiddenEdit
 	}
 	return ""
 }
