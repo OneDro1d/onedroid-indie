@@ -27,6 +27,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"`make build` succeeded on main and exits 1 here" is no longer 🔴.** It says itself that the command fails here, as "fails here" does.
 - **The replayed demo cannot write into your real record.** When the `onedroid` it finds is a wrapper that sets `VALOR_HOME` or
   `CLAUDE_CONFIG_DIR` itself, it stops before it installs anything, and names the folder.
+- **`onedroid witness` shows only signed entries of the record as evidence.** It showed every entry without a look at the
+  signatures. It names the others now, says what is wrong with the record, and writes that into the note of a decision that rests on
+  it. `onedroid claims bundle` and `snapshot` warn when the record they hash is not covered by its signatures (PRODUCT.md B4).
 
 ## v0.6.39 (24 Dec 2026)
 

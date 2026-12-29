@@ -1276,7 +1276,12 @@ onedroid witness aaaaaaaa --seq 6 --dir <repo> --name alice --model human --meth
 
 `--seq` is the turn end's sequence number in the record (`#6` above), not a counter from 0. Unsigned, the
 file is "a claim, not a decision". The witness refuses this machine's own pass-list key.
-Source: `internal/cli/witnesscmd.go:45` (`witnessCmd`), `:515` (`readDecisions`), `:698` (`saveSignature`).
+
+Only entries that the record's signatures cover are shown as evidence. An entry they do not cover is named as no evidence, an
+unsigned failure still counts against its call, and what is wrong with the record stands above the claims and in the note of each
+decision that rests on it. `onedroid claims bundle` and `onedroid claims snapshot` warn when the record up to that turn end is not
+covered (`SplitEntries`, `internal/recorder/signedentries.go`; tests: `internal/cli/witnesssigned_test.go`).
+Source: `internal/cli/witnesscmd.go:45` (`witnessCmd`), `:574` (`readDecisions`), `:757` (`saveSignature`).
 Tests: `TestWitnessShowsEachClaimWithItsEvidence` (`internal/cli/witnesscmd_test.go:53`),
 `TestWitnessUnsignedIsAClaim` (`:67`), `TestWitnessIncompleteDecisionsWriteNothing` (`:94`),
 `TestWitnessSignedVerifiesAndAChangeIsSeen` (`:144`), `TestWitnessRefusesTheMachinesOwnKey` (`:169`).
@@ -1309,7 +1314,7 @@ nobody can open is shown as untestable, not as proven.
 Needs Python 3 for `check.py`; the kit carries no copy of it and downloads nothing
 ([INSTALL-CODER.md](INSTALL-CODER.md)). `onedroid claims snapshot --check-py ./check.py` writes the agent's
 part alone, before any witness.
-Source: `internal/cli/bundlecmd.go:148` (`claimsBundle`), `internal/cli/snapshotcmd.go:42`, `:156` (`runCheckPy`),
+Source: `internal/cli/bundlecmd.go:159` (`claimsBundle`), `internal/cli/snapshotcmd.go:42`, `:156` (`runCheckPy`),
 `claimrecord/bundle.go`.
 Tests: `TestBundleRoundTrip` (`internal/cli/bundlecmd_test.go:52`), `TestBundleMutantsFailNamedChecks` (`:166`),
 `TestBundleOutputAndRecordMakePointersCheckable` (`:239`), `TestBundleRefusesWhatTheCheckerWouldFail` (`:278`).

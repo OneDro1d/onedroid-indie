@@ -256,7 +256,7 @@ func showCommandEvidence(w io.Writer, entries []recordEntry, command, test strin
 	}
 	fmt.Fprintln(w, "    no tool call in this session's record names it (the output hash cannot be checked here: re-run it)")
 	if ev.nbash == 0 {
-		fmt.Fprintln(w, "    why: the record holds no Bash tool call at all")
+		fmt.Fprintln(w, "    why: the signed record holds no Bash tool call at all")
 		return
 	}
 	fmt.Fprintf(w, "    why: %d Bash command(s) in the record; each was read as a shell command line (split at &&, ||, ;, | and into groups, conditions and wrappers), and none has this command as a top-level command that ran (a call that only mentions the text, in an argument, a quoted string, a comment or a heredoc, does not count; one that holds it inside a condition, a group or a substitution is shown with a note, not as a plain match)\n", ev.nbash)
