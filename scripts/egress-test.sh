@@ -41,6 +41,10 @@ ip link set lo up 2>/dev/null
 
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
+# sh runs the EXIT trap only when the script itself ends: Ctrl-C or a kill must end it too, or the dashboard stays up.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 export HOME="$T/home" VALOR_HOME="$T/vhome" CLAUDE_CONFIG_DIR="$T/claude"
 export GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR"
