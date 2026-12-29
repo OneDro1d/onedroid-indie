@@ -373,8 +373,8 @@ func TestAnExcuseIsReadFromSignedEntriesOnly(t *testing.T) {
 	// of the same length, so that only this entry's own signature breaks
 	pad := strings.Repeat("x", 40)
 	for name, c := range map[string]struct{ from, to string }{
-		"a sub-agent's": {`"summary":"echo ` + pad, `"agent_instance_id":"a1","summary":"echo ` + pad[len(`"agent_instance_id":"a1",`):]},
-		"refused":       {`"summary":"echo ` + pad, `"summary":"refused: ` + pad[4:]},
+		"a sub-agent's": {`"summary":"Bash: echo ` + pad, `"agent_instance_id":"a1","summary":"Bash: echo ` + pad[len(`"agent_instance_id":"a1",`):]},
+		"refused":       {`"summary":"Bash: echo ` + pad, `"summary":"refused: xx` + pad},
 	} {
 		if len(c.from) != len(c.to) {
 			t.Fatalf("%s: %d bytes for %d", name, len(c.to), len(c.from))
