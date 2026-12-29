@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **`onedroid sessions verify` no longer says that the record was not changed when it found that it was.** The line "What this proves" came
+  after a failed check too, below the problems and exit 1. It comes only with OK now, and says that a cut-off end does not show; a failed check ends with
+  "Not verified" (PRODUCT.md B7).
 - **The first lines of the docs say what the record's signature shows, and what it does not.** README.md, PRODUCT.md and QUESTIONS.md
   called the record "signed, append-only". The signature shows a change made without the signing key, except an end that was cut off, and that key is a file
   your own account can read and replace, so an agent that runs as you could sign as well. Only the session record is signed, not the claims,
