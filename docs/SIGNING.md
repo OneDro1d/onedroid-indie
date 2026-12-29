@@ -43,8 +43,8 @@ line covers backs nothing. It still counts against a claim: a failure is a failu
 
 ## What it proves, and what it does not
 
-- **It proves** that the bytes were not changed, reordered or inserted after the recorder wrote them, by whoever held
-  the key. Bytes added by hand are named as not covered.
+- **It proves** that nobody without the key changed, reordered or inserted bytes after the recorder wrote them. Whoever
+  holds the key could have. Bytes added by hand are named as not covered.
 - **It does not prove who held the key.** The key is a file in the agent's own home, and the agent's user can read
   it. An agent with a shell can therefore write and sign a record of its own. Call it **integrity only** until the
   signer is out of the agent's reach (below).
