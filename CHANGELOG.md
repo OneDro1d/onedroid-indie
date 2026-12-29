@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Running `onedroid init --claude` again puts a missing `"onFailure": "block"` back** on the two hooks that can refuse. `onedroid doctor`
+  names a hook without it, as before.
 - **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and
   `settings.local.json` to every hook. The hooks no longer take `VALOR_*`, `ONEDROID_*`, `HOME` or `CLAUDE_CONFIG_DIR` from there, and
   the session's start in the record says what a project tried to set (PRODUCT.md A0). **After updating, run `onedroid init --claude`
