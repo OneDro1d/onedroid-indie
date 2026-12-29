@@ -83,9 +83,9 @@ func Install(dir, version string) (written bool, err error) {
 // there now. Only what differs is written, so a running Claude Code session's plugin folder is not rewritten under it. dir
 // is the kit's own folder: what fsys does not hold is removed from it, because Python and Claude Code would load it.
 //
-// It changes only what is below dir: a path that would leave it, and a folder or file in the way that is a symbolic
-// link, are refused with an error and nothing is written through them. Another program of the same account can still
-// change a file after this check.
+// It changes only what is below dir. It refuses, with an error that names the path, a path that would leave dir, and a
+// folder, dir too, that is a symbolic link or belongs to another account (root's is fine). A link above dir is followed.
+// Another program of the same account can still change a file after this check.
 func Extract(fsys fs.FS, dir, version string) (written bool, err error) {
 	if strings.TrimSpace(dir) == "" {
 		return false, errors.New("plugins: no folder to write to")
@@ -105,9 +105,10 @@ func Extract(fsys fs.FS, dir, version string) (written bool, err error) {
 	if err := mkdirBelow(root, root); err != nil {
 		return false, err
 	}
-	keep := map[string]bool{StampName: true}
+	keep := map[string]bool{StampName: false} // true: a folder
 	for _, name := range files {
-		for p := name; p != "."; p = path.Dir(p) {
+		keep[name] = false
+		for p := path.Dir(name); p != "."; p = path.Dir(p) {
 			keep[p] = true
 		}
 	}
@@ -151,8 +152,9 @@ func Extract(fsys fs.FS, dir, version string) (written bool, err error) {
 // Nothing loads a file of that name.
 var reTemp = regexp.MustCompile(`^\..+\.[0-9]+\.tmp$`)
 
-// removeOthers removes what is in root's folder rel and not in keep (slash paths, folders too). It follows no link. A
-// link or a file where a folder of keep goes is left for mkdirBelow to refuse.
+// removeOthers removes what is in root's folder rel and not in keep (slash paths, and whether each is a folder). It
+// follows no link. A folder where a file goes is an error. A link or a file where a folder goes is left for mkdirBelow
+// to refuse.
 func removeOthers(root, rel string, keep map[string]bool) (removed bool, err error) {
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	entries, err := os.ReadDir(dir)
@@ -161,14 +163,17 @@ func removeOthers(root, rel string, keep map[string]bool) (removed bool, err err
 	}
 	for _, e := range entries {
 		name := path.Join(rel, e.Name())
+		folder, kept := keep[name]
 		switch {
-		case keep[name] && e.IsDir():
+		case kept && e.IsDir() && !folder:
+			return removed, fmt.Errorf("plugins: %s is a folder where a file goes: remove it and start again", filepath.Join(dir, e.Name()))
+		case kept && e.IsDir():
 			below, err := removeOthers(root, name, keep)
 			removed = removed || below
 			if err != nil {
 				return removed, err
 			}
-		case keep[name], reTemp.MatchString(e.Name()) && e.Type().IsRegular():
+		case kept, reTemp.MatchString(e.Name()) && e.Type().IsRegular():
 		default:
 			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
 				return removed, err
@@ -179,11 +184,11 @@ func removeOthers(root, rel string, keep map[string]bool) (removed bool, err err
 	return removed, nil
 }
 
-// holds says whether target is a regular file, no link, with exactly the bytes b, that no other account may write to
-// (Windows has no such bits).
+// holds says whether target is a regular file, no link, with exactly the bytes b, that no other account but root owns or
+// may write to (Windows has neither that owner nor those bits).
 func holds(target string, b []byte) bool {
 	info, err := os.Lstat(target)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(b)) || othersMayWrite(info) {
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(b)) || othersMayWrite(info) || foreign(info) {
 		return false
 	}
 	got, err := os.ReadFile(target)
@@ -229,15 +234,14 @@ func safeJoin(root, name string) (string, error) {
 	return target, nil
 }
 
-// mkdirBelow creates dir and every missing folder between root and it (0755), and refuses a folder on the way that is a
-// symbolic link or not a folder. dir must be root or below it. root itself may be reached through a link: it is the
-// folder the caller chose.
+// mkdirBelow creates dir and every missing folder between root and it (0755), and refuses one on the way, root too, that
+// is a symbolic link, not a folder, or another account's. dir must be root or below it.
 func mkdirBelow(root, dir string) error {
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("plugins: %s is not below %s", dir, root)
 	}
-	if err := ensureDir(root, true); err != nil {
+	if err := ensureDir(root); err != nil {
 		return err
 	}
 	if rel == "." {
@@ -246,25 +250,22 @@ func mkdirBelow(root, dir string) error {
 	cur := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		cur = filepath.Join(cur, part)
-		if err := ensureDir(cur, false); err != nil {
+		if err := ensureDir(cur); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func ensureDir(p string, followLink bool) error {
+func ensureDir(p string) error {
 	info, err := os.Lstat(p)
 	switch {
 	case err == nil:
-		if followLink && info.Mode()&os.ModeSymlink != 0 {
-			info, err = os.Stat(p)
-			if err != nil {
-				return err
-			}
-		}
 		if !info.IsDir() {
-			return fmt.Errorf("plugins: %s is not a folder (a symbolic link or a file is in the way)", p)
+			return fmt.Errorf("plugins: %s is not a folder (a symbolic link or a file is in the way): remove it and start again", p)
+		}
+		if foreign(info) {
+			return fmt.Errorf("plugins: %s belongs to another account: remove it and start again", p)
 		}
 		if othersMayWrite(info) {
 			return os.Chmod(p, 0o755)

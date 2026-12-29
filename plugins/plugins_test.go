@@ -355,6 +355,58 @@ func TestASymlinkInTheWayIsRefused(t *testing.T) {
 	}
 }
 
+// The plugin's folder itself may not be a link: what the binary does not hold is removed there, and behind a link that is
+// somebody's own folder. A link above it, such as a moved ~/.valor, is fine.
+func TestALinkInPlaceOfTheFolderIsRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need privileges on Windows")
+	}
+	for _, stamped := range []bool{false, true} {
+		outside := t.TempDir()
+		if stamped {
+			if _, err := Install(outside, "v1"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(outside, "mine.txt"), []byte("mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.ReadDir(outside)
+		link := filepath.Join(t.TempDir(), "plugin")
+		if err := os.Symlink(outside, link); err != nil {
+			t.Fatal(err)
+		}
+		if w, err := Install(link, "v1"); w || err == nil || !strings.Contains(err.Error(), link) {
+			t.Errorf("stamped %v: Install = %v, %v; want an error that names the link", stamped, w, err)
+		}
+		if after, _ := os.ReadDir(outside); len(after) != len(before) {
+			t.Errorf("stamped %v: the folder behind the link changed: %v, before %v", stamped, after, before)
+		}
+	}
+	moved := filepath.Join(t.TempDir(), "valor")
+	if err := os.Symlink(t.TempDir(), moved); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(filepath.Join(moved, "plugin"), "v1"); err != nil {
+		t.Fatal(err)
+	}
+	sameAsTree(t, "below a link", filepath.Join(moved, "plugin"))
+}
+
+// A folder where a file goes is not removed: the error names it and says what to do.
+func TestAFolderWhereAFileGoesIsNamed(t *testing.T) {
+	for _, name := range []string{"toolkit/cli.py", StampName} {
+		dir := t.TempDir()
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Join(p, "x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Install(dir, "v1"); err == nil || !strings.Contains(err.Error(), p+" is a folder where a file goes: remove it") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestAFileWhereAFolderGoesIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "agents"), []byte("a file"), 0o644); err != nil {
