@@ -217,8 +217,9 @@ pointing `VALOR_HOME` at the run's `home/`.
 ## The page
 
 ```sh
-onedroid ui              # prints http://127.0.0.1:<random port>/ ; Ctrl-C stops it
+onedroid ui              # prints http://127.0.0.1:<random port>/?key=<key> and runs in the background
 onedroid ui --port 8765  # a fixed port
+onedroid ui stop
 ```
 
 The sessions, each session's timeline, the verdict saved at its last Stop, the credential alerts,
@@ -228,14 +229,15 @@ a person's Pause or Resume, from the button on a session's page.
 - It is served on a loopback address only: `--host` takes 127.0.0.1, ::1 or localhost, and refuses
   any other before a socket opens. A request that names another host (a site pointing its own name at
   127.0.0.1) gets a 421 and no record.
+- It opens only with the link the command prints. The link's key is made fresh for each run and signs your browser in;
+  any other request gets a 403. Run `onedroid ui` again for the same link.
 - The Pause and Resume button carries a token made fresh for each run of `onedroid ui`. A request
   without it, or from another site, is refused. Nothing on the page is fetched from outside it.
 - Doctor's findings are shown without being written: a gap found here goes into the session's record
   only when `onedroid doctor` runs.
 - On a remote workspace, forward the port to your own machine (for Coder: `coder port-forward
-  <workspace> --tcp 8765:8765` after `onedroid ui --port 8765`), then open http://127.0.0.1:8765/.
-  Anyone else who can reach that port while it runs can read the page: see
-  [SECURITY.md](../SECURITY.md).
+  <workspace> --tcp 8765:8765` after `onedroid ui --port 8765`), then open the link it printed, with its
+  key. Whoever has the link can read the page: see [SECURITY.md](../SECURITY.md).
 
 ## Is it recording?
 
@@ -417,7 +419,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/claims-ask/<id>` | that session's own claims ask: an empty file for on (`claims ask on --session`), `off` for off (`claims ask off --session`) |
 | `~/.valor/claims-remote/` | only after `onedroid claims remote key` or `show|fix`: `key` (your claim witness key, one line, mode 0600, never printed), `records/<id>.json` (the signed records the witness returned), `keys/` (a private instance's signing keys you took, or a newer list of a known witness) and `cache/` (its answers by claim and evidence) |
 | `~/.valor/audits/<id>.jsonl` | each turn end's claim audit: each claim's **text**, its mark and the reason; `<id>.rounds.json` counts the send-backs of the current prompt's turn |
-| `~/.valor/ui.json`, `ui.log`, `ui.lock`, `ui.start.lock` | the background dashboard's address and process, what it printed, and the locks that keep two starts from racing; no text of yours |
+| `~/.valor/ui.json`, `ui.log`, `ui.lock`, `ui.start.lock` | the background dashboard's address, process and key (`ui.json`: the key opens the page, and only you can read the file), what it printed, and the locks that keep two starts from racing; no text of yours |
 | `~/.valor/usage/<id>.jsonl` | one row per assistant message: model, token counts, time, price; no text |
 | `~/.valor/usage/<id>.state.json` | where each transcript was read to: its path, message ids, token counts; no text |
 | `~/.valor/witness/<session>-<seq>/<name>.jsonl` | what `onedroid witness` records: a header, then one decision per claim, with the **text** of the witness's notes (and of a claim the agent should have made). With `--key`, `<name>.jsonl.sig`, `signatures.json` and `allowed_signers` sit beside it |

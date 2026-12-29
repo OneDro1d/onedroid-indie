@@ -97,6 +97,13 @@ jobs:
           else
             previous=$(printf '%s\n' "$list" | head -n 1)
           fi
+          # Both go into the text of the scripts below, so they are release versions and nothing else.
+          for t in "$tag" ${previous:+"$previous"}; do
+            if ! [[ "$t" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::not a release version like v0.6.1"
+              exit 1
+            fi
+          done
           echo "expected release: $tag, previous: $previous, attempts: $attempts"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "attempts=$attempts" >> "$GITHUB_OUTPUT"
@@ -107,6 +114,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - run: sh .github/scripts/doc-blocks.sh --check .github/workflows/install-check.yml README.md
 
   linux-clean:
@@ -125,6 +134,8 @@ jobs:
             blocks: linux-prereqs linux-brew-prereqs linux-brew-setup brew-cask
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Take the commands out of docs/PRODUCT.md
         env:
@@ -174,6 +185,8 @@ jobs:
             blocks: brew-cask
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install (${{ matrix.method }}), commands from docs/PRODUCT.md
         env:
@@ -215,6 +228,8 @@ jobs:
             blocks: linux-prereqs linux-go go-install go-path
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
         with:
@@ -263,6 +278,8 @@ jobs:
     timeout-minutes: ${{ needs.expected.outputs.attempts == '1' && 20 || 90 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Take the commands out of docs/PRODUCT.md (${{ matrix.os }})
         env:

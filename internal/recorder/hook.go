@@ -90,6 +90,12 @@ func HookChecked(s Store, event string, in io.Reader, now time.Time) ([]byte, er
 // does not say (OlderKeysNotice), empty when there is none. The hook command uses it so the Stop audit, which
 // reads the answer, sees only the recorder's own; it then puts the notice on what it prints (WithNotice).
 func HookNoticed(s Store, event string, in io.Reader, now time.Time) (answer []byte, notice string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			answer, notice, err = CannotCheck(event, whyCrashed), "", crashed(r)
+			s.logError(event, err)
+		}
+	}()
 	answer, err = handle(s, event, in, now, &notice)
 	if err != nil {
 		s.logError(event, err)
@@ -130,14 +136,14 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	}
 	raw, err := io.ReadAll(io.LimitReader(in, maxPayload+1))
 	if err != nil {
-		return nil, gap(s, Unattributed, now, event+" hook payload could not be read")
+		return CannotCheck(event, whyInput), gap(s, Unattributed, now, event+" hook payload could not be read")
 	}
 	if len(raw) > maxPayload {
-		return nil, gap(s, Unattributed, now, fmt.Sprintf("%s hook payload larger than %d bytes not recorded", event, maxPayload))
+		return CannotCheck(event, whyLarge), gap(s, Unattributed, now, fmt.Sprintf("%s hook payload larger than %d bytes not recorded", event, maxPayload))
 	}
 	var h payload
 	if err := json.Unmarshal(raw, &h); err != nil || h.SessionID == "" {
-		return nil, gap(s, Unattributed, now, "unparseable "+event+" hook payload")
+		return CannotCheck(event, whyInput), gap(s, Unattributed, now, "unparseable "+event+" hook payload")
 	}
 	// Every event's summary hides the developer's own keys: the agent can quote one in its last
 	// message, an error or a denial reason, not only in a prompt or a tool call (10 Nov).
@@ -145,8 +151,9 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 
 	e := record.Entry{Agent: Agent, SessionID: h.SessionID, Kind: kind, ToolName: h.ToolName,
 		ToolUseID: h.ToolUseID, TSAgent: now.UTC()}
-	if event == "SubagentStart" || event == "SubagentStop" {
-		e.AgentInstanceID = h.AgentID
+	switch event {
+	case "SubagentStart", "SubagentStop", "PreToolUse", "PostToolUse", "PostToolUseFailure":
+		e.AgentInstanceID = h.AgentID // set on a tool call a sub-agent made: it is not in the main transcript
 	}
 	// What is hashed, never kept: the content an entry is about.
 	var evKind record.EvidenceKind
@@ -185,7 +192,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 		}
 	case "PostToolUseFailure":
 		e.Summary = h.ToolName + " failed: " + g.text(h.Error)
-		evKind, ev = record.EvidenceHookPayload, raw
+		evKind, ev = record.EvidenceToolOutput, []byte(h.Error) // the text the transcript shows as the call's result
 		if h.ToolName == "Bash" {
 			forgetBash(s, h.SessionID, h.ToolUseID, h.ToolInput)
 		}
@@ -243,9 +250,24 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 			answer = refusal(event, refuseReason(event, h.ToolName, own, rules))
 		}
 	}
+	cfgErr := error(nil)
+	if blocking {
+		if err := s.closed(configPath(s)); err != nil && answer == nil {
+			answer = CannotCheck(event, whyFolder(err))
+		}
+		if cfgErr = brokenConfig(s); cfgErr != nil && answer == nil {
+			answer = CannotCheck(event, whyFile(s, "config.json"))
+		}
+		if g.keysErr != nil && answer == nil {
+			answer = CannotCheck(event, whyKeys(s, g.keysErr))
+		}
+	}
 	// A person's pause refuses every tool call of the session until they resume it.
 	if event == "PreToolUse" {
-		if p, perr := pausedState(s, h.SessionID); perr == nil && p != nil {
+		switch p, err := pauseInForce(s, h.SessionID); {
+		case err != nil && answer == nil:
+			answer = CannotCheck(event, whyFolder(err))
+		case p != nil:
 			answer = refusal(event, pauseReason(g, h.SessionID, p))
 			e.Summary = "refused, session paused: " + e.Summary
 		}
@@ -311,6 +333,10 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	if checked[event] != "" && g.keysErr != nil { // said once per checked event, not on every hook
 		entries = append(entries, record.Entry{Agent: Agent, SessionID: h.SessionID, Kind: record.KindCollectionGap,
 			TSAgent: now.UTC(), Summary: summary("own keys not checked: " + oneLine(g.keysErr.Error()))})
+	}
+	if cfgErr != nil {
+		entries = append(entries, record.Entry{Agent: Agent, SessionID: h.SessionID, Kind: record.KindCollectionGap,
+			TSAgent: now.UTC(), Summary: summary("config.json could not be used, so the call was refused: " + errClass(cfgErr))})
 	}
 	noTranscript := event == "SessionEnd" && h.TranscriptPath != "" && wroteNoTranscript(s, h.SessionID, h.TranscriptPath)
 	if noTranscript {

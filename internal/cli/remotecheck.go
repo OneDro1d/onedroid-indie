@@ -37,6 +37,7 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/claims"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
+	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 	"github.com/OneDro1d/onedroid-indie/internal/witnessline"
 )
 
@@ -675,7 +676,7 @@ func canonPlain(s string) (string, bool) {
 // remoteClaim builds the claim for one row, or says why the row is not sent (claim nil, note "not sent: …"). When the
 // claim is built, note may still hold a remark (evidence left out). red redacts every secret from the evidence: a
 // credential in a cited file or output never leaves the machine.
-func remoteClaim(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]string, red func(string) string) (*claimcheck.Claim, string) {
+func remoteClaim(row claims.Checked, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput, red func(string) string) (*claimcheck.Claim, string) {
 	switch {
 	case len(row.Problems) > 0:
 		return nil, notSentPrefix + "not valid: " + cutRunes(strings.Join(row.Problems, "; "), 200)
@@ -735,7 +736,7 @@ func remoteClaim(row claims.Checked, entries []recordEntry, upTo int64, dir stri
 //
 // The claim is the witness's own form for it: method tests.pass 1, no params, the assertion is expect == "pass", no
 // statement, and the output as the one evidence item in the slot log.
-func testsPassClaim(row claims.Checked, expect string, entries []recordEntry, upTo int64, dir string, outs map[string]string, red func(string) string) *claimcheck.Claim {
+func testsPassClaim(row claims.Checked, expect string, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput, red func(string) string) *claimcheck.Claim {
 	for _, raw := range row.Evidence {
 		var p pointer
 		if json.Unmarshal(raw, &p) != nil || (p.Command == "" && p.Test == "") {
@@ -772,8 +773,9 @@ var reExitLine = regexp.MustCompile(`^Exit code [0-9]+\n`)
 func withoutExitLine(s string) string { return reExitLine.ReplaceAllString(s, "") }
 
 // recordedOutput is the output a command or test pointer cites, as this session recorded it (the newest run of the
-// command first), found by the sha256 the pointer holds. It is the whole output, not redacted.
-func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]string) (string, bool) {
+// command first), found by the sha256 the pointer holds. It is the whole output, not redacted. An output that the signed
+// record does not back is none: everything sent to the witness as an output is read here.
+func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) (string, bool) {
 	hash := strings.ToLower(p.Hash)
 	if len(hash) != 64 {
 		return "", false
@@ -782,7 +784,7 @@ func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, ou
 		rs := matchRuns(entries, outs, p.Command, dir, upTo)
 		for _, group := range [][]cmdRun{rs.runs, rs.others} {
 			for i := len(group) - 1; i >= 0; i-- { // the newest run first
-				if r := group[i]; !r.refused && r.haveOut && hashIn(hash, r.out) {
+				if r := group[i]; !r.refused && r.unbacked == "" && r.haveOut && hashIn(hash, r.out) {
 					return r.out, true
 				}
 			}
@@ -790,8 +792,8 @@ func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, ou
 		return "", false
 	}
 	for _, o := range outs {
-		if hashIn(hash, o) {
-			return o, true
+		if o.Why == "" && hashIn(hash, o.Text) {
+			return o.Text, true
 		}
 	}
 	return "", false
@@ -800,7 +802,7 @@ func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, ou
 // remoteEvidence is the bytes one pointer leads to: a file read the way the audit reads it (inside the repository
 // folder), in whole when it is small, else the lines around the pointed one; or the recorded output whose sha256 the
 // pointer cites, its last 100 KB when it is longer (the summary of a test run is at the end).
-func remoteEvidence(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]string, red func(string) string) (claimcheck.Evidence, bool) {
+func remoteEvidence(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput, red func(string) string) (claimcheck.Evidence, bool) {
 	switch {
 	case p.File != "":
 		rel, ok := claimrecord.Resolve(dir, p.File)
