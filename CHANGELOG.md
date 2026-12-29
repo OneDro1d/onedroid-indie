@@ -4,13 +4,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
-- **`onedroid restore` keeps a private file private.** A file only you could read comes back that way, and never replaces a file by one
-  that more people can read. It writes a new file inside the worktree, never through a link at that place (PRODUCT.md D5).
-- **`onedroid evidence push` sends the files the folder's `manifest.json` names, and no others.** It lists the others as not sent, and
-  sends nothing when a named file is missing or is another file. The first receipt pins the evidence store's key; a receipt signed
-  with another key is refused until `onedroid connect` runs again.
-- **A file taken into a claims folder is checked and read through one handle**, so a folder swapped for a link meanwhile cannot lead
-  outside `--dir`.
 - **The first lines of the docs say what the record's signature shows, and what it does not.** README.md, PRODUCT.md and QUESTIONS.md
   called the record "signed, append-only". The signature shows a change made without the signing key, except an end that was cut off, and that key is a file
   your own account can read and replace, so an agent that runs as you could sign as well. Only the session record is signed, not the claims,
@@ -25,6 +18,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
   no longer missed. **Update if you open repositories you did not make** (PRODUCT.md D5).
+- **`onedroid restore` keeps a private file private.** A file only you could read comes back that way, and never replaces a file by one
+  that more people can read. It writes a new file inside the worktree, never through a link at that place (PRODUCT.md D5).
+- **`onedroid evidence push` sends the files the folder's `manifest.json` names, and no others.** It lists the others as not sent, and
+  sends nothing when a named file is missing or is another file. The first receipt pins the evidence store's key; a receipt signed
+  with another key is refused until `onedroid connect` runs again.
+- **A file taken into a claims folder is checked and read through one handle**, so a folder swapped for a link meanwhile cannot lead
+  outside `--dir`.
 - **The prompt hook and the tool-call hook refuse when they cannot do their check.** An unreadable input, a broken `keys.json` or
   `config.json`, a damaged entry in `keys.json`, a folder of the home or a pause file that cannot be opened or a crash let the prompt
   or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
