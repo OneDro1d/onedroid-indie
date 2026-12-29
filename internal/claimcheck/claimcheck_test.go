@@ -170,7 +170,7 @@ func TestCheckReadsTheOutcomeFromTheSignedPayload(t *testing.T) {
 		if err != nil {
 			t.Fatalf("sse=%v: %v", sse, err)
 		}
-		if res.Outcome != Supported || res.Finding != "tests-passed" || res.RecordID != strings.Repeat("c", 64) || res.Credits != 1 {
+		if res.Outcome != Supported || res.Finding != "tests-passed" || len(res.RecordID) != 64 || res.Credits != 1 {
 			t.Fatalf("sse=%v: got %+v", sse, res)
 		}
 		if res.Statement != "The test output reports ..." {

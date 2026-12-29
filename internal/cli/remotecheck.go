@@ -477,7 +477,7 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 
 	agent, _ := remoteAgent(s, rs.url, rs.key, false, "hook claude Stop") // nil: unsigned, as without an agent key
 	client, err := claimcheck.New(claimcheck.Options{URL: rs.url, Key: rs.key, Home: s.Dir, Cmd: "hook claude Stop", Version: kitVersion(), Agent: agent,
-		Keys: keys, NewKeys: func(raw []byte) { saveWitnessKeys(s, rs.url, raw) }})
+		Keys: keys, NewKeys: func(raw []byte) { addWitnessKeys(s, rs.url, raw) }})
 	if err != nil {
 		for _, j := range jobs {
 			set(j.line, remoteInfo{Note: notCheckedPrefix + ": " + clean(err.Error())})

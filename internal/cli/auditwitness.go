@@ -508,6 +508,8 @@ type witnessSession struct {
 	earlier map[string][]witnessLine // the answered lines of an earlier run of this step, by key, until a line takes them
 	order   []string                 // the keys of earlier, in the file's order
 
+	known []*claimcheck.KeyList // whose signatures count on a kept answer (signedLine)
+
 	evidence evidenceNow // what each judgement would be sent with, by the observations the file held when the step began
 	stopped  string
 	failed   int
@@ -961,7 +963,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		agent, _ = remoteAgent(s, witnessURL, key, false, "audit witness")
 	}
 	client, err := claimcheck.New(claimcheck.Options{URL: witnessURL, Key: key, Home: s.Dir, Cmd: "audit witness", Version: kitVersion(), Agent: agent,
-		Keys: keys, NewKeys: func(raw []byte) { saveWitnessKeys(s, witnessURL, raw) }})
+		Keys: keys, NewKeys: func(raw []byte) { addWitnessKeys(s, witnessURL, raw) }})
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
 		return 2
@@ -974,7 +976,7 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	}
 
 	a := &witnessSession{r: run, client: client, public: set.isPublic(), days: set.ShareDays, key: key, stdout: stdout, byKey: map[string]*witnessLine{},
-		prev: map[string]witnessLine{}, resend: resend, resent: map[string]string{}}
+		prev: map[string]witnessLine{}, resend: resend, resent: map[string]string{}, known: knownWitnesses(s)}
 	if resend.notLoaded || dryRun {
 		// the judge.supports version the witness serves now: a re-send is worth its credits only when it is not the
 		// version that answered page-not-loaded (the method list is public: no key is sent)

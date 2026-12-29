@@ -2,10 +2,14 @@
 
 package claimcheck
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 // builtinKeys are the key lists of OneDroid's own witnesses, by host, as published on 25 Dec 2026 (seq 4 each). The
-// production list is also in github.com/OneDro1d/onedroid-witness, trust/. A later list counts when one of these keys
+// production list is also in github.com/OneDro1d/onedroid-witness, trust/. A later list counts when the key in use here
 // signed it (ReadKeyList).
 var builtinKeys = map[string]*KeyList{
 	"evidence.onedroid.ai": {Witness: "witness:onedroid", Seq: 4, Keys: []TrustedKey{
@@ -31,6 +35,19 @@ func builtin(id, public, from, to, revoked string) TrustedKey {
 		k.RevokedAt = &revoked
 	}
 	return k
+}
+
+// BuiltinHosts are the hosts of OneDroid's own witnesses.
+func BuiltinHosts() []string { return slices.Sorted(maps.Keys(builtinKeys)) }
+
+// IsBuiltinWitness says whether name is what one of OneDroid's own witnesses calls itself.
+func IsBuiltinWitness(name string) bool {
+	for _, l := range builtinKeys {
+		if l.Witness == name {
+			return true
+		}
+	}
+	return false
 }
 
 // BuiltinKeys is the key list this kit holds for the witness at rawURL: OneDroid's own witnesses over https, else nil.

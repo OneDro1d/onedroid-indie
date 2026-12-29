@@ -281,6 +281,26 @@ func knownWitness(t *testing.T, url string) {
 	}
 }
 
+// rcRecord is the id of the kept record of the stand-in's answer about statement (claimtest.Sign keeps the id it was made up with).
+func rcRecord(t *testing.T, statement string) string {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(recorder.Home(), "claims-remote", "records", "*.json"))
+	for _, f := range files {
+		var k struct {
+			RecordID string `json:"record_id"`
+			Envelope struct {
+				Payload []byte `json:"payload"`
+			} `json:"envelope"`
+		}
+		b, err := os.ReadFile(f)
+		if err == nil && json.Unmarshal(b, &k) == nil && strings.Contains(string(k.Envelope.Payload), sha(statement)) {
+			return k.RecordID
+		}
+	}
+	t.Fatalf("no kept record about %q among %v", statement, files)
+	return ""
+}
+
 func rcRun(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 	var o, e bytes.Buffer
@@ -934,7 +954,8 @@ func TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey(t *testing.T) {
 		t.Fatalf("the hook's output holds the key: %s", out)
 	}
 	home := os.Getenv("VALOR_HOME")
-	rec := filepath.Join(home, "claims-remote", "records", sha("Reverse is defined")+".json")
+	id := rcRecord(t, "Reverse is defined")
+	rec := filepath.Join(home, "claims-remote", "records", id+".json")
 	b, err := os.ReadFile(rec)
 	if err != nil {
 		t.Fatalf("the signed record was not kept: %v", err)
@@ -944,7 +965,7 @@ func TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey(t *testing.T) {
 		Envelope   json.RawMessage `json:"envelope"`
 		Disclosure json.RawMessage `json:"disclosure"`
 	}
-	if json.Unmarshal(b, &kept) != nil || kept.RecordID != sha("Reverse is defined") || !strings.Contains(string(kept.Envelope), "payload") || !strings.Contains(string(kept.Disclosure), "salt") {
+	if json.Unmarshal(b, &kept) != nil || kept.RecordID != id || !strings.Contains(string(kept.Envelope), "payload") || !strings.Contains(string(kept.Disclosure), "salt") {
 		t.Errorf("record file: %s", b)
 	}
 	if runtime.GOOS != "windows" {

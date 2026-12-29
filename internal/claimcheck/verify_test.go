@@ -67,7 +67,8 @@ func resealed(t *testing.T, answer json.RawMessage, path string, v any) json.Raw
 	b, _ := base64.StdEncoding.DecodeString(a["envelope"].(map[string]any)["payload"].(string))
 	var st any
 	json.Unmarshal(b, &st)
-	a["envelope"] = claimtest.Seal(st)
+	env := claimtest.Seal(st)
+	a["envelope"], a["record_id"] = env, claimtest.RecordID(env)
 	b, _ = json.Marshal(a)
 	return b
 }
@@ -107,6 +108,8 @@ func TestAnAnswerIsTakenOnlyWhenTheWitnessSignedItForThisClaim(t *testing.T) {
 		{name: "another key named, signed", answer: resealed(t, good, "payload.predicate.witness.key_id", "witness:test:2"), claim: cl, why: "names the key"},
 		{name: "a body that was not signed", answer: change(t, good, "disclosure.body.statement", "something else"), claim: cl, why: "not the ones that were signed"},
 		{name: "no disclosure", answer: change(t, good, "disclosure", nil), claim: cl, why: "does not disclose"},
+		{name: "another record's id", answer: change(t, good, "record_id", strings.Repeat("c", 64)), claim: cl, why: "not the id of what was signed"},
+		{name: "no id", answer: change(t, good, "record_id", ""), claim: cl, why: "not the id of what was signed"},
 		{name: "the opposite claim", answer: good, claim: other(func(c *Claim) { c.Assertion = false }), why: "another claim"},
 		{name: "another method", answer: good, claim: other(func(c *Claim) { c.Method = "quote.in-source" }), why: "another claim"},
 		{name: "other bytes", answer: good, claim: other(func(c *Claim) { c.Evidence[0].Bytes = []byte("FAIL") }), why: "other evidence"},
@@ -173,100 +176,192 @@ func TestCheckTakesNoUnsignedAnswerAndAsksNoStranger(t *testing.T) {
 	}
 }
 
-// list is a key list with a second key, signed by the stand-in's key.
-func list(t *testing.T, f func(p map[string]any)) []byte {
+// A public record says everything itself. What stands beside it as a disclosure is nobody's word: nothing is read from it.
+func TestNothingIsTakenFromADisclosureBesideAPublicRecord(t *testing.T) {
+	cl := urlClaim()
+	cl.Public = true
+	a := answerTo(t, cl)
+	r, err := testKeys(t).ReadAnswer(a, cl)
+	if err != nil || r.Statement != "stmt" {
+		t.Fatalf("the statement a public record signs: %q %v", r.Statement, err)
+	}
+	painted := change(t, a, "disclosure", map[string]any{"salt": "c2FsdA", "body": map[string]any{"statement": "painted", "judgment": map[string]any{"quotes": []any{"painted"}},
+		"evidence": []any{map[string]any{"kind": "observation", "id": "obs-painted"}}, "relied_on": []any{map[string]any{"kind": "observation", "id": "obs-painted-2"}}}})
+	p, err := testKeys(t).ReadAnswer(painted, cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Statement != r.Statement || string(p.Judgment) != string(r.Judgment) || len(p.Observations) != len(r.Observations) || len(p.Disclosure) != 0 {
+		t.Errorf("read from the disclosure: %q %s %v %s", p.Statement, p.Judgment, p.Observations, p.Disclosure)
+	}
+}
+
+// keyList is the stand-in's n-th list as this kit knows it, with changes.
+func keyList(t *testing.T, n int, f ...func(*KeyList)) *KeyList {
 	t.Helper()
-	var w struct {
-		Envelope struct{ Payload string } `json:"envelope"`
+	l, err := ReadKeyList(claimtest.Lists(n), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	json.Unmarshal(claimtest.List(), &w)
-	b, _ := base64.StdEncoding.DecodeString(w.Envelope.Payload)
-	var st map[string]any
-	json.Unmarshal(b, &st)
-	f(st["predicate"].(map[string]any))
-	out, _ := json.Marshal(map[string]any{"envelope": claimtest.Seal(st)})
-	return out
+	for _, g := range f {
+		g(l)
+	}
+	return l
 }
 
-func addKey(p map[string]any) {
-	p["seq"] = 2
-	p["keys"] = append(p["keys"].([]any), map[string]any{"key_id": "witness:test:2", "alg": "ed25519", "public": "cHFH1q+LqsBxBJGqptAFvncmuEdAcgl8K6XIw5sWAaQ=",
-		"valid_from": "2026-12-01T00:00:00Z", "valid_to": nil, "revoked_at": nil})
+// changed is the stand-in's n-th list with its predicate changed, signed by the given keys.
+func changed(n int, f func(p map[string]any, key func(int) map[string]any), by ...int) []byte {
+	p := claimtest.Predicate(n)
+	if f != nil {
+		f(p, func(i int) map[string]any { return p["keys"].([]any)[i-1].(map[string]any) })
+	}
+	return claimtest.SealList(p, by...)
 }
 
-func TestANewKeyListCountsOnlyFromAKeyAlreadyTrusted(t *testing.T) {
-	trusted := testKeys(t)
-	if l, err := ReadKeyList(list(t, addKey), trusted); err != nil || len(l.Keys) != 2 {
-		t.Fatalf("a newer list signed by a trusted key: %v", err)
-	}
-	newer, _ := ReadKeyList(list(t, addKey), trusted)
+func TestANewKeyListCountsOnlyFromTheKeyInUse(t *testing.T) {
+	revoked := "2020-02-01T00:00:00Z"
+	revoke := func(l *KeyList) { l.Keys[0].RevokedAt = &revoked }
+	none := func(map[string]any, func(int) map[string]any) {}
 	for _, c := range []struct {
-		name, why string
-		raw       []byte
-		trusted   *KeyList
+		name    string
+		raw     []byte
+		trusted *KeyList
+		why     string // "" when it counts
 	}{
-		{"signed by nobody trusted here", "not signed by a key that is trusted", list(t, addKey), BuiltinKeys(DefaultURL)},
-		{"another witness's", "is of the witness", list(t, func(p map[string]any) { p["witness"] = "witness:else" }), trusted},
-		{"older than the one known", "older", claimtest.List(), newer},
-		{"without a key known here", "leaves out", list(t, func(p map[string]any) { addKey(p); p["keys"] = p["keys"].([]any)[:1] }), newer},
-		{"with a known key changed", "changes or leaves out", list(t, func(p map[string]any) {
-			addKey(p)
-			p["keys"].([]any)[0].(map[string]any)["public"] = "cHFH1q+LqsBxBJGqptAFvncmuEdAcgl8K6XIw5sWAaQ="
-		}), trusted},
+		{"the next list", claimtest.Lists(2), keyList(t, 1), ""},
+		{"the one after", claimtest.Lists(3), keyList(t, 2), ""},
+		{"the same list again", claimtest.Lists(2), keyList(t, 2), ""},
+		{"the next list, the old key revoked in it", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(1)["revoked_at"] = revoked }, 1, 2), keyList(t, 1), ""},
+
+		// a key that ended or was revoked here names nobody
+		{"by a key that ended here", changed(3, none, 1, 3), keyList(t, 2), "not signed by the key that is in use here"},
+		{"by a key revoked here", changed(3, func(_ map[string]any, k func(int) map[string]any) { k(1)["revoked_at"] = revoked }, 1, 3), keyList(t, 2, revoke), "not signed by the key that is in use here"},
+		{"by a revoked key that makes itself good again", changed(3, func(_ map[string]any, k func(int) map[string]any) { k(1)["valid_to"] = nil }, 1, 3), keyList(t, 2, revoke), "takes back"},
+		{"two changes later", claimtest.Lists(3), keyList(t, 1), "not signed by the key that is in use here"},
+		// nothing said of a key is taken back, whoever signs
+		{"an end taken back", changed(3, func(_ map[string]any, k func(int) map[string]any) { k(1)["valid_to"] = nil }, 2, 3), keyList(t, 2), "takes back"},
+		{"an end moved later", changed(3, func(_ map[string]any, k func(int) map[string]any) { k(1)["valid_to"] = "2030-01-01T00:00:00Z" }, 2, 3), keyList(t, 2), "takes back"},
+		{"a revocation taken back", claimtest.Lists(3), keyList(t, 2, revoke), "takes back"},
+		{"a known key's bytes changed", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(1)["public"] = k(2)["public"] }, 2), keyList(t, 1), "both"},
+		{"a known key's start changed", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(1)["valid_from"] = "2019-01-01T00:00:00Z" }, 1, 2), keyList(t, 1), "changes or leaves out"},
+		{"a known key left out", changed(3, func(p map[string]any, _ func(int) map[string]any) { p["keys"] = p["keys"].([]any)[1:] }, 2, 3), keyList(t, 2), "changes or leaves out"},
+		// both keys sign, and every signature is one
+		{"signed by the old key alone", changed(2, none, 1), keyList(t, 1), "both"},
+		{"signed by the new key alone", changed(2, none, 2), keyList(t, 1), "both"},
+		{"signed twice by one key", changed(2, none, 1, 1), keyList(t, 1), "both"},
+		{"one key under two names", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(2)["public"] = k(1)["public"] }, 1), keyList(t, 1), "both"},
+		{"a new key that ended at once", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(2)["valid_to"] = revoked }, 1, 2), keyList(t, 1), "both"},
+		{"a signature by a key the list does not hold", changed(2, none, 1, 2, 3), keyList(t, 1), "does not verify"},
+		// whose, which, and what it is called
+		{"another witness's", changed(2, func(p map[string]any, _ func(int) map[string]any) { p["witness"] = "witness:else" }, 1, 2), keyList(t, 1), "is of the witness"},
+		{"for a witness with other keys", claimtest.Lists(5), BuiltinKeys(DefaultURL), "is of the witness"},
+		{"older than the one known", claimtest.Lists(1), keyList(t, 2), "older"},
+		{"the known number with another key", changed(3, func(p map[string]any, _ func(int) map[string]any) { p["seq"] = 2 }, 2, 3), keyList(t, 2), "and other keys"},
+		{"two keys of one name", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(2)["key_id"] = k(1)["key_id"] }, 1), keyList(t, 1), "two of one name"},
 	} {
-		if l, err := ReadKeyList(c.raw, c.trusted); err == nil || !strings.Contains(err.Error(), c.why) {
-			t.Errorf("%s: %v %v", c.name, l, err)
+		l, err := ReadKeyList(c.raw, c.trusted)
+		if c.why == "" && err != nil || c.why != "" && (err == nil || !strings.Contains(err.Error(), c.why)) {
+			t.Errorf("%s: %+v %v, want %q", c.name, l, err, c.why)
 		}
+	}
+}
+
+// What a person compares is read beside names the witness gave itself: they hold nothing that could move or hide text.
+func TestAWitnessCannotPaintItsName(t *testing.T) {
+	fingerprint := "sha256:" + strings.Repeat("a", 64)
+	for name, ok := range map[string]bool{
+		"witness:acme": true, "witness:acme-2_x.eu": true, strings.Repeat("w", 60): true,
+		"": false, strings.Repeat("w", 61): false, "witness acme": false, "witness:acme\n  " + fingerprint + "\x1b[8m": false, "witness:acme\r": false, "witness:\u202eemca": false,
+		"witness:\u0430cme": false, "witness:acme(" + fingerprint + ")": false, "witness:" + fingerprint: false,
+	} {
+		for what, raw := range map[string][]byte{
+			"witness": changed(1, func(p map[string]any, _ func(int) map[string]any) { p["witness"] = name }, 1),
+			"key":     changed(2, func(_ map[string]any, k func(int) map[string]any) { k(1)["key_id"] = name }, 2),
+		} {
+			_, err := ReadKeyList(raw, nil)
+			if what == "witness" && (err == nil) != ok {
+				t.Errorf("the witness %q: %v", name, err)
+			}
+			if err != nil && strings.ContainsAny(err.Error(), "\n\r\x1b\u202e") {
+				t.Errorf("the %s %q is painted into the error: %v", what, name, err)
+			}
+			if what == "key" && !ok && err == nil {
+				t.Errorf("the key %q was taken", name)
+			}
+		}
+	}
+	if f := keyList(t, 1).Fingerprint(); len(f) != len(fingerprint) || !strings.HasPrefix(f, "sha256:") {
+		t.Errorf("fingerprint %q", f)
 	}
 }
 
 // The witness changed its key: its new list is asked for, once, without the user's key, and kept.
 func TestAnUnknownKeyIsLookedUpInTheWitnessesOwnList(t *testing.T) {
-	old := &KeyList{Witness: "witness:test", Seq: 1, Keys: append([]TrustedKey(nil), testKeys(t).Keys...)}
-	old.Keys[0].ID = "witness:test:0" // the key that signed the published list, under the id this kit knows
-	published := func() []byte {
-		var w map[string]any
-		json.Unmarshal(list(t, func(p map[string]any) {
-			k := p["keys"].([]any)[0].(map[string]any)
-			was := map[string]any{}
-			for a, b := range k {
-				was[a] = b
+	for _, r := range []struct {
+		name  string
+		list  []byte
+		signs int
+		taken bool
+	}{
+		{"the next list", claimtest.Lists(2), 2, true},
+		{"a list of a key that ended", changed(3, nil, 1, 3), 3, false},
+	} {
+		known := keyList(t, r.signs-1)
+		asked := 0
+		f := &fakeWitness{t: t, unsigned: true, reply: func(args map[string]any) map[string]any {
+			a := okResult(signedAnswer(Supported, "tests-passed", "", "stmt"))
+			claimtest.SignAs(r.signs, a, args)
+			return a
+		}}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+			if q.URL.Path == "/api/witness/keys" {
+				asked++
+				if q.Header.Get("Authorization") != "" {
+					t.Error("the user's key went with the request for the key list")
+				}
+				w.Write(r.list)
+				return
 			}
-			was["key_id"] = "witness:test:0"
-			p["keys"], p["seq"] = []any{was, k}, 2
-		}), &w)
-		w["envelope"].(map[string]any)["signatures"].([]any)[0].(map[string]any)["keyid"] = "witness:test:0"
-		b, _ := json.Marshal(w)
-		return b
-	}
-	asked := 0
-	f := &fakeWitness{t: t, reply: func(map[string]any) map[string]any {
-		return okResult(signedAnswer(Supported, "tests-passed", "", "stmt"))
-	}}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/witness/keys" {
-			asked++
-			if r.Header.Get("Authorization") != "" {
-				t.Error("the user's key went with the request for the key list")
-			}
-			w.Write(published())
-			return
+			f.ServeHTTP(w, q)
+		}))
+		var kept []byte
+		c, err := New(Options{URL: srv.URL + "/mcp", Key: testKey, Home: t.TempDir(), HTTP: srv.Client(), Keys: known, NewKeys: func(b []byte) { kept = b }})
+		if err != nil {
+			t.Fatal(err)
 		}
-		f.ServeHTTP(w, r)
-	}))
+		for i := 0; i < 2; i++ {
+			if res, err := c.Check(context.Background(), testsPassClaim()); (err == nil && res.Outcome == Supported) != r.taken {
+				t.Fatalf("%s, check %d: %+v %v", r.name, i, res, err)
+			}
+		}
+		if r.taken && (asked != 1 || len(kept) == 0) || !r.taken && len(kept) != 0 {
+			t.Errorf("%s: the list was asked for %d times, kept %d bytes", r.name, asked, len(kept))
+		}
+		srv.Close()
+	}
+}
+
+// No call takes the user's key to a witness whose signing key is not known here.
+func TestNoCallGoesToAWitnessWithoutKnownKeys(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { asked++; w.WriteHeader(500) }))
 	defer srv.Close()
-	var kept []byte
-	c, err := New(Options{URL: srv.URL + "/mcp", Key: testKey, Home: t.TempDir(), HTTP: srv.Client(), Keys: old, NewKeys: func(b []byte) { kept = b }})
+	c, err := New(Options{URL: srv.URL + "/mcp", Key: testKey, Home: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 2; i++ {
-		if r, err := c.Check(context.Background(), testsPassClaim()); err != nil || r.Outcome != Supported {
-			t.Fatalf("check %d: %+v %v", i, r, err)
+	ctx := context.Background()
+	_, _, agentErr := c.AgentKeys(ctx)
+	_, keepErr := c.Keep(ctx, Result{RecordID: strings.Repeat("c", 64), Envelope: json.RawMessage("{}"), Disclosure: json.RawMessage("{}")}, false)
+	_, shareErr := c.Share(ctx, strings.Repeat("c", 64), 30)
+	_, checkErr := c.Check(ctx, testsPassClaim())
+	for name, err := range map[string]error{"AgentKeys": agentErr, "Keep": keepErr, "Share": shareErr, "Check": checkErr} {
+		if !errors.Is(err, ErrNoKeys) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if asked != 1 || len(kept) == 0 {
-		t.Errorf("the list was asked for %d times, kept %d bytes", asked, len(kept))
+	if asked != 0 {
+		t.Errorf("it was asked %d times", asked)
 	}
 }
 

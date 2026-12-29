@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
@@ -131,7 +132,9 @@ func loadReport(runDir string) (*reportData, error) {
 	if d.lines, err = readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl")); err != nil {
 		return nil, fmt.Errorf("no witness.jsonl (run onedroid audit witness first): %v", err)
 	}
-	d.lines = settleLines(d.claims, d.verdicts, d.lines, reportEvidence(runDir, set, d.lines))
+	evidence := reportEvidence(runDir, set, d.lines) // from the file as it is: a judgement stands also when a page's own record is gone
+	d.lines = signedLines(runDir, d.lines, knownWitnesses(recorder.Store{Dir: recorder.Home()}))
+	d.lines = settleLines(d.claims, d.verdicts, d.lines, evidence)
 	if d.breaker, err = loadBreaker(runDir); err != nil {
 		return nil, fmt.Errorf("askback/breaker.jsonl: %v", err)
 	}

@@ -15,6 +15,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -55,6 +57,9 @@ type KeyList struct {
 // ErrNoKeys: no key of this witness is known here, so no answer of it could be checked.
 var ErrNoKeys = errors.New("no signing key of this claim witness is known here, so its answers cannot be checked and nothing was sent")
 
+// ErrOlderKeyList: the list has a lower number than the one it is compared with.
+var ErrOlderKeyList = errors.New("the claim witness's key list is older than the one known here")
+
 // errUnknownKey: the record names a key the list does not hold: the list is out of date, or the record is not the witness's.
 var errUnknownKey = errors.New("the claim witness's answer is signed with a key that is not in its key list")
 
@@ -93,7 +98,6 @@ func (l *KeyList) open(raw json.RawMessage) (payload []byte, by TrustedKey, err 
 	if len(e.Signatures) == 0 {
 		return nil, by, notWitnessed("it is not signed")
 	}
-	msg := append([]byte(fmt.Sprintf("DSSEv1 %d %s %d ", len(e.PayloadType), e.PayloadType, len(payload))), payload...)
 	known := false
 	for _, s := range e.Signatures {
 		k, ok := l.key(s.KeyID)
@@ -101,9 +105,7 @@ func (l *KeyList) open(raw json.RawMessage) (payload []byte, by TrustedKey, err 
 			continue
 		}
 		known = true
-		pub, perr := base64.StdEncoding.DecodeString(k.Public)
-		sig, serr := base64.StdEncoding.Strict().DecodeString(s.Sig)
-		if perr == nil && serr == nil && len(pub) == ed25519.PublicKeySize && k.Alg == "ed25519" && ed25519.Verify(pub, msg, sig) {
+		if k.signed(e.PayloadType, payload, s.Sig) {
 			return payload, k, nil
 		}
 	}
@@ -156,57 +158,70 @@ func text(m map[string]any, path ...string) string {
 	return s
 }
 
-// VerifyAnswer checks that answer (record_id, envelope, disclosure) is signed by a key of l that was good at its time, and
-// that what was signed is the answer to cl: the same five fields, and the same evidence.
-func (l *KeyList) VerifyAnswer(answer json.RawMessage, cl Claim) error {
+// signedView checks that answer (record_id, envelope, disclosure) is signed by a key of l that was good at its time and has
+// the id of what was signed, and returns what was judged: {claim, evidence, ...} as it was signed or committed to.
+func (l *KeyList) signedView(answer json.RawMessage) (map[string]any, error) {
 	var a struct {
+		RecordID   string          `json:"record_id"`
 		Envelope   json.RawMessage `json:"envelope"`
 		Disclosure json.RawMessage `json:"disclosure"`
 	}
 	if err := json.Unmarshal(answer, &a); err != nil || len(a.Envelope) == 0 {
-		return notWitnessed("it holds no signed record")
+		return nil, notWitnessed("it holds no signed record")
 	}
 	payload, key, err := l.open(a.Envelope)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if a.RecordID != sumHex(payload) {
+		return nil, notWitnessed("its record id %q is not the id of what was signed", cut(a.RecordID, 80))
 	}
 	var st statement
 	if decodeNumbers(payload, &st) != nil || st.PredicateType != claimPredicate || len(st.Subject) != 1 {
-		return notWitnessed("the signed record is not about a claim")
+		return nil, notWitnessed("the signed record is not about a claim")
 	}
 	p := st.Predicate
 	if id := text(p, "witness", "id"); id != l.Witness {
-		return notWitnessed("the signed record is of the witness %q, not %q", cut(id, 80), l.Witness)
+		return nil, notWitnessed("the signed record is of the witness %q, not %q", cut(id, 80), l.Witness)
 	}
 	if id := text(p, "witness", "key_id"); id != key.ID {
-		return notWitnessed("the signed record names the key %q, and %q signed it", cut(id, 80), key.ID)
+		return nil, notWitnessed("the signed record names the key %q, and %q signed it", cut(id, 80), key.ID)
 	}
 	if err := key.goodAt(text(p, "witnessed_at")); err != nil {
-		return err
+		return nil, err
 	}
 	// what was judged: in the record itself when it is public, else in the disclosure the record commits to
-	view, subject := p, st.Subject[0].Digest.SHA256
+	subject := st.Subject[0].Digest.SHA256
 	if text(p, "visibility") == "public" {
 		if subject != canonicalSum(nil, nil, p["claim"]) {
-			return notWitnessed("the signed record's id is not its claim's")
+			return nil, notWitnessed("the signed record's id is not its claim's")
 		}
-	} else {
-		var d struct {
-			Salt string         `json:"salt"`
-			Body map[string]any `json:"body"`
-		}
-		if decodeNumbers(a.Disclosure, &d) != nil {
-			return notWitnessed("it does not disclose the claim it judged")
-		}
-		salt, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(d.Salt, "="))
-		if err != nil || len(salt) == 0 {
-			return notWitnessed("it does not disclose the claim it judged")
-		}
-		if subject != canonicalSum([]byte("witness-commit/1|claim|"), salt, d.Body["claim"]) ||
-			text(p, "body_commitment") != canonicalSum([]byte("witness-commit/1|body|"), salt, d.Body) {
-			return notWitnessed("the claim and evidence it discloses are not the ones that were signed")
-		}
-		view = d.Body
+		return p, nil
+	}
+	var d struct {
+		Salt string         `json:"salt"`
+		Body map[string]any `json:"body"`
+	}
+	if decodeNumbers(a.Disclosure, &d) != nil {
+		return nil, notWitnessed("it does not disclose the claim it judged")
+	}
+	salt, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(d.Salt, "="))
+	if err != nil || len(salt) == 0 {
+		return nil, notWitnessed("it does not disclose the claim it judged")
+	}
+	if subject != canonicalSum([]byte("witness-commit/1|claim|"), salt, d.Body["claim"]) ||
+		text(p, "body_commitment") != canonicalSum([]byte("witness-commit/1|body|"), salt, d.Body) {
+		return nil, notWitnessed("the claim and evidence it discloses are not the ones that were signed")
+	}
+	return d.Body, nil
+}
+
+// VerifyAnswer checks an answer (signedView) and that what was signed is the answer to cl: the same five fields, and the
+// same evidence.
+func (l *KeyList) VerifyAnswer(answer json.RawMessage, cl Claim) error {
+	view, err := l.signedView(answer)
+	if err != nil {
+		return err
 	}
 	sent, err := wireClaim(cl)
 	if err != nil {
@@ -228,6 +243,51 @@ func (l *KeyList) ReadAnswer(kept json.RawMessage, cl Claim) (Result, error) {
 		return Result{}, err
 	}
 	return decodeAnswer(kept)
+}
+
+// JudgedClaim is the claim a record is about, as it was signed.
+type JudgedClaim struct {
+	Method    string
+	Params    map[string]any
+	Assertion bool
+	Statement string
+	URLs      []string // the addresses of its url evidence
+}
+
+// ReadRecord is an answer kept earlier, checked without the claim that was sent, for a reader that has the claim's words but
+// not its evidence any more: the caller compares the claim it names.
+func (l *KeyList) ReadRecord(kept json.RawMessage) (Result, JudgedClaim, error) {
+	view, err := l.signedView(kept)
+	if err != nil {
+		return Result{}, JudgedClaim{}, err
+	}
+	c := JudgedClaim{Method: text(view, "claim", "method"), Statement: text(view, "claim", "statement")}
+	c.Params, _ = field(view, "claim", "params").(map[string]any)
+	c.Assertion, _ = field(view, "claim", "assertion").(bool)
+	items, _ := view["evidence"].([]any)
+	for _, x := range items {
+		if e, _ := x.(map[string]any); text(e, "kind") == KindURL {
+			c.URLs = append(c.URLs, text(e, "url"))
+		}
+	}
+	r, err := decodeAnswer(kept)
+	return r, c, err
+}
+
+// WitnessOf is the witness a kept record names, before anything is checked: it says whose keys to check it with.
+func WitnessOf(kept json.RawMessage) string {
+	var a struct {
+		Envelope envelope `json:"envelope"`
+	}
+	if json.Unmarshal(kept, &a) != nil {
+		return ""
+	}
+	payload, err := base64.StdEncoding.Strict().DecodeString(a.Envelope.Payload)
+	var st statement
+	if err != nil || decodeNumbers(payload, &st) != nil {
+		return ""
+	}
+	return text(st.Predicate, "witness", "id")
 }
 
 // goodAt says whether the key was in use when the record was signed. The time is the witness's own word; an unsealed
@@ -287,10 +347,16 @@ func signedEvidence(v any) string {
 // ---------- the key list ----------
 
 // ReadKeyList reads a published key list: a DSSE envelope, or an object that holds one as "envelope", or, as a witness's
-// own /.well-known/witness.json does, as "key_list". With trusted set,
-// the list counts only when a key already trusted signed it, it is the same witness's, it is not older, and it changes no
-// key already known. Without, it is signed by a key of its own, which proves nothing about whose it is: a person must
-// accept it (KeyList.Fingerprint).
+// own /.well-known/witness.json does, as "key_list".
+//
+// Every signature on it must verify with a key it holds, and from its second list on a witness signs with two: the key
+// that ends and the key that starts. With trusted set, the list counts only when the key that was in use in trusted signed
+// it. A key that ended or was revoked there names no new key: whoever holds an old key could name one of their own.
+// It is the same witness's, it is not older, and it changes no key already known: not its bytes, and it takes no end and no
+// revocation back. Without trusted, nothing says whose it is: a person must accept it (KeyList.Fingerprint).
+//
+// A key that was stolen and is still in use here can name a new one: nothing on this machine tells that list from the
+// witness's own.
 func ReadKeyList(raw []byte, trusted *KeyList) (*KeyList, error) {
 	env := json.RawMessage(raw)
 	for i := 0; i < 2; i++ { // the one may hold the other
@@ -324,12 +390,22 @@ func ReadKeyList(raw []byte, trusted *KeyList) (*KeyList, error) {
 		return bad("is not a key list")
 	}
 	l := &st.Predicate
-	by := trusted
-	if by == nil {
-		by = l
+	if !reName.MatchString(l.Witness) {
+		return bad("names its witness with something else than up to 60 letters, digits and . _ : -")
 	}
-	if _, _, err := by.open(env); err != nil {
-		return bad("is not signed by a key that is trusted here")
+	held := map[string]bool{}
+	for _, k := range l.Keys {
+		if !reName.MatchString(k.ID) || held[k.ID] {
+			return bad("holds a key without a usable name, or two of one name")
+		}
+		held[k.ID] = true
+	}
+	signers, err := l.signers(e, payload)
+	if err != nil {
+		return bad(err.Error())
+	}
+	if l.Seq > 1 && (len(signers) < 2 || !slices.ContainsFunc(signers, TrustedKey.inUse)) {
+		return bad("is not signed by both the key that ended and the key in use")
 	}
 	if trusted == nil {
 		return l, nil
@@ -338,23 +414,87 @@ func ReadKeyList(raw []byte, trusted *KeyList) (*KeyList, error) {
 		return bad(fmt.Sprintf("is of the witness %q, not %q", cut(l.Witness, 80), trusted.Witness))
 	}
 	if l.Seq < trusted.Seq {
-		return bad("is older than the one known here")
+		return nil, ErrOlderKeyList
 	}
 	for _, k := range trusted.Keys {
-		if n, ok := l.key(k.ID); !ok || n.Public != k.Public {
+		n, ok := l.key(k.ID)
+		if !ok || n.Public != k.Public || n.Alg != k.Alg || n.ValidFrom != k.ValidFrom {
 			return bad(fmt.Sprintf("changes or leaves out the key %q", k.ID))
 		}
+		if takenBack(k.ValidTo, n.ValidTo) || takenBack(k.RevokedAt, n.RevokedAt) {
+			return bad(fmt.Sprintf("takes back that the key %q ended or was revoked", k.ID))
+		}
+	}
+	if l.Seq == trusted.Seq {
+		if len(l.Keys) != len(trusted.Keys) {
+			return bad("has the number of the one known here, and other keys")
+		}
+		return trusted, nil // the same list again
+	}
+	if !slices.ContainsFunc(signers, func(s TrustedKey) bool { k, ok := trusted.key(s.ID); return ok && k.inUse() }) {
+		return bad("is not signed by the key that is in use here (when the witness changed its key more than once since, a newer Indie knows it, or its operator's list)")
 	}
 	return l, nil
 }
 
-// Fingerprint names the list for a person to compare: the witness and the sha256 of its keys' ids and bytes.
+// reName is what a witness and a key may be called: a person reads these names beside the fingerprint, so there is nothing in
+// them that could move or hide text, and no room for a fingerprint.
+var reName = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,60}$`)
+
+func (k TrustedKey) inUse() bool { return empty(k.ValidTo) && empty(k.RevokedAt) }
+
+func empty(t *string) bool { return t == nil || *t == "" }
+
+// takenBack says whether a time that was set is gone, or later.
+func takenBack(was, is *string) bool {
+	if empty(was) {
+		return false
+	}
+	if empty(is) {
+		return true
+	}
+	a, aerr := time.Parse(time.RFC3339, *was)
+	b, berr := time.Parse(time.RFC3339, *is)
+	return aerr != nil || berr != nil || b.After(a)
+}
+
+// signers are the keys of the list that signed the envelope e of it, each once. A signature that does not verify with a key
+// of the list is an error.
+func (l *KeyList) signers(e envelope, payload []byte) ([]TrustedKey, error) {
+	var out []TrustedKey
+	if e.PayloadType != statementType {
+		return nil, errors.New("is not a signed statement")
+	}
+	for _, s := range e.Signatures {
+		k, ok := l.key(s.KeyID)
+		if !ok || !k.signed(e.PayloadType, payload, s.Sig) {
+			return nil, errors.New("holds a signature that does not verify with its own keys")
+		}
+		if !slices.ContainsFunc(out, func(o TrustedKey) bool { return o.Public == k.Public }) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("is not signed")
+	}
+	return out, nil
+}
+
+// signed says whether sig is the key's signature of a DSSE envelope's payload.
+func (k TrustedKey) signed(payloadType string, payload []byte, sig string) bool {
+	pub, perr := base64.StdEncoding.DecodeString(k.Public)
+	raw, serr := base64.StdEncoding.Strict().DecodeString(sig)
+	msg := append([]byte(fmt.Sprintf("DSSEv1 %d %s %d ", len(payloadType), payloadType, len(payload))), payload...)
+	return perr == nil && serr == nil && len(pub) == ed25519.PublicKeySize && k.Alg == "ed25519" && ed25519.Verify(pub, msg, raw)
+}
+
+// Fingerprint is what a person compares: the sha256 of the ids and bytes of the list's keys.
 func (l *KeyList) Fingerprint() string {
 	var b strings.Builder
 	for _, k := range l.Keys {
 		fmt.Fprintf(&b, "%s %s\n", k.ID, k.Public)
 	}
-	return l.Witness + " sha256:" + sumHex([]byte(b.String()))
+	return "sha256:" + sumHex([]byte(b.String()))
 }
 
 func sumHex(b []byte) string {
@@ -414,7 +554,7 @@ func FetchKeyListAt(ctx context.Context, rawURL string, o Options) ([]byte, erro
 }
 
 // verified reads an answer after checking it (VerifyAnswer). When it names a key the list does not hold, the witness may
-// have changed its key: the new list is asked for once, and counts only when a key already trusted signed it.
+// have changed its key: the new list is asked for once, and counts only when the key in use here signed it (ReadKeyList).
 func (c *Client) verified(ctx context.Context, answer json.RawMessage, cl Claim) (Result, error) {
 	c.keysMu.Lock()
 	list := c.o.Keys

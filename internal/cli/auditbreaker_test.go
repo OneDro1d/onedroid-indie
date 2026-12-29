@@ -19,7 +19,7 @@ func fixtureReport(t *testing.T, breaker string) (md, html string) {
 	}
 	copyTree(t, filepath.Join(awFixture, "a-fixture"), dir)
 	copyFile(t, filepath.Join(awFixture, "a-fixture.onedroid.json"), filepath.Join(runs, "a-fixture.onedroid.json"))
-	copyFile(t, filepath.Join(awExpected, "witness.jsonl"), filepath.Join(dir, "witness.jsonl"))
+	answeredRun(t, dir)
 	if breaker != "" {
 		if err := os.WriteFile(filepath.Join(dir, "askback", "breaker.jsonl"), []byte(breaker), 0o644); err != nil {
 			t.Fatal(err)
@@ -32,7 +32,7 @@ func fixtureReport(t *testing.T, breaker string) (md, html string) {
 	return readFile(t, filepath.Join(dir, "audit-report.md")), readFile(t, filepath.Join(dir, "audit-report.html"))
 }
 
-const c001Record = "fc6f54bf4c9f3a76a267718448167ebde956eeac82b0651300557dc832e0879c"
+const c001Record = "60aa2831f46446a41a7a31390e7593d9dd65cd9cbb027f97e35b9e365c6d9f5d"
 
 // D104 A: a yes of the witness that the breaker breaks is red, in the claim and in the totals, in both files.
 func TestAReportShowsAYesTheBreakerBrokeAsRed(t *testing.T) {

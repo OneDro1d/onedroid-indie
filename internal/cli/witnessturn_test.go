@@ -218,8 +218,8 @@ func TestClaimsFooterPrintsClaimsMarksAnswersAndRecords(t *testing.T) {
 	got := o.String()
 	for _, want := range []string{
 		"## Claims and witness record\n",
-		"- 🟢 **C-001** Reverse is defined\n  - witness: NOT SUPPORTED (judged-contradicted)\n  - record: `" + sha("Reverse is defined") + "`\n",
-		"- 🟢 **C-003** the package is named reverse\n  - witness: SUPPORTED (judged-supports)\n  - record: `" + sha("the package is named reverse") + "`\n",
+		"- 🟢 **C-001** Reverse is defined\n  - witness: NOT SUPPORTED (judged-contradicted)\n  - record: `" + rcRecord(t, "Reverse is defined") + "`\n",
+		"- 🟢 **C-003** the package is named reverse\n  - witness: SUPPORTED (judged-supports)\n  - record: `" + rcRecord(t, "the package is named reverse") + "`\n",
 		"\n\nEach mark is [OneDroid Indie](https://onedroid.ai/checks)'s own check of the claim against the session record; the witness line",
 		// the verifier takes no bare file name, and fails without the witness's key list
 		"\nVerify a record offline: [`witness-verify`](https://onedroid.ai/evidence/verify) `--envelope <record id>.json --trust <key list>` (the witness's open verifier, " +

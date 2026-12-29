@@ -1433,9 +1433,11 @@ checked in time"); a 401, 402 or 403 stops the claims not yet sent. An identical
 sent again: its answer is kept in `claims-remote/cache/` and shown as cached. A CANNOT WITNESS for a passing reason (a
 timeout, a model unavailable, models that disagreed or gave no verified quote) is not kept, so that claim is checked
 again next time. **Every answer is checked before it is shown:** the signature with the witness's own key, the time that key was in
-use, the witness's id, and that the signed record is about the claim and the evidence that were sent. An answer that fails, or
-that names no key known here, is "not checked" with the reason. A cached answer is read again from its signed record, with the same
-check. When the witness has a new key, Indie asks it once for its key list, which counts only when a key known here signed it.
+use, the witness's id, the record's own id, and that the signed record is about the claim and the evidence that were sent. An answer
+that fails, or that names no key known here, is "not checked" with the reason. A cached answer is read again from its signed record, with the
+same check. When the witness has a new key, Indie asks it once for its key list. The list counts only when both the key in use here
+and the new one signed it, and it takes back no end and no revocation of a key; a key that ended or was revoked names no other. After
+two changes that this Indie did not see, it takes no list: a newer Indie knows it, or, for a private instance, its operator's list.
 The models' quotes are offsets into the witness's own normalised text of the evidence (canon/1); Indie
 shows a quote only for plain ASCII evidence, where it can place those offsets exactly. The signed record of each answer is kept
 in `claims-remote/records/<record_id>.json`, because the witness keeps none for a private record. A problem of the
@@ -1597,7 +1599,8 @@ real service's replies is checked against recorded dev witness replies (`interna
 verifies the signature of each answer and that it is about the claim sent (`internal/claimcheck/verify.go`; `TestAnAnswerIsTakenOnlyWhenTheWitnessSignedItForThisClaim`).
 What you see is still the witness's word, which for most claims is a language model's reading of the evidence, not proof that the
 claim is true. Not checked by Indie: the record's seal (`witness-verify` does), and whether a key it knows was revoked since; it
-learns that with the witness's next key list. The price and the names of failing tests are not signed.
+learns that with the witness's next key list. Until then whoever stole that key could sign answers, and a list with a key of their own. The
+price and the names of failing tests are not signed.
 
 Source: `internal/cli/claimsremote.go:170` (the command), `internal/cli/remotecheck.go:266` (the check at a Stop),
 `internal/claimcheck/claimcheck.go` (the client), `internal/cli/audit.go` (`render`, `fixReason`),
@@ -2094,6 +2097,11 @@ unless you pass `--public`, and a file audit fetches no page.
   is now, so a report made after a ruling with no new witness step is right too: it says the question has not been asked.
   Up to v0.3.0 the old answer was shown under the new verdict; a new report of such a run corrects it
   (`internal/cli/auditanswers.go`).
+- An answer counts for what its signed record says, not for what the line in `witness.jsonl` says. The rerun and the report read outcome,
+  statement, words and observations from `records/<record id>.json`, after the check of B9. In the report, an answer whose record is
+  missing, does not verify or is about something else says `NOT COUNTED` and why, and the next rerun asks again (`internal/cli/auditrecords.go`,
+  `TestAnAnswerWithoutItsSignedRecordDoesNotCount`). Taken from the line: the cost, the share link, and which evidence a
+  judgement was sent with. The ask-back step reads `witness.jsonl` as it is.
 - The evidence is part of the question too. A judged line keeps a fingerprint of what it was sent with (`evidence`: each
   observation's id; each cited range's place and the SHA-256 of its lines as the run holds them, in any order). If the pass
   now cites other places, or the cited lines changed, the claim is judged again and the old answer stays as an `earlier
@@ -3624,11 +3632,13 @@ default). A bad address changes nothing.
 
 **A witness that is not one of OneDroid's own has to be taken by a person, once.** Indie holds the signing keys of
 `evidence.onedroid.ai` and `evidence-dev.onedroid.ai`. For any other host, `claims remote url`, `show`, `fix` and `releases` ask
-at a terminal: they read the witness's key list from its host (`/api/witness/keys`; your key does not go with it), show the
-witness's id and the fingerprint of its keys, and take them when you type `y`. Compare the fingerprint with what the operator
-gave you: whoever holds that key decides what counts as witnessed on this machine. Without a terminal they refuse with exit 1,
-also with `--yes`, and change nothing. The keys are kept in `claims-remote/keys/`. Nothing is sent to a witness whose keys are
-not known. A private Evidence instance publishes its list only at its own address, not beside the claims address. Give the list
+at a terminal: they read the witness's key list from its host (`/api/witness/keys`; your key does not go with it), show what the
+witness calls itself and, on a line of its own, the fingerprint of its keys, and take them when you type `y`. Compare the fingerprint
+with what the operator gave you: whoever holds that key decides what counts as witnessed on this machine. A name with anything but
+letters, digits and `. _ : -`, over 60 characters, or of one of OneDroid's own witnesses is refused. Without a terminal they
+refuse with exit 1, also with `--yes`, and change nothing. **What this does not stop:** a script that answers through a
+pseudo-terminal, and a program that runs as you and writes the file in `claims-remote/keys/`, where the keys are kept. Nothing is sent to a
+witness whose keys are not known, by any command. A private Evidence instance publishes its list only at its own address, not beside the claims address. Give the list
 there, or a file of it from its operator, with `--keys`; this also replaces the keys after the operator changed them:
 
 ```sh

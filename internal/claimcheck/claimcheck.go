@@ -430,7 +430,14 @@ func (c *Client) rpc(ctx context.Context, sid string, id int, method string, par
 }
 
 // post sends one JSON-RPC message and records it in the egress log. A redirect is the answer, never followed.
+// Every request that carries the user's key goes through here, and none goes to a witness whose signing key is not known.
 func (c *Client) post(ctx context.Context, sid string, msg any) (int, http.Header, []byte, error) {
+	c.keysMu.Lock()
+	known := c.o.Keys != nil
+	c.keysMu.Unlock()
+	if !known {
+		return 0, nil, nil, ErrNoKeys
+	}
 	reqBody, err := json.Marshal(msg)
 	if err != nil {
 		return 0, nil, nil, err
@@ -613,11 +620,16 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 		Predicate struct {
 			Evidence []recordEvidence `json:"evidence"`
 			ReliedOn []recordEvidence `json:"relied_on"`
-			Outcome  string           `json:"outcome"`
-			Finding  any              `json:"finding"`
-			Reason   any              `json:"reason"`
-			Method   any              `json:"method"` // {id, version}
-			Detail   struct {
+			// a public record says these itself, a private one in its disclosure
+			Visibility string          `json:"visibility"`
+			Statement  string          `json:"statement"`
+			Judgment   json.RawMessage `json:"judgment"`
+
+			Outcome string `json:"outcome"`
+			Finding any    `json:"finding"`
+			Reason  any    `json:"reason"`
+			Method  any    `json:"method"` // {id, version}
+			Detail  struct {
 				RelianceRequests any `json:"reliance_requests"`
 			} `json:"detail"`
 		} `json:"predicate"`
@@ -645,7 +657,13 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 			r.FailingTests = append(r.FailingTests, s)
 		}
 	}
-	if len(a.Disclosure) > 0 {
+	if stmt.Predicate.Visibility == "public" {
+		// whatever stands beside it as a disclosure is not signed: nothing is taken from it, and it is not kept
+		r.Statement, r.Disclosure = stmt.Predicate.Statement, nil
+		if j := stmt.Predicate.Judgment; len(j) > 0 && string(j) != "null" {
+			r.Judgment = j
+		}
+	} else if len(a.Disclosure) > 0 {
 		var d struct {
 			Body struct {
 				Statement string           `json:"statement"`

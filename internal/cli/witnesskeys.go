@@ -5,6 +5,8 @@ package cli
 import (
 	"bufio"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -35,30 +37,71 @@ func witnessKeysPath(s recorder.Store, addr string) string {
 // witnessKeys is the key list to check addr's answers with; nil when none is known. For OneDroid's own witnesses it is
 // the kit's, or a newer one that a key of the kit's signed.
 func witnessKeys(s recorder.Store, addr string) *claimcheck.KeyList {
-	own := claimcheck.BuiltinKeys(addr)
-	p := witnessKeysPath(s, addr)
-	if fi, err := os.Lstat(p); p == "" || err != nil || !fi.Mode().IsRegular() || fi.Size() > 1<<20 {
-		return own
-	}
-	raw, err := os.ReadFile(p)
-	if err != nil {
-		return own
-	}
-	if l, err := claimcheck.ReadKeyList(raw, own); err == nil {
-		return l
-	}
-	return own
+	return readWitnessChain(witnessKeysPath(s, addr), claimcheck.BuiltinKeys(addr))
 }
 
+// keyChain is what a file of claims-remote/keys/ holds: the key lists of one witness, each as it was published. The first
+// is the one a person took (or, for a witness of OneDroid's own, the first after the kit's); each later one counts from the
+// one before it (claimcheck.ReadKeyList), so all of them are kept: the newest alone could not be checked after two changes.
+type keyChain struct {
+	Lists []json.RawMessage `json:"lists"`
+}
+
+func readKeyChain(p string) keyChain {
+	var c keyChain
+	if fi, err := os.Lstat(p); p == "" || err != nil || !fi.Mode().IsRegular() || fi.Size() > maxKeyChain {
+		return c
+	}
+	if raw, err := os.ReadFile(p); err == nil {
+		_ = json.Unmarshal(raw, &c)
+	}
+	return c
+}
+
+const maxKeyChain = 4 << 20
+
+// readWitnessChain is the newest list that counts, starting from own (nil: the first one is taken as the person took it). A list
+// older than what is known is passed over, as after an update of the kit; the reading ends at one that does not count.
+func readWitnessChain(p string, own *claimcheck.KeyList) *claimcheck.KeyList {
+	l := own
+	for _, raw := range readKeyChain(p).Lists {
+		n, err := claimcheck.ReadKeyList(raw, l)
+		if errors.Is(err, claimcheck.ErrOlderKeyList) {
+			continue
+		}
+		if err != nil {
+			break
+		}
+		l = n
+	}
+	return l
+}
+
+// saveWitnessKeys keeps the list a person took, in place of what was kept before.
 func saveWitnessKeys(s recorder.Store, addr string, raw []byte) error {
+	return writeKeyChain(s, addr, keyChain{Lists: []json.RawMessage{raw}})
+}
+
+// addWitnessKeys keeps a newer list that the client checked against the ones known.
+func addWitnessKeys(s recorder.Store, addr string, raw []byte) error {
+	c := readKeyChain(witnessKeysPath(s, addr))
+	c.Lists = append(c.Lists, raw)
+	return writeKeyChain(s, addr, c)
+}
+
+func writeKeyChain(s recorder.Store, addr string, c keyChain) error {
 	p := witnessKeysPath(s, addr)
 	if p == "" {
 		return claimcheck.ErrBadURL
 	}
+	b, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return safefile.WriteAtomic(p, raw, 0o600)
+	return safefile.WriteAtomic(p, b, 0o600)
 }
 
 // noWitnessKeys is what to say, and do, when a witness's keys are not known here.
@@ -117,7 +160,13 @@ func acceptWitness(s recorder.Store, addr, from string, stdin io.Reader, in *buf
 		}
 		return 1
 	}
-	fmt.Fprintf(stdout, "%s is not one of OneDroid's own claim witnesses. It signs its answers as\n  %s\nCompare this with what its operator gave you: whoever holds that key decides what counts as witnessed here.\nTake this key? [y/N] ", witnessHost(addr), l.Fingerprint())
+	if claimcheck.IsBuiltinWitness(l.Witness) {
+		fmt.Fprintf(stderr, "onedroid %s: the witness at %s calls itself %s, which is the name of one of OneDroid's own. Nothing was changed.\n", cmd, witnessHost(addr), l.Witness)
+		return 1
+	}
+	// the witness chose its name, the fingerprint is computed here: each stands on a line of its own (claimcheck.ReadKeyList
+	// takes no name that could move or hide text)
+	fmt.Fprintf(stdout, "%s is not one of OneDroid's own claim witnesses. It calls itself %s and signs with the key\n  %s\nCompare that line with what its operator gave you: whoever holds that key decides what counts as witnessed here.\nTake this key? [y/N] ", witnessHost(addr), l.Witness, l.Fingerprint())
 	ans, _ := in.ReadString('\n')
 	if a := strings.ToLower(strings.TrimSpace(ans)); a != "y" && a != "yes" {
 		fmt.Fprintf(stderr, "onedroid %s: the key was not taken. Nothing was changed.\n", cmd)

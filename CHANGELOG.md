@@ -40,7 +40,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"`make build` succeeded on main and exits 1 here" is no longer 🔴.** It says itself that the command fails here, as "fails here" does.
 - **An answer of the claim witness counts only when the witness signed it for exactly this claim** (B9, `onedroid audit`). Indie
   checks the signature with the keys of OneDroid's witnesses, which it holds, and that the signed record names the claim and the
-  evidence it sent. A kept answer is checked the same way each time it is used. Anything else is "not checked", with the reason.
+  evidence it sent. A kept answer is read from its signed record each time it is used. Anything else is "not checked", with the reason.
+  In a report of `onedroid audit` an answer whose signed record is missing or does not verify says `NOT COUNTED`; run
+  `onedroid audit witness` again for it.
   **If you use a private Evidence instance:** run `onedroid claims remote url https://...` once more in a terminal. Indie shows
   the instance's signing key, you compare it with what its operator gave you, and take it. Until then nothing is sent to it.
   `--yes` alone cannot take a new witness any more (PRODUCT.md T6).

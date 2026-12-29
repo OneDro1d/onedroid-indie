@@ -57,7 +57,7 @@ func TestAnUnknownWitnessIsTakenByAPersonOnly(t *testing.T) {
 
 	atTerminal(t, true)
 	code, out, errs := rcRun(t, "n\n", "url", addr)
-	if code != 1 || !strings.Contains(out, "witness:test sha256:") || !strings.Contains(errs, "not taken") || url() != "" {
+	if code != 1 || !strings.Contains(out, "It calls itself witness:test and signs with the key\n  sha256:") || !strings.Contains(errs, "not taken") || url() != "" {
 		t.Errorf("a no: %d %s %s", code, out, errs)
 	}
 	if code, out, errs = rcRun(t, "y\n", "url", addr); code != 0 || url() != addr {
@@ -107,10 +107,10 @@ func TestAPrivateWitnesssKeysComeFromWhereItsOperatorSays(t *testing.T) {
 		code              int
 		says              string
 	}{
-		{"its address", at, "y\n", true, 0, "witness:test sha256:"},
-		{"a file of the document", file("doc.json", wellKnown), "y\n", true, 0, "witness:test sha256:"},
-		{"a file of the list", file("list.json", list["envelope"]), "y\n", true, 0, "witness:test sha256:"},
-		{"a file with both wrappers", file("nested.json", nested), "y\n", true, 0, "witness:test sha256:"},
+		{"its address", at, "y\n", true, 0, "witness:test and signs with the key\n  sha256:"},
+		{"a file of the document", file("doc.json", wellKnown), "y\n", true, 0, "witness:test and signs with the key\n  sha256:"},
+		{"a file of the list", file("list.json", list["envelope"]), "y\n", true, 0, "witness:test and signs with the key\n  sha256:"},
+		{"a file with both wrappers", file("nested.json", nested), "y\n", true, 0, "witness:test and signs with the key\n  sha256:"},
 		{"a no", at, "n\n", true, 1, "not taken"},
 		{"no terminal", at, "y\n", false, 1, "must be taken by a person"},
 		{"not given", "", "y\n", true, 1, "--keys FILE-OR-ADDRESS"},
@@ -156,8 +156,8 @@ func TestAPrivateWitnesssKeysComeFromWhereItsOperatorSays(t *testing.T) {
 	if code, _, errs := rcRun(t, "y\n", "url", addr, "--keys", at); code != 0 {
 		t.Errorf("a new list: %d %s", code, errs)
 	}
-	if b, _ := os.ReadFile(witnessKeysPath(s, addr)); !bytes.Equal(b, wellKnown) {
-		t.Errorf("kept %.80s", b)
+	if c := readKeyChain(witnessKeysPath(s, addr)); len(c.Lists) != 1 || !bytes.Equal(c.Lists[0], wellKnown) {
+		t.Errorf("kept %.80s", c.Lists)
 	}
 	// OneDroid's own keys are the program's
 	if code, _, errs := rcRun(t, "y\n", "url", "https://evidence.onedroid.ai/mcp", "--keys", at); code != 2 || !strings.Contains(errs, "not for it") {
