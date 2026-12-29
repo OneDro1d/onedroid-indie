@@ -3234,7 +3234,7 @@ does not hold its repository. What you committed or staged yourself is in the re
 A restored file is readable by no more people than the one taken, or the one it replaces: it gets its bits again, a missing folder too, and
 where a folder is more open now than it was, the file is not. If that list cannot be read, restore writes nothing.
 **Limits:** the group a file belonged to and access lists are not kept, so a file of another group that the group could read comes back
-readable by your own group. The file that was there is moved aside by its path, and a symbolic link is made by its path; only the
+readable by your own group. Of the folders above the worktree no bits are kept: when one was closed at the snapshot and is open at the restore, a file gets its own bits back, and more people can read it than before. The file that was there is moved aside by its path, and a symbolic link is made by its path; only the
 files and folders that restore writes are bound to the worktree while another program changes folders.
 Source: `internal/checkpoint/checkpoint.go:617` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,

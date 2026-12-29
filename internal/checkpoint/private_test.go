@@ -368,6 +368,7 @@ func TestAClosedLinkedWorktreesContentStaysOutOfTheRepository(t *testing.T) {
 
 // The same when a folder above the linked worktree is closed, unless the git folder is behind it too.
 func TestAClosedFolderAboveALinkedWorktree(t *testing.T) {
+	isolate(t)
 	setUmask(t, 0o022)
 	for _, c := range []struct {
 		name, repo, linked, closed string
