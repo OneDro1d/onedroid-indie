@@ -1323,10 +1323,11 @@ onedroid sessions verify aaaaaaaa
 Session aaaaaaaa-...: 8 signature line(s), key ssh-ed25519 AAAAC3Nz...
   record: 2817 of 2817 bytes signed from the start without a break
   OK: every byte of the record and its manifests is signed, in one chain, by that key.
-  What this proves: the record was not changed after it was written, by whoever held the key. The key is a file in this home, so it does not prove the agent could not sign (integrity only).
+  What this proves: nobody without that key changed the record after it was written. It does not show an end that was cut off, nor who held the key: the key is a file in this home, so the agent could have signed too (integrity only).
 ```
 
-Format: [SIGNING.md](SIGNING.md). Tests: `internal/recorder` signing tests, `claimrecord/sshverify_test.go`.
+When a check fails, it exits 1, lists each problem and ends with "Not verified".
+Format: [SIGNING.md](SIGNING.md). Tests: `TestSessionsVerifySaysOnlyWhatItProves` (`internal/cli/verifytext_test.go`), `internal/recorder` signing tests, `claimrecord/sshverify_test.go`.
 **Limit:** this is integrity, not authenticity: whoever can read `~/.valor/passlist.key` can sign as this machine.
 
 ### B8. `onedroid test` runs the open basic pack (B1 to B10) against Claude Code in throwaway repositories and writes a signed pass list that `onedroid verify` checks offline. (not yet shown)
