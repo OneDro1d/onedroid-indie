@@ -3175,7 +3175,7 @@ the right to make links.
 A restored file is readable by no more people than the one taken: the snapshot keeps the permission bits of a changed or
 untracked file that not everybody could read, and a file that is there now is not replaced by a more readable one. Git keeps no such
 bits, so a private file that was committed and unchanged at the start, and is deleted now, comes back as git would write it.
-Source: `internal/checkpoint/checkpoint.go:541` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+Source: `internal/checkpoint/checkpoint.go:548` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`, `TestARestoredFileIsNoMoreReadable`,
