@@ -4,7 +4,8 @@
 // demand, that shows the black box's record. It reads the sessions, each session's timeline, the
 // verdict saved at its last Stop, the credential alerts, the worktree checkpoints and doctor's
 // findings. It writes one thing: a person's pause or resume of a session, behind a token that
-// only the page itself carries. It loads nothing from outside the binary.
+// only the page itself carries. It answers only to a browser that opened the link `onedroid ui`
+// printed (signin.go). It loads nothing from outside the binary.
 package ui
 
 import (
@@ -79,6 +80,7 @@ type Server struct {
 	store    recorder.Store
 	settings string
 	token    string
+	key      string // opens the page (signin.go)
 	now      func() time.Time
 	tmpl     *template.Template
 	roots    func() []string // Claude Code's projects folders, where the transcripts are
@@ -354,11 +356,11 @@ func (sv *Server) SetRepos(repos []string) { sv.repos = repos }
 
 // New makes the page for the store, with doctor checking the Claude Code settings file named.
 func New(s recorder.Store, settings string) (*Server, error) {
-	b := make([]byte, 32)
+	b := make([]byte, 64)
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	return &Server{store: s, settings: settings, token: hex.EncodeToString(b), now: time.Now, roots: tx.Roots,
+	return &Server{store: s, settings: settings, token: hex.EncodeToString(b[:32]), key: hex.EncodeToString(b[32:]), now: time.Now, roots: tx.Roots,
 		inspect: recorder.Inspect, doctorEvery: DoctorEvery, doctorWait: DoctorWait, tmpl: template.Must(template.New("page").Parse(pageHTML))}, nil
 }
 
@@ -370,7 +372,7 @@ func (sv *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", csp)
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Referrer-Policy", "same-origin") // with no-referrer a browser sends "Origin: null" for this page's own form
 	h.Set("Cache-Control", "no-store")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	// A page on another site that points a name at 127.0.0.1 (DNS rebinding) arrives with its own
@@ -383,15 +385,18 @@ func (sv *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "onedroid ui answers only to a loopback address, and this request names "+strconv.Quote(r.Host), http.StatusMisdirectedRequest)
 		return
 	}
-	switch r.URL.Path {
-	case "/", "/session", "/alerts", "/costs", "/tests":
+	if !sv.signedIn(w, r) {
+		return
+	}
+	switch {
+	case pages[r.URL.Path]:
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "the page is read-only", http.StatusMethodNotAllowed)
 			return
 		}
 		sv.view(w, r)
-	case "/pause":
+	case r.URL.Path == "/pause":
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
 			http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -848,7 +853,7 @@ func (sv *Server) pause(w http.ResponseWriter, r *http.Request) {
 	}
 	if o := r.Header.Get("Origin"); o != "" {
 		u, err := url.Parse(o)
-		if err != nil || !Loopback(u.Hostname()) {
+		if err != nil || !strings.EqualFold(u.Host, r.Host) { // this page's own address, its port too
 			http.Error(w, "refused: the request came from "+strconv.Quote(o), http.StatusForbidden)
 			return
 		}

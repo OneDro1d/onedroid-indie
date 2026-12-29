@@ -90,16 +90,18 @@ if command -v curl >/dev/null 2>&1; then
 	while [ -z "$PORT" ] && [ "$TRIES" -lt 20 ]; do
 		sleep 1
 		TRIES=$((TRIES + 1))
-		PORT=$(sed -n 's|^onedroid ui: http://127\.0\.0\.1:\([0-9][0-9]*\)/$|\1|p' "$DEMO/ui.log")
+		PORT=$(sed -n 's|^onedroid ui: http://127\.0\.0\.1:\([0-9][0-9]*\)/?key=[0-9a-f]*$|\1|p' "$DEMO/ui.log")
 	done
+	KEY=$(sed -n 's|^onedroid ui: http://127\.0\.0\.1:[0-9]*/?key=\([0-9a-f]*\)$|\1|p' "$DEMO/ui.log")
 	if [ -z "$PORT" ]; then
 		kill "$UI" 2>/dev/null
 		cp "$DEMO/ui.log" "$OUT"
 		sed 's/^/    /' "$OUT"
-		expect "the dashboard printed its address within 20 seconds" "^onedroid ui: http://127\.0\.0\.1:[0-9]+/$"
+		expect "the dashboard printed its address within 20 seconds" "^onedroid ui: http://127\.0\.0\.1:[0-9]+/\?key=[0-9a-f]+$"
 	else
-		printf '\n  $ curl -s http://127.0.0.1:%s/costs   (the per-commit rows)\n' "$PORT"
-		curl -s --max-time 20 "http://127.0.0.1:$PORT/costs" >"$OUT" 2>&1
+		printf '\n  $ curl -sL -c /dev/null "http://127.0.0.1:%s/costs?key=<key>"   (the per-commit rows)\n' "$PORT"
+		# the page opens only with the key of the link it printed; given on standard input, no list of processes shows it
+		printf 'url = "http://127.0.0.1:%s/costs?key=%s"\n' "$PORT" "$KEY" | curl -sL -c /dev/null --max-time 20 -K - >"$OUT" 2>&1
 		kill "$UI" 2>/dev/null
 		# one table row per line, tags turned into spaces
 		awk '{ gsub(/<tr>/, "\n<tr>"); print }' "$OUT" | sed -e 's/<[^>]*>/ /g' -e 's/  */ /g' >"$OUT.rows"
@@ -113,9 +115,9 @@ if command -v curl >/dev/null 2>&1; then
 			sleep 1
 			TRIES=$((TRIES + 1))
 			curl -s -o /dev/null -w '%{http_code}\n' --max-time 2 "http://127.0.0.1:$PORT/costs" >"$OUT" 2>&1
-			grep -q '^200$' "$OUT" || break
+			grep -q '^000$' "$OUT" && break # curl writes 000 when there is no answer
 		done
-		expect_not "the demo's dashboard stopped with it: nothing answers on its port any more" "^200$"
+		expect "the demo's dashboard stopped with it: nothing answers on its port any more" "^000$"
 	fi
 fi
 UI_ARGS="--repo $(shq "$WORK")"

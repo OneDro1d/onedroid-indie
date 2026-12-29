@@ -38,7 +38,7 @@ func TestUIStartWaitsForTheOtherStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lock.Close()
-	b, _ := json.Marshal(uiState{URL: "http://127.0.0.1:4747/", PID: os.Getpid()})
+	b, _ := json.Marshal(uiState{URL: "http://127.0.0.1:4747/", PID: os.Getpid(), Key: "abc123"})
 	os.WriteFile(uiStatePath(s), b, 0o600)
 	start.Close()
 	select {

@@ -8,7 +8,7 @@ project_name: onedroid
 
 before:
   hooks:
-    - go mod tidy
+    - go mod tidy -diff # fails when go.mod is not tidy; it changes nothing
 
 builds:
   # `onedroid`; `valor` is the same code under the old name, an alias for one release.
