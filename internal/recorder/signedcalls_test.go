@@ -381,10 +381,14 @@ func TestAnExcuseIsReadFromSignedEntriesOnly(t *testing.T) {
 		if len(c.from) != len(c.to) {
 			t.Fatalf("%s: %d bytes for %d", name, len(c.to), len(c.from))
 		}
-		for _, tampered := range []bool{true, false} {
+		for _, unsigned := range []string{"", "the call's entry", "both its entries"} {
+			tampered := unsigned != ""
 			s := store(t)
 			okRun("toolu_1", "echo "+pad, "a").record(t, s)
 			base := filepath.Join(s.sessions(), hbSession)
+			if unsigned == "both its entries" { // else its signed result drops what its unsigned call said
+				overwrite(t, base, "toolu_1", "tool_result", func(map[string]any) {})
+			}
 			if tampered {
 				b, _ := os.ReadFile(base + ".jsonl")
 				if !bytes.Contains(b, []byte(c.from)) {
@@ -396,7 +400,7 @@ func TestAnExcuseIsReadFromSignedEntriesOnly(t *testing.T) {
 			r := SignedCalls(s, hbSession)
 			got := r.Calls["toolu_1"]
 			if r.Why != "" || got.SubAgent || got.Refused || (got.Unsigned != "") != tampered || r.Calls["toolu_2"].Unsigned != "" {
-				t.Errorf("%s, tampered %v: %q %+v", name, tampered, r.Why, got)
+				t.Errorf("%s, not signed %q: %q %+v", name, unsigned, r.Why, got)
 			}
 		}
 	}
@@ -496,6 +500,23 @@ func TestAnUnsignedManifestSaysNothingHeldAgainstTheRecord(t *testing.T) {
 	}
 }
 
+// One read of the record already leaves such a line out: an append under way must not lend it a hash.
+func TestOneReadLeavesAnUnsignedManifestOutHeldAgainstTheRecord(t *testing.T) {
+	s := store(t)
+	okRun("toolu_1", testCmd, "FAIL").record(t, s)
+	base := filepath.Join(s.sessions(), hbSession)
+	before, tail := signedCalls(s, hbSession, base)
+	if c := before.Calls["toolu_1"]; c.Input == "" || c.Output == "" || tail.manSigned != tail.man {
+		t.Fatalf("%+v %+v", c, tail)
+	}
+	addManifest(t, base, "toolu_1", "tool_call", "ls")
+	addManifest(t, base, "toolu_1", "tool_result", "ok")
+	after, tail := signedCalls(s, hbSession, base)
+	if got, want := after.Calls["toolu_1"], before.Calls["toolu_1"]; got.Input != want.Input || got.Output != want.Output || tail.manSigned >= tail.man {
+		t.Errorf("%+v, before %+v, %+v", got, want, tail)
+	}
+}
+
 // Where a later call stands is read from its own signed entries. An unsigned one that names it, written over an earlier
 // entry, does not put it before the run it undoes.
 func TestAnUnsignedEntryMovesNoCallHeldAgainstTheRecord(t *testing.T) {
@@ -566,6 +587,27 @@ func TestACutEndIsSeenBesideAnUnsignedNumberHeldAgainstTheRecord(t *testing.T) {
 	})
 	if len(cs) != 1 || markOf(cs[0]) != "unproven" || !strings.Contains(strings.Join(cs[0].Evidence, " "), "cut off") {
 		t.Errorf("%+v", cs)
+	}
+}
+
+// Manifests written since the last look may still get their signature; those that were there then may not.
+func TestWhichEndIsOpenWaitForAnAppend(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		tail unsignedTail
+		had  int64
+		want bool
+	}{
+		{"all signed", unsignedTail{false, 10, 10}, 10, false},
+		{"written since the last look", unsignedTail{false, 10, 12}, 10, false},
+		{"there at the last look", unsignedTail{false, 10, 12}, 12, true},
+		{"there, and shorter now", unsignedTail{false, 10, 12}, 15, true},
+		{"part of it there", unsignedTail{false, 10, 14}, 12, true},
+		{"the record's own end", unsignedTail{true, 10, 10}, 10, true},
+	} {
+		if got := c.tail.open(c.had); got != c.want {
+			t.Errorf("%s: open %v", c.name, got)
+		}
 	}
 }
 

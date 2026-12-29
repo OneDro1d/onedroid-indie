@@ -40,10 +40,9 @@ const (
 func SignedCalls(s Store, session string) *verdict.Recorded {
 	base := filepath.Join(s.sessions(), fileKey(session))
 	r, tail := signedCalls(s, session, base)
-	open := tail.rec || tail.manSigned < tail.man
+	open := tail.open(tail.man)
 	// The end is also unsigned while a hook that runs at the same time appends (a sub-agent's call): read it again once
-	// that is over. An append writes the manifests first, so those that came since the last look may wait for their
-	// signature; those that were there then may not.
+	// that is over.
 	quiet := 0 // looks in a row with no append under way
 	for end := time.Now().Add(appendWait); open; time.Sleep(20 * time.Millisecond) {
 		if _, err := os.Lstat(base + ".lock"); err != nil {
@@ -53,7 +52,7 @@ func SignedCalls(s Store, session string) *verdict.Recorded {
 		}
 		had := tail.man
 		r, tail = signedCalls(s, session, base)
-		open = tail.rec || tail.manSigned < min(had, tail.man)
+		open = tail.open(had)
 		if quiet == 2 || time.Now().After(end) {
 			break
 		}
@@ -73,6 +72,10 @@ type unsignedTail struct {
 	rec            bool
 	manSigned, man int64
 }
+
+// open says whether the end is not signed, for a reader whose last look saw had bytes of manifests. An append writes the
+// manifests first, so those that came since then may wait for their signature; those that were there may not.
+func (t unsignedTail) open(had int64) bool { return t.rec || t.manSigned < min(had, t.man) }
 
 // signedCalls reads the record once.
 func signedCalls(s Store, session, base string) (r *verdict.Recorded, tail unsignedTail) {
