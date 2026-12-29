@@ -6,7 +6,7 @@ back to the agent to fix before the turn ends.
 OneDroid Indie is the free, open-source (Apache-2.0) edition of OneDroid, for testing agentic
 systems. It is one binary, `onedroid`, for developers and small teams who use Claude Code and want
 to know what their agents did, what that cost, and whether the work they claimed holds up. It
-records every Claude Code session on your machine in a signed, append-only record; it writes the
+records every Claude Code session on your machine and signs that record ([what that shows](docs/SIGNING.md#what-it-proves-and-what-it-does-not)); it writes the
 AI token cost of each ticket into your commit messages (opt-in per repository); and it turns an
 agent's claims and test runs into evidence a person can check. It checks the claims the agent hands
 over at the turn end; `onedroid init --claude` has it asked for them at every turn that changed
@@ -192,7 +192,7 @@ The full guide, with credentials, pause, checkpoints and the plane:
   - `runs-taken/`: one small file for each run request `onedroid runner` took from the plane (its id, when it was taken
     and when it expires), so no request runs twice. It stays over `onedroid disconnect`, and a file goes a day after its
     request expired. No text of yours.
-  - `ui.json` and `ui.log`: the address and process of the dashboard `onedroid ui` runs in the
+  - `ui.json` and `ui.log`: the address, process and key of the dashboard `onedroid ui` runs in the
     background, and what it printed; `ui.lock` and `ui.start.lock` keep two starts from racing. No
     text of yours.
   - `usage/`: `<session>.jsonl` holds model, token counts, time and price per message, and the
@@ -263,7 +263,7 @@ The full guide, with credentials, pause, checkpoints and the plane:
 
 Claude Code's hooks write one line per event (prompt, tool call, tool result, sub-agent, settings
 change, session start and end) to a record under `~/.valor`, and every append is signed by a key
-made for this home.
+made for this home. A change made without that key shows, except an end that was cut off. The key is a file your own account can read and replace, so an agent that runs as you could sign too; `onedroid sessions verify --key` with the key you noted down earlier shows a replaced one. The claims, verdicts, audits and token counts kept beside the record are not signed.
 
 ```sh
 onedroid sessions verify <session>      # every byte of the record signed, in one chain (integrity only)

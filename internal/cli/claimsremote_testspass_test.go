@@ -130,7 +130,7 @@ func TestRemoteExpectFailSendsAssertionFalse(t *testing.T) {
 		return rcTestsAnswer("SUPPORTED", "tests-failed", "tests-failed", []string{"example.com/rev.TestEmpty"})
 	}}
 	dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_t1", cmd: rcGoCmd, out: out, fail: true}}, "show")
-	stopWith(t, dir, tp, block(expectRow("C-001", "TestEmpty fails", "fail", rcGoCmd, out)))
+	stopWith(t, dir, tp, block(expectRow("C-001", "TestEmpty fails", "fail", rcGoCmd, "Exit code 1\n"+out)))
 	calls := f.claimCalls()
 	if len(calls) != 1 || calls[0].Method != "tests.pass" || calls[0].Assertion != false {
 		t.Fatalf("calls: %+v, want one tests.pass with assertion false", calls)
@@ -318,7 +318,7 @@ func TestRemoteTestsFailedNamesAreInTheHookLine(t *testing.T) {
 	f := &rcFake{reply: func(c rcCall) rcReply { return rcTestsAnswer("NOT_SUPPORTED", "tests-failed", "tests-failed", names) }}
 	dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_t1", cmd: rcGoCmd, out: out, fail: true}}, "show")
 	run([]string{"claims", "fix", "off"}, nil, io.Discard, io.Discard) // Indie's own mark is red too, and would send it back
-	a := stopWith(t, dir, tp, block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, out)))
+	a := stopWith(t, dir, tp, block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, "Exit code 1\n"+out)))
 	m := a["systemMessage"]
 	for _, want := range []string{"witness: the cited test log shows failing tests, not a pass; the claim itself was not judged (tests.pass", "example.com/rev.TestA", "example.com/rev.TestE", "2 more"} {
 		if !strings.Contains(m, want) {
@@ -339,7 +339,7 @@ func TestRemoteTestsFailedNamesGoBackInFixMode(t *testing.T) {
 	out, names := failingRun()
 	f := &rcFake{reply: func(c rcCall) rcReply { return rcTestsAnswer("NOT_SUPPORTED", "tests-failed", "tests-failed", names) }}
 	dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_t1", cmd: rcGoCmd, out: out, fail: true}}, "fix")
-	a := stopWith(t, dir, tp, block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, out)))
+	a := stopWith(t, dir, tp, block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, "Exit code 1\n"+out)))
 	r := a["reason"]
 	if a["decision"] != "block" {
 		t.Fatalf("want a send-back, got %v", a)
@@ -379,7 +379,7 @@ func TestRemoteCachedTestsFailedKeepsItsNames(t *testing.T) {
 	f := &rcFake{reply: func(c rcCall) rcReply { return rcTestsAnswer("NOT_SUPPORTED", "tests-failed", "tests-failed", names) }}
 	dir, tp, _ := rcStart(t, f, []auditCall{{id: "toolu_t1", cmd: rcGoCmd, out: out, fail: true}}, "show")
 	run([]string{"claims", "fix", "off"}, nil, io.Discard, io.Discard) // Indie's own mark is red too, and would send it back
-	row := block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, out))
+	row := block(expectRow("C-001", "the tests pass", "pass", rcGoCmd, "Exit code 1\n"+out))
 	stopWith(t, dir, tp, row)
 	a := stopWith(t, dir, tp, row)
 	if n := len(f.claimCalls()); n != 1 {

@@ -49,11 +49,14 @@ addressed to this machine and be valid for 7 days at most, and each runs once: a
 a second time runs nothing. Still, whoever controls the plane controls what runs. Only connect a plane you trust, and only run `onedroid runner` on a
 machine where that is acceptable.
 
-**3. `onedroid ui` has no login.** The page serves your session record on a loopback address
-(127.0.0.1, ::1 or localhost only) with no authentication. Requests naming another host are
-refused, and the Pause and Resume button needs a token made fresh for each run, but anyone who can
-open a connection to that port on this machine can read the page while it runs. On a shared
-machine, other local users can reach it: run it only while you need it, and stop it with Ctrl-C.
+**3. The link of `onedroid ui` is its login.** The page serves your session record on a loopback
+address (127.0.0.1, ::1 or localhost only), to a browser that opened the link the command printed.
+That link carries a key made fresh for each run; every address of the page refuses a request without
+it, also from other users and programs of the same machine. Do not pass the link on. The key is in
+`~/.valor/ui.json` too, which only you can read: a program that runs as you can read it, as it can
+read the record itself. A browser sends the page's cookie to every port of the address, so do not open
+another person's server on this machine's loopback address in the same browser while the page runs.
+`onedroid ui stop` ends the page and its key.
 
 What the record keeps and what can leave the machine is listed in the README, "What stays on your
 machine".
