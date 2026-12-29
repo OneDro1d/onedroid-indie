@@ -432,7 +432,7 @@ func ReadKeyList(raw []byte, trusted *KeyList) (*KeyList, error) {
 		return trusted, nil // the same list again
 	}
 	if !slices.ContainsFunc(signers, func(s TrustedKey) bool { k, ok := trusted.key(s.ID); return ok && k.inUse() }) {
-		return bad("is not signed by the key that is in use here (when the witness changed its key more than once since, a newer Indie knows it, or its operator's list)")
+		return bad("is not signed by the key that is in use here. If the witness changed its key more than once since: update Indie, or, for a private instance, take the list from its operator (--keys)")
 	}
 	return l, nil
 }

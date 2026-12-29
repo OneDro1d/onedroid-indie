@@ -1437,7 +1437,7 @@ use, the witness's id, the record's own id, and that the signed record is about 
 that fails, or that names no key known here, is "not checked" with the reason. A cached answer is read again from its signed record, with the
 same check. When the witness has a new key, Indie asks it once for its key list. The list counts only when both the key in use here
 and the new one signed it, and it takes back no end and no revocation of a key; a key that ended or was revoked names no other. After
-two changes that this Indie did not see, it takes no list: a newer Indie knows it, or, for a private instance, its operator's list.
+two changes that this Indie did not see, it takes no list: update Indie, or, for a private instance, take the list from its operator (--keys).
 The models' quotes are offsets into the witness's own normalised text of the evidence (canon/1); Indie
 shows a quote only for plain ASCII evidence, where it can place those offsets exactly. The signed record of each answer is kept
 in `claims-remote/records/<record_id>.json`, because the witness keeps none for a private record. A problem of the
