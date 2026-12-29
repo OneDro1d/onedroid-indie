@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 )
 
 // claimsHash: `onedroid claims hash '<command>'` prints the sha256 of what the session's last run of exactly that
@@ -57,7 +58,7 @@ func claimsHash(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // submit` fills it in, so both take the same run and refuse with the same words.
 type outputHasher struct {
 	entries []recordEntry
-	outs    map[string]string
+	outs    map[string]verdict.CallOutput
 	dir     string
 	clean   func(string) string
 }
@@ -121,6 +122,8 @@ func (h *outputHasher) of(cited string) outputHash {
 		return no("`%s` (record #%d) ran, but its result is not in Claude Code's transcript: there is no output to cite", show, r.en.Sequence)
 	case r.out == "":
 		return no("`%s` (record #%d) printed nothing: there is no output to cite; point to a file line instead", show, r.en.Sequence)
+	case r.unbacked != "":
+		return no("`%s` (record #%d) cannot be cited: %s; run it again as its own call, then ask again", show, r.en.Sequence, r.unbacked)
 	}
 	sum := sha256.Sum256([]byte(r.out))
 	a := outputHash{sum: hex.EncodeToString(sum[:]), seq: r.en.Sequence, show: show}
