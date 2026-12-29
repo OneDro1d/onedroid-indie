@@ -2779,7 +2779,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:614` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:619` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2821,7 +2821,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:920`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:925`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -2955,9 +2955,9 @@ v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) befo
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
 Source: `redact/redact.go:457` (`Redact`), `:463` (`Settle`), `:523` (`BesideMarkers`), `:510`
 (`keptJoiners`), `:590` (`Cut`), `:63` (`private-key` v4), `:81` (`aws-access-key-id` v2), `:85`
-(`slack-token` v2); `internal/recorder/guard.go:245` (`AddKey`), `:319` (`KeysToAddAgain`), `:526` (`own`),
-`:798` (`withOwn`), `:880` (`redacted`), `:919` (`hide`), `:935` (`rehide`), `:939` (`kept`), `:1265` (`Pause`),
-`:1346` (`refuseReason`), `:1365` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+(`slack-token` v2); `internal/recorder/guard.go:281` (`AddKey`), `:355` (`KeysToAddAgain`), `:557` (`own`),
+`:829` (`withOwn`), `:911` (`redacted`), `:950` (`hide`), `:966` (`rehide`), `:970` (`kept`), `:1296` (`Pause`),
+`:1390` (`refuseReason`), `:1409` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
 `internal/verdict/verdict.go:1277` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
@@ -3098,8 +3098,8 @@ Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
 To see what an alert was about: its event link opens the session's timeline at that event, with the call and
 what it returned. The text itself, with the value, is only in Claude Code's own transcript
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
-Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:784` (`findings`), `:1050` (`appendAlerts`),
-`:1175` (`SetAlertStatus`); patterns in `redact/`.
+Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:815` (`findings`), `:1081` (`appendAlerts`),
+`:1206` (`SetAlertStatus`); patterns in `redact/`.
 Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
 `TestAlertStatusIsAppended`.
 
@@ -3119,8 +3119,19 @@ Resumed cccccccc-3333-4333-8333-000000000003.
 ```
 
 The dashboard's session page has the same Pause and Resume button (UI2).
-Source: `internal/recorder/guard.go:1265` (`Pause`), `:1283` (`Resume`), `:1365` (`pauseReason`).
-Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`.
+
+The prompt hook and the tool-call hook also refuse when they cannot do their check, because Claude Code takes a hook that
+prints nothing as a yes: input that cannot be read or is over 64 MiB, a `keys.json` or `config.json` that is there and cannot be
+used, an entry of `keys.json` that could not recognise its key (its hash or length is not one the kit writes), a home or
+`sessions` folder that is there and cannot be looked into, a crash of the check. The refusal names what to repair in a terminal.
+A pause file that is there and cannot be opened is a pause, and `onedroid resume` lifts it. A home without these files is a new
+install and refuses nothing. Not covered: the event could not be written to the record (the call is judged as usual, and stderr
+says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
+Source: `internal/recorder/guard.go:1296` (`Pause`), `:1314` (`Resume`), `:1409` (`pauseReason`);
+`internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
+Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
+`TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
+`TestADamagedKeyCanBeRemoved` (`internal/recorder/cannotcheck_test.go`).
 
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
 
@@ -3176,8 +3187,15 @@ From checkpoint 0 of session aaaaaaaa-1111-4111-8111-000000000001, taken 2026-11
 The snapshot is a git commit under `refs/valor/checkpoints/<session>/<n>` in the repository's own `.git`; your index,
 HEAD, branches and stash are untouched. Files over 5 MiB, ignored files and nested repositories are listed as not
 captured. `VALOR_CHECKPOINT=off` turns it off.
-Source: `internal/checkpoint/checkpoint.go:510` (`Find`).
-Tests: `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
+Taking and restoring a checkpoint runs none of the programs a repository can name for git (hooks, filters, an fsmonitor, a
+fetch): git works in a temporary folder of the kit's own, over the repository's objects, and takes over from the settings only
+those that say how files are read and which are ignored (`ownSettings`). In the repository's own folder git is only asked for
+paths, settings and refs. So a changed file that a filter would convert (Git LFS) is kept as it is on disk. The git commands you
+or the agent run are not touched by this. A repository that keeps its refs as a reftable gets no checkpoint on Windows without
+the right to make links.
+Source: `internal/checkpoint/checkpoint.go:493` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
+`TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`.
 
 ---
@@ -3409,7 +3427,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:476-492` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+Source: `internal/cli/main.go:481-497` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -3467,7 +3485,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:587-605`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:592-610`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -3496,7 +3514,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:543,563-586`.
+folder), `internal/cli/main.go:548,568-591`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -3744,7 +3762,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:532-539` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:537-544` (`init --uninstall`), `internal/recorder/claude.go:231-323` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none
