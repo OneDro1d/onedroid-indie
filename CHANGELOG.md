@@ -43,6 +43,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **"`make build` succeeded on main and exits 1 here" is no longer 🔴.** It says itself that the command fails here, as "fails here" does.
 - **The replayed demo cannot write into your real record.** When the `onedroid` it finds is a wrapper that sets `VALOR_HOME` or
   `CLAUDE_CONFIG_DIR` itself, it stops before it installs anything, and names the folder.
+- **The audit plugin starts only the program its own source gives.** It packs its Python files into one file in its data folder. A
+  file already there was used when it named the right version. Now it must be the same byte for byte, and no other account but root
+  may be able to write to it; else it is built again (PRODUCT.md, `onedroid audit`).
 
 ## v0.6.39 (24 Dec 2026)
 
