@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
+  with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
+  repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
+  no longer missed. **Update if you open repositories you did not make** (PRODUCT.md D5).
 - **The prompt hook and the tool-call hook refuse when they cannot do their check.** An unreadable input, a broken `keys.json` or
   `config.json`, a damaged entry in `keys.json`, a folder of the home or a pause file that cannot be opened or a crash let the prompt
   or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
