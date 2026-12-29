@@ -3233,8 +3233,8 @@ in, does not go into the repository, whose objects are readable by everybody who
 A restored file is readable by no more people than the one taken, or the one it replaces: it gets its bits again, a missing folder too, and
 where a folder is more open now than it was, the file is not. If that list cannot be read, restore writes nothing.
 **Limits:** the group a file belonged to and access lists are not kept, so a file of another group that the group could read comes back
-readable by your own group. The file that was there is moved aside by its path; only what restore writes is bound to the worktree while
-another program changes folders.
+readable by your own group. The file that was there is moved aside by its path, and a symbolic link is made by its path; only the
+files and folders that restore writes are bound to the worktree while another program changes folders.
 Source: `internal/checkpoint/checkpoint.go:607` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
