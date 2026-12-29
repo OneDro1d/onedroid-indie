@@ -189,7 +189,7 @@ func claimsRemote(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 	return remoteURLCmd(s, args, stdin, stdout, stderr)
 }
 
-const remoteUsage = "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes] | url ADDRESS [--yes] | off [--session [ID]] | default --session [ID]"
+const remoteUsage = "usage: onedroid claims remote [status] | key [--remove] | agent-key [init [--force]] | show|fix|releases [--only KINDS] [--url URL] [--rounds N] [--session [ID]] [--yes] | url ADDRESS [--keys FILE-OR-ADDRESS] [--yes] | off [--session [ID]] | default --session [ID]"
 
 // remoteDefault drops one session's own setting: the home's applies again (B14).
 const remoteDefault = "default"
