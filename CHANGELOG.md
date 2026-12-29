@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **A `go test` that ran no test is no pass.** When every `ok` line says `[no tests to run]`, "All tests pass." is 🟠 now. So is a pass after
+  `go env -w GOFLAGS=` with a flag that chooses among the tests, such as `-run` or `-short`, until `go env -u GOFLAGS` takes it back (PRODUCT.md B1).
 - **🟢 needs the signed record now, not only Claude Code's transcript.** The transcript is an ordinary file, so Indie holds each call
   it reads there against the hashes its hooks signed while the session ran: the command and what it printed must be the same.
   Whether a call failed is the record's to say. A call the record does not hold is 🟠, with the reason, and so is a run after which

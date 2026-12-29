@@ -172,6 +172,8 @@ type Command struct {
 	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
 	// TestStale: the code changed after this run, and how (stalepass.go).
 	TestStale string `json:"test_stale,omitempty"`
+	// TestNarrowed: a setting from before this run chose among the tests, and which (goflags.go).
+	TestNarrowed string `json:"test_narrowed,omitempty"`
 	// TestHidden: a later call that the signed record holds and the transcript lacks or shows otherwise; TestHiddenEdit: the
 	// same of an edit, when there is no such call (signedrecord.go). Kept with the verdict: a submitted claim is judged on it.
 	TestHidden     string `json:"test_hidden,omitempty"`
@@ -484,6 +486,7 @@ scan:
 		}
 	}
 	markAfterRed(&v)
+	markGoFlags(&v)
 	markStale(&v)
 	markHidden(&v)
 	for _, f := range v.Files {

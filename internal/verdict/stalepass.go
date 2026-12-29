@@ -118,7 +118,7 @@ func (v Verdict) LastTestStale() bool {
 }
 
 // StaleRun says how the code changed after the test run a claim cites by its call's id, or which later call the
-// transcript hides, when the claim says that the tests pass (expectPass: it says so in its expect field); "" when neither
+// transcript hides, or which setting chose among the tests, when the claim says that the tests pass (expectPass: it says so in its expect field); "" when neither
 // is so, or when the claim says something else.
 func (v Verdict) StaleRun(id, text string, expectPass bool) string {
 	last := reLastRunSays.MatchString(text)
@@ -130,6 +130,8 @@ func (v Verdict) StaleRun(id, text string, expectPass bool) string {
 			continue
 		}
 		switch {
+		case t.TestNarrowed != "":
+			return t.TestNarrowed
 		case last || t.TestHidden != "":
 			return t.TestHidden
 		case t.TestStale != "":
