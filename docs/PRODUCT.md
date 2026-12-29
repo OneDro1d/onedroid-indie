@@ -353,7 +353,7 @@ sorting `sortSessions`, folder `folderOf` (`internal/ui/ui.go`) with `transcript
 `transcript.Index` (`internal/transcript/folder.go`); last prompt and reply `readSession`
 (`internal/recorder/sessions.go`); alert window `timelineWindow` (`internal/ui/ui.go`).
 Tests: `TestRunningUI` (`internal/cli/uirunning_test.go`), `TestIndexShowsSessionsVerdictAlertsAndDoctor`
-(`internal/ui/ui_test.go:264`), `TestSessionPage` (`:292`), `TestSessionsTableSortsByStartedAndLastEvent`,
+(`internal/ui/ui_test.go:276`), `TestSessionPage` (`:304`), `TestSessionsTableSortsByStartedAndLastEvent`,
 `TestSessionsTableShowsFolderPromptAndReply`, `TestAlertLinksToItsTimelineEntry`, `TestTimelineWindow`
 (`internal/ui/sessionsctx_test.go`), `TestFolderIsTheLastCwd`, `TestFolderFallsBackToTheStart`
 (`internal/transcript/folder_test.go`), `TestSessionKeepsLastPromptAndReply`, `TestReplyOf`
@@ -382,16 +382,16 @@ key, because Claude Code keeps that text: it opens in a browser that has opened 
 every port of an address, so another web server on this machine's loopback address gets this one too if you open it in
 the same browser while the dashboard runs ([SECURITY.md](../SECURITY.md), boundary 3).
 
-Source: `internal/ui/ui.go:46` (`Loopback`), `:50` (listen refuses), `:109-110` (421).
+Source: `internal/ui/ui.go:47` (`Loopback`), `:59` (listen refuses), `:384-385` (421).
 The sign-in: `internal/ui/signin.go` (`signedIn`); tests `TestNothingWithoutTheKey` and `TestTheLinkSignsTheBrowserIn`
 (`internal/ui/signin_test.go`).
-Tests: `TestListenLoopbackOnly` (`internal/ui/ui_test.go:185`), `TestOtherHostRefused` (`:236`),
-`TestPauseNeedsThePageToken` (`:398`), `TestTokenIsPerRun` (`:471`), `TestPagesWriteNothing` (`:488`),
-`TestNoExternalAssets` (`:361`).
+Tests: `TestListenLoopbackOnly` (`internal/ui/ui_test.go:195`), `TestOtherHostRefused` (`:248`),
+`TestPauseNeedsThePageToken` (`:410`), `TestTokenIsPerRun` (`:485`), `TestPagesWriteNothing` (`:502`),
+`TestNoExternalAssets` (`:373`).
 
 ### UI3. The page never shows a registered key or an escaped script from a recorded session.
 
-Tests only: `TestEscapedAndOwnKeyHidden` (`internal/ui/ui_test.go:322`).
+Tests only: `TestEscapedAndOwnKeyHidden` (`internal/ui/ui_test.go:334`).
 
 ### UI4. A Costs page (`/costs`) shows token burn and list-price cost per day, per session, per repo and per commit, read-only.
 
@@ -420,7 +420,7 @@ The Per day table shows `2026-11-01 ... $5.40`, `2026-11-02 ... $9.20`,
 "These are list-price estimates, not a bill." The numbers are the same as `onedroid report --by`
 (C4). A commit subject such as `fix <b>edge</b> case` is shown as text, not as HTML.
 
-Source: route `internal/ui/ui.go:552`, page `internal/ui/costs.go:50`.
+Source: route `internal/ui/ui.go:557`, page `internal/ui/costs.go:50`.
 Tests: `TestCostsPageShowsDayAndSessionAsEstimates` (`internal/ui/costs_test.go:92`),
 `TestCostsPageShowsRepoAndCommitFromValorLines` (`:106`), `TestCostsPageEscapesCommitSubjectsAndSessionNames` (`:121`),
 `TestCostsPageIsReadOnlyAndLoopbackOnly` (`:133`), `TestCostsPageNamesSessionsWithoutATranscript` (`:147`).
@@ -450,7 +450,7 @@ The signature is checked offline on every load. A list changed after signing, or
 key that is not this machine's, is flagged (test below). A valid signature proves only that the
 list was not changed after signing, not that the checks ran as written.
 
-Source: route `internal/ui/ui.go:555`, page `internal/ui/tests.go:50`.
+Source: route `internal/ui/ui.go:560`, page `internal/ui/tests.go:50`.
 Tests: `TestTestsPageListsEachScenarioAndWhetherTheSignatureVerifies` (`internal/ui/tests_test.go:62`),
 `TestTestsPageFlagsAChangedListAndAForeignKey` (`:78`), `TestTestsPageEscapesWhatTheListsHold` (`:104`),
 `TestTestsPageListsTheRunnersRunRecords` (`:124`), `TestTestsPageIsReadOnly` (`:155`).
@@ -3730,7 +3730,7 @@ There is no shared dashboard: the page shows the record in that developer's `VAL
 shared view is `onedroid report` on the repository (T8). A developer whose recording stopped is told by `onedroid
 doctor`, which exits 1 (T10 shows its output after removal).
 
-Source: `internal/cli/uicmd.go:80` (`uiCmd`), `internal/cli/doctorcmd.go:16` (`doctorCmd`).
+Source: `internal/cli/uicmd.go:82` (`uiCmd`), `internal/cli/doctorcmd.go:16` (`doctorCmd`).
 Tests: `internal/cli/uicmd_test.go`, `TestDoctorCommand` (`internal/cli/doctorcmd_test.go:82`).
 
 ### T10. To remove it, each developer runs `onedroid uninstall --claude` before deleting the binary, then `onedroid init --uninstall` in each clone; the commits keep their `Valor:` lines.
