@@ -174,7 +174,7 @@ func g11eAppendCall(t *testing.T, tp, dir, id, cmd, out string) {
 		map[string]any{"type": "tool_use", "id": id, "name": "Bash", "input": map[string]any{"command": cmd}}}}}))
 	s.WriteString(line(map[string]any{"type": "user", "timestamp": ts, "message": map[string]any{"role": "user", "content": []any{
 		map[string]any{"type": "tool_result", "tool_use_id": id, "is_error": false, "content": out}}},
-		"toolUseResult": map[string]any{"stdout": out}}))
+		"toolUseResult": map[string]any{"stdout": out, "stderr": "", "interrupted": false}}))
 	f, err := os.OpenFile(tp, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
