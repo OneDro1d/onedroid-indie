@@ -292,7 +292,8 @@ func saveAudit(s recorder.Store, a turnAudit, now time.Time) {
 	f.Write(append(b, '\n'))
 }
 
-// sessionLink is the dashboard's page for the session, when `onedroid ui` is running for this home (P3); else "".
+// sessionLink is the dashboard's page for the session, when `onedroid ui` is running for this home (P3); else "". It is
+// without the key: the line it stands in is kept in the transcript. A browser that opened the dashboard's link opens it.
 func sessionLink(s recorder.Store, session string) string {
 	u := runningUI(s)
 	if u == "" {

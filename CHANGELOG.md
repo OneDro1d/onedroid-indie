@@ -11,6 +11,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   This holds for the reply's sentences, for submitted claims and for `onedroid claims hash` (PRODUCT.md B1). **You may see it
   after resuming an older session**: runs from before its record began have to be run again. The record now also keeps the hash
   of what a failed call printed, and which calls a sub-agent made.
+- **The dashboard opens only with its own link.** `onedroid ui` prints a link with a key made fresh for each run. Opening it
+  signs that browser in; every other request gets a 403, on every address of the page. **After updating, run `onedroid ui stop` and
+  `onedroid ui` once,** and open the new link: a bookmark of the address alone works only in a browser that has opened it
+  (PRODUCT.md UI2).
+- **The dashboard's Pause and Resume buttons work in a browser.** They answered `refused: the request came from "null"`: the page told
+  the browser to name no sender, and then refused its own form for having none. `onedroid pause` and `onedroid resume` were not affected.
 - **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
