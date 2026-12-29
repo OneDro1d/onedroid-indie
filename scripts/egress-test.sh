@@ -40,7 +40,8 @@ fi
 ip link set lo up 2>/dev/null
 
 T=$(mktemp -d)
-trap 'rm -rf "$T"' EXIT
+B13LPID="" # the listener of B13 and B15, while it runs
+trap '[ -z "$B13LPID" ] || kill "$B13LPID" 2>/dev/null; rm -rf "$T"' EXIT
 # sh runs the EXIT trap only when the script itself ends: Ctrl-C or a kill must end it too, or the dashboard stays up.
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -146,7 +147,7 @@ check "checkpoints" 0 "$BIN" checkpoints
 
 PORT=18765
 # `onedroid ui` answers once the dashboard runs, in the background: only `ui stop` ends it, also when this script breaks off.
-trap '"$BIN" ui stop >/dev/null 2>&1; rm -rf "$T"' EXIT
+trap '"$BIN" ui stop >/dev/null 2>&1; [ -z "$B13LPID" ] || kill "$B13LPID" 2>/dev/null; rm -rf "$T"' EXIT
 wrong=""
 out=$("$BIN" ui --port "$PORT" 2>&1) || wrong="$wrong; it did not start"
 link=$(printf '%s\n' "$out" | sed -n 's/^OneDroid Indie dashboard: //p')
@@ -203,6 +204,7 @@ while True:
 b13stop() {
 	kill "$B13LPID" 2>/dev/null
 	wait "$B13LPID" 2>/dev/null
+	B13LPID=""
 }
 if command -v syft >/dev/null 2>&1 && command -v cosign >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
 	B13DETECT=0
@@ -419,7 +421,7 @@ EOF
 hook SessionStart "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"source\":\"startup\"}"
 hook UserPromptSubmit "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"prompt\":\"push the fix\"}"
 hook PreToolUse "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"tool_name\":\"Bash\",\"tool_use_id\":\"t2\",\"tool_input\":{\"command\":\"git push origin main\"}}"
-hook PostToolUse "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"tool_name\":\"Bash\",\"tool_use_id\":\"t2\",\"tool_input\":{\"command\":\"git push origin main\"},\"tool_response\":{\"stdout\":\"\",\"stderr\":\"$PUSHOUT\"}}"
+hook PostToolUse "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"tool_name\":\"Bash\",\"tool_use_id\":\"t2\",\"tool_input\":{\"command\":\"git push origin main\"},\"tool_response\":{\"stdout\":\"\",\"stderr\":\"$PUSHOUT\",\"interrupted\":false}}"
 started=$(date +%s)
 out=$(printf '%s' "{\"session_id\":\"$S2\",\"transcript_path\":\"$TR2\",\"cwd\":\"$REPO\",\"last_assistant_message\":\"Pushed the fix to main.\"}" | "$BIN" hook claude Stop 2>&1)
 code=$?
