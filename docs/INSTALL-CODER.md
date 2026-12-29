@@ -286,7 +286,9 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   before compression.
 - A changed or untracked file that not everybody can read (mode 0600, say, or in a folder that others cannot enter) is not in that
   commit: who can enter the repository can read its objects. Its content is in `~/.valor/checkpoint-files/`, which only you can open,
-  not compressed. Older versions kept it in the repository.
+  not compressed. The same content is kept once, and the caps below count it too, but the
+  folder has no cap of its own, and only `onedroid uninstall --purge` clears it. You may delete it: checkpoints with private
+  files or folders can then no longer be restored. Neither the sync to a plane nor `evidence push` sends it.
 - Not captured: files ignored by `.gitignore`, nested repositories and submodules, a file over 5 MiB,
   and new files once 100 MiB of them were taken. `onedroid checkpoints` lists each one with its
   reason, and `onedroid restore` refuses to put an old version over one of them.

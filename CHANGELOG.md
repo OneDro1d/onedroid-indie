@@ -20,7 +20,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   no longer missed. **Update if you open repositories you did not make** (PRODUCT.md D5).
 - **The session-start snapshot keeps private files out of the repository.** The content of a changed or untracked file that not
   everybody can read goes to `~/.valor/checkpoint-files/` now, which only you can open, and not into the repository's `.git`.
-  **To delete snapshots taken before the update:** docs/INSTALL-CODER.md, "Checkpoint and restore". Afterwards those sessions can no
+  Snapshots taken before the update stay as they are, the kit does not delete them.
+  **To delete them:** docs/INSTALL-CODER.md, "Checkpoint and restore". Afterwards those sessions can no
   longer be restored (PRODUCT.md D5).
 - **`onedroid restore` keeps a private file private.** A file, or a folder, that not everybody could read comes back that way, and never
   replaces a file by one that more people can read. It writes a new file inside the worktree, never through a link at that place

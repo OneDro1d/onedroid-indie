@@ -241,6 +241,33 @@ func inGit(t *testing.T, d string) string {
 	return git(t, d, "cat-file", "--batch-all-objects", "--batch")
 }
 
+// The snapshot names no file whose content is not in the repository: git gc, repack and push --mirror would stop on it.
+func TestGitCanKeepASnapshotThatLeftPrivateFilesOut(t *testing.T) {
+	d := repo(t)
+	for _, name := range []string{"new.key", "a.txt", "meant.key", "staged.key"} { // new, changed since the commit, add -N, changed since add
+		write(t, filepath.Join(d, name), "first content of "+name)
+		setMode(t, filepath.Join(d, name), 0o600)
+	}
+	git(t, d, "add", "-N", "meant.key")
+	git(t, d, "add", "staged.key")
+	write(t, filepath.Join(d, "staged.key"), "second content of staged.key")
+	home := t.TempDir()
+	cp, err := Take(home, d, sess, time.Now(), Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := cp.private(home)
+	if err != nil || len(w.files) != 4 {
+		t.Fatalf("private files: %v, %v; want 4", w.files, err)
+	}
+	bare := t.TempDir()
+	git(t, bare, "init", "-q", "--bare")
+	for _, args := range [][]string{{"fsck", "--full", "--strict"}, {"push", "-q", "--mirror", bare}, {"repack", "-adq"}, {"gc", "-q", "--prune=now"}} {
+		git(t, d, args...)
+	}
+	git(t, bare, "rev-parse", "--verify", cp.Ref)
+}
+
 // The content of a file that not everybody could read does not go into the repository, and comes back from the kit's home.
 func TestAPrivateFilesContentStaysOutOfTheRepository(t *testing.T) {
 	setUmask(t, 0o022)
