@@ -167,3 +167,34 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		}
 	}
 }
+
+// The store's folder is itself a link: a call that names the folder it leads to is refused too.
+func TestOnlyAPersonLiftsTheGuardBehindALink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	target := filepath.Join(home, "elsewhere")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	if err := os.Symlink(target, s.Dir); err != nil {
+		t.Fatal(err)
+	}
+	answer(t, s, "SessionStart", map[string]any{"source": "startup"})
+	for _, dir := range []string{s.Dir, target} {
+		for _, call := range []map[string]any{
+			{"cwd": home, "tool_name": "Bash", "tool_input": map[string]any{"command": "rm " + dir + "/keys.json"}},
+			{"cwd": home, "tool_name": "Write", "tool_input": map[string]any{"file_path": dir + "/config.json"}},
+		} {
+			if out := string(answer(t, s, "PreToolUse", call)); !strings.Contains(out, `"deny"`) || !strings.Contains(out, "OneDroid's own folder") {
+				t.Errorf("%v: %q", call["tool_input"], out)
+			}
+		}
+	}
+}
