@@ -55,6 +55,8 @@ type bits struct {
 	Perm fs.FileMode `json:"perm"`
 	// SHA256 is set when the content is in the kit's home; else git has it.
 	SHA256 string `json:"sha256,omitempty"`
+	// Link: it is a symbolic link, and that content is where it leads.
+	Link bool `json:"link,omitempty"`
 }
 
 // private is what one checkpoint keeps of the files and folders that were not open to all.
@@ -81,7 +83,7 @@ type keeper struct {
 	store string
 	top   *os.Root
 	max   int64
-	all   bool                   // the worktree itself is closed and its git folder is elsewhere: nothing in it was open to all
+	all   bool                   // the worktree, or a folder above it, is closed and does not hold the git folder: nothing in it was open to all
 	shut  map[string]fs.FileMode // a folder: the classes that cannot get below it
 	kept  map[string]bool        // the files whose content is in the kit's home
 	list  private
@@ -96,8 +98,14 @@ func newKeeper(store, top, gitDir string, max int64) (*keeper, error) {
 	k := &keeper{store: store, top: root, max: max, shut: map[string]fs.FileMode{".": 0}, kept: map[string]bool{}}
 	if fi, err := root.Stat("."); err == nil {
 		k.folder(".", fi)
-		_, within := inside(realPath(top), realPath(gitDir))
-		k.all = lacking(fi.Mode().Perm(), mayEnter) != 0 && !within
+	}
+	git := realPath(gitDir)
+	for dir := realPath(top); !k.all; dir = filepath.Dir(dir) {
+		if _, holds := inside(dir, git); holds || dir == filepath.Dir(dir) {
+			break // who cannot enter this one cannot reach the repository either
+		}
+		fi, err := os.Stat(dir)
+		k.all = err == nil && lacking(fi.Mode().Perm(), mayEnter) != 0
 	}
 	return k, nil
 }
@@ -155,6 +163,24 @@ func (k *keeper) keep(p string) (size int64, why string, err error) {
 	k.kept[p] = true
 	k.list.Files = append(k.list.Files, bits{Path: Name(p), Perm: fi.Mode().Perm(), SHA256: sum})
 	return int64(len(b)), "", nil
+}
+
+// keepLink keeps where the symbolic link at p leads.
+func (k *keeper) keepLink(p string) (why string, err error) {
+	to, err := os.Readlink(filepath.Join(k.top.Name(), filepath.FromSlash(p)))
+	if err != nil {
+		return "could not be read", nil
+	}
+	sum, fresh, err := put(k.store, []byte(to))
+	if err != nil {
+		return "", fmt.Errorf("a private link could not be kept in %s: %w", filepath.Join(k.store, PrivateDir), err)
+	}
+	if fresh {
+		k.fresh += int64(len(to))
+	}
+	k.kept[p] = true
+	k.list.Files = append(k.list.Files, bits{Path: Name(p), Perm: 0o777, SHA256: sum, Link: true})
+	return "", nil
 }
 
 // note keeps the bits of a file whose content git has, when somebody could not read it, and of its folders.

@@ -284,8 +284,8 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   `refs/valor/checkpoints/<session>/<n>`. Your index, HEAD, branches and stash are not touched.
   Unchanged files cost nothing. The cost shown is the file content that was not kept yet,
   before compression.
-- A changed or untracked file that not everybody can read (mode 0600, say, or in a folder that others cannot enter) is not in that
-  commit: who can enter the repository can read its objects. Its content is in `~/.valor/checkpoint-files/`, which only you can open,
+- A changed or untracked file that not everybody can read (mode 0600, say, or in a folder that others cannot enter), and a link in such a
+  folder, is not in that commit: who can enter the repository can read its objects. Its content is in `~/.valor/checkpoint-files/`, which only you can open,
   not compressed. The same content is kept once, and the caps below count it too, but the
   folder has no cap of its own, and only `onedroid uninstall --purge` clears it. You may delete it: checkpoints with private
   files or folders can then no longer be restored. Neither the sync to a plane nor `evidence push` sends it.

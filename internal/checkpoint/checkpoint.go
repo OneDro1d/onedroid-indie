@@ -152,6 +152,14 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Reason: "could not be read"})
 		case fi.IsDir():
 			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(strings.TrimSuffix(p, "/")), Reason: "a nested repository, not taken"})
+		case fi.Mode()&fs.ModeSymlink != 0 && keep.private(p, 0o777): // a link's own bits say nothing
+			why, err := keep.keepLink(p)
+			if err != nil {
+				return nil, err
+			}
+			if why != "" {
+				cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Reason: why})
+			}
 		case fi.Mode()&fs.ModeSymlink != 0:
 			take = append(take, p)
 		case !fi.Mode().IsRegular():
@@ -344,7 +352,9 @@ func Restore(store string, cp *Checkpoint, target string, now time.Time) ([]Rest
 	for p, f := range then.files {
 		if f.SHA256 != "" && wanted(p) { // its content is in the kit's home
 			mode := "100644"
-			if f.Perm&0o100 != 0 {
+			if f.Link {
+				mode = "120000"
+			} else if f.Perm&0o100 != 0 {
 				mode = "100755"
 			}
 			es = append(es, entry{mode, "blob", "", p})

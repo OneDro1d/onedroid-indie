@@ -366,6 +366,76 @@ func TestAClosedLinkedWorktreesContentStaysOutOfTheRepository(t *testing.T) {
 	}
 }
 
+// The same when a folder above the linked worktree is closed, unless the git folder is behind it too.
+func TestAClosedFolderAboveALinkedWorktree(t *testing.T) {
+	setUmask(t, 0o022)
+	for _, c := range []struct {
+		name, repo, linked, closed string
+		held                       bool // by the repository
+	}{
+		{"above the worktree alone", "open/repo", "mine/linked", "mine", false},
+		{"two folders up", "open/repo", "mine/deep/linked", "mine", false},
+		{"above both", "mine/repo", "mine/linked", "mine", true},
+		{"above the repository alone", "mine/repo", "open/linked", "mine", true},
+		{"none", "open/repo", "mine/linked", "", true},
+	} {
+		base := t.TempDir()
+		d, linked := filepath.Join(base, c.repo), filepath.Join(base, c.linked)
+		write(t, filepath.Join(d, "a.txt"), "a")
+		git(t, d, "init", "-q")
+		git(t, d, "add", ".")
+		git(t, d, "commit", "-qm", "one")
+		os.MkdirAll(filepath.Dir(linked), 0o755)
+		git(t, d, "worktree", "add", "-q", linked)
+		p := filepath.Join(linked, "more.txt")
+		write(t, p, "content of more.txt")
+		if c.closed != "" {
+			setMode(t, filepath.Join(base, c.closed), 0o700)
+		}
+		cp := again(t, take(t, linked, Default))
+		if held := strings.Contains(inGit(t, d), "content of more.txt"); held != c.held {
+			t.Errorf("%s: the repository holds it: %v", c.name, held)
+		}
+		os.Remove(p)
+		if _, err := Restore(kitHome, cp, p, time.Now()); err != nil || read(t, p) != "content of more.txt" || mode(t, p) != 0o644 {
+			t.Errorf("%s: %v, %v", c.name, err, mode(t, p))
+		}
+	}
+}
+
+// Where a link in a closed folder leads, and its name, do not go into the repository. An open link is git's.
+func TestALinkInAClosedFolderStaysOutOfTheRepository(t *testing.T) {
+	setUmask(t, 0o022)
+	d := repo(t)
+	hidden, open := filepath.Join(d, "closed", "hiddenname"), filepath.Join(d, "openname")
+	write(t, filepath.Join(d, "closed", "x.txt"), "x")
+	if err := os.Symlink("leads-to-hidden", hidden); err != nil {
+		t.Skip("no links here: ", err)
+	}
+	if err := os.Symlink("leads-to-open", open); err != nil {
+		t.Fatal(err)
+	}
+	setMode(t, filepath.Join(d, "closed"), 0o700)
+	cp := again(t, take(t, d, Default))
+	held := inGit(t, d)
+	if strings.Contains(held, "leads-to-hidden") || strings.Contains(held, "hiddenname") || !strings.Contains(held, "leads-to-open") {
+		t.Error("the repository holds the hidden link, or not the open one")
+	}
+	if res, err := Restore(kitHome, cp, hidden, time.Now()); err != nil || len(res) != 1 || !res[0].Unchanged {
+		t.Errorf("unchanged: %+v, %v", res, err)
+	}
+	os.Remove(hidden)
+	os.Remove(open)
+	if _, err := Restore(kitHome, cp, d, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{hidden: "leads-to-hidden", open: "leads-to-open"} {
+		if to, err := os.Readlink(p); err != nil || to != want {
+			t.Errorf("%s leads to %q, %v", p, to, err)
+		}
+	}
+}
+
 // A name that is not UTF-8 is a name like any other.
 func TestANameThatIsNotUTF8(t *testing.T) {
 	setUmask(t, 0o022)
