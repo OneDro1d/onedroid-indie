@@ -296,7 +296,7 @@ func TestIndexShowsSessionsVerdictAlertsAndDoctor(t *testing.T) {
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Errorf("CSP %q", csp)
 	}
-	if rec.Header().Get("X-Frame-Options") != "DENY" || rec.Header().Get("Cache-Control") != "no-store" {
+	if h := rec.Header(); h.Get("X-Frame-Options") != "DENY" || h.Get("Cache-Control") != "no-store" || h.Get("Referrer-Policy") != "same-origin" { // no-referrer: a browser's Pause is refused
 		t.Errorf("headers %v", rec.Header())
 	}
 }
