@@ -20,21 +20,18 @@ var goSelects = map[string]bool{"run": true, "skip": true, "short": true, "list"
 // markGoFlags notes on each run of go's tests the setting of GOFLAGS it ran under.
 func markGoFlags(v *Verdict) {
 	set := "" // the setting in force after the commands so far
-	next := 0
-	for i := range v.Tests {
-		t := &v.Tests[i]
-		under := set
-		for ; next < len(v.Commands); next++ {
-			c := v.Commands[next]
-			var seen string
-			set, seen = goFlagsAfter(c, set)
-			if c.ToolUseID == t.ToolUseID {
-				under = seen
-				next++
-				break
-			}
-			under = set
+	next := 0 // the test runs are some of the commands, in the same order
+	for _, c := range v.Commands {
+		if next == len(v.Tests) {
+			return
 		}
+		var under string
+		set, under = goFlagsAfter(c, set)
+		t := &v.Tests[next]
+		if c.ToolUseID != t.ToolUseID {
+			continue
+		}
+		next++
 		if under != "" && runsGoTests(*t) {
 			t.TestNarrowed = under
 		}

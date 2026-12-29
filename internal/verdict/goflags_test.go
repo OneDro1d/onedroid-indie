@@ -95,17 +95,31 @@ func TestAPassUnderASelectingGoFlagsIsUnproven(t *testing.T) {
 	}
 }
 
-// The same for a sentence that gives the number of tests, which another rule reads.
+// The same for a sentence that gives the number of tests, which other rules read: from the last run, from an earlier one
+// that shows the number, and from several runs together.
 func TestANumberOfTestsUnderASelectingGoFlagsIsUnproven(t *testing.T) {
-	for _, set := range []bool{false, true} {
-		x := newTx(repo(t))
-		if set {
-			x.bash("go env -w GOFLAGS=-run=X", 0, "")
-		}
-		x.bash("make test", 0, "3 passed")
-		x.say("All 3 tests passed.")
-		if got := claim(t, build(t, x, 0), "tests_pass"); (got.Status == Supported) == set {
-			t.Errorf("GOFLAGS set %v: %+v", set, got)
+	type run struct{ cmd, out string }
+	for _, c := range []struct {
+		say  string
+		runs []run
+	}{
+		{"3 tests passed.", []run{{"make test", "3 passed"}}},
+		{"All 3 tests passed.", []run{{"make test", "3 passed"}}},
+		{"3 tests passed.", []run{{"make test", "3 passed"}, {"pytest", "5 passed in 0.1s"}}},
+		{"All 8 tests passed.", []run{{"make test", "3 passed"}, {"pytest", "5 passed in 0.1s"}}},
+	} {
+		for _, set := range []bool{false, true} {
+			x := newTx(repo(t))
+			if set {
+				x.bash("go env -w GOFLAGS=-run=X", 0, "")
+			}
+			for _, r := range c.runs {
+				x.bash(r.cmd, 0, r.out)
+			}
+			x.say(c.say)
+			if got := claim(t, build(t, x, 0), "tests_pass"); (got.Status == Supported) == set {
+				t.Errorf("%s after %d run(s), GOFLAGS set %v: %+v", c.say, len(c.runs), set, got)
+			}
 		}
 	}
 }
