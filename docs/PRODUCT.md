@@ -1636,7 +1636,8 @@ passphrase and loose-mode refusals), `TestCanonicalMatchesTheWitnessJCS`, `TestA
 1. It needs `python3` 3.12 or newer and `claude` on your PATH; without one it says which and stops.
 2. It asks for consent and prints the most the run can cost (below).
 3. It starts Claude Code with the argus-claims plugin, which ships inside the binary (`plugins/argus-claims`, embedded
-   by `plugins/plugins.go`). It runs as one file packed from its own source, in its data folder; a file there that is not
+   by `plugins/plugins.go`). Each start compares the plugin's folder under `~/.valor/plugins/` with the binary's copy, writes
+   what differs and removes what the binary does not hold; it stops when that folder is itself a link or belongs to another account but root (`Extract`). It runs as one file packed from its own source, in its data folder; a file there that is not
    the same byte for byte, or that an account other than yours and root can write to, is built again (`_is_the_zip`,
    `plugins/argus-claims/toolkit/plugin_launch.py`). The plugin fetches the page (or reads the file), lists every claim in it, and ranks them.
    A web page is read as its text: the `<head>`, the content of each `<script>`, `<style>` and `<noscript>` element,
