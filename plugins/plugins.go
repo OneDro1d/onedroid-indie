@@ -26,6 +26,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
@@ -86,7 +87,23 @@ func Install(dir, version string) (written bool, err error) {
 // It changes only what is below dir. It refuses, with an error that names the path, a path that would leave dir, and a
 // folder, dir too, that is a symbolic link or belongs to another account (root's is fine). A link above dir is followed.
 // Another program of the same account can still change a file after this check.
+//
+// Several may run at once. Windows does not replace a file that another one has open: then this one compares again, until
+// the other is done, and gives up after busyWait.
 func Extract(fsys fs.FS, dir, version string) (written bool, err error) {
+	for end := time.Now().Add(busyWait); ; time.Sleep(20 * time.Millisecond) {
+		w, err := extract(fsys, dir, version)
+		written = written || w
+		if err == nil || !busy(err) || time.Now().After(end) {
+			return written, err
+		}
+	}
+}
+
+// busyWait is how long Extract goes on while files are in use; a var so a test can lower it.
+var busyWait = 10 * time.Second
+
+func extract(fsys fs.FS, dir, version string) (written bool, err error) {
 	if strings.TrimSpace(dir) == "" {
 		return false, errors.New("plugins: no folder to write to")
 	}
