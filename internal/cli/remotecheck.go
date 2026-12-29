@@ -445,11 +445,6 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 	fullCmds, fullCmdsLeftOut = map[string]map[string]string{}, map[string]bool{}
 	entries, _ := recorder.SessionEntries(s, session)
 	outs := transcriptOutputs(session)
-	for id, o := range outs {
-		if o.Why != "" {
-			delete(outs, id) // not what the signed record holds: never sent as evidence
-		}
-	}
 	var jobs []remoteJob
 	remarks := map[int]string{} // what to say beside an answer: evidence left out
 	for i, row := range rows {
@@ -762,7 +757,8 @@ var reExitLine = regexp.MustCompile(`^Exit code [0-9]+\n`)
 func withoutExitLine(s string) string { return reExitLine.ReplaceAllString(s, "") }
 
 // recordedOutput is the output a command or test pointer cites, as this session recorded it (the newest run of the
-// command first), found by the sha256 the pointer holds. It is the whole output, not redacted.
+// command first), found by the sha256 the pointer holds. It is the whole output, not redacted. An output that the signed
+// record does not back is none: everything sent to the witness as an output is read here.
 func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) (string, bool) {
 	hash := strings.ToLower(p.Hash)
 	if len(hash) != 64 {
