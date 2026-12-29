@@ -3198,7 +3198,7 @@ where a folder is more open now than it was, the file is not. If that list canno
 **Limits:** the group a file belonged to and access lists are not kept, so a file of another group that the group could read comes back
 readable by your own group. The file that was there is moved aside by its path; only what restore writes is bound to the worktree while
 another program changes folders.
-Source: `internal/checkpoint/checkpoint.go:606` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+Source: `internal/checkpoint/checkpoint.go:607` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`, `TestAPrivateFilesContentStaysOutOfTheRepository`,
