@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **The first lines of the docs say what the record's signature shows, and what it does not.** README.md, PRODUCT.md and QUESTIONS.md
+  called the record "signed, append-only". The signature shows a change made without the signing key, except an end that was cut off, and that key is a file
+  your own account can read and replace, so an agent that runs as you could sign as well. Only the session record is signed, not the claims,
+  verdicts, audits and token counts beside it.
 - **The dashboard opens only with its own link.** `onedroid ui` prints a link with a key made fresh for each run. Opening it
   signs that browser in; every other request gets a 403, on every address of the page. **After updating, run `onedroid ui stop` and
   `onedroid ui` once,** and open the new link: a bookmark of the address alone works only in a browser that has opened it
