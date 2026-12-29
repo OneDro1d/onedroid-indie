@@ -116,10 +116,10 @@ func TestDifferingResultsForOneCallProveNoOutput(t *testing.T) {
 	f.WriteString(res2 + "\n")
 	f.Close()
 	outs := transcriptOutputs("aaaaaaaa-1111-2222-3333-444444444444")
-	if o, ok := outs["toolu_1"]; ok {
-		t.Errorf("a call with two differing results has the output %q", o)
+	if o := outs["toolu_1"]; o.Why == "" {
+		t.Errorf("a call with two differing results has the output %q, and the record backs it", o.Text)
 	}
-	if outs["toolu_2"] != "b\n" {
+	if outs["toolu_2"].Text != "b\n" || outs["toolu_2"].Why != "" {
 		t.Errorf("a result line written twice, alike, lost its output: %q", outs["toolu_2"])
 	}
 	for _, h := range []string{"first\n", "second\n"} {

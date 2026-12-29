@@ -11,7 +11,7 @@ import (
 
 // failedRow marks a proven row that says all tests pass when the test run it cites failed (internal/verdict/failedrow.go).
 // The pointer only proves that the command ran and printed that output.
-func failedRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]string) auditLine {
+func failedRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) auditLine {
 	if l.Mark != markGreen || v == nil {
 		return l
 	}
