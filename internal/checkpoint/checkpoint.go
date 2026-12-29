@@ -340,6 +340,9 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		if exec {
 			perm = 0o755
 		}
+		if was, ok := cp.Private[e.path]; ok {
+			perm, known = was.Perm(), true
+		}
 		if fi, err := os.Lstat(dest); err == nil {
 			if same(dest, fi, body, link, exec) {
 				r.Unchanged = true
@@ -365,9 +368,6 @@ func Restore(cp *Checkpoint, target string, now time.Time) ([]Restored, error) {
 		if link {
 			err = os.Symlink(string(body), dest)
 		} else {
-			if was, ok := cp.Private[e.path]; ok {
-				perm, known = was.Perm(), true
-			}
 			betweenCheckAndWrite()
 			err = writeNew(below, filepath.Join(filepath.FromSlash(dir), filepath.Base(dest)), body, perm, known)
 		}
