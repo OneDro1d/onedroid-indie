@@ -37,6 +37,16 @@ type Session struct {
 	// LastPrompt and LastReply are the text of the last prompt and of the last turn's final
 	// message as the record keeps them: redacted and cut at the summary's length.
 	LastPrompt, LastReply string
+	held                  bool // its last pause entry has no resume entry after it
+}
+
+// Paused reports whether a person has paused the session, from what was read of its record and from its pause file.
+func (ss Session) Paused(s Store) bool {
+	if ss.held {
+		return true
+	}
+	p, err := pausedState(s, ss.ID)
+	return err != nil || p != nil
 }
 
 // promptPrefix starts a prompt entry's summary (hook.go, UserPromptSubmit).
@@ -110,6 +120,8 @@ func (sc *sessionScan) add(e record.Entry) {
 	switch e.Kind {
 	case record.KindSessionEnd:
 		ss.Ended = true
+	case record.KindPause, record.KindResume:
+		ss.held = e.Kind == record.KindPause
 	case record.KindCollectionGap:
 		if e.Summary == noEndSummary {
 			ss.Flagged = true

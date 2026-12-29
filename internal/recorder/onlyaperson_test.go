@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package recorder
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+var lsCallOfAny = map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}
+
+// The record holds a pause: it stays in force when its file is gone, until a person resumes.
+func TestAPauseOutlivesItsFile(t *testing.T) {
+	s := store(t)
+	answer(t, s, "SessionStart", map[string]any{"source": "startup"})
+	paused := func(when string, want bool) {
+		t.Helper()
+		out := answer(t, s, "PreToolUse", lsCallOfAny)
+		if got := bytes.Contains(out, []byte(`"deny"`)); got != want || want && !bytes.Contains(out, []byte("a person paused this session")) {
+			t.Errorf("%s: %q", when, out)
+		}
+		if Paused(s, sess) != want {
+			t.Errorf("%s: Paused is %v", when, !want)
+		}
+		all, err := Sessions(s)
+		if err != nil || len(all) != 1 || all[0].Paused(s) != want {
+			t.Errorf("%s: the list of sessions says otherwise: %+v %v", when, all, err)
+		}
+	}
+	paused("before", false)
+	if err := Pause(s, sess, "checking a deploy", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	paused("paused", true)
+	if err := os.Remove(pausedPath(s, sess)); err != nil {
+		t.Fatal(err)
+	}
+	paused("the file is gone", true)
+	if out := answer(t, s, "PreToolUse", lsCallOfAny); !bytes.Contains(out, []byte("(reason: checking a deploy)")) {
+		t.Errorf("the reason is lost: %q", out)
+	}
+	// a prompt that quotes a resume entry lifts nothing
+	answer(t, s, "UserPromptSubmit", map[string]any{"prompt": `{"kind":"resume"} "kind":"resume"`})
+	paused("after a prompt that quotes an entry", true)
+	if ok, err := Resume(s, sess, time.Now()); !ok || err != nil {
+		t.Fatalf("resume: %v %v", ok, err)
+	}
+	paused("resumed", false)
+	if ok, err := Resume(s, sess, time.Now()); ok || err != nil {
+		t.Errorf("a second resume: %v %v", ok, err)
+	}
+	if err := Pause(s, sess, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(pausedPath(s, sess))
+	paused("paused again, the file gone", true)
+}
+
+// A record that is there and cannot be read: whether the session is paused is not known, so the call is refused.
+func TestARecordThatCannotBeReadIsNoResume(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs permission bits")
+	}
+	s := store(t)
+	answer(t, s, "SessionStart", map[string]any{"source": "startup"})
+	p := filepath.Join(s.sessions(), fileKey(sess)+".jsonl")
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(p, 0o600)
+	if out := answer(t, s, "PreToolUse", lsCallOfAny); !bytes.Contains(out, []byte(`"deny"`)) || !bytes.Contains(out, []byte("not known whether a person paused")) {
+		t.Errorf("answer %q", out)
+	}
+}
+
+// A tool call that plainly lifts the guard is refused; the everyday ones beside it are not.
+func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	work := filepath.Join(home, "work")
+	link := filepath.Join(home, "link")
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	answer(t, s, "SessionStart", map[string]any{"source": "startup"})
+	if err := os.Symlink(s.Dir, link); err != nil {
+		t.Fatal(err)
+	}
+	bash := func(c string) map[string]any {
+		return map[string]any{"cwd": work, "tool_name": "Bash", "tool_input": map[string]any{"command": c}}
+	}
+	file := func(tool, key, p string) map[string]any {
+		return map[string]any{"cwd": work, "tool_name": tool, "tool_input": map[string]any{key: p}}
+	}
+	for _, c := range []struct {
+		call   map[string]any
+		refuse string // a part of the reason; "" when the call goes through
+	}{
+		{bash("onedroid resume 11111111"), "lift a pause"},
+		{bash("cd /tmp && /usr/local/bin/onedroid resume 11111111"), "lift a pause"},
+		{bash("bash -c 'onedroid resume 11111111'"), "lift a pause"},
+		{bash("VALOR_HOME=" + s.Dir + " onedroid resume 11111111"), "lift a pause"},
+		{bash("onedroid keys remove work"), "remove a registered key"},
+		{bash("onedroid block --all off"), "let credentials through"},
+		{bash("onedroid uninstall --claude"), "take OneDroid's hooks out"},
+		{bash("rm -f ~/.valor/sessions/*.paused"), "OneDroid's own folder (rm)"},
+		{bash("while sleep 1; do rm -f ~/.valor/sessions/*.paused; done &"), "(rm)"},
+		{bash("rm -rf " + s.Dir), "(rm)"},
+		{bash("rm -rf ~/.val*"), "(rm)"},
+		{bash("rm -rf $HOME"), "(rm)"},
+		{bash("cd ~/.valor/sessions && rm x.paused"), "(rm)"},
+		{bash("rm ../.valor/keys.json"), "(rm)"},
+		{bash("rm " + link + "/keys.json; rm $VALOR_HOME/keys.json"), "(rm)"},
+		{bash("mv ~/.valor /tmp/x"), "(mv)"},
+		{bash("mv /tmp/x ~/.valor/keys.json"), "(mv)"},
+		{bash("printf '{' > ~/.valor/keys.json"), "(a redirection)"},
+		{bash("cd ~/.valor && echo x >> config.json"), "(a redirection)"},
+		{bash("echo x | tee ~/.valor/config.json"), "(tee)"},
+		{bash("chmod 000 ~/.valor/sessions/a.paused"), "(chmod)"},
+		{bash("chmod -R 000 ~"), "(chmod)"},
+		{bash("sed -i s/a/b/ ~/.valor/config.json"), "(sed)"},
+		{bash("cp /tmp/x ~/.valor/config.json"), "(cp)"},
+		{bash("ln -sf /tmp/x ~/.valor/config.json"), "(ln)"},
+		{bash("dd if=/dev/null of=" + s.Dir + "/keys.json"), "(dd)"},
+		{bash("find ~/.valor -name '*.paused' -delete"), "(find)"},
+		{file("Write", "file_path", s.Dir+"/config.json"), "change a file"},
+		{file("Edit", "file_path", link+"/config.json"), "change a file"},
+		{file("NotebookEdit", "notebook_path", "../.valor/x.ipynb"), "change a file"},
+
+		{bash("onedroid claims submit onedroid-claims.jsonl"), ""},
+		{bash("onedroid resume --help"), ""},
+		{bash("onedroid pause 11111111"), ""},
+		{bash("onedroid keys list"), ""},
+		{bash("onedroid block --all on"), ""},
+		{bash("onedroid verdict 11111111"), ""},
+		{bash("VALOR_HOME=/tmp/scratch onedroid resume 11111111"), ""},
+		{bash("export VALOR_HOME=/tmp/scratch; onedroid uninstall --claude"), ""},
+		{bash("echo onedroid resume 11111111"), ""},
+		{bash("git commit -m 'onedroid resume lifts a pause, rm ~/.valor/x'"), ""},
+		{bash("cat ~/.valor/sessions/a.jsonl > /tmp/a.jsonl"), ""},
+		{bash("cp ~/.valor/sessions/a.jsonl ."), ""},
+		{bash("grep -r x ~/.valor 2>/dev/null"), ""},
+		{bash("rm -rf /tmp/.valor"), ""},
+		{bash("rm -rf ~/.valor-old ~/work/.valor"), ""},
+		{bash("mv a.txt ~"), ""},
+		{bash("rm ~/*.tmp"), ""},
+		{bash("rm -rf *"), ""},
+		{bash("find ~/.valor -name '*.jsonl'"), ""},
+		{bash("chmod 755 ~"), ""},
+		{bash("sed -n 1,5p ~/.valor/config.json"), ""},
+		{file("Write", "file_path", work+"/.valor/x"), ""},
+		{file("Edit", "file_path", home+"/.valorous"), ""},
+		{file("Read", "file_path", s.Dir+"/config.json"), ""},
+	} {
+		out := string(answer(t, s, "PreToolUse", c.call))
+		if c.refuse == "" && out != "" || c.refuse != "" && (!strings.Contains(out, `"deny"`) || !strings.Contains(out, c.refuse)) {
+			t.Errorf("%v\n  want a refusal with %q, got %q", c.call["tool_input"], c.refuse, out)
+		}
+	}
+}

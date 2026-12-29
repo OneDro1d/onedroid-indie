@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+- **Only a person lifts a pause.** A pause stays in force when its file is deleted, because the record holds it. And a tool call that runs
+  `onedroid resume`, `keys remove`, `block --all off` or `uninstall`, or changes OneDroid's own folder, is refused: do it in a terminal of your own, or after `!` in
+  Claude Code. A script that the agent writes is not seen (PRODUCT.md D3). **After updating,** a session whose pause you lifted by deleting the
+  file is paused again: run `onedroid resume <session>` once.
 - **Running `onedroid init --claude` again puts a missing `"onFailure": "block"` back** on the two hooks that can refuse. `onedroid doctor`
   names a hook without it, as before.
 - **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and

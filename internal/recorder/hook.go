@@ -265,10 +265,14 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	if event == "PreToolUse" {
 		switch p, err := pauseInForce(s, h.SessionID); {
 		case err != nil && answer == nil:
-			answer = CannotCheck(event, whyFolder(err))
+			answer = CannotCheck(event, whyNoPause(err))
 		case p != nil:
 			answer = refusal(event, pauseReason(g, h.SessionID, p))
 			e.Summary = "refused, session paused: " + e.Summary
+		case answer == nil:
+			if what := onlyAPerson(s, h.ToolName, h.Cwd, h.ToolInput); what != "" {
+				answer = refusal(event, "onedroid: this call was refused: it would "+what+", and only a person may do that, in a terminal of their own.")
+			}
 		}
 	}
 	if answer != nil && !strings.HasPrefix(e.Summary, "refused") {
