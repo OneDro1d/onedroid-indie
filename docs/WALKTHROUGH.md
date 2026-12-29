@@ -244,7 +244,7 @@ onedroid sessions verify <session-id>
 ```
 
 It shows that every byte of the session's record is covered by one signed chain from this machine's key. (Rehearsal
-scenario 1 also shows the check failing after one character of a record is changed.) The key is a file your own account can read, so this does not rule out a rewrite by a program that runs as you, and an end that was cut off does not show ([SIGNING.md](SIGNING.md)).
+scenario 1 also shows the check failing after one character of a record is changed.) The key is a file your own account can read and replace, so this does not rule out a rewrite by a program that runs as you, and an end that was cut off does not show ([SIGNING.md](SIGNING.md)).
 
 ### Scene 5 (optional): connect the OneDroid claim witness
 
