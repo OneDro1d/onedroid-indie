@@ -32,6 +32,7 @@ const (
 	// for a reader of single entries (SplitEntries): the part before the break is not signed, the rest is
 	whyBrokenBefore = "the session's record is not signed without a break from its start (onedroid sessions verify says where)"
 	whyNoSignatures = "the session's record has no signatures (onedroid sessions verify)"
+	whyChanged      = "the session's record changed while it was read"
 )
 
 // SignedCalls is what the session's signed record says of its Bash calls and file edits, for the verdict to hold the

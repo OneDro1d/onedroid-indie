@@ -554,7 +554,7 @@ func namesPointer(e recordEntry, command, test string) bool {
 func recordRow(entries, unsigned []recordEntry, ref string) string {
 	i := strings.LastIndex(ref, "#")
 	n, err := strconv.ParseInt(ref[i+1:], 10, 64)
-	if err != nil {
+	if i < 0 || err != nil {
 		return "not a <session>#<sequence> pointer"
 	}
 	for _, e := range unsigned {

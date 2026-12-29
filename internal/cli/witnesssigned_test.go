@@ -149,6 +149,11 @@ func TestWitnessARecordPointerToAnUnsignedRow(t *testing.T) {
 	if got := recordRow(entries, entries, chainSession+"#1"); !strings.Contains(got, "no signature that verifies covers it") {
 		t.Error(got)
 	}
+	for _, ref := range []string{"1", "", "#", "x#", "x"} {
+		if got := recordRow(entries, entries, ref); got != "not a <session>#<sequence> pointer" {
+			t.Errorf("%q: %s", ref, got)
+		}
+	}
 }
 
 // An untouched record gives the witness no such line.
@@ -168,7 +173,19 @@ func TestWitnessAnHonestRecordGetsNoWarning(t *testing.T) {
 
 // A claims folder holds the hash of the record up to the turn end: when signatures do not cover that part, it says so.
 func TestBundleSaysWhenTheRecordIsNotSigned(t *testing.T) {
-	const word = "are not covered by a signature that verifies"
+	const word = "warning: the record up to this turn end is not covered by signatures that verify"
+	start := func(change func(b []byte) []byte) func(t *testing.T) {
+		return func(t *testing.T) {
+			p := recordFile(t, ".jsonl")
+			b, err := os.ReadFile(p)
+			if err == nil {
+				err = os.WriteFile(p, change(b), 0o600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for name, c := range map[string]struct {
 		change func(t *testing.T)
 		warns  bool
@@ -176,13 +193,22 @@ func TestBundleSaysWhenTheRecordIsNotSigned(t *testing.T) {
 		"as written":                  {func(*testing.T) {}, false},
 		"an entry after the turn end": {func(t *testing.T) { appendUnsigned(t, func(*record.Entry) {}) }, false},
 		"an entry changed":            {func(t *testing.T) { changeRecord(t, "Bash: go test ./...", "Bash: go vet ./...") }, true},
+		// what cannot be read, or says it is a later entry, is in the folder's hash like any other bytes
+		"the first entry is no JSON":     {start(func(b []byte) []byte { return append([]byte("["), b[1:]...) }), true},
+		"the first with a higher number": {func(t *testing.T) { changeRecord(t, `"sequence":0,`, `"sequence":9,`) }, true},
+		"a line before them all":         {start(func(b []byte) []byte { return append([]byte("not an entry\n"), b...) }), true},
+		"an empty line before them all":  {start(func(b []byte) []byte { return append([]byte("\n"), b...) }), true},
 	} {
 		_, dir := witnessSetup(t)
 		signedWitness(t, dir)
 		c.change(t)
 		code, out, errs := bundleRun(t, "--dir", dir, "--out", t.TempDir())
 		if code != 0 || strings.Contains(errs, word) != c.warns {
-			t.Errorf("%s: %d\n%s\n%s", name, code, out, errs)
+			t.Errorf("bundle, %s: %d\n%s\n%s", name, code, out, errs)
+		}
+		code, out, errs = snapshotRun(t, "--dir", dir, "--out", t.TempDir(), "--skip-check")
+		if code != 0 || strings.Contains(errs, word) != c.warns {
+			t.Errorf("snapshot, %s: %d\n%s\n%s", name, code, out, errs)
 		}
 	}
 }

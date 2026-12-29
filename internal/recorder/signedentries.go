@@ -3,6 +3,7 @@
 package recorder
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -20,32 +21,62 @@ import (
 // after it may be missing.
 func SplitEntries(s Store, session string) (signed, unsigned []record.Entry, why string) {
 	base := filepath.Join(s.sessions(), fileKey(session))
-	signed, unsigned, why = splitEntries(s, session, base)
-	// as SignedCalls: the end is also unsigned while a hook appends, so two looks in a row with no append under way decide
-	quiet := 0
-	for end := time.Now().Add(appendWait); why == whyOpenEnd; time.Sleep(20 * time.Millisecond) {
+	onceAppended(base, func() bool {
+		signed, unsigned, why = splitEntries(s, session, base)
+		return why == whyOpenEnd
+	})
+	return signed, unsigned, why
+}
+
+// PrefixSigned says why signed lines that verify in one chain do not cover the first bytes of a session's record, prefix, from
+// its first byte to its last; "" when they do. It asks for bytes and not for entries: what cannot be read as an entry, or
+// names another number than its own, is part of a hash of prefix all the same. What stands after prefix does not matter
+// unless it breaks the chain.
+func PrefixSigned(s Store, session string, prefix []byte) (why string) {
+	base := filepath.Join(s.sessions(), fileKey(session))
+	onceAppended(base, func() bool {
+		var rec []byte
+		var entries span
+		rec, entries, _, why = readSigned(s, session, base)
+		switch {
+		case why != "" && why != whyOpenEnd && why != whyBrokenBefore:
+			return false
+		case !bytes.HasPrefix(rec, prefix):
+			why = whyChanged
+		case entries.covers(0, int64(len(prefix))):
+			why = ""
+		}
+		return why == whyOpenEnd
+	})
+	return why
+}
+
+// onceAppended calls look until it does not say that the record's end is open. As in SignedCalls: the end is also unsigned
+// while a hook appends, so two looks in a row with no append under way decide.
+func onceAppended(base string, look func() (open bool)) {
+	open, quiet := look(), 0
+	for end := time.Now().Add(appendWait); open; time.Sleep(20 * time.Millisecond) {
 		if _, err := os.Lstat(base + ".lock"); err != nil {
 			quiet++
 		} else {
 			quiet = 0
 		}
-		signed, unsigned, why = splitEntries(s, session, base)
+		open = look()
 		if quiet == 2 || time.Now().After(end) {
 			break
 		}
 	}
-	return signed, unsigned, why
 }
 
-func splitEntries(s Store, session, base string) (signed, unsigned []record.Entry, why string) {
-	next := int64(0) // the files in the order signedCalls reads them, for the same reason
+// readSigned reads the record once: its bytes, the part of them that signed lines cover, and the number the next entry gets.
+func readSigned(s Store, session, base string) (rec []byte, entries span, next int64, why string) {
+	// the files in the order signedCalls reads them, for the same reason
 	if b, err := os.ReadFile(base + ".seq"); err == nil {
 		next, _ = strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 	}
 	sigs, serr := os.ReadFile(base + ".sigs")
 	rec, rerr := os.ReadFile(base + ".jsonl")
 	man, merr := os.ReadFile(base + ".manifests.jsonl")
-	var entries span
 	switch key, kerr := homePublicKey(s); {
 	case errors.Is(rerr, os.ErrNotExist) || errors.Is(serr, os.ErrNotExist):
 		why = whyNoSignatures
@@ -60,6 +91,11 @@ func splitEntries(s Store, session, base string) (signed, unsigned []record.Entr
 			why = whyBrokenBefore
 		}
 	}
+	return rec, entries, next, why
+}
+
+func splitEntries(s Store, session, base string) (signed, unsigned []record.Entry, why string) {
+	rec, entries, next, why := readSigned(s, session, base)
 	last := int64(-1)
 	eachLine(rec, func(start, end int64, line []byte) {
 		var e record.Entry

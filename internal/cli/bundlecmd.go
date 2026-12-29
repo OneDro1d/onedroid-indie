@@ -75,16 +75,8 @@ func gatherClaims(s recorder.Store, o claimsOpts, stderr io.Writer) (recorder.Cl
 	if in.Record.Prefix, in.Record.Gaps, err = recorder.RecordUpTo(ss, line.Sequence); err != nil {
 		return line, in, err
 	}
-	if _, unsigned, why := recorder.SplitEntries(s, session); why != "" {
-		n := 0
-		for _, e := range unsigned {
-			if e.Sequence <= line.Sequence {
-				n++
-			}
-		}
-		if n > 0 { // what came after the turn end is not in the folder
-			fmt.Fprintf(stderr, "onedroid %s: warning: %d entries of the record up to this turn end are not covered by a signature that verifies: %s\n", o.cmd, n, why)
-		}
+	if why := recorder.PrefixSigned(s, session, in.Record.Prefix); why != "" {
+		fmt.Fprintf(stderr, "onedroid %s: warning: the record up to this turn end is not covered by signatures that verify: %s\n", o.cmd, why)
 	}
 	if es, err := recorder.SessionEntries(s, session); err == nil && len(es) > 0 {
 		in.Auditor.Agent, in.Auditor.AgentVersion = es[0].Agent, es[0].AgentVersion
