@@ -46,6 +46,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `--yes` alone cannot take a new witness any more (PRODUCT.md T6).
 - **The replayed demo cannot write into your real record.** When the `onedroid` it finds is a wrapper that sets `VALOR_HOME` or
   `CLAUDE_CONFIG_DIR` itself, it stops before it installs anything, and names the folder.
+- **The audit plugin starts only the program its own source gives.** It packs its Python files into one file in its data folder. A
+  file already there was used when it named the right version. Now it must be the same byte for byte, and no other account but root
+  may be able to write to it; else it is built again (PRODUCT.md, `onedroid audit`).
+- **`onedroid audit` compares its plugin's folder with the binary's own copy at every start.** What differs is written again, and what
+  the binary does not hold is removed, so do not keep files of your own in `~/.valor/plugins/argus-claims-…`. If that folder is
+  itself a link, or belongs to another account but root, the audit stops and names it.
 
 ## v0.6.39 (24 Dec 2026)
 
