@@ -5,11 +5,12 @@ the run command call the tool through it.
     python3 -I <plugin root>/toolkit/plugin_launch.py --data <absolute data folder> <command> [args...]
 
 It checks the Python version first (pyz_main.floor_problem), before it imports any other toolkit module. It works out
-the tool's VERSION from the plugin's own source on every call (build_pyz.entries), and uses
-<data>/argus-claims-<VERSION>.pyz when that file's VERSION entry says so; otherwise it builds the zip into a temporary
-file of its own with build_pyz.build, checks that file's VERSION entry, and only then renames it onto that name (review
-16 p04). A zip of another version, under another name, is never removed or replaced, so a session still running an
-older plugin keeps reading its own. Then it replaces itself with
+the tool's VERSION and the zip's bytes from the plugin's own source on every call (build_pyz.entries and pack), and
+uses <data>/argus-claims-<VERSION>.pyz only when that file is those bytes and no other account but root can write to it;
+otherwise it builds the zip into a temporary file of its own with build_pyz.build, compares that file's bytes too, and
+only then renames it onto that name (review 16 p04). What a zip says about itself is not enough: a file with the right
+VERSION entry could hold any program. A zip of another version, under another name, is never removed or replaced, so a
+session still running an older plugin keeps reading its own. Then it replaces itself with
 `python3 -I <zip> <command> [args...]`, so stdin, stdout, stderr and the exit code are the zip's.
 
 It writes nothing to stdout and never exits 2 itself: it stands in front of `grade accept --from-hook` and of the MCP
@@ -52,13 +53,39 @@ def _line(code, detail):
 
 
 def _version_entry(path):
-    """The VERSION entry of the zip at `path` as text, or None: no file, not a zip, no such entry (QA 7, QA 8)."""
+    """The VERSION entry of the zip at `path` as text, or None: no file, not a zip, no such entry (QA 8). It is only
+    for the message of a refused build; _is_the_zip decides."""
     import zipfile
     try:
         with zipfile.ZipFile(path) as z:
             return z.read("VERSION").decode("ascii").strip()
-    except Exception:  # noqa: BLE001 - whatever it is, it isn't this version's zip, so it is rebuilt on that path
+    except Exception:  # noqa: BLE001 - whatever it is, it has no version to name
         return None
+
+
+def _holds(path, packed):
+    """Whether `path` is a plain file (no link) that holds exactly `packed`. What it can't read doesn't."""
+    import stat
+    try:
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode) or info.st_size != len(packed):
+            return False
+        with open(path, "rb") as f:
+            return f.read() == packed
+    except OSError:
+        return False
+
+
+def _is_the_zip(path, packed):
+    """Whether the file at the zip's name can be used: it holds `packed`, and only this account (or root) can write to
+    it. Else it is rebuilt on that path. Windows has neither that owner nor those bits. A folder that others can write
+    to stays a risk: they can swap the file after this check."""
+    if not _holds(path, packed):
+        return False
+    if os.name != "posix":
+        return True
+    info = os.lstat(path)
+    return not info.st_mode & 0o022 and info.st_uid in (0, os.geteuid())
 
 
 def _make_folder(data):
@@ -100,23 +127,24 @@ def _discard(path):
 
 def ensure(toolkit, data):
     """ (restated, review 16 p04): the path of the zip for the source's VERSION in `data`. When it isn't there,
-    the zip is built into a temporary file of this launcher's own, through build_pyz.build alone ( R2-2); that
-    file's VERSION entry is checked; and only then is it renamed onto the zip's name, unless another launcher put a
-    zip of that version there first. So the name never holds another version's zip, and a mismatch or a refusal removes
-    only this launcher's temporary file."""
+    or is not byte for byte what the source gives, the zip is built into a temporary file of this launcher's own,
+    through build_pyz.build alone ( R2-2); that file is compared too; and only then is it renamed onto the zip's name,
+    unless another launcher put the right zip there first. So the name never holds another zip after this, and a
+    mismatch or a refusal removes only this launcher's temporary file."""
     import pathlib
     import tempfile
     import build_pyz
     root = pathlib.Path(toolkit)
     try:
-        expected = build_pyz.entries(root)["VERSION"].decode("ascii")
+        files = build_pyz.entries(root)
+        expected, packed = files["VERSION"].decode("ascii"), build_pyz.pack(files)
     except build_pyz.Refused as e:  # QA 21: a refusal while working out the version, too
         raise Failure("BUILD_REFUSED", str(e))
     except (OSError, SyntaxError, ValueError) as e:
         # spec: read as: a source the build can't read or parse is the build refusing, one line, no traceback
         raise Failure("BUILD_REFUSED", "%s: %s" % (type(e).__name__, e))
     path = os.path.join(data, PREFIX + expected + SUFFIX)
-    if _version_entry(path) == expected:  # QA 7: only that entry is compared; the file is used as it is
+    if _is_the_zip(path, packed):
         return path
     made = _make_folder(data)  # step 1
     tmp = None
@@ -132,12 +160,13 @@ def ensure(toolkit, data):
         _discard(tmp)
         _unmake(made)
         raise Failure("BUILD_REFUSED", "%s: %s" % (type(e).__name__, e))
-    built = _version_entry(tmp)  # step 3: the file's own entry, not what the build said
-    if built != expected:  # step 6: the source moved while it was read
+    if not _holds(tmp, packed):  # step 3: the file itself, not what the build said: the source moved meanwhile. Its
+        # mode isn't asked: some file systems show every file as writable by all, and the zip must still start there
+        built = _version_entry(tmp)
         _discard(tmp)
         _unmake(made)
-        raise Failure("BUILD_REFUSED", "the build gave version %s, not the source's %s" % (built, expected))
-    if _version_entry(path) == expected:  # step 4: another launcher finished first; its zip is used
+        raise Failure("BUILD_REFUSED", "the build gave version %s, not the zip of the source's %s" % (built, expected))
+    if _is_the_zip(path, packed):  # step 4: another launcher finished first; its zip is used
         _discard(tmp)
         return path
     try:

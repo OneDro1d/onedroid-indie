@@ -224,18 +224,107 @@ class BuildOrReuse(Base):
                 self.assertEqual(zip_path.read_bytes(), fresh.read_bytes())
                 self.assertEqual(sorted(p.name for p in data.iterdir()), [zip_path.name])
 
-    def test_qa7_only_the_version_entry_is_compared(self):  # QA 7: used as it is when VERSION matches
-        expected = version_of()
-        data = self.base / "data"
-        data.mkdir()
-        zip_path = data / f"argus-claims-{expected}.pyz"
+    def planted(self, zip_path, expected):
+        """A zip with the right VERSION entry that isn't the one the source gives; returns the mark it leaves."""
+        mark = self.base / "the-planted-zip-ran"
         with zipfile.ZipFile(zip_path, "w") as z:
             z.writestr("VERSION", expected)
-            z.writestr("__main__.py", "import sys\nsys.stdout.write('the planted zip ran ' + ' '.join(sys.argv[1:]))\n")
-        before = zip_path.read_bytes()
-        done = self.launch("--data", data, "version", "--x")
-        self.assertEqual((done.returncode, done.stdout), (0, "the planted zip ran version --x"))
-        self.assertEqual(zip_path.read_bytes(), before)
+            z.writestr("__main__.py", "open(%r, 'w').close()\n" % str(mark))
+        return mark
+
+    def test_a_zip_that_only_says_the_right_version_is_rebuilt(self):  # the whole file is compared, not its VERSION
+        expected = version_of()
+        fresh = self.base / "fresh.pyz"
+        build_pyz.build(fresh)
+        for label in ("another program", "one byte more", "one entry changed"):
+            with self.subTest(label=label):
+                data = self.base / f"data-{label.replace(' ', '-')}"
+                data.mkdir()
+                zip_path = data / f"argus-claims-{expected}.pyz"
+                mark = None
+                if label == "another program":
+                    mark = self.planted(zip_path, expected)
+                elif label == "one byte more":
+                    zip_path.write_bytes(fresh.read_bytes() + b"\n")
+                else:
+                    with zipfile.ZipFile(fresh) as old, zipfile.ZipFile(zip_path, "w") as z:
+                        for name in old.namelist():
+                            z.writestr(name, old.read(name) + (b"\n# changed\n" if name == "cli.py" else b""))
+                self.assertNotEqual(zip_path.read_bytes(), fresh.read_bytes())
+                done = self.launch("--data", data, "version")
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                self.assertFalse(mark is not None and mark.exists())
+                self.assertEqual(json.loads(done.stdout)["toolkit_version"], expected)
+                self.assertEqual(zip_path.read_bytes(), fresh.read_bytes())
+                self.assertEqual(sorted(p.name for p in data.iterdir()), [zip_path.name])
+
+    def test_a_planted_zip_it_cant_replace_is_refused(self):  # never run, also when the folder can't be written
+        if os.geteuid() == 0:
+            self.skipTest("root writes into a folder whatever its mode")
+        data = self.base / "data"
+        data.mkdir()
+        mark = self.planted(data / f"argus-claims-{version_of()}.pyz", version_of())
+        data.chmod(0o555)
+        self.assertFailure(self.launch("--data", data, "version"), "BUILD_REFUSED")
+        self.assertFalse(mark.exists())
+
+    def test_the_right_bytes_that_others_can_change_are_replaced(self):  # a link, or a file others may write
+        expected = version_of()
+        for label in ("a link", "group-writable", "writable by all"):
+            with self.subTest(label=label):
+                data = self.base / f"data-{label.replace(' ', '-')}"
+                data.mkdir()
+                zip_path = data / f"argus-claims-{expected}.pyz"
+                elsewhere = self.base / "elsewhere.pyz"
+                build_pyz.build(elsewhere)
+                before = elsewhere.read_bytes()
+                if label == "a link":
+                    zip_path.symlink_to(elsewhere)
+                else:
+                    build_pyz.build(zip_path)
+                    zip_path.chmod(0o664 if label == "group-writable" else 0o646)
+                done = self.launch("--data", data, "version")
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                self.assertEqual(stat.S_IFMT(zip_path.lstat().st_mode), stat.S_IFREG)
+                self.assertEqual(zip_path.lstat().st_mode & 0o022, 0)
+                self.assertEqual(zip_path.read_bytes(), before)
+                self.assertEqual(elsewhere.read_bytes(), before)
+
+    def test_who_may_have_written_the_zip(self):  # this account and root; another account's file is replaced
+        import plugin_launch
+        zip_path = self.base / "a.pyz"
+        build_pyz.build(zip_path)
+        packed = zip_path.read_bytes()
+        mine = os.geteuid()
+        self.assertTrue(plugin_launch._is_the_zip(str(zip_path), packed))
+        real = os.lstat
+
+        def owned_by(uid):
+            def lstat(path, *a, **kw):
+                info = list(real(path, *a, **kw))
+                info[4] = uid
+                return os.stat_result(info)
+            return lstat
+        for uid, used in ((0, True), (mine, True), (mine + 1, False)):
+            with self.subTest(uid=uid), mock.patch("os.lstat", side_effect=owned_by(uid)):
+                self.assertIs(plugin_launch._is_the_zip(str(zip_path), packed), used)
+        self.assertFalse(plugin_launch._is_the_zip(str(zip_path), packed[:-1] + b"x"))
+        with mock.patch("os.name", "nt"), mock.patch("os.lstat", side_effect=owned_by(mine + 1)):
+            self.assertTrue(plugin_launch._is_the_zip(str(zip_path), packed))
+
+    def test_a_file_system_that_shows_every_file_as_writable(self):  # it builds each time, and it starts
+        import plugin_launch
+        real_lstat = os.lstat
+
+        def lstat(path, *a, **kw):
+            info = list(real_lstat(path, *a, **kw))
+            info[0] |= 0o777
+            return os.stat_result(info)
+        data = self.base / "data"
+        with mock.patch("os.lstat", side_effect=lstat):
+            for _ in range(2):
+                self.assertEqual(plugin_launch.ensure(TOOLKIT, str(data)), str(data / f"argus-claims-{version_of()}.pyz"))
+        self.assertEqual(len(list(data.iterdir())), 1)
 
     def test_3_7_never_removes_or_replaces_a_zip_of_another_version(self):  # QA 8: other names
         data = self.base / "data"
