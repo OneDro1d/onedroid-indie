@@ -290,6 +290,15 @@ class BuildOrReuse(Base):
                 self.assertEqual(zip_path.read_bytes(), before)
                 self.assertEqual(elsewhere.read_bytes(), before)
 
+    def test_a_link_to_the_right_bytes_is_not_the_zip(self):  # by itself, whatever mode the system gives a link
+        import plugin_launch
+        zip_path, link = self.base / "a.pyz", self.base / "link.pyz"
+        build_pyz.build(zip_path)
+        link.symlink_to(zip_path)
+        packed = zip_path.read_bytes()
+        self.assertTrue(plugin_launch._holds(str(zip_path), packed))
+        self.assertFalse(plugin_launch._holds(str(link), packed))
+
     def test_who_may_have_written_the_zip(self):  # this account and root; another account's file is replaced
         import plugin_launch
         zip_path = self.base / "a.pyz"
