@@ -12,6 +12,7 @@
 package plugins
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -21,8 +22,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
@@ -31,7 +35,8 @@ import (
 // mcp__plugin_argus-claims_tools__*.
 const Name = "argus-claims"
 
-// StampName is the file Extract writes last. A folder that holds it with the same content already holds this version.
+// StampName is the file Extract writes last. It says which version was written; Extract does not take its word for what the
+// folder holds.
 const StampName = ".onedroid-plugin-stamp"
 
 // Embedded is the plugin tree, rooted at argus-claims/. The "all:" prefix keeps .claude-plugin, which a plain
@@ -74,14 +79,31 @@ func Install(dir, version string) (written bool, err error) {
 	return Extract(Tree(), dir, version)
 }
 
-// Extract writes every file of fsys under dir (files 0644, folders 0755) and then the stamp file, and says whether it
-// wrote. A dir that already holds the stamp for this version and this tree is left alone (written is false), so a
-// running Claude Code session's plugin folder is not rewritten under it. When the stamp is missing or different, the
-// old stamp is removed first, so a run that stops half way leaves no stamp and the next call writes it all again.
+// Extract makes dir hold the files of fsys (0644, folders 0755), the stamp file, and nothing else, and says whether it
+// changed anything. It compares every file with fsys on every call: a stamp says which version was written, not what is
+// there now. Only what differs is written, so a running Claude Code session's plugin folder is not rewritten under it. dir
+// is the kit's own folder: what fsys does not hold is removed from it, because Python and Claude Code would load it.
 //
-// It writes only below dir: a path that would leave it, and a folder or file in the way that is a symbolic link, are
-// refused with an error and nothing is written through them.
+// It changes only what is below dir. It refuses, with an error that names the path, a path that would leave dir, and a
+// folder, dir too, that is a symbolic link or belongs to another account (root's is fine). A link above dir is followed.
+// Another program of the same account can still change a file after this check.
+//
+// Several may run at once. Windows does not replace a file that another one has open: then this one compares again, until
+// the other is done, and gives up after busyWait.
 func Extract(fsys fs.FS, dir, version string) (written bool, err error) {
+	for end := time.Now().Add(busyWait); ; time.Sleep(20 * time.Millisecond) {
+		w, err := extract(fsys, dir, version)
+		written = written || w
+		if err == nil || !busy(err) || time.Now().After(end) {
+			return written, err
+		}
+	}
+}
+
+// busyWait is how long Extract goes on while files are in use; a var so a test can lower it.
+var busyWait = 10 * time.Second
+
+func extract(fsys fs.FS, dir, version string) (written bool, err error) {
 	if strings.TrimSpace(dir) == "" {
 		return false, errors.New("plugins: no folder to write to")
 	}
@@ -93,40 +115,105 @@ func Extract(fsys fs.FS, dir, version string) (written bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	stampPath := filepath.Join(root, StampName)
-	if old, err := os.ReadFile(stampPath); err == nil && string(old) == stamp {
-		return false, nil
-	}
-	if err := mkdirBelow(root, root); err != nil {
-		return false, err
-	}
-	if err := os.Remove(stampPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, err
-	}
 	files, err := listFiles(fsys)
 	if err != nil {
 		return false, err
 	}
+	if err := mkdirBelow(root, root); err != nil {
+		return false, err
+	}
+	keep := map[string]bool{StampName: false} // true: a folder
+	for _, name := range files {
+		keep[name] = false
+		for p := path.Dir(name); p != "."; p = path.Dir(p) {
+			keep[p] = true
+		}
+	}
+	if written, err = removeOthers(root, "", keep); err != nil {
+		return written, err
+	}
+	stampPath := filepath.Join(root, StampName)
+	stamped := holds(stampPath, []byte(stamp))
+	if !stamped { // a run that stops half way leaves no stamp of another version
+		if err := os.Remove(stampPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return written, err
+		}
+	}
 	for _, name := range files {
 		target, err := safeJoin(root, name)
 		if err != nil {
-			return false, err
+			return written, err
 		}
 		if err := mkdirBelow(root, filepath.Dir(target)); err != nil {
-			return false, err
+			return written, err
 		}
 		b, err := fs.ReadFile(fsys, name)
 		if err != nil {
-			return false, err
+			return written, err
+		}
+		if holds(target, b) {
+			continue
 		}
 		if err := writeFile(target, b); err != nil {
-			return false, err
+			return written, err
 		}
+		written = true
 	}
-	if err := writeFile(stampPath, []byte(stamp)); err != nil {
+	if stamped {
+		return written, nil
+	}
+	return true, writeFile(stampPath, []byte(stamp))
+}
+
+// reTemp is the name safefile.WriteAtomic gives a file while it writes it: another onedroid may be writing one here now.
+// Nothing loads a file of that name.
+var reTemp = regexp.MustCompile(`^\..+\.[0-9]+\.tmp$`)
+
+// removeOthers removes what is in root's folder rel and not in keep (slash paths, and whether each is a folder). It
+// follows no link. A folder where a file goes is an error. A link or a file where a folder goes is left for mkdirBelow
+// to refuse.
+func removeOthers(root, rel string, keep map[string]bool) (removed bool, err error) {
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
 		return false, err
 	}
-	return true, nil
+	for _, e := range entries {
+		name := path.Join(rel, e.Name())
+		folder, kept := keep[name]
+		switch {
+		case kept && e.IsDir() && !folder:
+			return removed, fmt.Errorf("plugins: %s is a folder where a file goes: remove it and start again", filepath.Join(dir, e.Name()))
+		case kept && e.IsDir():
+			below, err := removeOthers(root, name, keep)
+			removed = removed || below
+			if err != nil {
+				return removed, err
+			}
+		case kept, reTemp.MatchString(e.Name()) && e.Type().IsRegular():
+		default:
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return removed, err
+			}
+			removed = true
+		}
+	}
+	return removed, nil
+}
+
+// holds says whether target is a regular file, no link, with exactly the bytes b, that no other account but root owns or
+// may write to (Windows has neither that owner nor those bits).
+func holds(target string, b []byte) bool {
+	info, err := os.Lstat(target)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(b)) || othersMayWrite(info) || foreign(info) {
+		return false
+	}
+	got, err := os.ReadFile(target)
+	return err == nil && bytes.Equal(got, b)
+}
+
+func othersMayWrite(info fs.FileInfo) bool {
+	return runtime.GOOS != "windows" && info.Mode().Perm()&0o022 != 0
 }
 
 // listFiles is every regular file of fsys, as a slash path, sorted.
@@ -164,15 +251,14 @@ func safeJoin(root, name string) (string, error) {
 	return target, nil
 }
 
-// mkdirBelow creates dir and every missing folder between root and it (0755), and refuses a folder on the way that is a
-// symbolic link or not a folder. dir must be root or below it. root itself may be reached through a link: it is the
-// folder the caller chose.
+// mkdirBelow creates dir and every missing folder between root and it (0755), and refuses one on the way, root too, that
+// is a symbolic link, not a folder, or another account's. dir must be root or below it.
 func mkdirBelow(root, dir string) error {
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("plugins: %s is not below %s", dir, root)
 	}
-	if err := ensureDir(root, true); err != nil {
+	if err := ensureDir(root); err != nil {
 		return err
 	}
 	if rel == "." {
@@ -181,25 +267,25 @@ func mkdirBelow(root, dir string) error {
 	cur := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		cur = filepath.Join(cur, part)
-		if err := ensureDir(cur, false); err != nil {
+		if err := ensureDir(cur); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func ensureDir(p string, followLink bool) error {
+func ensureDir(p string) error {
 	info, err := os.Lstat(p)
 	switch {
 	case err == nil:
-		if followLink && info.Mode()&os.ModeSymlink != 0 {
-			info, err = os.Stat(p)
-			if err != nil {
-				return err
-			}
-		}
 		if !info.IsDir() {
-			return fmt.Errorf("plugins: %s is not a folder (a symbolic link or a file is in the way)", p)
+			return fmt.Errorf("plugins: %s is not a folder (a symbolic link or a file is in the way): remove it and start again", p)
+		}
+		if foreign(info) {
+			return fmt.Errorf("plugins: %s belongs to another account: remove it and start again", p)
+		}
+		if othersMayWrite(info) {
+			return os.Chmod(p, 0o755)
 		}
 		return nil
 	case errors.Is(err, fs.ErrNotExist):
