@@ -252,8 +252,16 @@ func TestAPrivateFilesContentStaysOutOfTheRepository(t *testing.T) {
 	}
 	write(t, filepath.Join(d, "closed", "deep", "in.txt"), "content of in.txt")
 	setMode(t, filepath.Join(d, "closed"), 0o700)
+	home := t.TempDir()
+	snapshot := func() *Checkpoint {
+		cp, err := Take(home, d, sess, time.Now(), Default)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cp
+	}
 	private := map[string]os.FileMode{"new.key": 0o600, "group.key": 0o640, "a.txt": 0o600, "run.sh": 0o700, "closed/deep/in.txt": 0o644}
-	first := again(t, take(t, d, Default))
+	first := again(t, snapshot())
 	held := inGit(t, d)
 	if !strings.Contains(held, "content of open.txt") {
 		t.Fatal("the objects do not hold the open file: this looks at the wrong thing")
@@ -267,10 +275,14 @@ func TestAPrivateFilesContentStaysOutOfTheRepository(t *testing.T) {
 	if first.Files != 12 || first.Changed != 10 || len(first.Skipped) != 0 {
 		t.Errorf("files %d, changed %d, skipped %v", first.Files, first.Changed, first.Skipped)
 	}
-	if second := take(t, d, Default); second.NewBytes != 0 || first.NewBytes == 0 {
-		t.Errorf("new bytes: %d, then %d", first.NewBytes, second.NewBytes)
+	want := int64(len("content of open.txt" + "untracked work\n" + "package deep // untracked\n" + "b edited, not staged\n"))
+	for p := range private {
+		want += int64(len("content of " + filepath.Base(p)))
 	}
-	filepath.WalkDir(filepath.Join(kitHome, PrivateDir), func(p string, e fs.DirEntry, err error) error {
+	if second := snapshot(); second.NewBytes != 0 || first.NewBytes != want {
+		t.Errorf("new bytes: %d, want %d; then %d, want 0", first.NewBytes, want, second.NewBytes)
+	}
+	filepath.WalkDir(filepath.Join(home, PrivateDir), func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -283,8 +295,23 @@ func TestAPrivateFilesContentStaysOutOfTheRepository(t *testing.T) {
 		os.Remove(filepath.Join(d, p))
 	}
 	write(t, filepath.Join(d, "new.key"), "changed")
-	if _, err := Restore(kitHome, first, d, time.Now()); err != nil {
-		t.Fatal(err)
+	for round, wrote := range []int{len(private), 0} {
+		res, err := Restore(home, first, d, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, r := range res {
+			if !r.Unchanged {
+				n++
+			}
+			if (r.Backup != "") != (round == 0 && r.Path == "new.key") {
+				t.Errorf("round %d: %+v", round, r)
+			}
+		}
+		if n != wrote || len(res) != first.Files {
+			t.Errorf("round %d: %d of %d written, want %d of %d", round, n, len(res), wrote, first.Files)
+		}
 	}
 	for p, m := range private {
 		if got := mode(t, filepath.Join(d, p)); got != m || read(t, filepath.Join(d, p)) != "content of "+filepath.Base(p) {
@@ -363,6 +390,21 @@ func TestAnUnchangedFileThatWasOpenedIsClosedAgain(t *testing.T) {
 		if err != nil || len(res) != 1 || res[0].Unchanged != f.unchanged || res[0].Backup != "" || mode(t, f.p) != f.want {
 			t.Errorf("%s: %+v %v %v", f.p, res, err, mode(t, f.p))
 		}
+	}
+}
+
+// An unchanged file in a folder that somebody has opened since is left as it is.
+func TestAnUnchangedFileInAFolderOpenedSinceIsLeftAlone(t *testing.T) {
+	setUmask(t, 0o022)
+	d := repo(t)
+	p := filepath.Join(d, "conf", "a.txt")
+	write(t, p, "synthetic")
+	setMode(t, filepath.Dir(p), 0o700)
+	cp := again(t, take(t, d, Default))
+	setMode(t, filepath.Dir(p), 0o755)
+	res, err := Restore(kitHome, cp, p, time.Now())
+	if err != nil || len(res) != 1 || !res[0].Unchanged || mode(t, p) != 0o644 {
+		t.Errorf("%+v %v %v", res, err, mode(t, p))
 	}
 }
 

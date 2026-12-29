@@ -395,12 +395,13 @@ func Restore(store string, cp *Checkpoint, target string, now time.Time) ([]Rest
 		if private {
 			perm, known = file.Perm, true
 		}
+		had := perm // its own bits, whatever its folders let through
 		perm &^= then.opened(below, e.path)
 		name := filepath.Join(filepath.FromSlash(dir), filepath.Base(dest)) // below the worktree
 		if fi, err := below.Lstat(name); err == nil {
 			if same(below, name, fi, body, link, exec) {
 				now := fi.Mode().Perm()
-				if narrow := noWider(now, perm); !link && narrow != now { // the same bytes, open to more people since
+				if narrow := noWider(now, had); !link && narrow != now { // the same bytes, open to more people since
 					err = chmod(below, name, narrow)
 				} else {
 					r.Unchanged = true
