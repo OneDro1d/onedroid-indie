@@ -226,14 +226,15 @@ The full guide, with credentials, pause, checkpoints and the plane:
     flight, batches the plane refused, lines never sent, the plane's public key and the signed
     pass lists of runs it asked for. `onedroid disconnect` stops the sending and
     `onedroid uninstall --purge` deletes the folder.
-  - `checkpoints.jsonl`: the folders and git directories of the snapshots below.
+  - `checkpoints.jsonl`: the folders and git directories of the snapshots below. `checkpoint-files/`: **the content** of the
+    files in them that not everybody could read (a 0600 file with a key, say), and the permission bits of such files and folders.
   - `claude-settings.backup-<time>.json`: **a full, unredacted copy of your Claude Code settings
     file** as it was before `onedroid init --claude` changed it, so uninstall can restore it. If
     that file holds secrets (an `env` block with a token, say), so does the copy. Delete it once you
     no longer need to restore; `onedroid uninstall --purge` deletes it.
   - In each repository you work in: at session start, a snapshot of the working tree, untracked
-    files included, under `refs/valor/checkpoints/` in that repository's own `.git`
-    (`onedroid restore` uses it).
+    files included, under `refs/valor/checkpoints/` in that repository's own `.git`, private files apart
+    (above). `onedroid restore` uses both.
 - **`onedroid text short|full|hash`** (per home; with no argument it prints the current mode)
   sets how much text summaries keep, from the next event on: `short` is the default (the first 200
   characters), `full` keeps all of the text (whole prompts on disk), `hash` replaces the text with

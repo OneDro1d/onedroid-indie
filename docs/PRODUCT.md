@@ -3187,13 +3187,20 @@ those that say how files are read and which are ignored (`ownSettings`). In the 
 paths, settings and refs. So a changed file that a filter would convert (Git LFS) is kept as it is on disk. The git commands you
 or the agent run are not touched by this. A repository that keeps its refs as a reftable gets no checkpoint on Windows without
 the right to make links.
-A restored file is readable by no more people than the one taken: the snapshot keeps the permission bits of a changed or
-untracked file that not everybody could read, and a file that is there now is not replaced by a more readable one. Git keeps no such
-bits, so a private file that was committed and unchanged at the start, and is deleted now, comes back as git would write it.
-Source: `internal/checkpoint/checkpoint.go:548` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+The content of a changed or untracked file that not everybody could read, by its own permission bits or because of a folder it is
+in, does not go into the repository, whose objects are readable by everybody who can enter it. It goes to
+`~/.valor/checkpoint-files/` (folders 0700, files 0600), with the bits of every file and folder of the worktree that was not open to all
+(`internal/checkpoint/private.go`). What you committed or staged yourself is in the repository already.
+A restored file is readable by no more people than the one taken, or the one it replaces: it gets its bits again, a missing folder too, and
+where a folder is more open now than it was, the file is not. If that list cannot be read, restore writes nothing.
+**Limits:** the group a file belonged to and access lists are not kept, so a file of another group that the group could read comes back
+readable by your own group. The file that was there is moved aside by its path; only what restore writes is bound to the worktree while
+another program changes folders.
+Source: `internal/checkpoint/checkpoint.go:606` (`Find`); `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
-`TestRestoreKeepsCurrentAndStaysInside`, `TestARestoredFileIsNoMoreReadable`,
+`TestRestoreKeepsCurrentAndStaysInside`, `TestAPrivateFilesContentStaysOutOfTheRepository`,
+`TestARestoredFileIsNoMoreReadable`, `TestAFileOfAClosedFolderIsNoMoreReadable`,
 `TestRestoreDoesNotWriteThroughALinkPutThereMeanwhile` (`internal/checkpoint/private_test.go`).
 
 ---

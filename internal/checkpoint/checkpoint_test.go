@@ -16,20 +16,6 @@ import (
 
 const sess = "0f0e0d0c-1111-2222-3333-444455556666"
 
-// kitHome stands for the kit's home in these tests.
-var kitHome string
-
-func TestMain(m *testing.M) {
-	d, err := os.MkdirTemp("", "kit-home-")
-	if err != nil {
-		panic(err)
-	}
-	kitHome = d
-	code := m.Run()
-	os.RemoveAll(d)
-	os.Exit(code)
-}
-
 // git runs git in dir for a test, with no user or system config able to change the outcome.
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()

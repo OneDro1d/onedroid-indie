@@ -18,9 +18,15 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
   no longer missed. **Update if you open repositories you did not make** (PRODUCT.md D5).
-- **`onedroid restore` keeps a private file private.** A file only you could read comes back that way, and never replaces a file by one
-  that more people can read. It writes a new file inside the worktree, never through a link at that place (PRODUCT.md D5).
-- **`onedroid evidence push` sends the files the folder's `manifest.json` names, and no others.** It lists the others as not sent, and
+- **The session-start snapshot keeps private files out of the repository.** The content of a changed or untracked file that not
+  everybody can read goes to `~/.valor/checkpoint-files/` now, which only you can open, and not into the repository's `.git`.
+  **To delete snapshots taken before the update:** docs/INSTALL-CODER.md, "Checkpoint and restore". Afterwards those sessions can no
+  longer be restored (PRODUCT.md D5).
+- **`onedroid restore` keeps a private file private.** A file, or a folder, that not everybody could read comes back that way, and never
+  replaces a file by one that more people can read. It writes a new file inside the worktree, never through a link at that place
+  (PRODUCT.md D5).
+- **`onedroid evidence push` sends the files the folder's `manifest.json` names, and the format's own files beside it**
+  (`signatures.json`, `allowed_signers`, `anchors.json`, `CHECK.json`, `CHECK.txt`). It lists those, and every other file as not sent. It
   sends nothing when a named file is missing or is another file. The first receipt pins the evidence store's key; a receipt signed
   with another key is refused until `onedroid connect` runs again.
 - **A file taken into a claims folder is checked and read through one handle**, so a folder swapped for a link meanwhile cannot lead

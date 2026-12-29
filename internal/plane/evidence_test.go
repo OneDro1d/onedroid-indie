@@ -121,6 +121,9 @@ func TestPushSendsOnlyWhatTheManifestNames(t *testing.T) {
 	if got := strings.Join(r.NotSent, " "); got != "notes.txt sources/.env" {
 		t.Errorf("named as not sent: %q", got)
 	}
+	if got := strings.Join(r.Unnamed, " "); got != "signatures.json" {
+		t.Errorf("named as sent too: %q", got)
+	}
 	if len(p.files) != 4 || p.files["signatures.json"] == nil || p.files["sources/.env"] != nil || p.files["notes.txt"] != nil {
 		t.Errorf("the plane received %v", p.files)
 	}
@@ -151,6 +154,31 @@ func TestPushPinsTheStoreKey(t *testing.T) {
 		if _, err := Push(home, dir, opts(nil)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	pinned := func() string {
+		b, err := os.ReadFile(path(home, storeKeyFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	key := pinned() // the same key with a comment behind it, or without the one it was pinned with
+	for _, line := range []string{key, key + " store@example.org", key + " another comment"} {
+		if err := pinStoreKey(home, line); err != nil || pinned() != key {
+			t.Errorf("%q: %v, pinned %q", line, err, pinned())
+		}
+	}
+	os.WriteFile(path(home, storeKeyFile), []byte(key+" an older pin\n"), 0o600)
+	if err := pinStoreKey(home, key); err != nil {
+		t.Errorf("pinned with a comment: %v", err)
+	}
+	other := t.TempDir()
+	os.MkdirAll(Dir(other), 0o700)
+	if err := pinStoreKey(other, key+" store@example.org\n"+key); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path(other, storeKeyFile)); string(b) != key+"\n" {
+		t.Errorf("pinned %q", b)
 	}
 	p.key = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{4}, 32))
 	for i := 0; i < 2; i++ { // the refusal pins nothing
