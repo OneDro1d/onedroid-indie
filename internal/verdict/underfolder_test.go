@@ -61,7 +61,17 @@ func TestChangesInReadsNotTooManyNames(t *testing.T) {
 		text += fmt.Sprintf("cd a%d; rm {}; ", i)
 		names += fmt.Sprintf("../n%d ../m%d ", i, i)
 	}
-	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames, "parallel 'rm {}' ::: " + names: "",
+	cds, few := "", ""
+	for i := range 4000 {
+		cds += fmt.Sprintf("cd {//}/%d; ", i)
+		if i < 16 {
+			few += fmt.Sprintf("cd a%d; ", i)
+		}
+	}
+	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames,
+		"parallel '" + cds + "' ::: " + names:                                                              TooManyNames, // each cd leads elsewhere
+		"parallel '" + few + "rm {}' ::: " + strings.Repeat(names, 20):                                     TooManyNames, // in one command
+		"parallel 'rm {}' ::: " + names:                                                                    "",
 		"parallel '" + text + "' ::: " + strings.ReplaceAll(names, "../", ""):                              "", // from these folders such names lead nowhere near
 		"parallel '" + strings.Repeat("true | xargs rm {}; ", 1000) + "rm /h/.kit/keys.json' ::: " + names: "rm"} {
 		start := time.Now()

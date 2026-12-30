@@ -208,13 +208,16 @@ func TestPlacesOfParallel(t *testing.T) {
 	if o := (*Options)(nil).and("parallel", many); o.takes("ls {}") || o.takes("ls x") {
 		t.Error("with too many places to tell nothing comes at the end")
 	}
+	if at := (Cmd{Words: []string{"rm", "zz"}, By: (*Options)(nil).and("parallel", many)}).PutIn(); at != 0 {
+		t.Errorf("with too many places to tell each word counts as one: %d", at)
+	}
 }
 
 // xargs has no place but the one that its options name.
 func TestPlacesOfXargs(t *testing.T) {
 	for options, want := range map[string]string{
 		"": "", "-n 1": "", "-I X": "X", "-IX": "X", "-rI X": "X", "-0IX": "X", "-iX": "X", "--replace=X": "X", "--repl=X": "X", "-n1 -J X": "X",
-		"-i": "{}", "-ri": "{}", "--replace": "{}", "-di": "", "-dI": "", "-I {}": "{}",
+		"-i": "{}", "-ri": "{}", "--replace": "{}", "-di": "", "-dI": "", "-I {}": "{}", "-i sudo": "{}", "--replace sudo": "{}",
 	} {
 		o := (*Options)(nil).and("xargs", strings.Fields(options))
 		for _, w := range []string{"X", "{}", "{1}", "{/}", "{//}", "{= a =}", "a{2}b"} {
