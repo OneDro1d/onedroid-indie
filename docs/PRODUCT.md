@@ -3114,7 +3114,7 @@ package: a credential shape it does not know is not seen. A tool call and its re
 JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
 `TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
 
-**You are told in the session.** A hook that sees a credential and does not refuse it says so at once, as Claude Code's `systemMessage`, which you see and the agent does not get: "onedroid: a credential was seen and not refused: github-token in the result of Bash. ...". Each rule, and each own key, is said once in a session. A refusal shows its own reason. A text that you marked as a false positive is not said again, in any session.
+**You are told in the session.** A hook that sees a credential and does not refuse it says so at once, as Claude Code's `systemMessage`, which you see and the agent does not get: "onedroid: a credential was seen and not refused: github-token in the result of Bash. ...". Each rule, and each own key, is said once in a session. A refusal shows its own reason. A text that you marked as a false positive is not said again, in any session. **Limit:** the text is known without the value in it, so another credential in the very same words is not said either, a real one too: after `export GITHUB_TOKEN=…` was marked, no later token in that line is said. `onedroid alerts` lists it as open all the same.
 Source: `internal/recorder/notices.go` (`seenNotice`). Tests: `TestAPersonIsToldOfACredential`, `TestAPersonIsNotToldTwiceOfARefusalOrAFalsePositive` (`internal/recorder/notices_test.go`).
 
 **One alert per credential and text.** The same credential in the same text, seen again in the same
