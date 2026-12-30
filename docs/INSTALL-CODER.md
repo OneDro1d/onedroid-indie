@@ -429,7 +429,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/sessions/<id>.sigs` | one signed line per append, over the bytes it added to both files: `onedroid sessions verify <id>` ([SIGNING.md](SIGNING.md); integrity only) |
 | `~/.valor/claims/<id>.jsonl` | the claims blocks the agent wrote at its turn ends, kept whole (**text**), one line per turn end |
 | `~/.valor/claims-ask/<id>` | that session's own claims ask: an empty file for on (`claims ask on --session`), `off` for off (`claims ask off --session`) |
-| `~/.valor/claims-remote/` | only after `onedroid claims remote key` or `show|fix`: `key` (your claim witness key, one line, mode 0600, never printed), `records/<id>.json` (the signed records the witness returned) and `cache/` (its answers by claim and evidence) |
+| `~/.valor/claims-remote/` | only after `onedroid claims remote key` or `show|fix`: `key` (your claim witness key, one line, mode 0600, never printed), `records/<id>.json` (the signed records the witness returned), `keys/` (a private instance's signing keys you took, or a newer list of a known witness) and `cache/` (its answers by claim and evidence) |
 | `~/.valor/audits/<id>.jsonl` | each turn end's claim audit: each claim's **text**, its mark and the reason; `<id>.rounds.json` counts the send-backs of the current prompt's turn |
 | `~/.valor/ui.json`, `ui.log`, `ui.lock`, `ui.start.lock` | the background dashboard's address, process and key (`ui.json`: the key opens the page, and only you can read the file), what it printed, and the locks that keep two starts from racing; no text of yours |
 | `~/.valor/usage/<id>.jsonl` | one row per assistant message: model, token counts, time, price; no text |

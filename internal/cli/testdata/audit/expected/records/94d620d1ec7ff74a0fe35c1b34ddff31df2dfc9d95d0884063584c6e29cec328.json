@@ -1,0 +1,38 @@
+{
+ "record_id": "94d620d1ec7ff74a0fe35c1b34ddff31df2dfc9d95d0884063584c6e29cec328",
+ "envelope": {
+  "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYm9keV9jb21taXRtZW50IjoiNTVhYmQ3NmVjYTEzNmRhMGIyMDQyMTMzYWYwNmNkMmMwOGJjNGIwN2FhNDA3NGY4YTg0ZWE0YWZkNjViYTQwMSIsImV2aWRlbmNlIjpbeyJraW5kIjoidXJsIiwib2JzZXJ2YXRpb25zIjpbIm9icy0yM2E1MzhmZGU4NWMiXSwic2xvdCI6InBhZ2UiLCJ1cmwiOiJodHRwczovL2V4YW1wbGUuY29tL3ByaWNpbmcifV0sImZpbmRpbmciOiJtYXRjaCIsIm1hZGVfdXBfaWQiOiJjYzg5ZTNiNjg0MjVkYmNjMWVlYjQ3NDIwNDI5Y2I1NDFlODE4ZDNiNjliYzllNTJmNjM0NTkxZWYxNzZjYzdhIiwib3V0Y29tZSI6IlNVUFBPUlRFRCIsInJlYXNvbiI6IiIsInZpc2liaWxpdHkiOiJwcml2YXRlIiwid2l0bmVzcyI6eyJpZCI6IndpdG5lc3M6dGVzdCIsImtleV9pZCI6IndpdG5lc3M6dGVzdDoxIiwia2V5X2xpc3Rfc2VxIjoxfSwid2l0bmVzc2VkX2F0IjoiMjAyNi0xMi0yNVQwMDowMDowMFoifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb25lZHJvaWQuYWkvd2l0bmVzcy9jbGFpbS92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJzaGEyNTYiOiI0NDhiZDBkZGQwMWMyMWZhZTZjMGI3N2UwYjdkZWIwNmU5NDM4NjI0MGVjZmE2NDBkOWQ2MzYyODgwMWEyYzQ0In0sIm5hbWUiOiJjbGFpbSJ9XX0=",
+  "payloadType": "application/vnd.in-toto+json",
+  "signatures": [
+   {
+    "keyid": "witness:test:1",
+    "sig": "J1uiRXS3AXVrV1Kh9x+o/sQcutaORMGNJC76fE1+YEzQng0lHq6XU8S7ZPrmYud6niiIQa6RvD5eTEYcEUq1Bw=="
+   }
+  ]
+ },
+ "disclosure": {
+  "body": {
+   "claim": {
+    "assertion": true,
+    "method": "match.text",
+    "method_major": 1,
+    "params": {},
+    "statement": null
+   },
+   "evidence": [
+    {
+     "kind": "object",
+     "sha256": "27f3559e6f4f14e19d118845aeeb1d1a5ffe6c06103aa1cc168b8d1993ac5956",
+     "slot": "submitted"
+    },
+    {
+     "kind": "url",
+     "slot": "page",
+     "url": "https://example.com/pricing"
+    }
+   ],
+   "statement": "the saved copy matches the live page"
+  },
+  "salt": "c2FsdA"
+ }
+}

@@ -3,6 +3,7 @@
 package verdict
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 )
@@ -50,8 +51,8 @@ var (
 
 	// A run that ran no test: go lists only packages with no test files, make has nothing to do, jest or pytest found
 	// no test, cargo ran 0 tests.
-	reNoGoTests  = regexp.MustCompile(`(?m)\[no test files\]|\bno test files\b`)
-	reGoOkLine   = regexp.MustCompile(`(?m)^ok\s`)
+	reNoGoTests  = regexp.MustCompile(`(?m)\[no test files\]|\bno test files\b|\[no tests to run\]`)
+	reGoOkLine   = regexp.MustCompile(`(?m)^ok\s.*$`)
 	reNothingRan = regexp.MustCompile(`(?mi)\bis up to date\b|\bNothing to be done\b|\bNo tests found\b|\bno tests ran\b|\bcollected 0 items\b|^Ran 0 tests\b`)
 	reCargoZero  = regexp.MustCompile(`(?m)^running 0 tests?\b`)
 	reCargoSome  = regexp.MustCompile(`(?m)^running [1-9]\d* tests?\b`)
@@ -64,8 +65,11 @@ func analyseOutput(s string) outInfo {
 	o.testPass = reOutTestPass.MatchString(s) && !o.testFail
 	if !o.testFail {
 		switch {
-		case reNoGoTests.MatchString(s) && !reGoOkLine.MatchString(s):
+		case reNoGoTests.MatchString(s) && !goRanSome(s):
 			o.noRun = reNoGoTests.FindString(s)
+			if reOutTruncated.MatchString(s) {
+				o.noRun += "; the rest of the output is cut away"
+			}
 		case reNothingRan.MatchString(s) && !reOutTestPass.MatchString(s):
 			o.noRun = reNothingRan.FindString(s)
 		case reCargoZero.MatchString(s) && !reCargoSome.MatchString(s):
@@ -81,6 +85,30 @@ func analyseOutput(s string) outInfo {
 		o.failPkgs = append(o.failPkgs, m[1])
 	}
 	return o
+}
+
+// goRanSome: a package line of go says ok and does not say that none of its tests ran, or a test is shown to have passed.
+// `go test -json` has both in events, a line each: a package's line has no test's name beside it.
+func goRanSome(s string) bool {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, "{") {
+			var e struct{ Action, Test, Output string }
+			if json.Unmarshal([]byte(l), &e) != nil {
+				continue
+			}
+			if e.Test != "" {
+				if e.Action == "pass" {
+					return true
+				}
+				continue
+			}
+			l = e.Output
+		}
+		if strings.HasPrefix(l, "--- PASS: ") || reGoOkLine.MatchString(l) && !strings.Contains(l, "[no tests to run]") {
+			return true
+		}
+	}
+	return false
 }
 
 // reGoFailPkg: a go test package result line that failed ("FAIL\tgithub.com/x/y/internal/docs\t0.1s",

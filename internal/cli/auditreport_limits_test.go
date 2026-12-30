@@ -31,7 +31,7 @@ func i2Run(t *testing.T) string {
 	}
 	copyTree(t, filepath.Join(awFixture, "a-fixture"), dir)
 	copyFile(t, filepath.Join(awFixture, "a-fixture.onedroid.json"), filepath.Join(runs, "a-fixture.onedroid.json"))
-	copyFile(t, filepath.Join(awExpected, "witness.jsonl"), filepath.Join(dir, "witness.jsonl"))
+	answeredRun(t, dir)
 	return dir
 }
 

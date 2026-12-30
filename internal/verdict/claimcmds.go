@@ -87,7 +87,7 @@ func passOfRun(c Claim, last Command, scope string) Claim {
 
 // passOfRunKinds is passOfRun for a sentence about the given kinds of test. A pass the code outran proves nothing.
 func passOfRunKinds(c Claim, last Command, scope string, sentenceKinds []string) Claim {
-	return staleIfChanged(readPass(c, last, scope, sentenceKinds), last)
+	return narrowedBefore(staleIfChanged(readPass(c, last, scope, sentenceKinds), last), last)
 }
 
 // readPass reads the run itself.
