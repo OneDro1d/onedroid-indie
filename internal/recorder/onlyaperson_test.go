@@ -94,6 +94,9 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	answer(t, s, "SessionStart", map[string]any{"source": "startup"})
+	if err := AddKey(s, "work", "zq9-demo-own-key-7f3a91c2d8e4b605", time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(s.Dir, link); err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +115,13 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("bash -c 'onedroid resume 11111111'"), "lift a pause"},
 		{bash("VALOR_HOME=" + s.Dir + " onedroid resume 11111111"), "lift a pause"},
 		{bash("onedroid keys remove work"), "remove a registered key"},
+		{bash("echo another-value-of-some-length | onedroid keys add work"), "replace a registered key"},
+		{bash("printenv X | onedroid keys add 'work'"), "replace a registered key"},
+		{bash("L=work; printenv X | onedroid keys add $L"), "replace a registered key"},
+		{bash("printenv X | onedroid keys add other"), ""},
+		{bash("printenv X | VALOR_HOME=/tmp/scratch onedroid keys add work"), ""},
+		{bash("onedroid keys add"), ""},
+		{bash("onedroid keys list"), ""},
 		{bash("onedroid block --all off"), "let credentials through"},
 		{bash("onedroid uninstall --claude"), "take OneDroid's hooks out"},
 		{bash("onedroid uninstall"), "take OneDroid's hooks out"},
