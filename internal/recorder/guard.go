@@ -36,6 +36,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/record"
 	"github.com/OneDro1d/onedroid-indie/redact"
 )
@@ -1105,7 +1106,7 @@ func appendAlerts(s Store, as []Alert) error {
 	if len(as) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return err
 	}
 	unlock, err := lock(filepath.Join(s.Dir, "alerts.lock"), lockWait, 5*time.Second)

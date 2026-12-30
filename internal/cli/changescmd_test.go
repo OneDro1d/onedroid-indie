@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,6 +109,43 @@ func TestChangesCommand(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &j); err != nil || code != 1 || j.OK || len(j.Problems) == 0 || len(j.Changes) != 54 {
 		t.Errorf("a changed line as JSON: %d %v %+v", code, err, j)
+	}
+}
+
+// A log whose lines are gone is not an empty one: the command says it and exits 1, as text and as JSON.
+func TestChangesCommandWhenLinesAreGone(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(log string) error
+		want string
+		left int
+	}{
+		{"deleted", func(log string) error { return os.Remove(log + ".jsonl") }, "its lines are gone", 0},
+		{"emptied", func(log string) error { return os.Truncate(log+".jsonl", 0) }, "its lines are gone", 0},
+		{"only the counter left", func(log string) error { return errors.Join(os.Remove(log+".jsonl"), os.Remove(log+".sigs")) }, "its lines are gone", 0},
+		{"the end", func(log string) error { return os.WriteFile(log+".seq", []byte("9\n"), 0o600) }, "its end is gone", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := textHome(t)
+			if code, _, errs := cliRun(t, "block", "--all", "on"); code != 0 {
+				t.Fatal(errs)
+			}
+			if err := c.do(filepath.Join(home, "changes")); err != nil {
+				t.Fatal(err)
+			}
+			if code, out, _ := cliRun(t, "changes"); code != 1 || !strings.Contains(out, "PROBLEM: "+c.want) || strings.Contains(out, "No change is logged") || strings.Contains(out, "Signed: ") {
+				t.Errorf("%d %s", code, out)
+			}
+			code, out, _ := cliRun(t, "changes", "--json")
+			var j struct {
+				OK       bool
+				Problems []string
+				Changes  []recorder.Change
+			}
+			if err := json.Unmarshal([]byte(out), &j); err != nil || code != 1 || j.OK || len(j.Problems) != 1 || !strings.HasPrefix(j.Problems[0], c.want) || len(j.Changes) != c.left {
+				t.Errorf("as JSON: %d %v %+v", code, err, j)
+			}
+		})
 	}
 }
 

@@ -181,6 +181,27 @@ func TestAChangeThatCannotBeLoggedIsNotMade(t *testing.T) {
 	}
 }
 
+// The same when the log can still be read and only not written to.
+func TestASaveThatCannotBeLoggedIsNotMade(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	if err := errors.Join(SaveConfig(s, Config{BlockAll: true}), AddKey(s, "work", "zq9-demo-own-key-7f3a91c2d8e4b605", time.Now()),
+		os.Mkdir(s.changesBase()+".lock", 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveConfig(s, Config{}); err == nil || !LoadConfig(s).BlockAll {
+		t.Errorf("block_all was turned off without a line in the log: %v", err)
+	}
+	if _, err := RemoveKey(s, "work"); err == nil {
+		t.Error("a key was removed without a line in the log")
+	}
+	if ls, _, _ := KeyLabels(s); len(ls) != 1 {
+		t.Errorf("labels: %v", ls)
+	}
+	if cs := changesOf(t, s); len(cs) != 2 {
+		t.Errorf("%+v", cs)
+	}
+}
+
 // An alert is in the signed log in every text mode, without its excerpt; its later status is too, and an alert taken out
 // of alerts.jsonl is named.
 func TestAlertsAreInTheSignedLogInEveryMode(t *testing.T) {
@@ -384,7 +405,7 @@ func TestAnEditOutsideIsNotHidden(t *testing.T) {
 			t.Fatal(err)
 		}
 		cs := changesOf(t, s)
-		if len(cs) != n+2 || !cs[n].Outside || !strings.Contains(cs[n].What, c.want) || cs[n+1].Outside {
+		if len(cs) != n+2 || !cs[n].Outside || !strings.Contains(cs[n].What, c.want) || cs[n+1].Outside || cs[n+1].What == "" {
 			t.Errorf("%s: %+v", c.name, cs[n:])
 		}
 		if got := doctorSays(s, time.Now()); !strings.Contains(got, "note: 1 time(s) in the last 30 days") || !strings.Contains(got, c.want) || strings.Contains(got, "is not as onedroid last wrote it") {
@@ -449,6 +470,27 @@ func TestTwoCommandsAtOnceKeepBothChanges(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(s.Dir, "settings.lock")); err == nil {
 		t.Error("the lock was left behind")
+	}
+}
+
+// The text mode stands in two fields. A save that changes one of them takes the other along, so that the mode is the one
+// that was chosen, whatever another command wrote meanwhile.
+func TestTwoCommandsAtOnceKeepOneTextMode(t *testing.T) {
+	for _, c := range []struct{ home, meanwhile, chosen string }{
+		{`{}`, ModeHash, ModeFull},
+		{`{"text_mode":"hash"}`, ModeFull, ModeHash},
+	} {
+		s := Store{Dir: t.TempDir()}
+		if err := os.WriteFile(configPath(s), []byte(c.home), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		slow, other := LoadConfig(s), LoadConfig(s)
+		if err := errors.Join(other.SetTextMode(c.meanwhile), SaveConfig(s, other), slow.SetTextMode(c.chosen), SaveConfig(s, slow)); err != nil {
+			t.Fatal(err)
+		}
+		if now := LoadConfig(s); now.TextMode() != c.chosen || now.Text != c.chosen || now.HashText != (c.chosen == ModeHash) {
+			t.Errorf("%+v: text_mode %q, hash_text %v", c, now.Text, now.HashText)
+		}
 	}
 }
 
@@ -623,7 +665,8 @@ func TestASessionsWeakerWitnessIsMarked(t *testing.T) {
 	}
 }
 
-// A home without the log (made by an older onedroid) has nothing to compare with.
+// A home without the log (made by an older onedroid) has nothing to compare with, and its first change is no edit of
+// somebody else.
 func TestAHomeWithoutALogIsNotCompared(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
 	if err := os.WriteFile(configPath(s), []byte(`{"block_all":true}`), 0o600); err != nil {
@@ -639,6 +682,12 @@ func TestAHomeWithoutALogIsNotCompared(t *testing.T) {
 	}
 	if cs := changesOf(t, s); len(cs) != 0 {
 		t.Errorf("%+v", cs)
+	}
+	if err := SaveConfig(s, Config{BlockAll: true, ClaimsAsk: true}); err != nil {
+		t.Fatal(err)
+	}
+	if cs := changesOf(t, s); len(cs) != 1 || cs[0].Outside || cs[0].What != "claims_ask: false -> true" {
+		t.Errorf("the first change: %+v", cs)
 	}
 }
 

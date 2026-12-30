@@ -295,7 +295,7 @@ func writeAtomic(path string, b []byte) error {
 // logError writes one line to errors.log: the last resort when not even a collection_gap could
 // be written.
 func (s Store) logError(what string, err error) {
-	os.MkdirAll(s.Dir, 0o700)
+	safefile.Home(s.Dir)
 	line := fmt.Sprintf("%s %s: %v\n", time.Now().UTC().Format(time.RFC3339), what, err)
 	appendFile(filepath.Join(s.Dir, "errors.log"), []byte(line))
 }

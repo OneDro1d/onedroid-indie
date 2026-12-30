@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 // changes.go: the home's log of changes. What is done to the guard itself belongs to no session: a setting changed, an
@@ -79,7 +81,7 @@ func (s Store) logChanges(cs ...Change) error {
 	if len(cs) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return err
 	}
 	terminal, claude := onTerminal(), os.Getenv("CLAUDECODE") == "1"

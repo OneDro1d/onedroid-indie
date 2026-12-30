@@ -1274,7 +1274,7 @@ and `internal/cli/initclaims_test.go`.
 **On by default since B12.** `onedroid init --claude` turns the ask on for every session and prints `Claims ask: on, for
 every session. ...`. `init --claude --no-claims-ask` or `onedroid claims ask off` turns it off. A choice made before is
 kept: a home where `--no-claims-ask` or `claims ask off` was given stays off on a later plain init (`Claims ask: kept as
-you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:45`).
+you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:46`).
 
 **Off means off, with one exception you agreed to.** With the ask turned off no turn is asked, also one that made a
 release, a pull request, a deploy or a document (B12), unless the claim witness will check that turn: a key is stored, you
@@ -2183,7 +2183,7 @@ unless you pass `--public`, and a file audit fetches no page.
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
    either, the run is refused (exit 2) and nothing is sent.
    The check is that standard input is a character device other than the null device (`isTerminal`,
-   `internal/cli/claimsremote.go:521`). It cannot tell a person from a script that answers through a pseudo-terminal.
+   `internal/cli/claimsremote.go:522`). It cannot tell a person from a script that answers through a pseudo-terminal.
    Input from `/dev/null` is not a terminal: no question is asked, and the run is refused with the "not a terminal"
    message (`onedroid claims remote show|fix` names `--yes`). The device is recognised by what it is, not by its name:
    as standard input it is named `/dev/stdin`, not `/dev/null`. Tests: `TestTheNullDeviceIsNotATerminal`,
@@ -2509,9 +2509,9 @@ repository holding a `.syft.yaml` with `enrich: [all]` (below).
   Cosign makes, and the line says `key held by <scheme>`.
 - Keyless signing (an identity from Sigstore's Fulcio) and a Rekor entry are not part of this claim.
 
-Source: `internal/extprog/extprog.go:46` (`SyftArgs`), `:51` (`CosignArgs`), `:58` (`SyftEnv`), `:67` (`CosignEnv`, the only
-place that starts either program), `internal/cli/bundleextras.go:34` (`preflight`: program found, Cosign version read),
-`:81` (`runSyft`), `:127` (`sign`), `:202` (`footerWithBundle`), `:230` (`printPrograms`), `internal/egress/programs.go`
+Source: `internal/extprog/extprog.go:47` (`SyftArgs`), `:52` (`CosignArgs`), `:59` (`SyftEnv`), `:68` (`CosignEnv`, the only
+place that starts either program), `internal/cli/bundleextras.go:35` (`preflight`: program found, Cosign version read),
+`:82` (`runSyft`), `:128` (`sign`), `:203` (`footerWithBundle`), `:231` (`printPrograms`), `internal/egress/programs.go`
 (the run log, `programs.jsonl`, apart from `egress.jsonl`: a run is not a connection).
 Tests: `internal/cli/bundleextras_test.go` (`TestBundleSbomAndSignRunFakePrograms` `:91`: the argv, environment and working
 directory the fake `syft` and `cosign` recorded, Syft's config file, the manifest's sha256 of the SBOM, the two files beside the
@@ -3060,9 +3060,9 @@ v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) befo
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
 Source: `redact/redact.go:479` (`Redact`), `:485` (`Settle`), `:545` (`BesideMarkers`), `:532`
 (`keptJoiners`), `:612` (`Cut`), `:67` (`private-key` v4), `:87` (`aws-access-key-id` v2), `:91`
-(`slack-token` v2); `internal/recorder/guard.go:294` (`AddKey`), `:378` (`KeysToAddAgain`), `:580` (`own`),
-`:852` (`withOwn`), `:934` (`redacted`), `:973` (`hide`), `:989` (`rehide`), `:993` (`kept`), `:1319` (`Pause`),
-`:1416` (`refuseReason`), `:1435` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+(`slack-token` v2); `internal/recorder/guard.go:295` (`AddKey`), `:379` (`KeysToAddAgain`), `:581` (`own`),
+`:853` (`withOwn`), `:935` (`redacted`), `:974` (`hide`), `:990` (`rehide`), `:994` (`kept`), `:1320` (`Pause`),
+`:1417` (`refuseReason`), `:1436` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
 `internal/verdict/verdict.go:1287` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
@@ -3205,8 +3205,8 @@ Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
 To see what an alert was about: its event link opens the session's timeline at that event, with the call and
 what it returned. The text itself, with the value, is only in Claude Code's own transcript
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
-Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:838` (`findings`), `:1104` (`appendAlerts`),
-`:1229` (`SetAlertStatus`); patterns in `redact/`.
+Source: `internal/recorder/guard.go:50-56` (`OwnKeyRule`, `BlockAll`), `:839` (`findings`), `:1105` (`appendAlerts`),
+`:1230` (`SetAlertStatus`); patterns in `redact/`.
 Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
 `TestAlertStatusIsAppended`.
 
@@ -3253,7 +3253,7 @@ used, an entry of `keys.json` that could not recognise its key (its hash or leng
 A pause file that is there and cannot be opened is a pause, and `onedroid resume` lifts it. A home without these files is a new
 install and refuses nothing. Not covered: the event could not be written to the record (the call is judged as usual, and stderr
 says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
-Source: `internal/recorder/guard.go:1319` (`Pause`), `:1337` (`Resume`), `:1435` (`pauseReason`);
+Source: `internal/recorder/guard.go:1320` (`Pause`), `:1338` (`Resume`), `:1436` (`pauseReason`);
 `internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
 Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
@@ -3308,6 +3308,9 @@ note      session cccccccc-...: Claude Code's transcript for it was not found (i
 ```
 
 A gap found is also written into that session's record, so `onedroid show` and `onedroid verdict` carry it.
+
+A home (`~/.valor`, `VALOR_HOME`) that other users can enter or write, or that belongs to another user, is a problem line too: it holds the record and its signing key. A hook that records, and a command that writes a setting, a key, an alert or a log in it or in a folder below it, closes the home to others first (mode 0700), and so does `uninstall --claude`, after which no hook does. So this line says that none did since the home was opened, or that it could not be closed, as in a container's volume of another user. The record is still written then. On Windows neither is done: the mode bits there do not hold a folder's access list.
+Source: `internal/safefile/safefile.go` (`Home`, `HomeOpen`). Tests: `TestHomeIsClosedToOthers`, `TestHomeOpenSaysHow`, `TestHomeOfAnotherUser` (`internal/safefile/home_unix_test.go`), `TestEveryWriterClosesTheHome`, `TestNoWriterMakesTheHomeItself`, `TestDoctorNamesAnOpenHome` (`internal/recorder/homeopen_unix_test.go`), `TestCommandsCloseTheHome` (`internal/cli/homeclosed_unix_test.go`).
 A tool call that Claude Code refused before it ran (for example an Edit whose old text is not in the file, or an MCP tool that is not loaded) fires no hook because nothing ran: doctor shows the count on its own line, "N tool call(s) refused by Claude Code before they ran (not gaps)", and does not write it into the record.
 A call counts as refused only when no hook saw it and all three marks are there: the result is an error, its text starts with `<tool_use_error>`, and the result Claude Code writes itself beside it (`toolUseResult`) is a string starting "Error: " that is not "Error: Exit code". A command that ran and printed the tag is still a gap.
 What this cannot tell apart: an MCP tool that answers with an error whose text starts with the tag, at a time when no hook fires, reads as refused.
@@ -3329,7 +3332,7 @@ Tests: `TestRefusalsFromTheTranscriptAreRecordedAtStop` (`internal/recorder/refu
 The hooks fail open when they stop running; this check against Claude Code's own transcript is how the
 kit notices. It cannot check hooks in a project's own `.claude/settings.json`, sub-agents' own tool calls, or
 sessions whose transcript Claude Code already deleted.
-Source: `internal/recorder/heartbeat.go:543` (a hook that does not fail closed), `internal/recorder/heartbeat.go:271` (`toolUseRefused`), `internal/cli/doctorcmd.go`.
+Source: `internal/recorder/heartbeat.go:548` (a hook that does not fail closed), `internal/recorder/heartbeat.go:272` (`toolUseRefused`), `internal/cli/doctorcmd.go`.
 Tests: `TestHeartbeatFindsMissedCalls` (`internal/recorder/heartbeat_test.go:60`), `TestHeartbeatCompleteRecord`,
 `TestHeartbeatRefusedCallIsNotAGap`, `TestHeartbeatRanCallWithoutHookIsStillAGap`, `TestDoctorCommand` (`internal/cli/doctorcmd_test.go:82`).
 
@@ -3458,9 +3461,22 @@ result is kept as a hash and size. When Claude Code's `settings.json` (in `CLAUD
 a full, unredacted copy of it, secrets included, as `claude-settings.backup-<time>.json` in this folder (`-rw-------`),
 for uninstall to restore from; `onedroid uninstall --purge` (or `--claude --purge`) deletes it.
 The full list of files is in the README, "What stays on your machine".
-Source: `internal/recorder/guard.go:115-135` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
+
+Source: `internal/recorder/guard.go:116-136` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
 Tests: `TestTextModeFullRedactsAtAnyPosition`, `TestTextModeFullHidesOwnKeyPast200` (`internal/recorder`),
 `internal/cli/textmode_test.go`.
+
+**What a terminal shows is the text that is there.** The text in the record is other people's and the agent's: a prompt, a command, a reply. Some characters
+in it make a terminal act (an escape sequence, a carriage return) or show the text in another order than it has (U+202E). When onedroid prints to a
+terminal, each such character is printed as its code: `run <U+202E> txt.exe`. So is a character that nobody sees, by Unicode's own tables: a whole sentence in
+tag characters (U+E0020 to U+E007F) can stand unseen behind a prompt, and the agent reads it. So the flags of England, Scotland and Wales, which are built with
+tags, show codes too. What still passes unseen is what real text needs: the two joiners (U+200C, U+200D), and what picks the form of an emoji or of a
+Mongolian letter (U+FE0E, U+FE0F, U+180B to U+180D, U+180F). It holds for every command but `demo` and `audit`, which hand the terminal to another program, and
+`hook`, whose answer Claude Code reads, and for records of older versions too. The record keeps the text as it is, and so does everything you send into a
+pipe or a file, JSON too. JSON that is printed to a terminal has the codes. The dashboard is not changed: an escape sequence does nothing there, but a direction
+mark still turns the text of its own cell around, and a character that nobody sees stays unseen.
+Source: `internal/cli/plainterm.go`. Tests: `TestPlainTermShowsWhatATerminalActsOn` and `TestTextThatNobodySeesIsShown` (`internal/cli/plainterm_test.go`), `TestShowAtATerminalIsPlain`
+(`internal/cli/plainterm_linux_test.go`).
 
 ### P3. `onedroid uninstall --claude` removes exactly the hooks `init --claude` added; `--purge` also deletes the record.
 
@@ -3613,8 +3629,8 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:496-512` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
-`:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
+Source: `internal/cli/main.go:496-512` (the `--claude` branch), `internal/cli/blackbox.go:91-127` (`claudeInstall`),
+`:46-89` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:41` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
 
@@ -3641,8 +3657,8 @@ WARNING: this project's own Claude Code settings also run recording hooks (<walk
 `onedroid doctor` checks the user's settings only: when none of Indie's hooks is there, its problem line adds "hooks in
 a project's own .claude/settings.json are not checked".
 
-Source: `internal/cli/blackbox.go:82-86` (the warning), `internal/recorder/skillsinstall.go:160-189`
-(`ProjectRecordingHooks`: reads `.claude/settings.json` and `settings.local.json` of the folder), `internal/recorder/heartbeat.go:516`
+Source: `internal/cli/blackbox.go:83-87` (the warning), `internal/recorder/skillsinstall.go:160-189`
+(`ProjectRecordingHooks`: reads `.claude/settings.json` and `settings.local.json` of the folder), `internal/recorder/heartbeat.go:521`
 (the doctor line).
 Tests: `TestInitClaudeLeavesAForeignSkillAndWarnsOfDoubleHooks` (`internal/cli/initclaims_test.go:80`),
 `internal/cli/uninstall_kitfiles_test.go:120,139`.
@@ -3728,7 +3744,7 @@ wants one policy writes it in the setup note: Indie has no way to set it for oth
 only what is shown and kept on that machine.
 
 Source: `internal/cli/claimscmd.go:212` (`claimsAsk`), `internal/cli/claimsfix.go:14`, `internal/cli/claimstools.go:22`,
-`internal/cli/textcmd.go:34` (`textCmd`), `internal/recorder/guard.go:56-93` (the `config.json` fields).
+`internal/cli/textcmd.go:34` (`textCmd`), `internal/recorder/guard.go:57-94` (the `config.json` fields).
 Tests: `TestClaimsTools` (`internal/cli/claimstools_test.go:12`), `TestTextCommand` (`internal/cli/textmode_test.go:35`).
 
 ### T6. The claim witness is optional and per developer: a developer stores a key and may point Indie at their own `https://` witness with `--url`; `onedroid claims remote` and `onedroid egress` show which one is in use.
@@ -3841,8 +3857,8 @@ With no key at all, `show` and `fix` say both ways to get one: a key from https:
 or a private instance's key from its operator, given with the instance's address.
 
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
-`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:372`
-(which keys are stored), `:403-462` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:388`,
+`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:373`
+(which keys are stored), `:404-463` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:388`,
 `internal/cli/auditwitness.go:945` and `:968` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:177` and `:194-210` (`checkURL`), `internal/cli/egresscmd.go:26`,
 `internal/cli/remoteurl.go` (`claims remote url`), `internal/cli/witnesskeys.go` (`acceptWitness`), `internal/claimcheck/keys.go`.
@@ -3966,7 +3982,7 @@ history. Order matters: with the hooks installed and the binary gone, Claude Cod
 P3), while the git hooks never block a commit. `.github/valor.yml` is the team's file: delete it, or set `enabled: false`,
 and commit that, to stop the lines for everyone.
 
-Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-177` (`uninstallCmd`: `--claude` leaves git hooks),
+Source: `internal/cli/blackbox.go:129-163` (`claudeUninstall`), `:165-179` (`uninstallCmd`: `--claude` leaves git hooks),
 `internal/cli/main.go:552-559` (`init --uninstall`), `internal/recorder/claude.go:249-346` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
