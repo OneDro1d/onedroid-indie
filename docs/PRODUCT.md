@@ -3233,8 +3233,8 @@ Claude Code.
 
 | Refused in a Bash or Monitor call | Unless |
 |---|---|
-| `onedroid uninstall`, `onedroid init --claude --uninstall` | |
-| `onedroid init --claude` that would have the hooks keep another record (`VALOR_HOME`, `HOME`, or the session's own environment) or run another program (`--binary`) | `CLAUDE_CONFIG_DIR=` in front names the settings of another Claude Code |
+| `onedroid uninstall`, `onedroid init --claude --uninstall`; `onedroid init --claude --binary`, which has the hooks run another program | |
+| `onedroid init --claude` that would have the hooks keep another record (`VALOR_HOME`, `HOME`, or the session's own environment) | `CLAUDE_CONFIG_DIR=` directly in front, not behind `env`, names the settings of another Claude Code |
 | `onedroid resume`, `keys remove`, `block --all off` | `VALOR_HOME=` directly in front names another record |
 | a command that deletes, moves, writes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `chmod`, `sed -i`, `find -delete` or a redirection | |
 
