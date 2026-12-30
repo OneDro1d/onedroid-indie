@@ -12,6 +12,7 @@
 //	  sessions/<id>.ended         present once the session ended, or was flagged as ended without one
 //	  sessions/<id>.sigs          one signed line per append, over the bytes it added to both files (sign.go)
 //	  changes.jsonl, .sigs, .seq  what was done to the guard itself, signed the same way (changes.go)
+//	  signing-keys.jsonl          each change of the key that signs all this, once there was one (signingkeys.go)
 //	  errors.log                  what could not be recorded even as a collection_gap
 package recorder
 
@@ -149,7 +150,7 @@ func (s Store) appendTo(base, key string, n int, line func(i int, seq int64) ([]
 	// An append holds the lock for a few fsyncs (appendFile), so hooks arriving together (parallel tool calls) queue
 	// for longer than they did before: wait up to lockWait rather than drop an entry. Still far under Claude Code's
 	// hook timeout, and under the 5 s after which a lock counts as a crashed writer's.
-	unlock, err := lock(base+".lock", lockWait, 5*time.Second)
+	unlock, err := s.lockAppend(base)
 	if err != nil {
 		return 0, nil, err
 	}

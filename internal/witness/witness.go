@@ -20,10 +20,7 @@ package witness
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -273,34 +270,9 @@ func ReadSigner(key, identity string) (Signer, error) {
 	return Signer{Identity: identity, KeyID: fp[1], Kind: f[0], pubB64: f[1]}, nil
 }
 
-// SameKey reports whether an ssh-ed25519 public key is the given raw ed25519 key (VR-I11: the witness
-// is never the auditor, and the auditor's key on this machine is the kit's pass-list key).
-func (s Signer) SameKey(raw ed25519.PublicKey) bool {
-	if s.Kind != "ssh-ed25519" {
-		return false
-	}
-	b, err := base64.StdEncoding.DecodeString(s.pubB64)
-	if err != nil {
-		return false
-	}
-	// wire format: string "ssh-ed25519", string key
-	read := func() []byte {
-		if len(b) < 4 {
-			return nil
-		}
-		n := binary.BigEndian.Uint32(b[:4])
-		if uint32(len(b)-4) < n {
-			return nil
-		}
-		v := b[4 : 4+n]
-		b = b[4+n:]
-		return v
-	}
-	if string(read()) != "ssh-ed25519" {
-		return false
-	}
-	return bytes.Equal(read(), raw)
-}
+// Ed25519Key is the key as this kit names its own, "ssh-ed25519 <base64>" (VR-I11: the witness is never the auditor). The base64
+// text says the type too, so the word in front of it, which anybody can write another way, is not asked.
+func (s Signer) Ed25519Key() string { return "ssh-ed25519 " + s.pubB64 }
 
 // Sign signs line with the private key (ssh-keygen -Y sign -n claims-snapshot) and returns the
 // signature file's bytes.

@@ -102,10 +102,10 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, tail unsig
 	}
 	var entries, manifests span
 	if r.Why == "" {
-		if key, err := homePublicKey(s); err != nil {
+		if g, err := s.signers(); err != nil {
 			r.Why = whyNoKey
 		} else {
-			entries, manifests = signedSpan(session, key, sigs, rec, man)
+			entries, manifests = signedSpan(session, g, sigs, rec, man)
 			tail = unsignedTail{entries.to != int64(len(rec)), manifests.to, int64(len(man))}
 			if tail.rec {
 				r.Why = whyOpenEnd
@@ -215,13 +215,15 @@ func (s span) covers(start, end int64) bool { return start >= s.from && end <= s
 // signedSpan is the part of the record, and of its manifests, after the last break in the signature lines: from the first
 // byte to the last that valid lines, each following the one before, cover. Empty when the last line does not hold.
 // (VerifySession names every problem for a person; this keeps only what still holds.)
-func signedSpan(session, key string, sigs, rec, man []byte) (entries, manifests span) {
+func signedSpan(session string, g signers, sigs, rec, man []byte) (entries, manifests span) {
+	own, at := g.ownLines(fileKey(session), sigs), -1
 	prev := zeroPrev
 	var rEnd, mEnd, nextSeq int64
 	eachLine(sigs, func(_, _ int64, raw []byte) {
 		if len(raw) == 0 {
 			return
 		}
+		at++
 		// nothing up to here holds; the next line then starts past rEnd, so what follows it may hold again
 		broken := func() { entries, manifests = span{int64(len(rec)), 0}, span{int64(len(man)), 0} }
 		var l SigLine
@@ -233,7 +235,7 @@ func signedSpan(session, key string, sigs, rec, man []byte) (entries, manifests 
 		follows := prev
 		prev = hex.EncodeToString(sum[:])
 		m := reSigText.FindStringSubmatch(l.Line)
-		if m == nil || l.Key != key || m[1] != fileKey(session) ||
+		if m == nil || !own(at, l.Key) || m[1] != fileKey(session) ||
 			claimrecord.VerifySSH(l.Key, SigNamespace, []byte(l.Line), []byte(l.Signature)) != nil {
 			broken()
 			return

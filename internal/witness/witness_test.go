@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/claimrecord"
 )
 
 var t0 = time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
@@ -143,7 +145,7 @@ func TestSignAndVerifyWithSSHKeygen(t *testing.T) {
 	}
 }
 
-func TestSameKey(t *testing.T) {
+func TestEd25519Key(t *testing.T) {
 	k := sshKey(t)
 	s, err := ReadSigner(k, "alice")
 	if err != nil {
@@ -151,12 +153,10 @@ func TestSameKey(t *testing.T) {
 	}
 	pub, _ := os.ReadFile(k + ".pub")
 	wire, _ := base64.StdEncoding.DecodeString(strings.Fields(string(pub))[1])
-	raw := ed25519.PublicKey(wire[len(wire)-32:])
-	if !s.SameKey(raw) {
-		t.Fatal("the key's own raw bytes are not the same key")
-	}
-	other := make(ed25519.PublicKey, 32)
-	if s.SameKey(other) {
-		t.Fatal("another key is the same key")
+	want := claimrecord.AuthorizedKey(ed25519.PublicKey(wire[len(wire)-32:])) // as the kit names its own keys
+	for _, kind := range []string{"ssh-ed25519", "ED25519"} {
+		if s.Kind = kind; s.Ed25519Key() != want {
+			t.Errorf("%s: %s, want %s", kind, s.Ed25519Key(), want)
+		}
 	}
 }

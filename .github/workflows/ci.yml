@@ -39,10 +39,10 @@ jobs:
       - name: go vet
         run: go vet ./...
 
-      # Windows gets longer: internal/recorder needs more than Go's 10 minutes a package there, and a package cut
-      # at its limit hides every failure after the cut.
+      # More than Go's 10 minutes a package: internal/recorder takes 7 to 8 of them on Linux and macOS, over 10 on a slow
+      # Mac, and still more on Windows. A package cut at its limit hides every failure after the cut.
       - name: go test
-        run: go test -count=1 -timeout ${{ matrix.os == 'windows-latest' && '45m' || '10m' }} ./...
+        run: go test -count=1 -timeout ${{ matrix.os == 'windows-latest' && '45m' || '20m' }} ./...
 
       # The three scenarios in demo/ that anyone can run to see the tool work (POSIX shell).
       - name: demo scenarios
