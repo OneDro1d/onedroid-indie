@@ -3114,6 +3114,9 @@ package: a credential shape it does not know is not seen. A tool call and its re
 JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
 `TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
 
+**You are told in the session.** A hook that sees a credential and does not refuse it says so at once, as Claude Code's `systemMessage`, which you see and the agent does not get: "onedroid: a credential was seen and not refused: github-token in the result of Bash. ...". Each rule, and each own key, is said once in a session. A refusal shows its own reason. A text that you marked as a false positive is not said again, in any session.
+Source: `internal/recorder/notices.go` (`seenNotice`). Tests: `TestAPersonIsToldOfACredential`, `TestAPersonIsNotToldTwiceOfARefusalOrAFalsePositive` (`internal/recorder/notices_test.go`).
+
 **One alert per credential and text.** The same credential in the same text, seen again in the same
 session (a file read again, a command's output shown again), is one alert, not a new one each time: SEEN
 counts the times, TIME is the first, SEQ and the page's link name the latest event. A status set on it
@@ -3299,6 +3302,10 @@ note      session cccccccc-...: Claude Code's transcript for it was not found (i
 ```
 
 A gap found is also written into that session's record, so `onedroid show` and `onedroid verdict` carry it.
+
+Without doctor, a session says it too when hooks are gone from the settings file that `onedroid init --claude` put them in: at its start, and when Claude Code reports a change of its settings. The message names the events, and whether a pause or a registered key still stops a call. It comes from a hook of the kit, so when all of them are gone, it comes only as long as Claude Code still runs the old ones; after that `onedroid doctor` is where it shows.
+Source: `internal/recorder/notices.go` (`hooksNotice`). Test: `TestAPersonIsToldOfHooksThatAreGone` (`internal/recorder/notices_test.go`).
+
 A tool call that Claude Code refused before it ran (for example an Edit whose old text is not in the file, or an MCP tool that is not loaded) fires no hook because nothing ran: doctor shows the count on its own line, "N tool call(s) refused by Claude Code before they ran (not gaps)", and does not write it into the record.
 A call counts as refused only when no hook saw it and all three marks are there: the result is an error, its text starts with `<tool_use_error>`, and the result Claude Code writes itself beside it (`toolUseResult`) is a string starting "Error: " that is not "Error: Exit code". A command that ran and printed the tag is still a gap.
 What this cannot tell apart: an MCP tool that answers with an error whose text starts with the tag, at a time when no hook fires, reads as refused.

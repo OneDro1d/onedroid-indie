@@ -162,6 +162,8 @@ onedroid alerts ack <id>                         # or: fp <id> (false positive),
 onedroid block --all on                          # also refuse every other credential pattern (default: alert only)
 ```
 
+- **A credential that is seen and not refused is said in the session at once**, each kind once in a session. You see the message, the agent does
+  not get it. `onedroid alerts fp <id>` ends it for a text that is no credential.
 - **Your registered keys are refused** in a prompt or a tool call's input. Claude Code shows why,
   naming the label, never the value. Only two salted hashes (of the whole key, and 16 bits of a
   hash of its first 12 characters) and the key's length are kept, in `~/.valor/keys.json`.
