@@ -20,24 +20,24 @@ const maxNested, maxRun, maxWords = 50, 200_000, 4 << 20
 // maxSteps is how long the ends of all (( )) of a line are looked for. After that one is read as commands.
 const maxSteps = 4 << 20
 
-// Given lists the commands of a line in the order of the text, with the words and assignments as the program gets them, and
-// the files that its redirections open for writing. What the shell works out itself ($x, a pattern, a substitution) stays as
-// written. A program is listed in one spelling where file names have no case (FileName). A Cmd without words whose Op is "("
-// or ")" is where a shell of its own begins or ends: a `cd` in it does not last. whole is false when the line is nested too
+// Given lists the commands of a line in the order of the text, with the words and assignments as the program gets them. A Cmd
+// whose Op is ">" is a file that a redirection opens for writing, its one word. What the shell works out itself ($x, a pattern, a substitution) stays as
+// written. A program is listed in one spelling where file names have no case (FileName). A Cmd without words is a
+// place: "(" and ")" are where a shell of its own begins and ends, so that a `cd` in it does not last, and ";" is where a list
+// joined by && ends that no other Cmd ends. whole is false when the line is nested too
 // deep, or is too long, to be read to its end.
-func Given(line string) (cmds []Cmd, writes []string, whole bool) {
+func Given(line string) (cmds []Cmd, whole bool) {
 	f := &found{}
 	(&reader{s: strings.ReplaceAll(line, "\r\n", "\n"), found: f}).list(false)
-	return f.cmds, f.writes, !f.cut
+	return f.cmds, !f.cut
 }
 
 // found is what all readers of one line add to.
 type found struct {
-	cmds   []Cmd
-	writes []string
-	cut    bool
-	steps  int // of looking for the end of a (( ))
-	words  int // read once more
+	cmds  []Cmd
+	cut   bool
+	steps int // of looking for the end of a (( ))
+	words int // read once more
 }
 
 // reader goes through one text: the line, or a text in it that a shell reads again.
@@ -67,7 +67,8 @@ var before = map[string]bool{"!": true, "{": true, "}": true, "if": true, "then"
 
 var (
 	reDescriptor = regexp.MustCompile(`^(?:\d+-?|-)$`)
-	reNumbered   = regexp.MustCompile(`^(?:\d+|\{\w+\})$`) // the descriptor in front of a redirection
+	reSets       = regexp.MustCompile(`(?s)^[A-Za-z_]\w*(?:\[.*?\])?\+?=`) // a=, a+=, a[0]=
+	reNumbered   = regexp.MustCompile(`^(?:\d+|\{\w+\})$`)                 // the descriptor in front of a redirection
 )
 
 func (r *reader) at(n int) byte {
@@ -105,22 +106,40 @@ func (r *reader) again(text string, own bool) {
 	}
 }
 
+// ends marks the end of a list joined by &&.
+func (r *reader) ends() {
+	if n := len(r.cmds); n > 0 && r.cmds[n-1].Op != ";" {
+		r.cmds = append(r.cmds, Cmd{Op: ";"})
+	}
+}
+
+const and, or byte = '+', '-' // && and ||, for flush
+
 // list reads commands to the end of the text or, when closed, to the ")" that ends them.
 func (r *reader) list(closed bool) {
-	var words, pipe []string // pipe: the words of the earlier commands of this pipeline
-	cases := 0               // open `case`s: a ")" there ends a pattern
-	test, open := false, 0   // in [[ ]], where < and > compare; its open brackets
-	lead := 0                // how many of the words a command may stand behind
+	var words []string
+	var pipe [][]string            // the words of the earlier commands of this pipeline
+	cases := 0                     // open `case`s: a ")" there ends a pattern
+	test, open := false, 0         // in [[ ]], where < and > compare; its open brackets
+	lead := 0                      // how many of the words a command may stand behind
+	joined, either := false, false // a && or || stands right in front; a || stands before it in this list
 	flush := func(op byte) {
-		if len(words) > 0 {
-			r.run(words, given{pipe: pipe, depth: r.depth})
+		next := op == '\n' && len(words) == 0 && (joined || len(pipe) > 0) // the list goes on in the next line
+		switch {
+		case len(words) > 0:
+			// behind a pipe or a || the command may not have run in this shell when the next one does
+			r.run(words, given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either})
+		case op != and && !next:
+			r.ends()
 		}
 		switch {
 		case op == '|':
-			pipe = append(pipe, words...) // what was handed out keeps its length
-		case op != '\n' || len(words) > 0:
+			pipe = append(pipe, words) // what was handed out keeps its length
+		case !next:
 			pipe = nil
 		}
+		either = op == or || either && (op == and || op == '|' || next)
+		joined = op == and || op == or || next && joined
 		words, lead, test, open = nil, 0, false, 0
 	}
 	for r.i < len(r.s) && !r.cut {
@@ -144,20 +163,24 @@ func (r *reader) list(closed bool) {
 			r.i++
 			if next == c || c == '|' && next == '&' {
 				r.i++
-				if next == c {
-					c = ';'
+				switch {
+				case next == '&' && c == '&':
+					c = and
+				case next == '|':
+					c = or
 				}
 			}
 			if !test {
 				flush(c)
 			}
-		case (c == '<' || c == '>') && (test || next != '('):
+		case (c == '<' || c == '>') && next != '(':
 			if test {
 				r.i++
 			} else {
 				r.redirect()
 			}
 		case c == '(':
+			joined = false
 			switch {
 			case test:
 				r.i++
@@ -185,10 +208,15 @@ func (r *reader) list(closed bool) {
 			marked := w
 			w = plainBraces.Replace(w)
 			first := lead == len(words)
+			joined = false
+			if n := len(words) - lead; !quoted && (w == "do" || w == "{") && (n == 1 || n == 2) && (words[lead] == "for" || words[lead] == "select") {
+				words, lead = nil, 0 // `for ((..)) do`, `for i do`
+				continue
+			}
 			switch {
 			case !quoted && (r.at(0) == '<' || r.at(0) == '>') && reNumbered.MatchString(w):
 				continue
-			case strings.HasSuffix(w, "=") && r.at(0) == '(' && reAssign.MatchString(w):
+			case strings.HasSuffix(w, "=") && r.at(0) == '(' && reSets.MatchString(w):
 				r.array()
 			case quoted:
 			case first && w == "[[" && !r.plain:
@@ -202,7 +230,7 @@ func (r *reader) list(closed bool) {
 				cases--
 			}
 			switch {
-			case reAssign.MatchString(w) || strings.IndexByte(marked, markComma) < 0:
+			case reSets.MatchString(w) || strings.IndexByte(marked, markComma) < 0:
 				words = append(words, w)
 			default:
 				words = append(words, r.braces(marked)...)
@@ -333,7 +361,7 @@ func (r *reader) redirect() {
 	if !out || w == "" || copies && reDescriptor.MatchString(w) {
 		return
 	}
-	r.writes = append(r.writes, w)
+	r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{w}})
 	if f, ok := strings.CutPrefix(w, "!"); ok { // zsh writes `>! file` too
 		if f == "" {
 			r.blanks()
@@ -342,7 +370,7 @@ func (r *reader) redirect() {
 			f, r.i = plainBraces.Replace(f), at // for another shell it is an argument
 		}
 		if f != "" {
-			r.writes = append(r.writes, f)
+			r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{f}})
 		}
 	}
 }

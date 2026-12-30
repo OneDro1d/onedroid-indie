@@ -2,15 +2,19 @@
 
 package shellcmd
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
-// given is where a command stands: the words of the earlier commands of its pipeline, whether it gets them as arguments
-// (behind xargs), the assignments in front of the command that starts it, and how deep it is nested.
+// given is where a command stands: the words of the earlier commands of its pipeline, whether it gets their output as arguments
+// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, and its Cmd.Then.
 type given struct {
-	pipe   []string
+	pipe   [][]string
 	fed    bool
 	assign []string
 	depth  int
+	then   bool
 }
 
 // starters start the program that their arguments name. The number is how many plain words stand in front of it, as the time
@@ -36,23 +40,25 @@ func (r *reader) run(words []string, g given) {
 strip:
 	for len(words) > 0 {
 		switch w := words[0]; {
-		case reAssign.MatchString(w):
+		case reSets.MatchString(w):
 			g.assign = append(g.assign[:len(g.assign):len(g.assign)], w)
 			words = words[1:]
 		case w == "coproc" && len(words) > 2 && words[2] == "{", w == "function" && len(words) > 1: // with a name
 			words = words[2:]
-		case (w == "for" || w == "select") && len(words) > 2 && words[2] == "do":
-			words = words[3:]
 		case before[w] && w != "time": // time has options
+			g.then = g.then && w != "!" && w != "coproc"
 			words = words[1:]
 		default:
 			break strip
 		}
 	}
 	if len(words) == 0 && len(g.assign) == 0 {
+		if !g.then {
+			r.ends()
+		}
 		return
 	}
-	c := Cmd{Words: program(words), Assign: g.assign}
+	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then}
 	if g.fed {
 		c.Fed = g.pipe
 	}
@@ -106,6 +112,15 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		return // it only says where the program is
 	}
 	g.fed = g.fed || name == "xargs" || name == "gxargs" || name == "parallel"
+	g.then = g.then && (name == "time" || name == "command" || name == "builtin") // for a cd: the others start a process
+	g.assign = handedOn(name, args, g.assign)
+	if dirs := folders(name, args); len(dirs) > 0 {
+		r.cmds = append(r.cmds, Cmd{Op: "("})
+		defer func() { r.cmds = append(r.cmds, Cmd{Op: ")"}) }()
+		for _, d := range dirs {
+			r.cmds = append(r.cmds, Cmd{Words: []string{"cd", "--", d}})
+		}
+	}
 	option := false
 	for i, w := range args {
 		switch {
@@ -121,18 +136,24 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			}
 			if name == "env" || name == "genv" {
 				if text, rest, ok := splitOption(args[i:]); ok {
-					r.run(append(r.split(text), rest...), g)
+					if args = append(r.split(text), rest...); len(args) > 0 { // the text may have options of env too
+						if g.depth++; g.depth > maxNested {
+							r.cut = true
+							return
+						}
+						r.started(name, args, plain, g)
+					}
 					return
 				}
 			}
 			continue
-		case reAssign.MatchString(w):
+		case reSets.MatchString(w):
 			continue
 		}
 		if name == "watch" {
 			r.forAnyShell(strings.Join(args[i:], " "), g)
 		}
-		r.run(args[i:], given{pipe: g.pipe, fed: g.fed, assign: g.assign, depth: g.depth})
+		r.run(args[i:], g)
 		if option {
 			option = false
 			continue
@@ -141,6 +162,52 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			return
 		}
 	}
+}
+
+// handedOn are the assignments in front of a starter that its program still gets. One that the starter may set, take back or
+// drop is left out: then the value is not known.
+func handedOn(name string, args, assign []string) []string {
+	switch name {
+	case "sudo", "doas", "su", "runuser":
+		return nil
+	case "env", "genv":
+		if slices.ContainsFunc(args, func(a string) bool {
+			return a == "-" || strings.HasPrefix(a, "--i") || len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.Contains(a, "i")
+		}) {
+			return nil
+		}
+		return slices.DeleteFunc(slices.Clone(assign), func(set string) bool {
+			v := set[:strings.IndexAny(set, "=+[")]
+			return slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, v) })
+		})
+	}
+	return assign
+}
+
+// folders are the folders that `env -C` and `sudo -D` start their program in.
+func folders(name string, args []string) []string {
+	letter := map[string]byte{"env": 'C', "genv": 'C', "sudo": 'D'}[name]
+	if letter == 0 {
+		return nil
+	}
+	var out []string
+	for i, a := range args {
+		n := strings.IndexByte(a, letter)
+		dir, long := strings.CutPrefix(a, "--chdir=")
+		switch {
+		case long:
+			out = append(out, dir)
+		case a == "--chdir" || n == len(a)-1 && n > 0 && a[0] == '-' && a[1] != '-':
+			if i+1 < len(args) {
+				out = append(out, args[i+1])
+			}
+		case n > 0 && a[0] == '-' && a[1] != '-':
+			out = append(out, a[n+1:])
+		case a == "--" || a != "" && a[0] != '-' && !reSets.MatchString(a) && (i == 0 || !strings.HasPrefix(args[i-1], "-")):
+			return out // the program
+		}
+	}
+	return out
 }
 
 // forAnyShell reads a text for a shell of its own that is not known, both ways.

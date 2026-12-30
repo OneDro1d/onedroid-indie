@@ -30,7 +30,7 @@ func TestGivenNamesAProgramInOneSpelling(t *testing.T) {
 	setNoCase(t, true)
 	find := func(line string, words ...string) {
 		t.Helper()
-		cmds, _, _ := Given(line)
+		cmds, _ := Given(line)
 		if !slices.ContainsFunc(cmds, func(c Cmd) bool { return slices.Equal(c.Words, words) }) {
 			t.Errorf("%s: no %q in %+v", line, words, cmds)
 		}

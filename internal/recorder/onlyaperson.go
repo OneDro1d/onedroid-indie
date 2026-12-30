@@ -94,16 +94,26 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 		if what := guardCommand(s, command); what != "" {
 			return what
 		}
-		if _, _, whole := shellcmd.Given(command); !whole {
+		if _, whole := shellcmd.Given(command); !whole {
 			return "run a line that is nested too deep, or is too long, for OneDroid to read"
 		}
 		for _, dir := range storeNames(s) {
-			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME"); by != "" {
+			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by != "" {
 				return "change " + own + " (" + by + ")"
 			}
 		}
 	}
 	return ""
+}
+
+// filesOf are names of files in the store, one of each kind of a session's.
+func filesOf(s Store) []string {
+	names := []string{"keys.json", "config.json", "a.jsonl", "a.paused", "a.sigs", "a.seq"}
+	entries, _ := os.ReadDir(s.Dir)
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
 }
 
 // storeNames are the store's folder as it is named and, when a link leads to it, as it is.
@@ -147,7 +157,7 @@ var reKit = regexp.MustCompile(`^(?:onedroid|valor)(?:[-_]?v?[0-9][0-9A-Za-z._-]
 
 // guardCommand is what a kit command in the line takes from the guard of this store.
 func guardCommand(s Store, command string) string {
-	cmds, _, _ := shellcmd.Given(command)
+	cmds, _ := shellcmd.Given(command)
 	xargs := slices.ContainsFunc(cmds, func(c shellcmd.Cmd) bool { return len(c.Words) > 0 && filepath.Base(c.Words[0]) == "xargs" })
 	for _, cmd := range cmds {
 		words := cmd.Words
@@ -208,6 +218,8 @@ func assigned(cmd shellcmd.Cmd, name string) (value string, ok bool) {
 	for _, a := range cmd.Assign {
 		if v, is := strings.CutPrefix(a, name+"="); is {
 			value, ok = homeWrittenOut(v), true
+		} else if strings.HasPrefix(a, name+"+=") || strings.HasPrefix(a, name+"[") {
+			value, ok = "$", true // added to: only the shell knows
 		}
 	}
 	return value, ok

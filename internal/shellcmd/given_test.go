@@ -17,7 +17,7 @@ func TestGivenTakesOffWhatTheShellTakesOff(t *testing.T) {
 		`$'\u72m'`: "rm", `$'\x9z'`: "\tz", `$'\7'`: "\a", `$'\cA\e'`: "\x01\x1b", `$'rm\0zz'`: "rm", `$'rm\x00zz'y`: "rmy", `$'\?\"'`: `?"`,
 		"a\\\nb": "ab", "\"a\\\nb\"": "ab", "'a\\\nb'": "a\\\nb", `{a}`: "{a}", `a{b`: "a{b", `{}`: "{}", `a,b`: "a,b", `"{a,b}"`: "{a,b}", `\{a,b}`: "{a,b}", `a#b`: "a#b",
 	} {
-		cmds, _, whole := Given("x " + in)
+		cmds, whole := Given("x " + in)
 		if len(cmds) != 1 || len(cmds[0].Words) != 2 || cmds[0].Words[1] != want || !whole {
 			t.Errorf("%s: %+v, want %q", in, cmds, want)
 		}
@@ -25,11 +25,11 @@ func TestGivenTakesOffWhatTheShellTakesOff(t *testing.T) {
 }
 
 func TestGivenListsWhatIsOpenedForWriting(t *testing.T) {
-	_, got, _ := Given(`a >1 2>>"t wo" &>3 | b >|4 <>5 >&6x 2>&1 >&2 3>&- <in 2>&1-; (c) > 7; if x; then y; fi >8; bash -c "d > 9"; echo '> no' "$(e {fd}> 10)" >`)
+	got, _ := written(`a >1 2>>"t wo" &>3 | b >|4 <>5 >&6x 2>&1 >&2 3>&- <in 2>&1-; (c) > 7; if x; then y; fi >8; bash -c "d > 9"; echo '> no' "$(e {fd}> 10)" >`)
 	if want := []string{"1", "t wo", "3", "4", "5", "6x", "7", "8", "10", "9"}; !slices.Equal(sorted(got), sorted(want)) {
 		t.Errorf("%q, want %q", got, want)
 	}
-	_, got, _ = Given(`echo x>1; a>>2&>>3; [[ a > no && ( b < no ) ]] > 4; ((a > no)); echo $((1 > no)) {x}>5 a2>6 >! 7 >!8; for ((i = 0; i > no; i++)); do x >9; done`)
+	got, _ = written(`echo x>1; a>>2&>>3; [[ a > no && ( b < no ) ]] > 4; ((a > no)); echo $((1 > no)) {x}>5 a2>6 >! 7 >!8; for ((i = 0; i > no; i++)); do x >9; done`)
 	if want := []string{"1", "2", "3", "4", "5", "6", "!", "7", "!8", "8", "9"}; !slices.Equal(sorted(got), sorted(want)) {
 		t.Errorf("%q, want %q", got, want)
 	}
@@ -38,13 +38,24 @@ func TestGivenListsWhatIsOpenedForWriting(t *testing.T) {
 // sh is bash on macOS and dash on Debian. dash has no [[ ]], no (( )) and no $'...', so there > opens a file and \' ends no text.
 func TestGivenReadsATextForShBothWays(t *testing.T) {
 	for _, line := range []string{`sh -c '[[ a > f ]]'`, `sh -c '((a > f))'`, `flock l -c '[[ a > f ]]'`, `sh -c 'eval "[[ a > f ]]"'`, `sh -c 'x $([[ a > f ]])'`, `sh -c "x \$'a\\'; y > f #'"`, `sh -c "x \$'a\\'b'; y > f"`} {
-		if _, writes, whole := Given(line); !slices.Contains(writes, "f") || !whole {
+		if writes, whole := written(line); !slices.Contains(writes, "f") || !whole {
 			t.Errorf("%s: %q", line, writes)
 		}
 	}
-	if _, writes, _ := Given(`bash -c '[[ a > f ]]; ((a > f))'`); len(writes) > 0 {
+	if writes, _ := written(`bash -c '[[ a > f ]]; ((a > f))'`); len(writes) > 0 {
 		t.Errorf("bash compares: %q", writes)
 	}
+}
+
+// written are the files that the redirections of a line open.
+func written(line string) (files []string, whole bool) {
+	cmds, whole := Given(line)
+	for _, c := range cmds {
+		if c.Op == ">" {
+			files = append(files, c.Words...)
+		}
+	}
+	return files, whole
 }
 
 func sorted(s []string) []string {
@@ -58,7 +69,7 @@ func TestGivenFindsACommandWhereverItRuns(t *testing.T) {
 	for _, line := range []string{
 		"X", "a; X", "a && X", "a || X", "a | X", "a |& X", "a & X", "a\nX", "(X)", "{ X; }", "! X", "time X", "time -p X", "A=b X", "X >f", ">f X", "2>&1 X", "a=(b c) X", "coproc X",
 		"coproc N { X; }", "if X; then a; fi", "if a; then X; fi", "if a; then b; elif X; then c; else d; fi", "if a; then b; else X; fi", "while X; do a; done", "until a; do X; done",
-		"for i in a b; do X; done", "for i do X; done", "for i in $(X); do a; done", "for ((i=0;i<2;i++)); do X; done", "select i in a; do X; done", "case a in a) X;; esac",
+		"for i in a b; do X; done", "for i do X; done", "for i in $(X); do a; done", "for ((i=0;i<2;i++)); do X; done", "for ((i=0;i<2;i++)) do X; done", "for ((i=0;i<2;i++)) { X; }", "for i { X; }", "time for i do X; done", "[[ -e <(X) ]]", "a[0]=1 X", "A+=1 X", "a[$((1 + 1))]=b X", "env -S '-u A X'", "select i in a; do X; done", "case a in a) X;; esac",
 		"case a in (a|b) c;; [[) X;; esac", "case $(X) in a) b;; esac", "echo $(case a in a) b;; esac; X)", "f() { X; }", "f () { X; }; f", "function f { X; }", "function f() { X; }",
 		"[[ -n a ]] && X", "[[ a =~ ^(a|b)$ ]]; X", "[[ a > b ]]; X", "((a > 1)); X", "((a); (X))", "echo $((1 << 2)); X", "echo $((1 + $(X)))", "((1<<n)); X", "$((echo a); (X))",
 		"a $(X)", "a `X`", "a \"$(X)\"", "a \"`X`\"", "a ${b:-$(X)}", "a \"${b:-$(X)}\"", "a $(b $(X))", "a `b \\`X\\``", "a \"`eval \\\"X\\\"`\"", "a <(X)", "a >(X)", "a > >(X)", "a=$(X)", "a=(b $(X))", "a[$(X)]=b",
@@ -73,7 +84,7 @@ func TestGivenFindsACommandWhereverItRuns(t *testing.T) {
 		"noglob X", "=X", "sudo =X", "caffeinate -i X", "arch -arm64 X", "busybox X", "${ X; }", "repeat 3 X",
 	} {
 		line = strings.ReplaceAll(line, "X", "rm target")
-		cmds, _, whole := Given(line)
+		cmds, whole := Given(line)
 		if !whole || !slices.ContainsFunc(cmds, func(c Cmd) bool { return len(c.Words) > 1 && c.Words[0] == "rm" && c.Words[1] == "target" }) {
 			var got [][]string
 			for _, c := range cmds {
@@ -90,7 +101,7 @@ func TestGivenTakesNoTextForACommand(t *testing.T) {
 		"echo rm target", "echo 'a; rm target'", "echo \"a; rm target\"", "echo a \\; rm\\ target", "# rm target", "a # b; rm target", "cat <<E\nrm target\nE", "cat <<'E'\n$(rm target)\nE", "cat <<-E\n\trm target\n\tE",
 		"echo '$(rm target)'", "echo \\$(rm target", "a=(rm target)", "command -v rm target", "[[ a && rm ]]", "case rm in rm) a;; esac", "for i in rm target; do a; done", "git commit -m \"$'x; rm target'\"",
 	} {
-		cmds, _, _ := Given(line)
+		cmds, _ := Given(line)
 		if slices.ContainsFunc(cmds, func(c Cmd) bool { return len(c.Words) > 1 && c.Words[0] == "rm" && c.Words[1] == "target" }) && line != "echo \\$(rm target" {
 			t.Errorf("%s\n  %+v", line, cmds)
 		}
@@ -102,7 +113,7 @@ func TestGivenMakesTheWordsOfBraces(t *testing.T) {
 		"{rm,a,b}": {"rm", "a", "b"}, "r{m,mdir} a": {"rm", "rmdir", "a"}, "a{b,c{d,e}}f": {"abf", "acdf", "acef"}, "{a,b}{c,d}": {"ac", "ad", "bc", "bd"}, "{,}rm": {"rm", "rm"}, "{,rm}": {"rm"},
 		"{a,\"b,c\"}": {"a", "b,c"}, "{{a,b}": {"{a", "{b"}, "a{b,c": {"a{b,c"}, "{a}{b,c}": {"{a}b", "{a}c"},
 	} {
-		if cmds, _, _ := Given(in); len(cmds) != 1 || !slices.Equal(cmds[0].Words, want) {
+		if cmds, _ := Given(in); len(cmds) != 1 || !slices.Equal(cmds[0].Words, want) {
 			t.Errorf("%s: %+v, want %q", in, cmds, want)
 		}
 	}
@@ -113,11 +124,11 @@ func TestGivenSaysWhatItCannotRead(t *testing.T) {
 		"substitutions": strings.Repeat("$(", 60) + "rm target" + strings.Repeat(")", 60), "shells": strings.Repeat("(", 60) + "rm target", "starters": strings.Repeat("sudo -a ", 3000) + "rm target",
 		"evals": strings.Repeat("eval ", 60) + "rm target", "watches": strings.Repeat("watch -a ", 3000) + "rm target", "braces": strings.Repeat("{a,b}", 12),
 	} {
-		if _, _, whole := Given(line); whole {
+		if _, whole := Given(line); whole {
 			t.Errorf("%s: counts as read", name)
 		}
 	}
-	if _, _, whole := Given(strings.Repeat("echo a b c; ", 20_000)); !whole {
+	if _, whole := Given(strings.Repeat("echo a b c; ", 20_000)); !whole {
 		t.Error("a long line of plain commands counts as not read")
 	}
 }
