@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -140,6 +142,72 @@ func TestAnAnswerCannotBeMovedToAnotherQuestion(t *testing.T) {
 	}
 	if md := readFile(t, filepath.Join(e.run, "audit-report.md")); !strings.Contains(md, "| "+pages[1].Page+" | NOT COUNTED | its signed record is about another page") {
 		t.Errorf("%s", md)
+	}
+}
+
+// A page is asked whether it is as saved, or live. The signed yes to the opposite question is not shown as that.
+func TestAPageRowDoesNotTakeTheAnswerToTheOppositeQuestion(t *testing.T) {
+	f := &awFake{}
+	e := awStart(t, f, true, true)
+	e.step(t)
+	var page witnessLine
+	for _, l := range e.lines(t) {
+		if l.Method == "match.text" {
+			page = l
+		}
+	}
+	c, err := claimcheck.New(claimcheck.Options{URL: e.srv.URL + "/mcp", Key: awKey, Home: t.TempDir(), Keys: witnessKeys(e.store, e.srv.URL)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.Check(context.Background(), claimcheck.Claim{Method: "match.text", MethodMajor: 1, Params: map[string]any{}, Assertion: false,
+		Evidence: []claimcheck.Evidence{{Slot: "submitted", Bytes: []byte("other text")}, {Slot: "page", Kind: claimcheck.KindURL, URL: page.Page}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (&witnessSession{r: &auditRunData{dir: e.run}}).saveRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	e.edit(t, func(l *witnessLine) {
+		if l.Page == page.Page {
+			l.Outcome, l.RecordID = r.Outcome, r.RecordID
+		}
+	})
+	e.reportOnly(t)
+	if md := readFile(t, filepath.Join(e.run, "audit-report.md")); !strings.Contains(md, "| "+page.Page+" | NOT COUNTED | its signed record answers the opposite question") {
+		t.Errorf("%s", md)
+	}
+}
+
+// The witness changed its key twice since this list. One call finds it out, the rest is not sent, and a rerun pays for nothing;
+// what the call cost stays in the sums, also after the answers came.
+func TestAnAuditStopsWhenNoAnswerCanCount(t *testing.T) {
+	f := &awFake{signs: 3, list: claimtest.Lists(3)}
+	e := awStart(t, f, true, true)
+	f.pageCredits = 5
+	if code := e.witness(t); code != 1 || f.checks != 1 {
+		t.Fatalf("exit %d after %d checks\n%s", code, f.checks, e.stdout.String())
+	}
+	if o := e.stdout.String(); !strings.Contains(o, "(the call was paid for)") || !strings.Contains(o, "not sent: "+noAnswerCounts) ||
+		!strings.Contains(o, "5 credits in all so far (checks, keeps and shares; 5 of them for answers that do not count here)") {
+		t.Errorf("%s", o)
+	}
+	if code := e.witness(t); code != 1 || f.checks != 1 || !strings.Contains(e.stdout.String(), "5 credits in all") {
+		t.Errorf("a rerun: exit %d after %d checks\n%s", code, f.checks, e.stdout.String())
+	}
+	if _, totals := e.reportOnly(t); !strings.Contains(totals, "credits spent: 5 (") || !strings.Contains(totals, ", answers that did not count 5)") {
+		t.Errorf("%s", totals)
+	}
+	// a person takes the new list: everything is asked, and what was lost is still counted
+	if err := saveWitnessKeys(e.store, e.srv.URL, claimtest.Lists(3)); err != nil {
+		t.Fatal(err)
+	}
+	code, sum := e.witness(t), 0
+	for _, l := range e.lines(t) {
+		sum += l.Credits
+	}
+	if want := fmt.Sprintf("%d credits in all so far (checks, keeps and shares; 5 of them", sum+5); code != 0 || !strings.Contains(e.stdout.String(), want) {
+		t.Errorf("exit %d, want %q in\n%s", code, want, e.stdout.String())
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,6 +197,43 @@ func TestNothingIsTakenFromADisclosureBesideAPublicRecord(t *testing.T) {
 	}
 }
 
+// A name that stands twice in a kept file is read once, as it was when the signature was checked: what the second does not
+// say again is not filled in from the first.
+func TestANameThatStandsTwiceIsReadAsItWasChecked(t *testing.T) {
+	cl := urlClaim()
+	cl.Evidence = append(cl.Evidence, Evidence{Slot: "seen", Kind: KindObservation, ObservationID: "obs-1"})
+	good := answerTo(t, cl)
+	want, err := testKeys(t).ReadAnswer(good, cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// every entry holds a field that the signed ones do not have, or do not have in that place
+	painted := `[{"kind":"observation","id":"obs-painted-1","observations":["obs-painted-2"]},{"kind":"observation","id":"obs-painted-3","observations":["obs-painted-4"]},{"kind":"observation","id":"obs-painted-5"}]`
+	for name, c := range map[string][2]string{
+		"evidence":  {`"body":{`, `"body":{"evidence":` + painted + `,`},
+		"relied_on": {`"body":{`, `"body":{"relied_on":` + painted + `,"relied_on":[{}],`},
+		"judgment":  {`"body":{`, `"body":{"judgment":{"runs":[{"note":"painted"}]},"judgment":null,`},
+	} {
+		if n := strings.Count(string(good), c[0]); n != 1 {
+			t.Fatalf("%d bodies", n)
+		}
+		twice := json.RawMessage(strings.Replace(string(good), c[0], c[1], 1))
+		got, err := testKeys(t).ReadAnswer(twice, cl)
+		if name != "evidence" { // these two were never signed, not even empty: nothing is read at all
+			if err == nil {
+				t.Errorf("%s: taken", name)
+			}
+			continue
+		}
+		if err != nil || !slices.Equal(got.Observations, want.Observations) || strings.Contains(fmt.Sprintf("%+v", got.Observations), "painted") {
+			t.Errorf("%s: %v %v, want %v", name, got.Observations, err, want.Observations)
+		}
+		if r, _, err := testKeys(t).ReadRecord(twice); err != nil || !slices.Equal(r.Observations, want.Observations) {
+			t.Errorf("%s, read as a record: %v %v", name, r.Observations, err)
+		}
+	}
+}
+
 // keyList is the stand-in's n-th list as this kit knows it, with changes.
 func keyList(t *testing.T, n int, f ...func(*KeyList)) *KeyList {
 	t.Helper()
@@ -306,13 +344,16 @@ func TestAWitnessCannotPaintItsName(t *testing.T) {
 // The witness changed its key: its new list is asked for, once, without the user's key, and kept.
 func TestAnUnknownKeyIsLookedUpInTheWitnessesOwnList(t *testing.T) {
 	for _, r := range []struct {
-		name  string
-		list  []byte
-		signs int
-		taken bool
+		name            string
+		list            []byte // nil: it does not publish one
+		signs           int
+		taken           bool
+		behind, refused bool // what is said of an answer that is not taken
 	}{
-		{"the next list", claimtest.Lists(2), 2, true},
-		{"a list of a key that ended", changed(3, nil, 1, 3), 3, false},
+		{name: "the next list", list: claimtest.Lists(2), signs: 2, taken: true},
+		{name: "a list of a key that ended", list: changed(3, nil, 1, 3), signs: 3, behind: true, refused: true},
+		{name: "no list", signs: 2, behind: true, refused: true},
+		{name: "a list without the key", list: claimtest.Lists(1), signs: 2, behind: true},
 	} {
 		known := keyList(t, r.signs-1)
 		asked := 0
@@ -327,6 +368,9 @@ func TestAnUnknownKeyIsLookedUpInTheWitnessesOwnList(t *testing.T) {
 				if q.Header.Get("Authorization") != "" {
 					t.Error("the user's key went with the request for the key list")
 				}
+				if r.list == nil {
+					w.WriteHeader(http.StatusNotFound)
+				}
 				w.Write(r.list)
 				return
 			}
@@ -338,8 +382,13 @@ func TestAnUnknownKeyIsLookedUpInTheWitnessesOwnList(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i := 0; i < 2; i++ {
-			if res, err := c.Check(context.Background(), testsPassClaim()); (err == nil && res.Outcome == Supported) != r.taken {
+			res, err := c.Check(context.Background(), testsPassClaim())
+			if (err == nil && res.Outcome == Supported) != r.taken {
 				t.Fatalf("%s, check %d: %+v %v", r.name, i, res, err)
+			}
+			var no *NotTakenError
+			if !r.taken && (!errors.As(err, &no) || no.Behind != r.behind || no.Refused != r.refused || no.Credits != 1 || !strings.HasSuffix(err.Error(), "(the call was paid for)")) {
+				t.Errorf("%s, check %d: %+v", r.name, i, err)
 			}
 		}
 		if r.taken && (asked != 1 || len(kept) == 0) || !r.taken && len(kept) != 0 {

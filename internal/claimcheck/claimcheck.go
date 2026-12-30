@@ -521,15 +521,6 @@ func rpcResult(body []byte) (json.RawMessage, error) {
 	return nil, errors.New("the claim witness's answer holds no JSON-RPC result")
 }
 
-// readResult reads a claim_check tool result: a refusal (isError), a pending job (ErrPending) or the witness's answer.
-func readResult(raw json.RawMessage) (Result, error) {
-	payload, err := toolPayload(raw)
-	if err != nil {
-		return Result{}, err
-	}
-	return decodeAnswer(payload)
-}
-
 // toolPayload takes a tool result's JSON (structuredContent, else the first JSON text item). A refusal (isError) is a
 // ServiceError.
 func toolPayload(raw json.RawMessage) (json.RawMessage, error) {
@@ -574,19 +565,21 @@ func toolPayload(raw json.RawMessage) (json.RawMessage, error) {
 	return payload, nil
 }
 
-// decodeAnswer reads the witness's answer (record_id, envelope, seal, price, disclosure): the outcome from the signed
-// payload, the statement and the models' quotes from the disclosure body.
 // RecordMethodVersion is the method version a kept record copy ({record_id, envelope, disclosure}, the shape of an answer)
 // names in its signed payload (predicate.method.version); "" when the copy is not readable or names none.
 func RecordMethodVersion(kept []byte) string {
-	r, err := decodeAnswer(kept)
+	r, err := decodeAnswer(kept, nil)
 	if err != nil {
 		return ""
 	}
 	return r.MethodVersion
 }
 
-func decodeAnswer(payload json.RawMessage) (Result, error) {
+// decodeAnswer reads the witness's answer (record_id, envelope, seal, price, disclosure): the outcome from the signed payload;
+// the statement, the models' quotes and the observations from view, what the signature was checked for (signedView). The
+// disclosure itself is not read again: a name that stands twice in it reads differently the second time. Without a view the
+// result says nothing of these.
+func decodeAnswer(payload json.RawMessage, view map[string]any) (Result, error) {
 	var a struct {
 		RecordID   string          `json:"record_id"`
 		Envelope   json.RawMessage `json:"envelope"`
@@ -618,12 +611,9 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 	}
 	var stmt struct {
 		Predicate struct {
-			Evidence []recordEvidence `json:"evidence"`
-			ReliedOn []recordEvidence `json:"relied_on"`
-			// a public record says these itself, a private one in its disclosure
-			Visibility string          `json:"visibility"`
-			Statement  string          `json:"statement"`
-			Judgment   json.RawMessage `json:"judgment"`
+			Evidence   []recordEvidence `json:"evidence"`
+			ReliedOn   []recordEvidence `json:"relied_on"`
+			Visibility string           `json:"visibility"`
 
 			Outcome string `json:"outcome"`
 			Finding any    `json:"finding"`
@@ -658,29 +648,31 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 		}
 	}
 	if stmt.Predicate.Visibility == "public" {
-		// whatever stands beside it as a disclosure is not signed: nothing is taken from it, and it is not kept
-		r.Statement, r.Disclosure = stmt.Predicate.Statement, nil
-		if j := stmt.Predicate.Judgment; len(j) > 0 && string(j) != "null" {
-			r.Judgment = j
-		}
-	} else if len(a.Disclosure) > 0 {
-		var d struct {
-			Body struct {
-				Statement string           `json:"statement"`
-				Judgment  json.RawMessage  `json:"judgment"`
-				Evidence  []recordEvidence `json:"evidence"`
-				ReliedOn  []recordEvidence `json:"relied_on"`
-			} `json:"body"`
-		}
-		if json.Unmarshal(a.Disclosure, &d) == nil {
-			r.Observations = observationIDs(r.Observations, d.Body.Evidence, d.Body.ReliedOn)
-			r.Statement = d.Body.Statement
-			if len(d.Body.Judgment) > 0 && string(d.Body.Judgment) != "null" {
-				r.Judgment = d.Body.Judgment
-			}
-		}
+		r.Disclosure = nil // whatever stands beside a public record is not signed: it is not kept
 	}
+	r.Statement = text(view, "statement")
+	if j := view["judgment"]; j != nil {
+		r.Judgment, _ = json.Marshal(j)
+	}
+	r.Observations = observationIDs(r.Observations, viewEvidence(view["evidence"]), viewEvidence(view["relied_on"]))
 	return r, nil
+}
+
+// viewEvidence is an evidence list or a relied_on list of a checked view.
+func viewEvidence(v any) []recordEvidence {
+	list, _ := v.([]any)
+	out := make([]recordEvidence, 0, len(list))
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		e := recordEvidence{Kind: text(m, "kind"), ID: text(m, "id")}
+		ids, _ := m["observations"].([]any)
+		for _, id := range ids {
+			s, _ := id.(string)
+			e.Observations = append(e.Observations, s)
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // recordEvidence is one entry of a record's evidence list or relied_on list: {slot, kind: url, url, capture,

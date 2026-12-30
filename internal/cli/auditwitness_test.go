@@ -76,6 +76,9 @@ type awFake struct {
 	version     string            // not "": the judge.supports version its records name (predicate.method), and its method list says
 	methodsBody string            // not "": the method list it serves; else one built from version
 	methodGets  int               // GETs of the method list
+	pageCredits int               // what a page check costs
+	signs       int               // the key it signs with, 1 when 0
+	list        []byte            // not nil: the key list it publishes
 	firstKey    map[string]string // a record id -> the idempotency key that made it: another key for the same answer is a new record
 }
 
@@ -105,6 +108,10 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body = `{"methods":[{"id":"quote.in-source","major":1,"version":"1.0.0"},{"id":"judge.supports","major":1,"version":"` + f.version + `"}]}`
 		}
 		io.WriteString(w, body)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/witness/keys" && f.list != nil {
+		w.Write(f.list)
 		return
 	}
 	if r.Header.Get("Authorization") != "Bearer "+awKey {
@@ -158,7 +165,7 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			m := awTool(f.answerCheck(c))
-			claimtest.Sign(m, req.Params.Arguments)
+			claimtest.SignAs(max(1, f.signs), m, req.Params.Arguments)
 			result = m
 		case "claim_keep":
 			f.mu.Lock()
@@ -266,7 +273,7 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 	statement := ""
 	switch c.Method {
 	case "match.text", "page.live":
-		finding, statement = "match", "the saved copy matches the live page"
+		finding, statement, credits = "match", "the saved copy matches the live page", f.pageCredits
 		if c.Method == "page.live" {
 			finding, statement = "live", "the page was live when observed"
 		}

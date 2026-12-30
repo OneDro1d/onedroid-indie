@@ -232,8 +232,15 @@ func (a turnAudit) remoteSummary() string {
 		return ""
 	}
 	answered := counts.Answered()
+	spent := fmt.Sprintf("; %d credits", credits)
+	if credits == 1 {
+		spent = "; 1 credit"
+	}
 	if answered == 0 && notChecked > 0 {
-		return "Claim witness: " + firstProblem
+		if credits == 0 {
+			spent = ""
+		}
+		return "Claim witness: " + firstProblem + spent // answers that do not count are paid for too
 	}
 	if answered == 0 {
 		return fmt.Sprintf("Claim witness: nothing was sent (%d row(s) not sent)", notSent)
@@ -245,11 +252,7 @@ func (a turnAudit) remoteSummary() string {
 	if notChecked > 0 {
 		s += fmt.Sprintf("; %d not checked (%s)", notChecked, strings.TrimPrefix(strings.TrimPrefix(firstProblem, notCheckedPrefix), ": "))
 	}
-	if credits == 1 {
-		s += "; 1 credit"
-	} else {
-		s += fmt.Sprintf("; %d credits", credits)
-	}
+	s += spent
 	if len(diffs) > 0 {
 		s += ". Differences from Indie's marks: " + strings.Join(diffs, "; ")
 	}
@@ -475,6 +478,13 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 		return a
 	}
 
+	keys, why := usableKeys(s, rs.url, keys, claimcheck.Options{Home: s.Dir, Cmd: "hook claude Stop", Version: kitVersion()})
+	if why != "" {
+		for _, j := range jobs {
+			set(j.line, remoteInfo{Note: notSentPrefix + noAnswerCounts + ": " + clean(why)})
+		}
+		return a
+	}
 	agent, _ := remoteAgent(s, rs.url, rs.key, false, "hook claude Stop") // nil: unsigned, as without an agent key
 	client, err := claimcheck.New(claimcheck.Options{URL: rs.url, Key: rs.key, Home: s.Dir, Cmd: "hook claude Stop", Version: kitVersion(), Agent: agent,
 		Keys: keys, NewKeys: func(raw []byte) { addWitnessKeys(s, rs.url, raw) }})
@@ -484,7 +494,7 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 		}
 		return a
 	}
-	results := runRemoteJobs(s, client, jobs, clean, remarks)
+	results := runRemoteJobs(s, client, jobs, clean, remarks, func(why string) { noteRefusedKeys(s, rs.url, keys, why) })
 	for _, j := range jobs {
 		set(j.line, results[j.line])
 	}
@@ -492,8 +502,9 @@ func remoteAudit(s recorder.Store, cfg recorder.Config, session string, stopSeq 
 }
 
 // runRemoteJobs sends the claims, up to remoteParallel at a time, inside one time budget for the whole turn. A 401, 402
-// or 403 stops the claims not yet started; each says why.
-func runRemoteJobs(s recorder.Store, client *claimcheck.Client, jobs []remoteJob, clean func(string) string, remarks map[int]string) map[int]remoteInfo {
+// or 403 stops the claims not yet started, and so does an answer signed with a key nothing here leads to; each says why.
+// refused is called when that will stay so (claimcheck.NotTakenError.Refused).
+func runRemoteJobs(s recorder.Store, client *claimcheck.Client, jobs []remoteJob, clean func(string) string, remarks map[int]string, refused func(why string)) map[int]remoteInfo {
 	ctx, cancel := context.WithTimeout(context.Background(), remoteBudget)
 	defer cancel()
 	results := make(map[int]remoteInfo, len(jobs))
@@ -517,7 +528,7 @@ func runRemoteJobs(s recorder.Store, client *claimcheck.Client, jobs []remoteJob
 				case ctx.Err() != nil:
 					r = remoteInfo{Note: notCheckedPrefix + " in time"}
 				default:
-					r = checkOne(ctx, s, client, j, clean, &stopped)
+					r = checkOne(ctx, s, client, j, clean, &stopped, refused)
 				}
 				if r.answered() {
 					r.Note = remarks[j.line]
@@ -537,12 +548,21 @@ func runRemoteJobs(s recorder.Store, client *claimcheck.Client, jobs []remoteJob
 }
 
 // checkOne sends one claim and reads the answer.
-func checkOne(ctx context.Context, s recorder.Store, client *claimcheck.Client, j remoteJob, clean func(string) string, stopped *atomic.Value) remoteInfo {
+func checkOne(ctx context.Context, s recorder.Store, client *claimcheck.Client, j remoteJob, clean func(string) string, stopped *atomic.Value, refused func(why string)) remoteInfo {
 	res, err := client.Check(ctx, j.claim)
 	if err != nil {
 		noteAgentRefusal(s, err)
 		var se *claimcheck.ServiceError
+		var no *claimcheck.NotTakenError
 		switch {
+		case errors.As(err, &no):
+			if no.Behind {
+				stopped.CompareAndSwap(nil, noAnswerCounts)
+			}
+			if no.Refused {
+				refused(no.Err.Error())
+			}
+			return remoteInfo{Credits: no.Credits, Note: notCheckedPrefix + ": " + clean(shortenMiddle(err.Error(), 500))}
 		case ctx.Err() != nil, errors.Is(err, claimcheck.ErrPending):
 			return remoteInfo{Note: notCheckedPrefix + " in time"}
 		case errors.As(err, &se):

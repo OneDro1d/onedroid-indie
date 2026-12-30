@@ -19,8 +19,9 @@ import (
 // An answered line of witness.jsonl counts for what the signed record kept beside it says (RUN/records/<id>.json), as at the
 // turn end (readRemoteCache): the file is text that anything here can write. Both the witness step and the report read it so.
 //
-// Not signed, and taken from the line: what the call cost, the share link, the notes, and which evidence a judgement was sent
-// with (the line's fingerprint is of the run's own bytes, the record has the sha256 of what was sent).
+// Not signed, and taken from the line: what the call cost, the share link, the notes, and what the question was asked over: the
+// evidence of a judgement (the line's fingerprint is of the run's own bytes, the record has the sha256 of what was sent), the
+// text a quote was looked for in, and the saved text a page was compared with.
 
 // notCounted stands in the report where the outcome of an answer would, when the answer does not count.
 const notCounted = "NOT COUNTED"
@@ -92,6 +93,8 @@ func signedLine(runDir string, l witnessLine, known []*claimcheck.KeyList) (witn
 		return l, fmt.Errorf("its signed record is of a %q check", cutRunes(c.Method, 40))
 	case l.Page != "" && !slices.Contains(c.URLs, l.Page):
 		return l, errors.New("its signed record is about another page")
+	case l.Page != "" && !c.Assertion: // a page is only ever asked whether it is as saved, or live
+		return l, errors.New("its signed record answers the opposite question")
 	}
 	l.Outcome, l.Finding, l.Statement = r.Outcome, firstNonEmpty(r.Finding, r.Reason), r.Statement
 	l.Assertion, l.MethodVersion, l.ObservationIDs = c.Assertion, r.MethodVersion, r.Observations

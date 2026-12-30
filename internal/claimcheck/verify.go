@@ -63,6 +63,23 @@ var ErrOlderKeyList = errors.New("the claim witness's key list is older than the
 // errUnknownKey: the record names a key the list does not hold: the list is out of date, or the record is not the witness's.
 var errUnknownKey = errors.New("the claim witness's answer is signed with a key that is not in its key list")
 
+// NotTakenError: the witness answered, so the call was paid for, but the answer does not count here.
+type NotTakenError struct {
+	Credits int  // what the answer says the call cost
+	Behind  bool // it is signed with a key that nothing known here leads to: no other answer of this witness counts now either
+	Refused bool // ... and its key list does not help: that stays so until the list, or what is known here, changes
+	Err     error
+}
+
+func (e *NotTakenError) Error() string {
+	if e.Credits > 0 {
+		return e.Err.Error() + " (the call was paid for)"
+	}
+	return e.Err.Error()
+}
+
+func (e *NotTakenError) Unwrap() error { return e.Err }
+
 func notWitnessed(format string, a ...any) error {
 	return fmt.Errorf("the claim witness's answer was not taken: "+format, a...)
 }
@@ -219,30 +236,37 @@ func (l *KeyList) signedView(answer json.RawMessage) (map[string]any, error) {
 // VerifyAnswer checks an answer (signedView) and that what was signed is the answer to cl: the same five fields, and the
 // same evidence.
 func (l *KeyList) VerifyAnswer(answer json.RawMessage, cl Claim) error {
+	_, err := l.answerView(answer, cl)
+	return err
+}
+
+// answerView is VerifyAnswer, with what was judged (signedView).
+func (l *KeyList) answerView(answer json.RawMessage, cl Claim) (map[string]any, error) {
 	view, err := l.signedView(answer)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	sent, err := wireClaim(cl)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	want, _ := Canonical(sent)
 	if got, err := Canonical(view["claim"]); err != nil || !bytes.Equal(got, want) {
-		return notWitnessed("the signed record is about another claim than the one sent")
+		return nil, notWitnessed("the signed record is about another claim than the one sent")
 	}
 	if got, want := signedEvidence(view["evidence"]), sentEvidence(cl.Evidence); got != want {
-		return notWitnessed("the signed record is about other evidence than what was sent")
+		return nil, notWitnessed("the signed record is about other evidence than what was sent")
 	}
-	return nil
+	return view, nil
 }
 
 // ReadAnswer is an answer kept earlier ({record_id, envelope, disclosure}), read after the same check.
 func (l *KeyList) ReadAnswer(kept json.RawMessage, cl Claim) (Result, error) {
-	if err := l.VerifyAnswer(kept, cl); err != nil {
+	view, err := l.answerView(kept, cl)
+	if err != nil {
 		return Result{}, err
 	}
-	return decodeAnswer(kept)
+	return decodeAnswer(kept, view)
 }
 
 // JudgedClaim is the claim a record is about, as it was signed.
@@ -270,7 +294,7 @@ func (l *KeyList) ReadRecord(kept json.RawMessage) (Result, JudgedClaim, error) 
 			c.URLs = append(c.URLs, text(e, "url"))
 		}
 	}
-	r, err := decodeAnswer(kept)
+	r, err := decodeAnswer(kept, view)
 	return r, c, err
 }
 
@@ -555,32 +579,55 @@ func FetchKeyListAt(ctx context.Context, rawURL string, o Options) ([]byte, erro
 
 // verified reads an answer after checking it (VerifyAnswer). When it names a key the list does not hold, the witness may
 // have changed its key: the new list is asked for once, and counts only when the key in use here signed it (ReadKeyList).
+// An answer that does not count is a *NotTakenError.
 func (c *Client) verified(ctx context.Context, answer json.RawMessage, cl Claim) (Result, error) {
+	no := &NotTakenError{Credits: priceOf(answer)}
 	c.keysMu.Lock()
 	list := c.o.Keys
 	c.keysMu.Unlock()
-	err := list.VerifyAnswer(answer, cl)
+	view, err := list.answerView(answer, cl)
 	if errors.Is(err, errUnknownKey) {
+		no.Behind = true
 		raw, ferr := FetchKeyList(ctx, c.o.URL, c.o)
 		if ferr != nil {
-			return Result{}, notWitnessed("it is signed with a key that is not known here, and the witness's key list could not be read: %v. If its operator changed the key, take the new list in a terminal: onedroid claims remote url %s --keys FILE-OR-ADDRESS", ferr, c.o.URL)
+			no.Refused = ctx.Err() == nil // out of time says nothing about the list
+			no.Err = notWitnessed("it is signed with a key that is not known here, and the witness's key list could not be read: %v. If its operator changed the key, take the new list in a terminal: onedroid claims remote url %s --keys FILE-OR-ADDRESS", ferr, c.o.URL)
+			return Result{}, no
 		}
 		newer, lerr := ReadKeyList(raw, list)
 		if lerr != nil {
-			return Result{}, notWitnessed("it is signed with a key that is not known here, and %v", lerr)
+			no.Refused, no.Err = true, notWitnessed("it is signed with a key that is not known here, and %v", lerr)
+			return Result{}, no
 		}
 		c.keysMu.Lock()
 		c.o.Keys = newer
 		c.keysMu.Unlock()
-		if err = newer.VerifyAnswer(answer, cl); err == nil && c.o.NewKeys != nil {
+		if view, err = newer.answerView(answer, cl); err == nil && c.o.NewKeys != nil {
 			c.o.NewKeys(raw)
 		}
 		if errors.Is(err, errUnknownKey) {
 			err = notWitnessed("it is signed with a key that is not in the witness's key list")
+		} else {
+			no.Behind = false
 		}
 	}
-	if err != nil {
-		return Result{}, err
+	if err == nil {
+		var r Result
+		if r, err = decodeAnswer(answer, view); err == nil {
+			return r, nil
+		}
 	}
-	return decodeAnswer(answer)
+	no.Err = err
+	return Result{}, no
+}
+
+// priceOf is what an answer says it cost, 0 when it does not say.
+func priceOf(answer json.RawMessage) int {
+	var a struct {
+		Price struct {
+			Credits int `json:"credits"`
+		} `json:"price"`
+	}
+	_ = json.Unmarshal(answer, &a)
+	return max(0, a.Price.Credits)
 }

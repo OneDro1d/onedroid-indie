@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -192,6 +193,72 @@ func TestTheTurnEndSendsNothingToAnUnknownWitness(t *testing.T) {
 	a := stopWith(t, dir, tp, block(rcRow1))
 	if len(f.rpcs) != 0 || !strings.Contains(a["systemMessage"], "is not known here") {
 		t.Errorf("asked %v, said %q", f.rpcs, a["systemMessage"])
+	}
+}
+
+// The witness changed its key and nothing known here leads to the new one: no answer counts. That is found out once, by the
+// claims under way at that moment. After it nothing is paid for until the witness's list, or what is known here, changes.
+func TestNothingIsPaidForWhileNoAnswerCanCount(t *testing.T) {
+	two := func() []byte { return claimtest.Lists(3) }
+	none := func() []byte { return nil }
+	for _, c := range []struct {
+		name  string
+		list  func() []byte // what it publishes when its answers stop to count
+		says  string
+		then  func(t *testing.T, f *rcFake, s recorder.Store, url string) // what changes
+		waits bool                                                        // still nothing is sent after it
+	}{
+		{"two changes, then a person takes the list", two, "not signed by the key that is in use here", func(t *testing.T, _ *rcFake, s recorder.Store, url string) {
+			if err := saveWitnessKeys(s, url, claimtest.Lists(3)); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"two changes, then this Indie learns the one between", two, "not signed by the key that is in use here", func(t *testing.T, _ *rcFake, s recorder.Store, url string) {
+			if err := addWitnessKeys(s, url, claimtest.Lists(2)); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"no list, then it is there", none, "could not be read", func(_ *testing.T, f *rcFake, _ recorder.Store, _ string) {
+			f.signs, f.list = 2, func() []byte { return claimtest.Lists(2) }
+		}, false},
+		{"no list, then one that does not help", none, "could not be read", func(_ *testing.T, f *rcFake, _ recorder.Store, _ string) { f.list = two }, true},
+		{"two changes, then it goes back to the key known here", two, "not signed by the key that is in use here", func(_ *testing.T, f *rcFake, _ recorder.Store, _ string) {
+			f.signs, f.list = 1, func() []byte { return claimtest.Lists(1) }
+		}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &rcFake{reply: rcSupported, signs: 3, list: c.list}
+			dir, tp, srv := rcStart(t, f, nil, "show")
+			rows := []string{}
+			for i := 1; i <= 7; i++ {
+				rows = append(rows, fmt.Sprintf(`{"id":"C-%03d","text":"claim number %d","kind":"rule","evidence":[{"file":"reverse.go","line":4}]}`, i, i))
+			}
+			b := block(rows...)
+			m := stopWith(t, dir, tp, b)["systemMessage"]
+			paid := len(f.claimCalls())
+			if paid < 1 || paid > remoteParallel || !strings.Contains(m, c.says) || !strings.Contains(m, "(the call was paid for)") ||
+				!strings.Contains(m, "not sent: "+noAnswerCounts) || !strings.Contains(m, fmt.Sprintf("; %d credits", 11*paid)) {
+				t.Errorf("%d calls, said %q", paid, m)
+			}
+			for i := 0; i < 2; i++ {
+				gets := f.listGets
+				m = stopWith(t, dir, tp, b)["systemMessage"]
+				if len(f.claimCalls()) != paid || f.listGets != gets+1 || !strings.Contains(m, c.says) || strings.Contains(m, "paid for") {
+					t.Errorf("a later turn: %d calls, the list asked for %d times, said %q", len(f.claimCalls())-paid, f.listGets-gets, m)
+				}
+			}
+			c.then(t, f, recorder.Store{Dir: recorder.Home()}, srv.URL)
+			m = stopWith(t, dir, tp, b)["systemMessage"]
+			if n := len(f.claimCalls()) - paid; c.waits && n != 0 || !c.waits && (n != 7 || !strings.Contains(m, "7 SUPPORTED")) {
+				t.Errorf("after the change: %d calls, said %q", n, m)
+			}
+			if !c.waits {
+				gets := f.listGets
+				if stopWith(t, dir, tp, block(rcRow1)); f.listGets != gets {
+					t.Error("the list is still asked for at each turn end")
+				}
+			}
+		})
 	}
 }
 

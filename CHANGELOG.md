@@ -58,6 +58,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **An answer of the claim witness counts only when the witness signed it for exactly this claim** (B9, `onedroid audit`). Indie
   checks the signature with the keys of OneDroid's witnesses, which it holds, and that the signed record names the claim and the
   evidence it sent. A kept answer is read from its signed record each time it is used. Anything else is "not checked", with the reason.
+  While Indie does not know the witness's key, it sends nothing more that would be paid for and not count.
   In a report of `onedroid audit` an answer whose signed record is missing or does not verify says `NOT COUNTED`; run
   `onedroid audit witness` again for it.
   **If you use a private Evidence instance:** run `onedroid claims remote url https://...` once more in a terminal. Indie shows

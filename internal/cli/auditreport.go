@@ -380,9 +380,10 @@ func (d *reportData) nodes() []reportNode {
 		vparts = append(vparts, fmt.Sprintf("%s %d", k, verdicts[k]))
 	}
 	perMethod := map[string]map[string]int{}
-	notSent, keeps, shares, superseded := 0, 0, 0, 0
+	notSent, keeps, shares, superseded, lost := 0, 0, 0, 0, 0
 	byMethod := map[string]int{}
 	for _, l := range d.lines {
+		lost += l.Lost
 		if !l.answered() {
 			notSent++
 			continue
@@ -429,11 +430,15 @@ func (d *reportData) nodes() []reportNode {
 	if superseded > 0 {
 		totals = append(totals, fmt.Sprintf("earlier answers: %d (asked before a verdict, a claim's words, its evidence or the selection changed; not counted above, their credits are counted below)", superseded))
 	}
+	lostText := ""
+	if lost > 0 {
+		lostText = fmt.Sprintf(", answers that did not count %d", lost)
+	}
 	totals = append(totals,
 		fmt.Sprintf("calls not sent or not answered: %d (each says why in its claim below or in witness.jsonl)", notSent),
-		fmt.Sprintf("credits spent: %d (quote checks %d, judged claims %d, page observations %d, keeps %d, shares %d)",
-			byMethod["quote.in-source"]+byMethod["judge.supports"]+byMethod["match.text"]+byMethod["page.live"]+keeps+shares, byMethod["quote.in-source"],
-			byMethod["judge.supports"], byMethod["match.text"]+byMethod["page.live"], keeps, shares),
+		fmt.Sprintf("credits spent: %d (quote checks %d, judged claims %d, page observations %d, keeps %d, shares %d%s)",
+			byMethod["quote.in-source"]+byMethod["judge.supports"]+byMethod["match.text"]+byMethod["page.live"]+keeps+shares+lost, byMethod["quote.in-source"],
+			byMethod["judge.supports"], byMethod["match.text"]+byMethod["page.live"], keeps, shares, lostText),
 		"evidence bytes kept: 0 credits, no evidence bytes are kept")
 	n = append(n, reportNode{kind: "h2", text: "Totals"}, reportNode{kind: "ul", rows: cells(totals)})
 

@@ -1434,7 +1434,7 @@ answer says how many were left out). A credential in a cited file or output is r
 what it shows. Not sent, with the reason beside the row: a row that is not valid, a promise, a row with no evidence or
 only `record` pointers, a claim over 4000 characters (never cut), a row whose evidence bytes are not on this machine.
 Up to 4 claims go at a time inside one budget of 40 seconds for the whole turn end (a claim not done in time is "not
-checked in time"); a 401, 402 or 403 stops the claims not yet sent. An identical claim with identical evidence is not
+checked in time"); a 401, 402 or 403 stops the claims not yet sent, and so does an answer signed with a key that Indie cannot get to know. An identical claim with identical evidence is not
 sent again: its answer is kept in `claims-remote/cache/` and shown as cached. A CANNOT WITNESS for a passing reason (a
 timeout, a model unavailable, models that disagreed or gave no verified quote) is not kept, so that claim is checked
 again next time. **Every answer is checked before it is shown:** the signature with the witness's own key, the time that key was in
@@ -1443,6 +1443,11 @@ that fails, or that names no key known here, is "not checked" with the reason. A
 same check. When the witness has a new key, Indie asks it once for its key list. The list counts only when both the key in use here
 and the new one signed it, and it takes back no end and no revocation of a key; a key that ended or was revoked names no other. After
 two changes that this Indie did not see, it takes no list: update Indie, or, for a private instance, take the list from its operator (--keys).
+**While no answer can count, Indie does not go on paying for them.** It finds that out from an answer, which was paid for, and says so; claims
+already under way then (4 at most) are paid for too, and the rest of the turn is "not sent". The next turn ends ask for the witness's key list
+only, which is free and goes without your key, and send claims again once that list, or the keys known here, lead to the witness's key
+(`claims-remote/keys/<host>.refused`, `TestNothingIsPaidForWhileNoAnswerCanCount`). `onedroid audit` does the same after one call, and its sums name what
+was paid for answers that do not count.
 The models' quotes are offsets into the witness's own normalised text of the evidence (canon/1); Indie
 shows a quote only for plain ASCII evidence, where it can place those offsets exactly. The signed record of each answer is kept
 in `claims-remote/records/<record_id>.json`, because the witness keeps none for a private record. A problem of the
@@ -1607,14 +1612,14 @@ claim is true. Not checked by Indie: the record's seal (`witness-verify` does), 
 learns that with the witness's next key list. Until then whoever stole that key could sign answers, and a list with a key of their own. The
 price and the names of failing tests are not signed.
 
-Source: `internal/cli/claimsremote.go:170` (the command), `internal/cli/remotecheck.go:266` (the check at a Stop),
+Source: `internal/cli/claimsremote.go:170` (the command), `internal/cli/remotecheck.go:269` (the check at a Stop),
 `internal/claimcheck/claimcheck.go` (the client), `internal/cli/audit.go` (`render`, `fixReason`),
-`internal/ui/audits.go`. Tests: `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:325`),
-`TestRemoteShowAndFixNeedAKeyAndConsent` (`:383`), `TestRemoteOffConnectsNowhere` (`:491`),
-`TestRemoteShowAnswersEachRowAndTheDifferences` (`:528`), `TestRemoteFixSendsTheWitnessFindingBack` (`:602`),
-`TestRemoteFixIsCappedAtTheRoundsAndCachesIdenticalChecks` (`:694`), `TestRemoteRowsThatAreNotSent` (`:744`),
-`TestRemoteEvidenceIsCappedAtFiveAndWindowed` (`:778`), `TestRemote402StopsTheTurnsRemainingSends` (`:854`),
-`TestRemoteHungWitnessEndsWithinTheBudget` (`:929`), `TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey` (`:948`),
+`internal/ui/audits.go`. Tests: `TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:342`),
+`TestRemoteShowAndFixNeedAKeyAndConsent` (`:400`), `TestRemoteOffConnectsNowhere` (`:508`),
+`TestRemoteShowAnswersEachRowAndTheDifferences` (`:545`), `TestRemoteFixSendsTheWitnessFindingBack` (`:619`),
+`TestRemoteFixIsCappedAtTheRoundsAndCachesIdenticalChecks` (`:711`), `TestRemoteRowsThatAreNotSent` (`:761`),
+`TestRemoteEvidenceIsCappedAtFiveAndWindowed` (`:795`), `TestRemote402StopsTheTurnsRemainingSends` (`:871`),
+`TestRemoteHungWitnessEndsWithinTheBudget` (`:946`), `TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey` (`:965`),
 `TestRemoteCachesOnlyAnswersThatWouldNotChange` (`internal/cli/remotecache_test.go:14`),
 `TestRemoteQuotesIndexTheCanonicalText` (`internal/cli/remotequotes_test.go:16`),
 `TestDashboardShowsTheWitnessAnswerNextToIndiesMark` (`internal/ui/audits_witness_test.go:16`).
@@ -1845,14 +1850,14 @@ observed again to confirm it. The witness step prints this before it sends anyth
 pages and one `page.live`, it printed: `page observations (match.text, page.live): 3 page(s) x 5 credits each (price
 list); each fresh observation is charged and a reused one costs 0, so they add 0 to 20 credits (a page.live counts
 twice: a page that is gone is observed again to confirm it)` (`internal/cli/auditselect.go:180`,
-`internal/cli/auditwitness.go:1162`, `:1165`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
+`internal/cli/auditwitness.go:1187`, `:1190`). Tests: `TestAuditPrintsTheMostTheRunCanCostBeforeItStartsClaude`,
 `TestAuditWitnessSendsOnlyTheSelectedClaims` (`internal/cli/auditselect_test.go`).
 
 The ceiling is held against the claims and the page observations together: the claims' estimate plus the most the
 observations can cost. The same test printed `held against the ceiling: 28 + at most 20 for page observations = 48
 credits (ceiling 300)`, and with a ceiling of 47 it sent nothing and said `the estimate, 48 credits (28 for the claims +
-at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:1165`,
-`:898`; `TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything`, `internal/cli/auditwitness_test.go:1264`).
+at most 20 for page observations), is over the ceiling, 47. Nothing was sent.` (`internal/cli/auditwitness.go:1190`,
+`:915`; `TestAuditWitnessRefusesOverTheCeilingBeforeSendingAnything`, `internal/cli/auditwitness_test.go:1271`).
 
 The default `--max-credits` is 330 (`internal/cli/auditcmd.go:52`): the default 25 claims, each with a quote check and a
 judged claim, at their least cost (25 x 13 = 325), plus the one page observation of a page checked by URL (5). So a
@@ -1932,13 +1937,13 @@ each point is under it.
 - **The claim's verdict is computed, never graded.** EVIDENCED only when every part is, CONTRADICTED when any is, else
   NO EVIDENCE PUBLISHED, naming the first part not shown (`not_shown`) (`plugins/argus-claims/toolkit/verdict.py:143`;
   after the ask-back, `register.py:296` (`parent_states`)). The witness judges the parts and never the claim
-  (`internal/cli/auditwitness.go:223`). The claim's own words are the page's, so they are looked for on the page
-  (`quote.in-source`, 1 credit), as any claim's are (`internal/cli/auditwitness.go:1081`); a part's words are not
+  (`internal/cli/auditwitness.go:225`). The claim's own words are the page's, so they are looked for on the page
+  (`quote.in-source`, 1 credit), as any claim's are (`internal/cli/auditwitness.go:1106`); a part's words are not
   (`internal/cli/auditanswers.go:61`).
 - **Reports.** Both reports list the parts under their claim, count each claim once ("N claims checked (M parts and claims checked: a split claim counts as its parts, which are listed under it)"), and
   say "Ranking saw the parent claim, not its children." because ranking and selection were made on the claims, not the
-  parts (`internal/cli/auditreport.go:412`, `topClaims` at `:534`, `rankingSawParent` at
-  `internal/cli/auditselect.go:205`). A claim that was not split shows its "split:" reason (`auditreport.go:458`).
+  parts (`internal/cli/auditreport.go:413`, `topClaims` at `:539`, `rankingSawParent` at
+  `internal/cli/auditselect.go:205`). A claim that was not split shows its "split:" reason (`auditreport.go:463`).
 - **`register.jsonl`.** A split claim's row has `children` (its part ids) and, when NO EVIDENCE PUBLISHED, `not_shown`;
   a part's row has `parent`. The three fields are optional and were added within `register@1`, which only adds to it
   (`register.py:36`, `:52`, `:337`; CHANGELOG.md, v0.6.0).
@@ -1959,7 +1964,7 @@ Limits of 3a:
   split.
 - **The cost line printed before the run counts claims up to the `--max` limit, not their parts**
   (`internal/cli/auditselect.go:159` to `:201`). The witness step prints its own estimate of the checks actually pending, parts included, and stops when it
-  is over `--max-credits` (`auditwitness.go:1156`, `:1171`). One splitter launch is made for each shard of up to 100
+  is over `--max-credits` (`auditwitness.go:1181`, `:1196`). One splitter launch is made for each shard of up to 100
   selected claims (`split.py:57`).
 
 3b. **Your questions** (`onedroid audit <url|file> --questions FILE`). The file is UTF-8 text, one question to a line;
@@ -2030,7 +2035,7 @@ Limits of 3a:
     claim.
   - **The page a claim is made on is never its own evidence:** from it only the cited lines go, exactly, and never the
     claim's own words. The item is named `<file>.txt#L<a>-L<b> sha256:<whole saved copy>`, the same bytes
-    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:1449`).
+    `match.text` checked (`judgeClaim`, `internal/cli/auditwitness.go:1479`).
 - **A NO EVIDENCE PUBLISHED claim is not judged,** since its only evidence would be its own sentence; its line says so.
 - **A claim split into parts is not judged itself:** each of its parts is, and its line says so. Its own words are
   still looked for in the page (`quote.in-source`); a part's are not, since they are not the page's words
@@ -2046,7 +2051,7 @@ Limits of 3a:
   that price list when you open this page" came back CANNOT_WITNESS at the judged price. Such a claim's line says
   `not sent: the claim's words do not stand alone (…)`, naming the words; its words are still looked for in the page
   (`quote.in-source`), and the estimate does not count it (`claimQuestions`, `internal/cli/auditanswers.go:55`;
-  `judgeClaim` holds it too, `internal/cli/auditwitness.go:1449`). The words that point outside, read without meaning
+  `judgeClaim` holds it too, `internal/cli/auditwitness.go:1479`). The words that point outside, read without meaning
   (`claimStandsAlone`, `internal/cli/auditstandalone.go:58`):
   - it, its, this, that, these, those, they, their, here or such as the first word (after a label such as "Note:");
   - a claim of one clause that ends on a bare it, them, this, that, these or those ("… lists it."). One clause: before
@@ -2105,8 +2110,9 @@ unless you pass `--public`, and a file audit fetches no page.
 - An answer counts for what its signed record says, not for what the line in `witness.jsonl` says. The rerun and the report read outcome,
   statement, words and observations from `records/<record id>.json`, after the check of B9. In the report, an answer whose record is
   missing, does not verify or is about something else says `NOT COUNTED` and why, and the next rerun asks again (`internal/cli/auditrecords.go`,
-  `TestAnAnswerWithoutItsSignedRecordDoesNotCount`). Taken from the line: the cost, the share link, and which evidence a
-  judgement was sent with. The ask-back step reads `witness.jsonl` as it is.
+  `TestAnAnswerWithoutItsSignedRecordDoesNotCount`). Taken from the line: the cost, the share link, and what
+  the question was asked over: the evidence a judgement was sent with, the text a quote was looked for in, and the saved text a page was
+  compared with. The record names them by SHA-256 only, and the report does not compare that. The ask-back step reads `witness.jsonl` as it is.
 - The evidence is part of the question too. A judged line keeps a fingerprint of what it was sent with (`evidence`: each
   observation's id; each cited range's place and the SHA-256 of its lines as the run holds them, in any order). If the pass
   now cites other places, or the cited lines changed, the claim is judged again and the old answer stays as an `earlier
@@ -2140,7 +2146,7 @@ unless you pass `--public`, and a file audit fetches no page.
    resume` look for it before Claude Code starts (`auditReady`, `internal/cli/auditready.go:27`). Without one they exit 2,
    and nothing is asked, written or started. A private instance's key while the address is still the public witness's is
    refused there too. `--key-later` starts without a key: the run stops at the witness step
-   (`internal/cli/auditwitness.go:930`), and once a key is stored, `onedroid audit witness RUN` and `onedroid audit report
+   (`internal/cli/auditwitness.go:947`), and once a key is stored, `onedroid audit witness RUN` and `onedroid audit report
    RUN` finish it. Not checked: that the key is valid and that its account has credits.
 3. **`claude`, `python3` 3.12 or newer and `onedroid` on the PATH.** `auditTools` (`internal/cli/auditcmd.go:662`)
    checks the first two and python's version, and `auditReady` checks `onedroid`, which the plugin's steps 11 and 12 call
@@ -3720,13 +3726,13 @@ or a private instance's key from its operator, given with the instance's address
 
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
 `privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:366`
-(which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:385`,
-`internal/cli/auditwitness.go:928` and `:951` (the witness step's key and address),
+(which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:388`,
+`internal/cli/auditwitness.go:945` and `:968` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:177` and `:194-210` (`checkURL`), `internal/cli/egresscmd.go:26`,
 `internal/cli/remoteurl.go` (`claims remote url`), `internal/cli/witnesskeys.go` (`acceptWitness`), `internal/claimcheck/keys.go`.
 Tests: `TestAnUnknownWitnessIsTakenByAPersonOnly`, `TestACachedAnswerIsReadFromItsSignedRecord` (`internal/cli/witnesskeys_test.go`), `TestTheAddressMustBeHTTPSOrThisMachine` (`internal/claimcheck/claimcheck_test.go:325`),
-`TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:325`),
-`TestRemoteShowAndFixNeedAKeyAndConsent` (`:383`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:1003`),
+`TestRemoteKeyIsStoredPrivatelyAndNeverPrinted` (`internal/cli/claimsremote_test.go:342`),
+`TestRemoteShowAndFixNeedAKeyAndConsent` (`:400`), `TestRemoteEgressNamesTheWitnessOnlyWhenOn` (`:1020`),
 `TestAPrivateKeyIsRefusedOnEverySpellingOfThePublicAddress`, `TestTurnEndCheckStaysOffForAPrivateKeyOnThePublicAddress`,
 `TestAuditWitnessSendsNoPrivateKeyToThePublicAddress`, `TestRemoteKeyTakesAPrivateInstanceKey`,
 `TestAPrivateKeyNeedsItsInstancesAddress` and `TestNoKeyMessageNamesThePrivateInstanceRoute`

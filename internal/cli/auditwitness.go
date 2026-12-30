@@ -123,13 +123,15 @@ type witnessLine struct {
 	Attempt int `json:"attempt,omitempty"`
 	// MethodVersion is the method version the witness answered with, read from the signed record; "" when it named none.
 	MethodVersion string `json:"method_version,omitempty"`
+	// Lost is what calls for this line cost whose answers did not count here (claimcheck.NotTakenError).
+	Lost int `json:"lost_credits,omitempty"`
 }
 
 func (l witnessLine) key() string {
 	return l.ClaimID + "|" + l.Page + "|" + l.Method + "|" + strconv.Itoa(l.Fragment)
 }
 func (l witnessLine) answered() bool { return l.Outcome != "" }
-func (l witnessLine) spent() int     { return l.Credits + l.KeepCredits + l.ShareCredits }
+func (l witnessLine) spent() int     { return l.Credits + l.KeepCredits + l.ShareCredits + l.Lost }
 
 // auditRunData is a run folder as the witness step reads it.
 type auditRunData struct {
@@ -508,7 +510,9 @@ type witnessSession struct {
 	earlier map[string][]witnessLine // the answered lines of an earlier run of this step, by key, until a line takes them
 	order   []string                 // the keys of earlier, in the file's order
 
-	known []*claimcheck.KeyList // whose signatures count on a kept answer (signedLine)
+	known   []*claimcheck.KeyList // whose signatures count on a kept answer (signedLine)
+	lost    map[string]int        // by key: Lost of the unanswered lines of an earlier run of this step
+	refused func(why string)      // keeps that no answer of this witness can count (noteRefusedKeys)
 
 	evidence evidenceNow // what each judgement would be sent with, by the observations the file held when the step began
 	stopped  string
@@ -756,7 +760,20 @@ func (a *witnessSession) send(l *witnessLine, cl claimcheck.Claim) {
 		if errors.As(err, &se) && (se.Status == 401 || se.Status == 402 || se.Status == 403) {
 			a.stopped = fmt.Sprintf("the witness refused an earlier call (HTTP %d%s)", se.Status, codeSuffix(se.Code))
 		}
-		a.unsent(l, "not answered: "+a.clean(shortenMiddle(err.Error(), 300)))
+		var no *claimcheck.NotTakenError
+		if !errors.As(err, &no) {
+			a.unsent(l, "not answered: "+a.clean(shortenMiddle(err.Error(), 300)))
+			return
+		}
+		if no.Behind {
+			a.stopped = noAnswerCounts
+		}
+		if no.Refused {
+			a.refused(no.Err.Error())
+		}
+		lost := l.Lost + no.Credits
+		a.unsent(l, "not answered: "+a.clean(shortenMiddle(err.Error(), 500)))
+		l.Lost = lost
 		return
 	}
 	a.sent++
@@ -958,8 +975,15 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "onedroid audit witness: %s\n", noWitnessKeys(witnessURL))
 		return 2
 	}
+	stopped := ""
+	if !dryRun {
+		var why string
+		if keys, why = usableKeys(s, witnessURL, keys, claimcheck.Options{Home: s.Dir, Cmd: "audit witness", Version: kitVersion()}); why != "" {
+			stopped = noAnswerCounts + ": " + why
+		}
+	}
 	var agent *claimcheck.Agent
-	if !dryRun { // a dry run signs nothing, so it does not look the agent key up at the witness
+	if !dryRun && stopped == "" { // a dry run signs nothing, so it does not look the agent key up at the witness
 		agent, _ = remoteAgent(s, witnessURL, key, false, "audit witness")
 	}
 	client, err := claimcheck.New(claimcheck.Options{URL: witnessURL, Key: key, Home: s.Dir, Cmd: "audit witness", Version: kitVersion(), Agent: agent,
@@ -976,7 +1000,8 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 	}
 
 	a := &witnessSession{r: run, client: client, public: set.isPublic(), days: set.ShareDays, key: key, stdout: stdout, byKey: map[string]*witnessLine{},
-		prev: map[string]witnessLine{}, resend: resend, resent: map[string]string{}, known: knownWitnesses(s)}
+		prev: map[string]witnessLine{}, resend: resend, resent: map[string]string{}, known: knownWitnesses(s),
+		stopped: stopped, refused: func(why string) { noteRefusedKeys(s, witnessURL, keys, why) }}
 	if resend.notLoaded || dryRun {
 		// the judge.supports version the witness serves now: a re-send is worth its credits only when it is not the
 		// version that answered page-not-loaded (the method list is public: no key is sent)
@@ -1227,11 +1252,16 @@ func auditWitness(s recorder.Store, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintln(stderr, "onedroid audit witness:", err)
 		return 1
 	}
-	spent := 0
+	spent, lost := 0, 0
 	for _, l := range a.lines {
 		spent += l.spent()
+		lost += l.Lost
 	}
-	fmt.Fprintf(stdout, "witness: %d call(s) sent now, %d not sent or failed, %d credits in all so far (checks, keeps and shares). witness.jsonl is in the run folder.\n", a.sent, a.failed, spent)
+	what := "checks, keeps and shares"
+	if lost > 0 {
+		what += fmt.Sprintf("; %d of them for answers that do not count here", lost)
+	}
+	fmt.Fprintf(stdout, "witness: %d call(s) sent now, %d not sent or failed, %d credits in all so far (%s). witness.jsonl is in the run folder.\n", a.sent, a.failed, spent, what)
 	if a.failed > 0 {
 		return 1
 	}

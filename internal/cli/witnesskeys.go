@@ -5,6 +5,8 @@ package cli
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,8 +79,76 @@ func readWitnessChain(p string, own *claimcheck.KeyList) *claimcheck.KeyList {
 	return l
 }
 
+// refusedKeys is what claims-remote/keys/<host>.refused holds after an answer that could not count because the witness's own key
+// list did not help (claimcheck.NotTakenError.Refused): asking again would be paid for and not count either.
+type refusedKeys struct {
+	Known string `json:"known"` // the sum of the list known here then
+	Why   string `json:"why"`
+}
+
+func refusedKeysPath(s recorder.Store, addr string) string {
+	p := witnessKeysPath(s, addr)
+	if p == "" {
+		return ""
+	}
+	return strings.TrimSuffix(p, ".json") + ".refused"
+}
+
+func keyListSum(l *claimcheck.KeyList) string {
+	b, _ := json.Marshal(l)
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+// noteRefusedKeys keeps that no answer of the witness at addr can count while known is what is known of its keys.
+func noteRefusedKeys(s recorder.Store, addr string, known *claimcheck.KeyList, why string) {
+	p := refusedKeysPath(s, addr)
+	if _, rest, ok := strings.Cut(why, " is not known here, and "); ok {
+		why = rest // noAnswerCounts says the first half
+	}
+	b, err := json.Marshal(refusedKeys{Known: keyListSum(known), Why: why})
+	if err != nil || p == "" || os.MkdirAll(filepath.Dir(p), 0o700) != nil {
+		return // the next turn finds it out again, for the price of a check
+	}
+	_ = safefile.WriteAtomic(p, b, 0o600)
+}
+
+// usableKeys is known, or a newer list, when answers of the witness at addr can count; else why is what stopped them before and
+// still does. It connects only after such an answer, and then for the published key list alone: that costs nothing and
+// carries no key of the user. A list a person took, or a newer Indie's, changes known, and ends it too.
+func usableKeys(s recorder.Store, addr string, known *claimcheck.KeyList, o claimcheck.Options) (now *claimcheck.KeyList, why string) {
+	p := refusedKeysPath(s, addr)
+	var r refusedKeys
+	if fi, err := os.Lstat(p); p == "" || err != nil || !fi.Mode().IsRegular() || fi.Size() > 1<<20 {
+		return known, ""
+	}
+	if raw, err := os.ReadFile(p); err != nil || json.Unmarshal(raw, &r) != nil || r.Known != keyListSum(known) {
+		_ = os.Remove(p)
+		return known, ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	raw, err := claimcheck.FetchKeyList(ctx, addr, o)
+	if err != nil {
+		return known, r.Why
+	}
+	newer, err := claimcheck.ReadKeyList(raw, known)
+	if err != nil {
+		return known, err.Error()
+	}
+	if newer.Seq > known.Seq {
+		_ = addWitnessKeys(s, addr, raw)
+	}
+	_ = os.Remove(p)
+	return newer, ""
+}
+
+// noAnswerCounts is why nothing more is sent to a witness whose keys are not known here any more.
+const noAnswerCounts = "the witness signs with a key that is not known here, so no answer of it would count"
+
 // saveWitnessKeys keeps the list a person took, in place of what was kept before.
 func saveWitnessKeys(s recorder.Store, addr string, raw []byte) error {
+	_ = os.Remove(refusedKeysPath(s, addr)) // the person says that this list is the right one
 	return writeKeyChain(s, addr, keyChain{Lists: []json.RawMessage{raw}})
 }
 

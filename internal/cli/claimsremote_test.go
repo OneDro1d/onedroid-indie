@@ -78,10 +78,27 @@ type rcFake struct {
 
 	agentKeys func() rcReply // claim_agent_keys; nil: the tool is unknown (as on a witness without it)
 	keyLists  int            // claim_agent_keys calls
+	signs     int            // the key it signs with, 1 when 0
+	list      func() []byte  // not nil: the key list it publishes, nil for none now
+	listGets  int            // how often it was asked for
 	unsigned  bool           // send the answer as reply made it, not signed for the claim
 }
 
 func (f *rcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api/witness/keys" && f.list != nil {
+		f.mu.Lock()
+		f.listGets++
+		l := f.list()
+		f.mu.Unlock()
+		if r.Header.Get("Authorization") != "" {
+			f.t.Error("the user's key went with the request for the key list")
+		}
+		if l == nil {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		w.Write(l)
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer "+rcKey {
 		f.mu.Lock()
 		f.badAuth = true
@@ -183,7 +200,7 @@ func (f *rcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		result = rep.Result
 		if m, ok := result.(map[string]any); ok && !f.unsigned {
-			claimtest.Sign(m, a)
+			claimtest.SignAs(max(1, f.signs), m, a)
 		}
 	default:
 		http.Error(w, "method", 400)

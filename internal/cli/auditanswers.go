@@ -162,7 +162,7 @@ func (q auditQuestion) notSent() *witnessLine {
 // ---------- the witness step ----------
 
 func (a *witnessSession) loadEarlier(runDir string) {
-	a.earlier = map[string][]witnessLine{}
+	a.earlier, a.lost = map[string][]witnessLine{}, map[string]int{}
 	old, err := readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl"))
 	for i, l := range old {
 		if !l.answered() {
@@ -178,6 +178,7 @@ func (a *witnessSession) loadEarlier(runDir string) {
 	}
 	for _, l := range old {
 		if !l.answered() {
+			a.lost[l.key()] += l.Lost
 			continue
 		}
 		k := l.key()
@@ -197,6 +198,8 @@ func (a *witnessSession) take(q auditQuestion) (*witnessLine, []witnessLine) {
 
 // plan adds the line and, after it, the earlier answers that are not its own.
 func (a *witnessSession) plan(l *witnessLine, rest []witnessLine) *witnessLine {
+	l.Lost += a.lost[l.key()]
+	delete(a.lost, l.key())
 	a.lines = append(a.lines, l)
 	a.byKey[l.key()] = l
 	for _, o := range rest {
@@ -322,7 +325,7 @@ func (a *witnessSession) reuse(l *witnessLine) {
 		}
 		a.lines = append(a.lines[:i:i], a.lines[i+1:]...)
 		o := *o
-		o.Superseded = ""
+		o.Superseded, o.Lost = "", o.Lost+l.Lost
 		if !o.kept() || !a.recordCounts(o) {
 			a.prev[l.key()] = o
 			return
@@ -405,6 +408,9 @@ func (q auditQuestion) unanswered(l *witnessLine) *witnessLine {
 		return l
 	}
 	n := q.q
+	if l != nil {
+		n.Lost = l.Lost
+	}
 	n.Note = notAskedYet
 	return &n
 }
