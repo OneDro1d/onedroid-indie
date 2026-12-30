@@ -991,6 +991,9 @@ func expand(c Cmd, depth int, gc *int, subs []string, read *reading) []Cmd {
 	if depth >= maxDepth {
 		return nil
 	}
+	if read.given {
+		c.Words = program(c.Words)
+	}
 	for _, s := range subs {
 		in := inheritFrom(c)
 		in.doubt = append(append([]string(nil), in.doubt...), unproven("it is inside a command substitution"))

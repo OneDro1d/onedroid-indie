@@ -15,11 +15,16 @@ import (
 
 // Given lists the commands of a line, with the words and assignments as the program gets them, and the files that its
 // redirections write to. What the shell works out itself ($x, a pattern, a substitution) stays as written. A command with
-// Never set is listed too: that reading is about proof, and here only the person's safety counts.
+// Never set is listed too: that reading is about proof, and here only the person's safety counts. Where file names have no
+// case, a program is listed in one spelling (FileName).
 func Given(line string) (cmds []Cmd, writes []string) {
 	gc := 0
 	r := &reading{lenient: true, given: true}
-	return parseScript(line, 0, inherit{allAnd: true, exitIsCall: true}, &gc, r), r.writes
+	cmds = parseScript(line, 0, inherit{allAnd: true, exitIsCall: true}, &gc, r)
+	for i := range cmds {
+		cmds[i].Words = program(cmds[i].Words)
+	}
+	return cmds, r.writes
 }
 
 // reading says how a line is read.

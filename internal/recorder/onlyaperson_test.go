@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 var lsCallOfAny = map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}
@@ -304,6 +306,66 @@ func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
 		if got := onlyAPerson(s, "Bash", home, in); c.refuse == "" && got != "" || !strings.Contains(got, c.refuse) {
 			t.Errorf("%s\n  want %q, got %q", c.command, c.refuse, got)
 		}
+	}
+}
+
+// On macOS and Windows a file has one name in every spelling, so ONEDROID is the kit and ~/.VALOR its folder.
+func TestTheGuardKnowsAFileInEverySpelling(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	sessionStore = ""
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	if err := AddKey(s, "work", "zq9-demo-own-key-7f3a91c2d8e4b605", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	was := shellcmd.NamesHaveNoCase
+	t.Cleanup(func() { shellcmd.NamesHaveNoCase = was })
+	const key, own = "remove a registered key", "OneDroid's own folder"
+	for _, c := range []struct{ tool, call, refuse string }{
+		{"Bash", `ONEDROID keys remove work`, key},
+		{"Bash", `/usr/local/bin/OneDroid keys remove work`, key},
+		{"Bash", `ENV OneDroid keys remove work`, key},
+		{"Bash", `echo V | XARGS onedroid keys add`, "replace a registered key"},
+		{"Bash", `VALOR_HOME=~/.VALOR onedroid keys remove work`, key},
+		{"Bash", `VALOR_HOME=~/.Valor/x onedroid keys remove work`, key},
+		{"Bash", `RM -rf ~/.valor`, "(rm)"},
+		{"Bash", `rm ~/.VALOR/keys.json`, "(rm)"},
+		{"Bash", `rm -r ` + strings.ToUpper(home), "(rm)"},
+		{"Bash", `cd ~/.Valor && rm keys.json`, "(rm)"},
+		{"Bash", `cd ~/.valor; CD /tmp; rm keys.json`, "(rm)"},
+		{"Bash", `echo x > ~/.vaLor/Keys.json`, "(a redirection)"},
+		{"Write", home + "/.VALOR/keys.json", own},
+		{"Write", strings.ToUpper(home) + "/.valor/keys.json", own},
+	} {
+		field := "command"
+		if c.tool == "Write" {
+			field = "file_path"
+		}
+		in, err := json.Marshal(map[string]string{field: c.call})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shellcmd.NamesHaveNoCase = true
+		if got := onlyAPerson(s, c.tool, home, in); !strings.Contains(got, c.refuse) {
+			t.Errorf("%s\n  want %q, got %q", c.call, c.refuse, got)
+		}
+	}
+	for _, c := range []string{`ONEDROID show`, `LS ~/.VALOR`, `rm ~/.VALORous/x`, `RM /tmp/x`, `VALOR_HOME=/tmp/X onedroid keys remove work`} {
+		in, err := json.Marshal(map[string]string{"command": c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := onlyAPerson(s, "Bash", home, in); got != "" {
+			t.Errorf("%s\n  refused: %q", c, got)
+		}
+	}
+	// where names have a case, ~/.VALOR is another folder
+	shellcmd.NamesHaveNoCase = false
+	if got := onlyAPerson(s, "Bash", home, []byte(`{"command":"rm ~/.VALOR/keys.json"}`)); got != "" {
+		t.Errorf("another folder: %q", got)
 	}
 }
 

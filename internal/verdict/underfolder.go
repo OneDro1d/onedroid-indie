@@ -12,12 +12,12 @@ import (
 // ChangesIn is what in a Bash command plainly deletes, moves, writes or closes something in folder: the program's name,
 // or "a redirection"; "" when nothing does. cwd is where the command starts, home the person's home folder, and
 // folderVar a variable that names folder ("" for none). A script, another program's own writes and a path the shell works
-// out in any other way are not seen.
+// out in any other way are not seen. Paths are compared as the system's file names are (shellcmd.FileName).
 func ChangesIn(command, cwd, home, folder, folderVar string) string {
 	if folder == "" {
 		return ""
 	}
-	folder = filepath.Clean(folder)
+	folder = shellcmd.FileName(filepath.Clean(folder))
 	path := func(dir, w string) string {
 		w = strings.ReplaceAll(strings.ReplaceAll(w, `"`, ""), "'", "")
 		if home != "" {
@@ -35,9 +35,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 		case w == "":
 			return ""
 		case filepath.IsAbs(w):
-			return filepath.Clean(w)
+			return shellcmd.FileName(filepath.Clean(w))
 		}
-		return filepath.Join(dir, w)
+		return shellcmd.FileName(filepath.Join(dir, w))
 	}
 	// in: the path is the folder, or something in it, or a pattern that may name one of the two
 	in := func(p string) bool {

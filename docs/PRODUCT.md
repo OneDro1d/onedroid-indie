@@ -778,7 +778,7 @@ and tests are under each point.
   `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
   (`internal/verdict/gochdir_stage_test.go`).
 - **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:87`;
-  `internal/shellcmd/shellcmd.go:1080`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
+  `internal/shellcmd/shellcmd.go:1083`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
   Tests: `TestFindLooseSeesThroughGoChdir` (`internal/shellcmd/loose_test.go`), `TestFindSeesThroughGoChdir`
   (`internal/shellcmd/shellcmd_test.go`).
 - **Which flags mean "fewer tests than all" depends on the runner.** The lists are per runner (go, pytest, unittest,
@@ -917,7 +917,7 @@ and tests are under each point.
   (`internal/verdict/round13_hooksentence_test.go`).
 - **A placeholder in a cited command stands for one word (round 13).** In `npm --prefix <dir> test` the `<dir>` is a
   word the writer did not spell out, not a shell redirection. Each `<name>` word of a cited command is replaced on its
-  own (`internal/shellcmd/shellcmd.go:1039`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
+  own (`internal/shellcmd/shellcmd.go:1042`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
   that is not a flag (`internal/shellcmd/loose.go:101`); `<a> <b>` side by side need two words. A time clause before
   the subject ("After lunch, …") no longer reaches into a cited command (`internal/verdict/narrative.go:20`). Tests:
   `TestAPlaceholderInACitedCommandStandsForOneWord`, `TestAdjacentPlaceholdersEachNeedAWord`,
@@ -3238,7 +3238,7 @@ Claude Code.
 | `onedroid resume`, `keys remove`, `keys add` with a label that has a key, `block --all off` | `VALOR_HOME=` directly in front names another record |
 | a command that deletes, moves, writes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `chmod`, `sed -i`, `find -delete` or a redirection | |
 
-A word counts as the shell hands it to the program: `\rm`, `r"m"` and a line that a backslash carries on are read, and so are the text of `bash -c` and `eval`, a part after `||`, and a redirection of any descriptor.
+A word counts as the shell hands it to the program: `\rm`, `r"m"` and a line that a backslash carries on are read, and so are the text of `bash -c` and `eval`, a part after `||`, and a redirection of any descriptor. On macOS and Windows a file has one name in every spelling, so there `RM` counts as `rm`, and `~/.VALOR` as `~/.valor`.
 Edit, Write and NotebookEdit are refused in OneDroid's own folder too. Reading there is allowed, also `find` with an `-exec` that only reads.
 
 **Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. A name that only the shell works out (`$x`, an alias, a pattern for the program's own name) is not read. A script or a program that the agent writes runs as your own user, and can delete the pause file and

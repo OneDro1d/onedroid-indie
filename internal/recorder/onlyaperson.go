@@ -122,7 +122,7 @@ func insideStore(s Store, cwd, p string) bool {
 	}
 	for _, dir := range storeNames(s) {
 		for _, p := range paths {
-			if rel, err := filepath.Rel(dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if rel, err := filepath.Rel(shellcmd.FileName(dir), shellcmd.FileName(p)); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				return true
 			}
 		}
@@ -133,7 +133,10 @@ func insideStore(s Store, cwd, p string) bool {
 // isStore: p names the store's folder itself, also through a link.
 func isStore(s Store, p string) bool {
 	real, err := filepath.EvalSymlinks(p)
-	return slices.Contains(storeNames(s), filepath.Clean(p)) || err == nil && slices.Contains(storeNames(s), real)
+	return slices.ContainsFunc(storeNames(s), func(dir string) bool {
+		dir = shellcmd.FileName(dir)
+		return dir == shellcmd.FileName(filepath.Clean(p)) || err == nil && dir == shellcmd.FileName(real)
+	})
 }
 
 // reKit is the file name of the kit's program: also the earlier name, and one with its version in it.
