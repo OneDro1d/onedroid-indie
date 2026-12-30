@@ -3278,6 +3278,10 @@ A tool call that Claude Code refused before it ran (for example an Edit whose ol
 A call counts as refused only when no hook saw it and all three marks are there: the result is an error, its text starts with `<tool_use_error>`, and the result Claude Code writes itself beside it (`toolUseResult`) is a string starting "Error: " that is not "Error: Exit code". A command that ran and printed the tag is still a gap.
 What this cannot tell apart: an MCP tool that answers with an error whose text starts with the tag, at a time when no hook fires, reads as refused.
 
+When Claude Code continues a session under a new id, the new transcript begins with a copy of the earlier one's lines, and each names the session it is from (`forkedFrom`). After `claude -p --resume ID --fork-session` only the assistant's lines name one (`requestSessionId`), and a result goes with its call. The hooks of those calls ran there. Doctor looks a copied call up in that session's record, and in those of the sessions before it. One that a record holds is no gap: "N tool calls in Claude Code's transcript are from the session it continues, whose record holds them (not gaps)". One that none of them holds is a gap as before, because the line's own word proves nothing.
+Limit: how a session before the last is found is read from the last one's transcript; when Claude Code has deleted that, the calls of the one before are shown as gaps. The tokens of copied lines are counted in the session they are from, those of its sub-agents too, whose files Claude Code copies whole (`docs/COST-LINES.md`). Copied prompts of a `--fork-session` fork carry no mark, so its turns are numbered from the first copied one, and in sub-agents' files a few copies without any mark are counted again (62 of 312,750 messages on the machine this was measured on).
+Source: `internal/recorder/continued.go`, `internal/transcript/read.go` (`carriedOver`). Tests: `TestCallsOfAnEarlierSessionAreNoGap`, `TestCallsOfACommandLineForkAreNoGap`, `TestAForkedLineAloneIsNoExcuse`, `TestACopiedRefusalIsNotWrittenAgain` (`internal/recorder/continued_test.go`), `TestLinesOfAnEarlierSessionAreCountedOnce`, `TestACommandLineForkIsCountedOnce`, `TestACopiedSubAgentFileIsCountedOnce` (`internal/transcript/continued_test.go`).
+
 A call Claude Code refused before it ran because of a deny rule, a "No" in the permission dialog or another hook's block tells no hook either (only auto mode's denials reach one, PermissionDenied), so the record showed a call that started and never ended.
 The kit now reads those refusals from Claude Code's transcript at the turn's end (Stop) and at SessionEnd, and writes each into the record as a `permission_denied` entry, once per call and never for a call the record already answers:
 `Bash refused before it ran (read from the transcript after the fact): kind=permission-rule reason=Permission to use Bash with command git push --force origin main has been denied.`, with the call's id and the transcript's time for it.
@@ -3949,6 +3953,9 @@ Each is stated by the product or its docs, not found by this page.
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
   test, not a certificate ([SIGNING.md](SIGNING.md), B7, B8).
 - **A paused session does not stop a command already running**, or a tool Claude Code runs on its own servers (D3).
+- **The hooks are a guard, not a sandbox.** The agent runs as your user, and a program that runs as you can change Indie's
+  files, read its key and change Claude Code's settings (SECURITY.md, boundary 1). A script that the agent writes is not
+  looked into (D3), and another program put in the place of `go` or of another test runner is not noticed (B0).
 - **The hooks fail closed on prompts and tool calls.** If the binary is moved or deleted, Claude Code refuses
   everything until `onedroid uninstall --claude` (SECURITY.md, boundary 1).
 - **The dashboard's link is its login.** Whoever has the link `onedroid ui` printed can read the page from this machine
