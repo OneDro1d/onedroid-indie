@@ -287,7 +287,7 @@ onedroid checkpoints prune --older 30d    # delete those of sessions last starte
   before compression.
 - A changed or untracked file that not everybody can read (mode 0600, say, or in a folder that others cannot enter), and a link in such a
   folder, is not in that commit: who can enter the repository can read its objects. Neither is a changed or untracked file that holds a
-  credential, by the kit's rules or by its name (`.env`, `id_ed25519`, `*.pem`), nor one the search had no time for. Their content is in `~/.valor/checkpoint-files/`, which only you can open,
+  credential, by the kit's rules, by your registered keys or by its name (`.env`, `id_ed25519`, `*.pem`), nor one the search had no time for. Their content is in `~/.valor/checkpoint-files/`, which only you can open,
   not compressed. The same content is kept once, and the caps below count it too, but the
   folder has no cap of its own; `onedroid checkpoints prune` clears what only deleted checkpoints needed, and `onedroid uninstall --purge` all of it. You may delete it: checkpoints with private
   files or folders can then no longer be restored. Neither the sync to a plane nor `evidence push` sends it.

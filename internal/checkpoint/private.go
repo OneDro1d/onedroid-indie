@@ -88,8 +88,10 @@ type keeper struct {
 	shut  map[string]fs.FileMode // a folder: the classes that cannot get below it
 	kept  map[string]bool        // the files whose content is in the kit's home
 	list  private
-	fresh int64         // bytes of content the home did not hold yet
-	look  time.Duration // what is left for the search for credentials (credential.go)
+	fresh int64             // bytes of content the home did not hold yet
+	look  time.Duration     // what is left for the search for credentials (credential.go)
+	own   func(string) bool // Limits.Own
+	late  []Skipped         // files that were written after they were looked at and could not be kept
 }
 
 func newKeeper(store, top, gitDir string, lim Limits) (*keeper, error) {
@@ -97,7 +99,7 @@ func newKeeper(store, top, gitDir string, lim Limits) (*keeper, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &keeper{store: store, top: root, max: lim.MaxFile, look: lookFor(lim.Budget), shut: map[string]fs.FileMode{".": 0}, kept: map[string]bool{}}
+	k := &keeper{store: store, top: root, max: lim.MaxFile, look: lookFor(lim.Budget), own: lim.Own, shut: map[string]fs.FileMode{".": 0}, kept: map[string]bool{}}
 	if fi, err := root.Stat("."); err == nil {
 		k.folder(".", fi)
 	}

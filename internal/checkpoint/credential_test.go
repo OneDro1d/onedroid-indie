@@ -94,6 +94,78 @@ func TestWhatWasNotLookedAtStaysOutOfTheRepository(t *testing.T) {
 	}
 }
 
+// A key that the person registered is known to the recorder alone, which hands the search over.
+func TestAnOwnKeyStaysOutOfTheRepository(t *testing.T) {
+	d := repo(t)
+	write(t, filepath.Join(d, "notes.txt"), "zebra-7 is a key of my own\n")
+	write(t, filepath.Join(d, "plain.txt"), "nothing to hide\n")
+	lim := Default
+	lim.Own = func(text string) bool { return strings.Contains(text, "zebra-7") }
+	cp := take(t, d, lim)
+	if all := objects(t, d); strings.Contains(all, "zebra-7") || !strings.Contains(all, "nothing to hide") {
+		t.Error("the own key is among the repository's objects, or a plain file is not")
+	}
+	os.Remove(filepath.Join(d, "notes.txt"))
+	if _, err := Restore(kitHome, cp, d, time.Now()); err != nil || read(t, filepath.Join(d, "notes.txt")) != "zebra-7 is a key of my own\n" {
+		t.Errorf("it did not come back: %v", err)
+	}
+}
+
+// What git reads must be what was looked at: a file written in between is kept in the home.
+func TestAFileWrittenAfterTheLookStaysOutOfTheRepository(t *testing.T) {
+	d := repo(t)
+	write(t, filepath.Join(d, "tracked.txt"), "one\n")
+	git(t, d, "add", "tracked.txt")
+	git(t, d, "commit", "-q", "-m", "two")
+	for _, p := range []string{"grows.txt", "same.txt", "goes.txt", "link.txt", "tracked.txt"} {
+		write(t, filepath.Join(d, p), "nothing yet\n")
+	}
+	lim, once := Default, false
+	lim.Own = func(string) bool { // called while the files are looked at; the last one is behind it
+		once = true
+		return false
+	}
+	was := lookedAll
+	defer func() { lookedAll = was }()
+	lookedAll = func() {
+		write(t, filepath.Join(d, "grows.txt"), "now a key: "+madeUpKey()+"\n")
+		write(t, filepath.Join(d, "same.txt"), "secret! yet\n") // the same size
+		os.Remove(filepath.Join(d, "goes.txt"))
+		os.Remove(filepath.Join(d, "tracked.txt"))
+		os.Remove(filepath.Join(d, "link.txt"))
+		if err := os.Symlink("same.txt", filepath.Join(d, "link.txt")); err != nil {
+			t.Skip("no links here:", err)
+		}
+	}
+	cp := take(t, d, lim)
+	all := objects(t, d)
+	if !once || strings.Contains(all, madeUpKey()) || strings.Contains(all, "secret!") {
+		t.Error("what was written after the look is among the repository's objects")
+	}
+	if tree := git(t, d, "ls-tree", "-r", "--name-only", cp.Commit); strings.Contains(tree, "tracked.txt") || strings.Contains(tree, "goes.txt") {
+		t.Errorf("files that were gone are in the checkpoint: %s", tree)
+	}
+	if len(cp.Skipped) != 1 || string(cp.Skipped[0].Path) != "link.txt" || !strings.Contains(cp.Skipped[0].Reason, "replaced") {
+		t.Errorf("skipped: %+v", cp.Skipped)
+	}
+	os.Remove(filepath.Join(d, "grows.txt"))
+	if _, err := Restore(kitHome, cp, filepath.Join(d, "grows.txt"), time.Now()); err != nil || !strings.Contains(read(t, filepath.Join(d, "grows.txt")), madeUpKey()) {
+		t.Errorf("it did not come back: %v", err)
+	}
+}
+
+func TestNamesOfCredentialFiles(t *testing.T) {
+	for name, want := range map[string]bool{
+		".env": true, ".env.local": true, "prod.env": true, ".envrc": true, ".env copy": true, ".env.bak": true, "id_rsa.old": true, "id_rsa~": true,
+		"Server.KEY.bak": true, "server.key.bak.old": true, "credentials.json": true, "store.p12": true, ".env.example": false, ".env.example.bak": false,
+		"env": false, "environment.go": false, "id_rsa.pub": false, "keys.go": false, "notes.bak": false, ".bak": false, "~": false,
+	} {
+		if got := credentialName(name); got != want {
+			t.Errorf("%q: %v", name, got)
+		}
+	}
+}
+
 // The time that a file took is taken from what is left.
 func TestLookingTakesFromItsTime(t *testing.T) {
 	d := t.TempDir()
