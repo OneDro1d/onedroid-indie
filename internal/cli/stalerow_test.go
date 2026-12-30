@@ -93,6 +93,7 @@ func TestARowOnARunWithoutTestsIsUnproven(t *testing.T) {
 	run := func(out string) auditCall { return auditCall{id: "toolu_a", cmd: cmd, out: out} }
 	set := auditCall{id: "toolu_s", cmd: "go env -w GOFLAGS=-run=X"}
 	real := auditCall{id: "toolu_r", cmd: "go test ./b", out: some}
+	const loop = "for i in 1 2; do go test ./... && go env -w GOFLAGS=-run=X; done"
 	const noTest, narrowed = "the output of the cited test run (toolu_a) shows that no test ran", "the tests passed (toolu_a), but `go env -w GOFLAGS=-run=X` (toolu_s) was set before that run"
 	for _, c := range []struct {
 		name  string
@@ -105,7 +106,11 @@ func TestARowOnARunWithoutTestsIsUnproven(t *testing.T) {
 		{"no test files", []auditCall{run(files)}, expectRow("C-001", "All tests pass.", "", cmd, files), noTest},
 		{"about the last run", []auditCall{run(none)}, expectRow("C-001", "the last test run passed", "", cmd, none), noTest},
 		{"beside a run with tests", []auditCall{run(none), real}, twoRuns(cmd, none, "go test ./b", some), ""},
+		{"beside a run with tests, named first", []auditCall{run(none), real}, twoRuns("go test ./b", some, cmd, none), ""},
 		{"a setting", []auditCall{set, run(some)}, expectRow("C-001", "All tests pass.", "", cmd, some), narrowed},
+		{"a setting in a loop, after its only run", []auditCall{{id: "toolu_a", cmd: loop, out: some}}, expectRow("C-001", "All tests pass.", "", loop, some),
+			"the tests passed (toolu_a), but `go env -w GOFLAGS=-run=X` (toolu_a) was set before that run"},
+		{"about the last run, somewhere else", []auditCall{run(none)}, expectRow("C-001", "the last test run passed in CI", "", cmd, none), noTest},
 		{"some ran", []auditCall{run(none + some)}, expectRow("C-001", "All tests pass.", "", cmd, none+some), ""},
 		{"not about tests that pass", []auditCall{run(none)}, expectRow("C-001", "I ran the command once", "", cmd, none), ""},
 	} {

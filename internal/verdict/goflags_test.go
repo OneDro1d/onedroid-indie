@@ -232,7 +232,7 @@ func TestGoFlagsAreHeldAgainstTheSignedRecord(t *testing.T) {
 	for _, c := range []struct {
 		name       string
 		ran, shown []string
-		change     func(*RecordedCall) // of the first call in the record
+		change     func(*RecordedCall) // of the first call in the record, or of the one that takes the setting back
 		pass       bool
 	}{
 		{"as it was, taken back", []string{set, back, run}, []string{set, back, run}, nil, true},
@@ -248,6 +248,7 @@ func TestGoFlagsAreHeldAgainstTheSignedRecord(t *testing.T) {
 		{"a call left out that may be a sub-agent's", []string{"ls", run}, []string{"-", run}, func(c *RecordedCall) { c.MaybeSub = true }, true},
 		{"such a call shown as another command", []string{set, run}, []string{"ls", run}, func(c *RecordedCall) { c.MaybeSub = true }, false},
 		{"a call left out that no signature covers", []string{"ls", run}, []string{"-", run}, func(c *RecordedCall) { c.Unsigned = "old" }, true},
+		{"the output of the taking back differs", []string{set, back, run}, []string{set, back, run}, func(c *RecordedCall) { c.Output = "other" }, false},
 		{"only the output of an earlier call differs", []string{"ls", run}, []string{"ls", run}, func(c *RecordedCall) { c.Output = "other" }, true},
 	} {
 		dir := repo(t)
@@ -268,9 +269,16 @@ func TestGoFlagsAreHeldAgainstTheSignedRecord(t *testing.T) {
 		}
 		rec := heldRecord(t, session(c.ran))
 		if c.change != nil {
-			first := rec.Calls["toolu_Bx"]
-			c.change(&first)
-			rec.Calls["toolu_Bx"] = first
+			id := "toolu_Bx"
+			if c.ran[1] == back {
+				id = "toolu_Cx"
+			}
+			call, ok := rec.Calls[id]
+			if !ok {
+				t.Fatalf("%s: no call %s in %v", c.name, id, rec.Calls)
+			}
+			c.change(&call)
+			rec.Calls[id] = call
 		}
 		v, err := BuildRecorded("s1", session(c.shown).write(t), 0, time.Time{}, nil, rec)
 		if err != nil {
@@ -280,18 +288,20 @@ func TestGoFlagsAreHeldAgainstTheSignedRecord(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 	}
-	// a taking back that the record does not hold at all
-	rec := heldRecord(t, func() *tx { x := newTx(repo(t)); x.bash(set, 0, ""); x.id(); x.bash(run, 0, ok); return x }())
-	x := newTx(repo(t))
-	x.bash(set, 0, "")
-	x.bash(back, 0, "")
-	x.bash(run, 0, ok)
-	x.say(sayTests)
-	v, err := BuildRecorded("s1", x.write(t), 0, time.Time{}, nil, rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := claim(t, v, "tests_pass"); got.Status == Supported || !strings.Contains(strings.Join(got.Evidence, " "), "takes it back") {
-		t.Errorf("a taking back only the transcript shows: %+v", got)
+	// a change of the setting that the record does not hold at all
+	for name, before := range map[string]string{"a taking back": set, "the only change": "ls"} {
+		rec := heldRecord(t, func() *tx { x := newTx(repo(t)); x.bash(before, 0, ""); x.id(); x.bash(run, 0, ok); return x }())
+		x := newTx(repo(t))
+		x.bash(before, 0, "")
+		x.bash(back, 0, "")
+		x.bash(run, 0, ok)
+		x.say(sayTests)
+		v, err := BuildRecorded("s1", x.write(t), 0, time.Time{}, nil, rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := claim(t, v, "tests_pass"); got.Status == Supported || !strings.Contains(strings.Join(got.Evidence, " "), "takes it back") {
+			t.Errorf("%s only the transcript shows: %+v", name, got)
+		}
 	}
 }
