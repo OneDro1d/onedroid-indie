@@ -452,6 +452,45 @@ func TestTwoCommandsAtOnceKeepBothChanges(t *testing.T) {
 	}
 }
 
+// A doctor that runs while a command or a hook writes takes nothing for somebody else's work.
+func TestDoctorBesideAWriterFindsNothing(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	stop, done := make(chan bool), make(chan error, 1)
+	go func() {
+		var err error
+		for i := 0; err == nil; i++ {
+			select {
+			case <-stop:
+				done <- nil
+				return
+			default:
+			}
+			c := LoadConfig(s)
+			c.BlockAll = i%2 == 0
+			if err = SaveConfig(s, c); err == nil {
+				err = raiseAlerts(s, []Alert{{AlertID: newUUID(), SessionID: "s1", RuleID: "jwt", Status: "open", OpenedAt: time.Now()}})
+			}
+		}
+		done <- err
+	}()
+	was := onTerminal
+	onTerminal = func() bool { return true }
+	defer func() { onTerminal = was }()
+	for range 40 {
+		cs, err := Changes(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if names := s.notAsLogged(cs); len(names) > 0 {
+			t.Errorf("called foreign: %v", names)
+		}
+	}
+	close(stop)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Lines of the log that are gone are said, as long as one of the files beside it is left.
 func TestLinesOfTheLogThatAreGone(t *testing.T) {
 	for _, c := range []struct {

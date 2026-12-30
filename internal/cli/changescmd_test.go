@@ -31,6 +31,8 @@ func TestEveryChangingCommandIsInTheLog(t *testing.T) {
 		{[]string{"claims", "ask", "off", "--session", id}, "", "claims ask of session " + id + ": off"},
 		{[]string{"claims", "fix", "off"}, "", "claims_fix_off: not set -> true"},
 		{[]string{"claims", "remote", "off", "--session", id}, "", "claim witness check of session " + id + ": off"},
+		{[]string{"claims", "remote", "key"}, rcKey + "\n", "key of the claim witness stored"},
+		{[]string{"claims", "remote", "key", "--remove"}, "", "key of the claim witness removed"},
 		{[]string{"claims", "remote", "default", "--session", id}, "", "claim witness check of session " + id + ": the home's setting again"},
 	} {
 		before, _ := recorder.Changes(store())
