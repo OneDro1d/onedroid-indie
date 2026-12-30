@@ -3018,8 +3018,8 @@ base64 characters, prose on those lines included (rule `private-key` v4); an AWS
 glued after a word character (`mcp__AKIA…`, v2), and a Slack token after an escaped line break (`\nxoxb-…`,
 v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) before it is stored, and again, with
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
-Source: `redact/redact.go:457` (`Redact`), `:463` (`Settle`), `:523` (`BesideMarkers`), `:510`
-(`keptJoiners`), `:590` (`Cut`), `:63` (`private-key` v4), `:81` (`aws-access-key-id` v2), `:85`
+Source: `redact/redact.go:479` (`Redact`), `:485` (`Settle`), `:545` (`BesideMarkers`), `:532`
+(`keptJoiners`), `:612` (`Cut`), `:67` (`private-key` v4), `:87` (`aws-access-key-id` v2), `:91`
 (`slack-token` v2); `internal/recorder/guard.go:281` (`AddKey`), `:355` (`KeysToAddAgain`), `:557` (`own`),
 `:829` (`withOwn`), `:911` (`redacted`), `:950` (`hide`), `:966` (`rehide`), `:970` (`kept`), `:1296` (`Pause`),
 `:1390` (`refuseReason`), `:1409` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
@@ -3070,7 +3070,9 @@ onedroid hook claude PreToolUse   # with the same export AWS_ACCESS_KEY_ID=... i
 `onedroid alerts ack|fp|reopen <id>...` changes the status of one or more alerts (a new line, never an
 edit); `onedroid alerts --open` lists only the open ones. The excerpt shows a few characters around the
 match with the match redacted; the value itself is not kept. The patterns are the ones in the `redact`
-package: a credential shape it does not know is not seen.
+package: a credential shape it does not know is not seen. A tool call and its result are read as Claude Code sends them, in
+JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
+`TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
 
 **One alert per credential and text.** The same credential in the same text, seen again in the same
 session (a file read again, a command's output shown again), is one alert, not a new one each time: SEEN
