@@ -65,7 +65,7 @@ strip:
 		return
 	}
 	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then, By: g.by, Grows: g.grows}
-	if g.fed {
+	if g.fed && len(words) > 0 && (g.grows || c.PutIn() >= 0) { // in a text for a shell only a command with a place gets the names
 		c.Fed = g.pipe
 	}
 	r.cmds = append(r.cmds, c)
@@ -113,6 +113,44 @@ strip:
 	}
 }
 
+// PutIn is which argument of the command is the first with a place where xargs, parallel, find or a shell puts a word in, -1
+// for none. Only what Given lists as started by one of them has such places.
+func (c Cmd) PutIn() int {
+	if len(c.By) == 0 {
+		return -1
+	}
+	places := append(marks(c.By), "$") // the $1 of a text for a shell
+	return slices.IndexFunc(c.Words[1:], func(w string) bool { return containsAny(w, places) })
+}
+
+func containsAny(w string, parts []string) bool {
+	return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(w, p) })
+}
+
+// marks are the places of parallel and find, and what these options give to -I.
+func marks(by [][]string) []string {
+	out := []string{"{"}
+	for _, options := range by {
+		for i, w := range options {
+			mark, long := "", strings.HasPrefix(w, "--")
+			at := strings.IndexAny(w, "IJi") // in a group of short options too: -rI X, -0IX. -J is of BSD and macOS
+			switch _, value, given := strings.Cut(w, "="); {
+			case long && !strings.HasPrefix(w, "--r"), !long && (at < 1 || w[0] != '-'):
+			case long && given: // --replace=X
+				mark = value
+			case !long && at < len(w)-1:
+				mark = w[at+1:]
+			case i+1 < len(options):
+				mark = options[i+1]
+			}
+			if mark != "" {
+				out = append(out, mark)
+			}
+		}
+	}
+	return out
+}
+
 // started lists what a starter starts. Which options take a value is not known here: the word behind an option may be its
 // value or the program, so both readings are listed.
 func (r *reader) started(name string, args []string, plain int, g given) {
@@ -128,6 +166,9 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		for _, d := range dirs {
 			r.cmds = append(r.cmds, Cmd{Words: []string{"cd", "--", d}})
 		}
+	}
+	if to := slices.IndexFunc(args, func(a string) bool { return strings.HasPrefix(a, ":::") }); name == "parallel" && to >= 0 {
+		g.pipe = append(slices.Clip(g.pipe), append([]string{"echo"}, args[to+1:]...)) // its list, as if a pipe brought it
 	}
 	option := false
 	adds, by := name == "xargs" || name == "gxargs" || name == "parallel", slices.Clip(g.by)
@@ -156,7 +197,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 				}
 			}
 			continue
-		case reSets.MatchString(w):
+		case reSets.MatchString(w) && name != "parallel" && name != "watch": // these two give their words to a shell
 			continue
 		}
 		if adds {
@@ -174,7 +215,9 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			if to < 0 {
 				to = len(args) - i
 			}
-			r.forAnyShell(strings.Join(args[i:i+to], " "), g)
+			text, in := strings.Join(args[i:i+to], " "), g
+			in.grows = !containsAny(text, marks(g.by)) // with a place in it nothing comes at its end
+			r.forAnyShell(text, in)
 		case name == "watch":
 			r.forAnyShell(strings.Join(args[i:], " "), g)
 		}
@@ -248,6 +291,9 @@ func (r *reader) forShell(text string, g given, own, plain bool) {
 		return
 	}
 	in := &reader{found: r.found, depth: g.depth - 1, plain: plain, by: g.by, grows: g.grows}
+	if g.fed {
+		in.fed = g.pipe
+	}
 	in.again(text, own)
 }
 

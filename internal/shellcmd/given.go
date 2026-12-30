@@ -49,6 +49,7 @@ type reader struct {
 	plain bool       // for a shell without [[ ]], (( )) and $'...', as sh is on some systems
 	by    [][]string // Cmd.By and Cmd.Grows of the commands in this text
 	grows bool
+	fed   [][]string     // the names that xargs or parallel puts into this text
 	docs  []heredoc      // named on this line; their bodies come after its end
 	lines map[string]int // where each line of s ends last, for heredocs without an end
 }
@@ -98,7 +99,7 @@ func (r *reader) inside(read func()) {
 
 // again reads a text that a shell reads once more. own: a shell of its own does.
 func (r *reader) again(text string, own bool) {
-	in := &reader{s: text, found: r.found, depth: r.depth, plain: r.plain, by: r.by, grows: r.grows}
+	in := &reader{s: text, found: r.found, depth: r.depth, plain: r.plain, by: r.by, grows: r.grows, fed: r.fed}
 	if own {
 		in.inside(func() { in.list(false) })
 	} else if in.depth++; in.depth > maxNested {
@@ -130,7 +131,11 @@ func (r *reader) list(closed bool) {
 		switch {
 		case len(words) > 0:
 			// behind a pipe or a || the command may not have run in this shell when the next one does
-			r.run(words, given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either, by: r.by, grows: r.grows})
+			g := given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either, by: r.by, grows: r.grows}
+			if len(pipe) == 0 && len(r.fed) > 0 {
+				g.pipe, g.fed = r.fed, true
+			}
+			r.run(words, g)
 		case op != and && !next:
 			r.ends()
 		}

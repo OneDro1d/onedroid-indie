@@ -210,29 +210,7 @@ var guarded = []string{"uninstall", "resume", "checkpoints prune", "key rotate",
 // in: its own words stop before the command is whole and more come at the end, or one that is put in stands before that. ""
 // when it cannot.
 func addedCommand(cmd shellcmd.Cmd) string {
-	marks := []string{"{", "$"} // of parallel and find, and the $1 of a text for a shell; then what people give to -I
-	for _, options := range cmd.By {
-		for i, w := range options {
-			mark, long := "", strings.HasPrefix(w, "--")
-			at := strings.IndexAny(w, "IJi") // in a group of short options too: -rI X, -0IX. -J is of BSD and macOS
-			switch _, value, given := strings.Cut(w, "="); {
-			case long && !strings.HasPrefix(w, "--r"), !long && (at < 1 || w[0] != '-'):
-			case long && given: // --replace=X
-				mark = value
-			case !long && at < len(w)-1:
-				mark = w[at+1:]
-			case i+1 < len(options):
-				mark = options[i+1]
-			}
-			if mark != "" {
-				marks = append(marks, mark)
-			}
-		}
-	}
-	known := cmd.Words[1:]
-	at := slices.IndexFunc(known, func(w string) bool {
-		return slices.ContainsFunc(marks, func(m string) bool { return strings.Contains(w, m) })
-	})
+	known, at := cmd.Words[1:], cmd.PutIn()
 	switch {
 	case at >= 0:
 		known = known[:at]
