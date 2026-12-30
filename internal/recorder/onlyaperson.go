@@ -169,11 +169,23 @@ func guardCommand(s Store, command string) string {
 			return "lift a pause (`onedroid resume`)"
 		case strings.HasPrefix(args, "keys remove"):
 			return "remove a registered key (`onedroid keys remove`)"
+		case strings.HasPrefix(args, "keys add") && replacesKey(s, words[3:]):
+			return "replace a registered key (`onedroid keys add` with a label that is taken)"
 		case strings.HasPrefix(args, "block --all off"):
 			return "let credentials through (`onedroid block --all off`)"
 		}
 	}
 	return ""
+}
+
+// replacesKey: `onedroid keys add` with these words gives another value to a label that has a key, whose own value would pass
+// from then on. A label that only the shell knows, or a list that cannot be read, counts as taken.
+func replacesKey(s Store, words []string) bool {
+	if len(words) == 0 {
+		return false // the command says how it is used
+	}
+	labels, _, err := KeyLabels(s)
+	return err != nil || !reLabel.MatchString(words[0]) || slices.Contains(labels, words[0])
 }
 
 // hasFlag: the flag is among args and not switched off, as Go's flag package reads it.
