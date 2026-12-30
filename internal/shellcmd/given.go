@@ -4,6 +4,7 @@ package shellcmd
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -141,6 +142,10 @@ func (r *reader) list(closed bool) {
 		}
 		switch {
 		case op == '|':
+			if len(pipe) == 0 && len(words) > 0 && len(r.fed) > 0 && (Cmd{Words: words, By: r.by}).PutIn() >= 0 {
+				r.words += len(r.fed)
+				pipe = slices.Clone(r.fed) // `echo {} | xargs rm`: it may print the names that this text gets
+			}
 			pipe = append(pipe, words) // what was handed out keeps its length
 		case !next:
 			pipe = nil
@@ -368,7 +373,7 @@ func (r *reader) redirect() {
 	if !out || w == "" || copies && reDescriptor.MatchString(w) {
 		return
 	}
-	r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{w}})
+	r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{w}, By: r.by, Fed: r.fed})
 	if f, ok := strings.CutPrefix(w, "!"); ok { // zsh writes `>! file` too
 		if f == "" {
 			r.blanks()
@@ -377,7 +382,7 @@ func (r *reader) redirect() {
 			f, r.i = plainBraces.Replace(f), at // for another shell it is an argument
 		}
 		if f != "" {
-			r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{f}})
+			r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{f}, By: r.by, Fed: r.fed})
 		}
 	}
 }

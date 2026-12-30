@@ -65,8 +65,10 @@ strip:
 		return
 	}
 	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then, By: g.by, Grows: g.grows}
-	if g.fed && len(words) > 0 && (g.grows || c.PutIn() >= 0) { // in a text for a shell only a command with a place gets the names
-		c.Fed = g.pipe
+	if (g.fed || len(r.fed) > 0) && len(words) > 0 && (g.grows || c.PutIn() >= 0) { // in a text for a shell only a command with a place gets the names
+		if c.Fed = r.fed; g.fed {
+			c.Fed = g.pipe
+		}
 	}
 	r.cmds = append(r.cmds, c)
 	if len(words) < 2 {
@@ -121,6 +123,14 @@ func (c Cmd) PutIn() int {
 	}
 	places := append(marks(c.By), "$") // the $1 of a text for a shell
 	return slices.IndexFunc(c.Words[1:], func(w string) bool { return containsAny(w, places) })
+}
+
+// reOwnValue is a variable whose value the shell has of its own: no name was put into it.
+var reOwnValue = regexp.MustCompile(`^\$\{?(?:HOME|PWD|TMPDIR)\b`)
+
+// Gets: w, a word of the command, begins with such a place, so one of the names in Fed may be the file that it names.
+func (c Cmd) Gets(w string) bool {
+	return len(c.Fed) > 0 && !reOwnValue.MatchString(w) && slices.ContainsFunc(append(marks(c.By), "$"), func(p string) bool { return strings.HasPrefix(w, p) })
 }
 
 func containsAny(w string, parts []string) bool {
@@ -291,7 +301,7 @@ func (r *reader) forShell(text string, g given, own, plain bool) {
 		return
 	}
 	in := &reader{found: r.found, depth: g.depth - 1, plain: plain, by: g.by, grows: g.grows}
-	if g.fed {
+	if in.fed = r.fed; g.fed {
 		in.fed = g.pipe
 	}
 	in.again(text, own)

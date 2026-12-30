@@ -96,20 +96,19 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		case cmd.Op == ")":
 			at, outer = outer[len(outer)-1], outer[:len(outer)-1]
 			continue
-		case cmd.Op == ">":
-			for _, d := range at.may {
-				if in(path(d, cmd.Words[0])) {
-					return "a redirection"
-				}
-			}
-			continue
 		case len(cmd.Words) == 0:
 			if !cmd.Then {
 				ends()
 			}
 			continue
 		}
-		name := baseName(cmd.Words[0])
+		name := "a redirection"
+		if cmd.Op != ">" {
+			name = baseName(cmd.Words[0])
+		}
+		if len(cmd.Fed) > 0 && cmd.Grows && cmd.PutIn() < 0 {
+			cmd.Words = append(slices.Clip(cmd.Words), "{}") // where the names come: for cp the last one is what it writes
+		}
 		var args []string
 		flags, over := "", false // over: behind "--", where a word with a dash is a name too
 		for _, w := range cmd.Words[1:] {
@@ -161,6 +160,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		var hit, whole []string     // the paths it changes, and those of them it changes with everything below
 		var around, search []string // where a find that changes files begins, and its arguments
 		switch name {
+		case "a redirection":
+			hit = cmd.Words
 		case "rm", "rmdir", "unlink", "shred", "truncate", "tee", "touch":
 			hit = args
 			if name == "rm" && strings.ContainsAny(flags, "rR") {
@@ -219,7 +220,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				search = cmd.Words[1:]
 			}
 		}
-		if len(cmd.Fed) > 0 && changesNamed[name] {
+		if len(cmd.Fed) > 0 && (changesNamed[name] || slices.ContainsFunc(hit, cmd.Gets)) {
 			if pipe != &cmd.Fed[0] {
 				pipe, fed = &cmd.Fed[0], 0
 			}
@@ -249,7 +250,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 		}
-		if !cmd.Then {
+		if !cmd.Then && cmd.Op != ">" {
 			ends()
 		}
 	}
