@@ -244,13 +244,9 @@ type RunRecord struct {
 	AuditSig string          `json:"audit_sig,omitempty"` // the SSH signature over the format's line
 }
 
-// PostResult returns a run's signed pass list for requestID, with the run bundle's name when one was uploaded and
+// ResultBody is what PostResult sends: a run's signed pass list, with the run bundle's name when one was uploaded and
 // one run record per scenario (a plane that does not know run_records ignores them).
-func PostResult(home string, o Options, requestID string, passList []byte, bundle *Bundle, records []RunRecord) error {
-	c, err := runnerCaller(home, o)
-	if err != nil {
-		return err
-	}
+func ResultBody(passList []byte, bundle *Bundle, records []RunRecord) ([]byte, error) {
 	v := map[string]any{"pass_list": json.RawMessage(passList)}
 	if bundle != nil {
 		v["bundle"] = bundle
@@ -260,7 +256,16 @@ func PostResult(home string, o Options, requestID string, passList []byte, bundl
 	}
 	body, err := json.Marshal(v)
 	if err != nil {
-		return fmt.Errorf("the pass list is not JSON: %v", err)
+		return nil, fmt.Errorf("the pass list is not JSON: %v", err)
+	}
+	return body, nil
+}
+
+// PostResult returns a run's result (ResultBody) for requestID.
+func PostResult(home string, o Options, requestID string, body []byte) error {
+	c, err := runnerCaller(home, o)
+	if err != nil {
+		return err
 	}
 	status, out, err := c.call(http.MethodPost, "runs/"+url.PathEscape(requestID)+"/result", body)
 	return expect(status, out, err, http.StatusOK)
