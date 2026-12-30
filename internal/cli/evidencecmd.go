@@ -18,6 +18,12 @@ func evidenceCmd(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	r, err := plane.Push(recorder.Home(), args[1], planeOptions("evidence push"))
+	for _, f := range r.Unnamed {
+		fmt.Fprintf(stderr, "Sent too: %q (a file of the format itself: manifest.json does not name it, so its content was not checked).\n", f)
+	}
+	for _, f := range r.NotSent {
+		fmt.Fprintf(stderr, "Not sent: %q (the folder's manifest.json does not name it).\n", f)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid evidence push:", err)
 		return 1
