@@ -638,7 +638,7 @@ func Find(store, session string, n int) (*Checkpoint, error) {
 			continue
 		}
 		if n >= 0 && c.N == n {
-			return c, nil
+			return c.usable()
 		}
 		if n < 0 && (best == nil || c.N < best.N) {
 			best = c
@@ -647,5 +647,5 @@ func Find(store, session string, n int) (*Checkpoint, error) {
 	if best == nil {
 		return nil, fmt.Errorf("session has no checkpoint number %d", n)
 	}
-	return best, nil
+	return best.usable()
 }

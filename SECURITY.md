@@ -51,8 +51,10 @@ connected to a plane (`onedroid connect`), `onedroid runner` takes work from tha
 scenarios that run shell commands, and runs it with your user's rights on this machine. Requests
 must be signed by the plane's pinned key, be of the organisation this machine is connected to, be
 addressed to this machine and be valid for 7 days at most, and each runs once: a request that comes
-a second time runs nothing. Still, whoever controls the plane controls what runs. Only connect a plane you trust, and only run `onedroid runner` on a
-machine where that is acceptable.
+a second time runs nothing. The runner is not a sandbox: the limits a scenario set names (hosts,
+tokens, time) are carried with the request and not enforced yet, and a run gets the environment of
+the shell that started the runner. Whoever controls the plane controls what runs. Only connect a
+plane you trust, and only run `onedroid runner` on a machine where that is acceptable.
 
 **3. The link of `onedroid ui` is its login.** The page serves your session record on a loopback
 address (127.0.0.1, ::1 or localhost only), to a browser that opened the link the command printed.
