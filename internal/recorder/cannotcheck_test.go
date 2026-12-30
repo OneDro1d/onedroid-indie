@@ -185,7 +185,7 @@ func TestADamagedKeyCanBeRemoved(t *testing.T) {
 	call := func(c string) map[string]any {
 		return map[string]any{"tool_name": "Bash", "tool_use_id": "toolu_1", "tool_input": map[string]any{"command": c}}
 	}
-	if out := string(answer(t, s, "PreToolUse", call("ls"))); !strings.Contains(out, "onedroid keys remove") {
+	if out := string(answer(t, s, "PreToolUse", call("ls"))); !strings.Contains(out, "onedroid keys remove") || !strings.Contains(out, "or move keys.json away") {
 		t.Fatalf("want a refusal that says how to repair it, got %q", out)
 	}
 	if out := string(answer(t, s, "PreToolUse", call("echo good-key-0123456789"))); !refuses("PreToolUse", []byte(out)) || strings.Contains(out, "damaged") {

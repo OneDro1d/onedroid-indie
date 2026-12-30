@@ -415,6 +415,9 @@ func doctor(s Store, settings, only string, now time.Time, write bool) Report {
 		r.Findings = append(r.Findings, Finding{Severity: sev, Session: session, Text: text})
 	}
 	checkInstall(settings, add)
+	if only == "" {
+		checkUnrecorded(s, settings, add)
+	}
 
 	list, err := Sessions(s)
 	if err != nil {
@@ -513,7 +516,7 @@ func checkInstall(settings string, add func(sev, session, text string)) {
 		add("problem", "", fmt.Sprintf("none of the kit's hooks is in %s, so sessions are not recorded from it: run `onedroid init --claude` (hooks in a project's own .claude/settings.json are not checked)", settings))
 		return
 	}
-	missingBin := map[string][]string{}
+	missingBin, noFolder := map[string][]string{}, false
 	for _, ev := range ClaudeEvents {
 		groups, _ := hooks[ev].([]any)
 		var ours map[string]any
@@ -532,6 +535,7 @@ func checkInstall(settings string, add func(sev, session, text string)) {
 		}
 		cmd, _ := ours["command"].(string)
 		bin := hookBinary(cmd, ev)
+		noFolder = noFolder || !strings.Contains(cmd, homeFlag)
 		// Windows has no executable bit: Go never reports one there, so every hook was "not executable".
 		if fi, err := os.Stat(bin); err != nil || fi.IsDir() || runtime.GOOS != "windows" && fi.Mode().Perm()&0o111 == 0 {
 			missingBin[bin] = append(missingBin[bin], ev)
@@ -539,6 +543,9 @@ func checkInstall(settings string, add func(sev, session, text string)) {
 		if failClosed[ev] && ours["onFailure"] != "block" {
 			add("problem", "", fmt.Sprintf("%s hook does not fail closed (onFailure is not \"block\"): a pause or an own-key block does not hold when the hook cannot run", ev))
 		}
+	}
+	if noFolder {
+		add("note", "", "the hooks' commands do not name the folder of the record, as an older onedroid wrote them: where a project's settings move it, prompts and tool calls are refused. Run `onedroid init --claude` once more")
 	}
 	for bin, evs := range missingBin {
 		closed := false
@@ -553,9 +560,12 @@ func checkInstall(settings string, add func(sev, session, text string)) {
 	}
 }
 
-// hookBinary is the program a hook command runs: the command minus " hook claude <event>".
+// hookBinary is the program a hook command runs: what stands before " hook claude <event>".
 func hookBinary(cmd, ev string) string {
-	return unquoteBinary(strings.TrimSuffix(cmd, " hook claude "+ev))
+	if i := strings.LastIndex(cmd, " hook claude "+ev); i >= 0 {
+		cmd = cmd[:i]
+	}
+	return unquoteBinary(cmd)
 }
 
 // endedWithoutTranscript reports whether Claude Code wrote no transcript for the session, as opposed to one that

@@ -396,7 +396,8 @@ func TestInstallRefusesBrokenSettings(t *testing.T) {
 // The command matcher recognises the kit's hook wherever the binary lives, and nothing else.
 func TestOursMatcher(t *testing.T) {
 	for _, c := range []string{"/opt/kit/valor hook claude Stop", `"/home/a b/valor" hook claude Stop`,
-		`C:\tools\valor.exe hook claude Stop`, "onedroid hook claude SessionEnd"} {
+		`C:\tools\valor.exe hook claude Stop`, "onedroid hook claude SessionEnd", `'/a b/onedroid' hook claude Stop --home '/it'\''s/.valor'`,
+		`C:/t/onedroid.exe hook claude Stop --home C:/Users/x/.valor`} {
 		if !reOurs.MatchString(c) {
 			t.Errorf("not recognised: %s", c)
 		}
@@ -409,7 +410,7 @@ func TestOursMatcher(t *testing.T) {
 		}
 	}
 	for _, c := range []string{"/usr/local/bin/my-guard", "onedroid hook prepare-commit-msg", "/x/other hook claude NotAnEvent",
-		"/x/other hook claude Stop --extra", "hook claude Stop"} {
+		"/x/other hook claude Stop --extra", "hook claude Stop", "/x/o hook claude Stop --home", "/x/o hook claude Stop --home '/a' x", "/x/o hook claude Stop --home /a; rm x"} {
 		if reOurs.MatchString(c) {
 			t.Errorf("wrongly recognised: %s", c)
 		}

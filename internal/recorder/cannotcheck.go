@@ -72,7 +72,7 @@ func whyFolder(err error) string {
 func whyKeys(s Store, err error) string {
 	var d damagedKey
 	if errors.As(err, &d) {
-		return fmt.Sprintf("the entry %s in keys.json in %s is damaged, so that registered key would not be recognised. In a terminal, remove it (`onedroid keys remove <label>`) and add the key again.", d.label, s.Dir)
+		return fmt.Sprintf("the entry %s in keys.json in %s is damaged, so that registered key would not be recognised. In a terminal, remove it (`onedroid keys remove <label>`) and add the key again, or move keys.json away and add your keys again.", d.label, s.Dir)
 	}
 	return whyFile(s, "keys.json")
 }

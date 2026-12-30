@@ -386,7 +386,7 @@ func purgeStore(dir string) (removed, kept []string, err error) {
 }
 
 // sessionFileSuffixes are the files the recorder keeps per session in sessions/, longest first.
-var sessionFileSuffixes = []string{".manifests.jsonl", ".jsonl", ".seq", ".ended", ".sigs"}
+var sessionFileSuffixes = []string{".manifests.jsonl", ".jsonl", ".seq", ".ended", ".sigs", ".projectenv"}
 
 // sessionIDs is the set of distinct session ids behind the files in a sessions/ folder.
 func sessionIDs(dir string) map[string]bool {

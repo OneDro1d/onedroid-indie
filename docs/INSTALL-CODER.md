@@ -296,7 +296,8 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. Their content
   leaves `.git` once git clears unreachable objects: `git gc --prune=now` does it at once, and removes every other
   unreachable object of that repository too.
-- `VALOR_CHECKPOINT=off` in Claude Code's environment turns it off.
+- `VALOR_CHECKPOINT=off` in the `env` of your user settings turns it off, everywhere. In your shell it does so too, but not in
+  a project whose settings name `VALOR_CHECKPOINT`. In a project's `.claude/settings.json` it does nothing.
 
 ## What the kit itself connects to
 
@@ -442,6 +443,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/keys.json` | your registered keys: label, two salted HMACs (of the whole key, and the first 16 bits of the HMAC of its first 12 characters), length, never a value |
 | `~/.valor/config.json` | `block_all`, `claims_ask`, `text_mode` (`onedroid text short\|full\|hash`: summaries keep the first 200 characters of a prompt, message or tool input (default), all of it (whole prompts on disk), or only its sha256) and `hash_text` (true only in hash mode, for older versions) |
 | `~/.valor/sessions/<id>.paused` | present while a person has paused that session |
+| `~/.valor/sessions/<id>.projectenv` | only when a project's settings set a variable that Indie reads: its name, the file that set it and the repository, never the value ([PRODUCT.md](PRODUCT.md) A0) |
 | `~/.valor/errors.log` | anything that could not be recorded even as a gap |
 | `~/.valor/checkpoints.jsonl` | one line per worktree checkpoint: repository, commit, cost, what was skipped |
 | `~/.valor/checkpoint-files/` | **the content** of the files in those checkpoints that not everybody could read, each named by its sha256, and lists of the names and permission bits of such files and folders |
@@ -452,4 +454,5 @@ Left behind on purpose, whatever you run:
 | `~/.valor/runs-taken/` | only after `onedroid runner` took a request: its id, when it was taken and when it expires, so it never runs twice. It stays over `onedroid disconnect`; a file goes a day after its request expired |
 | `~/.valor/passlist.key`, `~/.valor/machine-id` | this machine's signing key (a private key: keep it secret, 0600; it signs the session record, pass lists and claim records, and only `onedroid` reads it) and its id (random, not secret) |
 
-`VALOR_HOME` moves `~/.valor`. Folders are created 0700 and files 0600.
+`VALOR_HOME` moves `~/.valor`: set it when you run `onedroid init --claude`, which writes the folder into the hooks' commands
+(`--home`). A project's settings cannot move it. Folders are created 0700 and files 0600.
