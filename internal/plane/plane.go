@@ -269,9 +269,11 @@ func Connect(home, rawURL, code string, o Options) (Conn, error) {
 		return Conn{}, err
 	}
 	// A new enrolment re-pins the centre key: the one in this answer, or (none given) the plane's
-	// settings on the runner's first use.
-	if err := os.Remove(path(home, centreKeyFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return Conn{}, err
+	// settings on the runner's first use. The next receipt pins the evidence store's key again.
+	for _, f := range []string{centreKeyFile, storeKeyFile} {
+		if err := os.Remove(path(home, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return Conn{}, err
+		}
 	}
 	if ans.CentreKey != "" {
 		if _, err := pinCentreKey(home, ans.CentreKey); err != nil {
