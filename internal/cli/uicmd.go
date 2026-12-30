@@ -201,6 +201,7 @@ func uiBackground(s recorder.Store, host string, port int, repos []string, stdou
 
 // uiStop stops the background dashboard of this home.
 func uiStop(s recorder.Store, stdout, stderr io.Writer) int {
+	safefile.CloseHome(s.Dir)
 	st, _ := readUIState(s)
 	if runningUI(s) == "" {
 		if uiServing(s) {

@@ -56,10 +56,15 @@ func Home(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if fi, err := os.Stat(dir); err == nil && runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
+	CloseHome(dir)
+	return nil
+}
+
+// CloseHome closes a home that is there, as Home does, and makes none.
+func CloseHome(dir string) {
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() && runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 		_ = os.Chmod(dir, 0o700)
 	}
-	return nil
 }
 
 // HomeOpen says how others can reach into the home, "" when they cannot or when there is no home yet. It changes nothing.
