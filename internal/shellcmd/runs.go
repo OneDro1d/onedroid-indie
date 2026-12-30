@@ -9,7 +9,8 @@ import (
 )
 
 // given is where a command stands: the words of the earlier commands of its pipeline, whether it gets their output as arguments
-// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, and its Cmd.Then, By and Grows.
+// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, its Cmd.Then, By and Grows, and
+// whether the words that come at the end of the text come to it.
 type given struct {
 	pipe   [][]string
 	fed    bool
@@ -18,6 +19,7 @@ type given struct {
 	then   bool
 	by     [][]string
 	grows  bool
+	last   bool
 }
 
 // starters start the program that their arguments name. The number is how many plain words stand in front of it, as the time
@@ -65,10 +67,8 @@ strip:
 		return
 	}
 	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then, By: g.by, Grows: g.grows}
-	if (g.fed || len(r.fed) > 0) && len(words) > 0 && (g.grows || c.PutIn() >= 0) { // in a text for a shell only a command with a place gets the names
-		if c.Fed = r.fed; g.fed {
-			c.Fed = g.pipe
-		}
+	if len(words) > 0 && (g.grows || c.PutIn() >= 0) { // in a text for a shell only a command with a place gets the names
+		c.Fed = r.names(g, words...)
 	}
 	r.cmds = append(r.cmds, c)
 	if len(words) < 2 {
@@ -113,6 +113,29 @@ strip:
 			r.started(name, args, plain, g)
 		}
 	}
+}
+
+// names are the commands that print the names put into these words: those in front of it in its own pipe, when xargs or parallel
+// starts it, and those that name something for the whole text it stands in, when the words have a place of that text.
+func (r *reader) names(g given, words ...string) [][]string {
+	own := g.fed && len(g.pipe) > 0
+	if len(r.fed) == 0 || !(g.last && g.grows) && !placed(words, r.by) {
+		if own {
+			return g.pipe
+		}
+		return nil
+	}
+	if !own {
+		return r.fed
+	}
+	r.words += len(r.fed) + len(g.pipe)
+	return slices.Concat(r.fed, g.pipe)
+}
+
+// placed: a name can be put into one of these words by one of the programs whose options these are, or by a shell.
+func placed(words []string, by [][]string) bool {
+	places := append(marks(by), "$")
+	return slices.ContainsFunc(words, func(w string) bool { return containsAny(w, places) })
 }
 
 // PutIn is which argument of the command is the first with a place where xargs, parallel, find or a shell puts a word in, -1
@@ -301,9 +324,7 @@ func (r *reader) forShell(text string, g given, own, plain bool) {
 		return
 	}
 	in := &reader{found: r.found, depth: g.depth - 1, plain: plain, by: g.by, grows: g.grows}
-	if in.fed = r.fed; g.fed {
-		in.fed = g.pipe
-	}
+	in.fed = r.names(g, text)
 	in.again(text, own)
 }
 

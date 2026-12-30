@@ -127,22 +127,19 @@ func (r *reader) list(closed bool) {
 	test, open := false, 0         // in [[ ]], where < and > compare; its open brackets
 	lead := 0                      // how many of the words a command may stand behind
 	joined, either := false, false // a && or || stands right in front; a || stands before it in this list
+	last := false                  // the text ends with this command, so what is added to the text is added to it
 	flush := func(op byte) {
 		next := op == '\n' && len(words) == 0 && (joined || len(pipe) > 0) // the list goes on in the next line
 		switch {
 		case len(words) > 0:
 			// behind a pipe or a || the command may not have run in this shell when the next one does
-			g := given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either, by: r.by, grows: r.grows}
-			if len(pipe) == 0 && len(r.fed) > 0 {
-				g.pipe, g.fed = r.fed, true
-			}
-			r.run(words, g)
+			r.run(words, given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either, by: r.by, grows: r.grows && last, last: r.grows && last})
 		case op != and && !next:
 			r.ends()
 		}
 		switch {
 		case op == '|':
-			if len(pipe) == 0 && len(words) > 0 && len(r.fed) > 0 && (Cmd{Words: words, By: r.by}).PutIn() >= 0 {
+			if len(pipe) == 0 && len(r.fed) > 0 && placed(words, r.by) {
 				r.words += len(r.fed)
 				pipe = slices.Clone(r.fed) // `echo {} | xargs rm`: it may print the names that this text gets
 			}
@@ -252,6 +249,7 @@ func (r *reader) list(closed bool) {
 			}
 		}
 	}
+	last = true
 	flush(';')
 }
 
@@ -370,6 +368,9 @@ func (r *reader) redirect() {
 	r.blanks()
 	w, _ := r.word()
 	w = plainBraces.Replace(w)
+	if w == "" && r.grows && len(r.fed) > 0 {
+		w = "{}" // the name comes at the end of the text
+	}
 	if !out || w == "" || copies && reDescriptor.MatchString(w) {
 		return
 	}
