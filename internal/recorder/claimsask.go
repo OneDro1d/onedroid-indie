@@ -65,6 +65,9 @@ func SetSessionAsk(s Store, id string, on bool) error {
 	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return err
 	}
+	if err := LogChange(s, id, "claims ask of session "+id+": "+map[bool]string{true: "on", false: "off"}[on], !on); err != nil {
+		return err
+	}
 	if on {
 		return writeAtomic(p, nil)
 	}

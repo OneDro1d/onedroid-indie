@@ -11,6 +11,7 @@
 //	  sessions/<id>.seq           the next sequence number
 //	  sessions/<id>.ended         present once the session ended, or was flagged as ended without one
 //	  sessions/<id>.sigs          one signed line per append, over the bytes it added to both files (sign.go)
+//	  changes.jsonl, .sigs, .seq  what was done to the guard itself, signed the same way (changes.go)
 //	  errors.log                  what could not be recorded even as a collection_gap
 package recorder
 
@@ -48,8 +49,8 @@ func Home() string {
 	return filepath.Join(home, ".valor")
 }
 
-// Store is one record directory.
-type Store struct{ Dir string }
+// Store is one record directory. By is what acts on it, for the entries that say so: "" a command, or "page" or "hook".
+type Store struct{ Dir, By string }
 
 func (s Store) sessions() string { return filepath.Join(s.Dir, "sessions") }
 
@@ -133,7 +134,16 @@ func (s Store) appendSeq(session string, entries []record.Entry, manifests []rec
 		return 0, err
 	}
 	key := fileKey(session)
-	base := filepath.Join(s.sessions(), key)
+	return s.appendTo(filepath.Join(s.sessions(), key), key, len(entries), func(i int, seq int64) ([]byte, error) {
+		e := entries[i]
+		e.Sequence = seq
+		return json.Marshal(e)
+	}, manifests, ends(entries))
+}
+
+// appendTo adds n lines to base+".jsonl", numbered on from its last one, with their manifests and the signature line that
+// names key. line makes the i-th from its sequence number; ended leaves the marker that the session is over.
+func (s Store) appendTo(base, key string, n int, line func(i int, seq int64) ([]byte, error), manifests []record.Manifest, ended bool) (int64, error) {
 	// An append holds the lock for a few fsyncs (appendFile), so hooks arriving together (parallel tool calls) queue
 	// for longer than they did before: wait up to lockWait rather than drop an entry. Still far under Claude Code's
 	// hook timeout, and under the 5 s after which a lock counts as a crashed writer's.
@@ -176,14 +186,13 @@ func (s Store) appendSeq(session string, entries []record.Entry, manifests []rec
 		}
 	}
 	var eb []byte
-	for _, e := range entries {
-		e.Sequence = next
-		next++
-		line, err := json.Marshal(e)
+	for i := range n {
+		b, err := line(i, next)
 		if err != nil {
 			return 0, err
 		}
-		eb = append(append(eb, line...), '\n')
+		next++
+		eb = append(append(eb, b...), '\n')
 	}
 	if err := appendFile(base+".jsonl", eb); err != nil {
 		return 0, err
@@ -192,7 +201,7 @@ func (s Store) appendSeq(session string, entries []record.Entry, manifests []rec
 	if err := s.signAppend(base, key, first, next, rOff, eb, mOff, mb); err != nil {
 		s.logError("sign "+key, err)
 	}
-	if ends(entries) {
+	if ended {
 		appendFile(base+".ended", nil) // fsynced: a lost marker would show a finished session as open
 	}
 	return first, writeAtomic(base+".seq", []byte(strconv.FormatInt(next, 10)+"\n"))

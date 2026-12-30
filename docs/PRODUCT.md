@@ -2178,7 +2178,7 @@ unless you pass `--public`, and a file audit fetches no page.
 **From another agent or a script.** Any program that can run a command can start a check. Three conditions, and one flag:
 1. **Consent on record, per store.** A person answers yes once in a terminal (`auditConsent`,
    `internal/cli/auditcmd.go:694`). It is kept as `audit_consent` in the config of that store (`$VALOR_HOME`, else
-   `~/.valor`: `Home`, `internal/recorder/store.go:40`), so another user or another `VALOR_HOME` needs its own. With none
+   `~/.valor`: `Home`, `internal/recorder/store.go:41`), so another user or another `VALOR_HOME` needs its own. With none
    on record and no terminal, none of the page is sent, Claude Code is not started, and the exit is 2 (the price list is
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
    either, the run is refused (exit 2) and nothing is sent.
@@ -2884,7 +2884,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:630` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:633` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2926,7 +2926,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:936`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:939`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -3259,6 +3259,31 @@ Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `Tes
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
 `TestADamagedKeyCanBeRemoved` (`internal/recorder/cannotcheck_test.go`).
 
+**What is done to the guard is logged.** `onedroid changes` lists it, oldest first, and checks the signatures (exit 1 when they fail):
+
+```
+SEQ  TIME                 FROM                    CHANGE
+0    2026-12-30 09:12:04  command                 own key work-token added
+1    2026-12-30 09:12:31  command                 block_all: false -> true
+3    2026-12-30 09:20:10  command in Claude Code  alert 86b35234 (aws-access-key-id): open -> false_positive
+Credentials seen: 1 (onedroid alerts, or onedroid changes --all).
+Signed: every line, in one chain, by this home's key. The key is a file in this home, so this does not show who made a change; an end that was cut off is not seen.
+```
+
+The log is `changes.jsonl` in the home, one line for each change of a setting, each own key added, replaced or removed (its label only), each credential
+seen (the rule and where, in every text mode, never the excerpt), each status given to an alert, a session's own ask or witness setting, a witness's keys
+taken, `connect` and `disconnect`. A line is signed as a session's record is, and says whether the command ran at a terminal and in Claude Code's
+environment. A change that cannot be logged is not made. A pause and a resume stand in their session's record and say `from=command` or `from=page`.
+`onedroid alerts` names the alerts that the log holds and `alerts.jsonl` does not. `onedroid doctor` says when `config.json` or `keys.json` is not as
+onedroid last wrote it, when an alert is gone or got a status that is not in the log, when a change without a terminal made the guard refuse or show less
+in the last 30 days (these are notes), and when the log's signatures fail (a problem).
+**Limits:** the log stays on this machine; `onedroid sync` does not send it. The words "at a terminal" and "in Claude Code" are what the process saw
+of itself, and a program can arrange both. A program that runs as your own user can delete the whole log. A home from before the log has nothing to
+compare with until its first change.
+Source: `internal/recorder/changes.go` (`logChanges`, `writeLogged`, `checkChanges`), `internal/cli/changescmd.go`. Tests: `TestSettingsChangesAreLogged`,
+`TestAChangeThatCannotBeLoggedIsNotMade`, `TestAlertsAreInTheSignedLogInEveryMode`, `TestDoctorComparesTheHomeWithItsLog`
+(`internal/recorder/changes_test.go`), `TestEveryChangingCommandIsInTheLog` (`internal/cli/changescmd_test.go`).
+
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
 
 ```sh
@@ -3567,9 +3592,9 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:492-508` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+Source: `internal/cli/main.go:495-511` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
-(skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
+(skills beside the settings file), `internal/recorder/store.go:41` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
 
 ### T2. Indie has no project-level Claude Code setup: `init --claude` writes only the user's settings, and a project that commits recording hooks of its own is warned that every event would be recorded twice.
@@ -3625,7 +3650,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:603-621`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:606-624`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -3654,7 +3679,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:559,579-602`.
+folder), `internal/cli/main.go:562,582-605`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -3921,7 +3946,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:548-555` (`init --uninstall`), `internal/recorder/claude.go:249-341` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:551-558` (`init --uninstall`), `internal/recorder/claude.go:249-341` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

@@ -150,7 +150,7 @@ func SaveConfig(s Store, c Config) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
-	return writeAtomic(configPath(s), append(b, '\n'))
+	return s.writeLogged(configPath(s), append(b, '\n'), configChange(s, c)) // changes.go
 }
 
 // ---------- own keys ----------
@@ -261,7 +261,7 @@ func saveKeys(s Store, kf keyFile) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(kf, "", "  ")
-	return writeAtomic(keysPath(s), append(b, '\n'))
+	return s.writeLogged(keysPath(s), append(b, '\n'), keysChange(s, kf)) // changes.go
 }
 
 func mac(salt []byte, v string) []byte {
@@ -1233,7 +1233,7 @@ func SetAlertStatus(s Store, prefix, status string, now time.Time) (AlertGroup, 
 	for _, id := range g.IDs {
 		lines = append(lines, Alert{AlertID: id, Status: status, OpenedAt: g.OpenedAt, ChangedAt: &t})
 	}
-	if err := appendAlerts(s, lines); err != nil {
+	if err := setStatus(s, g, status, t, lines); err != nil {
 		return AlertGroup{}, err
 	}
 	g.Status, g.ChangedAt = status, &t
@@ -1305,7 +1305,7 @@ func Pause(s Store, session, reason string, now time.Time) error {
 		return err
 	}
 	e := record.Entry{Agent: Agent, SessionID: session, Kind: record.KindPause, TSAgent: now.UTC(),
-		Summary: summary("paused_by=person" + kv("reason", p.Reason))}
+		Summary: summary("paused_by=person" + kv("from", s.from()) + kv("reason", p.Reason))}
 	return s.Append(session, []record.Entry{e}, nil)
 }
 
@@ -1323,7 +1323,7 @@ func Resume(s Store, session string, now time.Time) (bool, error) {
 		return false, err
 	}
 	e := record.Entry{Agent: Agent, SessionID: session, Kind: record.KindResume, TSAgent: now.UTC(),
-		Summary: summary("resumed_by=person" + kv("paused_at", p.PausedAt.Format(time.RFC3339)))}
+		Summary: summary("resumed_by=person" + kv("from", s.from()) + kv("paused_at", p.PausedAt.Format(time.RFC3339)))}
 	return true, s.Append(session, []record.Entry{e}, nil)
 }
 

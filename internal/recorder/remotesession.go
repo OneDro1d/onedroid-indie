@@ -69,12 +69,18 @@ func SetSessionRemote(s Store, id string, r *SessionRemote) error {
 	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return err
 	case r == nil && err == nil:
+		if err := LogChange(s, id, "claim witness check of session "+id+": the home's setting again", false); err != nil {
+			return err
+		}
 		return os.Remove(p)
 	case r == nil:
 		return nil // none to remove
 	}
 	b, err := json.Marshal(r)
 	if err != nil {
+		return err
+	}
+	if err := LogChange(s, id, "claim witness check of session "+id+": "+r.Mode, r.Mode == "off"); err != nil {
 		return err
 	}
 	return writeAtomic(p, append(b, '\n'))

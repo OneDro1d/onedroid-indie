@@ -446,7 +446,7 @@ func doctor(s Store, settings, only string, now time.Time, write bool) Report {
 		}
 	}
 
-	checkStoreFiles(s, only, add)
+	checkHome(s, only, now, write, add)
 	if again, kerr := KeysToAddAgain(s); kerr == nil && len(again) > 0 {
 		add("note", "", OlderKeysNotice(len(again))+" To add again: "+strings.Join(again, ", ")+".")
 	}

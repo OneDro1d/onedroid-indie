@@ -213,6 +213,7 @@ Credentials and the pause:
                                            (the same text seen again in a session is counted, not repeated)
   onedroid alerts ack|fp|reopen <id>...       acknowledge, mark a false positive (fp), or reopen one or more
   onedroid block --all on|off                 refuse every credential pattern, not only your own keys
+  onedroid changes [--all] [--json]           what was changed in the guard, from a signed log: settings, own keys, alerts
   onedroid pause <session> [--reason TEXT]    refuse every tool call of that session until a person resumes it
   onedroid resume <session>
 `
@@ -289,6 +290,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return showCmd(args[1:], stdout, stderr)
 	case "keys":
 		return keysCmd(args[1:], stdin, stdout, stderr)
+	case "changes":
+		return changesCmd(args[1:], stdout, stderr)
 	case "block":
 		return blockCmd(args[1:], stdout, stderr)
 	case "pause":

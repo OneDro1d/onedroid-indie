@@ -360,7 +360,7 @@ func New(s recorder.Store, settings string) (*Server, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	return &Server{store: s, settings: settings, token: hex.EncodeToString(b[:32]), key: hex.EncodeToString(b[32:]), now: time.Now, roots: tx.Roots,
+	return &Server{store: recorder.Store{Dir: s.Dir, By: "page"}, settings: settings, token: hex.EncodeToString(b[:32]), key: hex.EncodeToString(b[32:]), now: time.Now, roots: tx.Roots,
 		inspect: recorder.Inspect, doctorEvery: DoctorEvery, doctorWait: DoctorWait, tmpl: template.Must(template.New("page").Parse(pageHTML))}, nil
 }
 
