@@ -2,7 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.40 (30 Dec 2026)
+
+A security release: **update if you use any earlier version.** A 🟢 needs the session's signed record now, the dashboard opens only with
+its own link, a session start runs none of a repository's own programs, and the session-start snapshot keeps private files out of the
+repository. **To update:** install the new `onedroid`, run `onedroid ui stop` and `onedroid ui` once, and open the new link.
+Snapshots taken by earlier versions kept the content of changed and untracked private files in the repository's `.git`; docs/INSTALL-CODER.md,
+"Checkpoint and restore", says how to delete them. Known limits: a program that runs as you can read and replace the signing key, and a
+🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
 
 - **`onedroid sessions verify` no longer says that the record was not changed when it found that it was.** The line "What this proves" came
   after a failed check too, below the problems and exit 1. It comes only with OK now, and says that a cut-off end does not show; a failed check ends with

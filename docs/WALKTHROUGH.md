@@ -1,6 +1,6 @@
 # OneDroid Indie: a live walkthrough
 
-For release v0.6.39. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
+For release v0.6.40. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
 prepare.
 
 Five scenes, each with the exact commands and prompts, for a demo to an audience or for trying Indie yourself in a
@@ -43,7 +43,7 @@ brew install --cask OneDro1d/tap/onedroid
 Or, with Go 1.24+ (Linux or macOS):
 
 ```sh
-go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.39
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.40
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
@@ -54,7 +54,7 @@ A00, or [docs.onedroid.ai/indie](https://docs.onedroid.ai/indie), "Install". The
 onedroid version
 ```
 
-Expected: one line starting `onedroid 0.6.39`.
+Expected: one line starting `onedroid 0.6.40`.
 
 ### 0.2 Make the sandbox and install the recording hooks
 
@@ -107,7 +107,7 @@ scene 1 uses too:
 ```sh
 git clone https://github.com/OneDro1d/onedroid-indie ~/indie-demo/src
 cd ~/indie-demo/src
-git checkout v0.6.39
+git checkout v0.6.40
 sh demo/run-all.sh
 ```
 
