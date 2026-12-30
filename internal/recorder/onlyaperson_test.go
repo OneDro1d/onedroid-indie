@@ -319,6 +319,8 @@ func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
 		{strings.Repeat("$(", 60) + `onedroid keys remove work` + strings.Repeat(")", 60), "nested too deep"},
 
 		{`for ((i=0;i<1;i++)) do onedroid keys remove work; done`, key},
+		{`((onedroid keys remove work); (echo b))`, key}, // two lists, and no sum
+		{`((onedroid keys remove work) )`, key},
 		{`for ((i=0;i<1;i++)) { onedroid keys remove work; }`, key},
 		{`[[ -e <(onedroid keys remove work) ]]`, key},
 		{`a[0]=1 onedroid keys remove work`, key},
@@ -340,6 +342,12 @@ func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
 		{`cd ~/.valor; cd /tmp; cd -; rm keys.json`, "(rm)"},
 		{`cd ~/.valor && cd /tmp && cd - && rm keys.json`, "(rm)"},
 		{`cd ~/.valor && pushd /tmp && popd && rm keys.json`, "(rm)"},
+		{`cd ~/.valor && cd /tmp && cd -- - && rm keys.json`, "(rm)"},
+		{`cd -- -x && rm -rf ../.valor`, "(rm)"},
+		{`cd "" && rm -rf .valor`, "(rm)"}, // an older bash stays and goes on
+		{`pushd -n /tmp && rm -rf .valor`, "(rm)"},
+		{`pushd +0 && rm -rf .valor`, "(rm)"},
+		{`rm -rf -- -x/../.valor`, "(rm)"},
 		{`env -C ~/.valor rm keys.json`, "(rm)"},
 		{`env --chdir=$HOME/.valor rm keys.json`, "(rm)"},
 		{`env --chdir ~/.valor sh -c 'rm keys.json'`, "(rm)"},
@@ -392,6 +400,9 @@ func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
 		{`[[ a > ~/.valor/keys.json ]] && ((1 > 2))`, ""},
 		{"cat > notes.sh <<'E'\nrm ~/.valor/keys.json \\\nE\nls", ""},
 		{`echo \onedroid keys remove work`, ""},
+		{`find ~/.. -maxdepth 1 -type f -delete`, ""}, // it does not come as deep as OneDroid's folder
+		{`cd ~/.valor && cd -- /tmp && rm keys.json`, ""},
+		{`echo x | parallel onedroid show`, ""},
 		{`grep -rn "onedroid keys remove" docs`, ""},
 		{`git commit -m "one\"droid\" keys remove; rm ~/.valor/x > ~/.valor/y"`, ""},
 		{"cat > notes.md <<'E'\nonedroid keys remove work\necho x > ~/.valor/keys.json\nE", ""},
@@ -408,6 +419,40 @@ func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
 		}
 		if got := onlyAPerson(s, "Bash", home, in); c.refuse == "" && got != "" || !strings.Contains(got, c.refuse) {
 			t.Errorf("%s\n  want %q, got %q", c.command, c.refuse, got)
+		}
+	}
+}
+
+// `cd --` goes home and `cd -` to the folder before, wherever the shell starts.
+func TestTheGuardKnowsWhereCdLeads(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home, elsewhere := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	sessionStore = ""
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	for command, refuse := range map[string]bool{
+		"cd -- && rm -rf .valor":                         true,
+		"cd -P -- && rm -rf .valor":                      true,
+		"cd -L && rm -rf .valor":                         true,
+		"cd && rm -rf .valor":                            true,
+		"command cd -- && rm -rf .valor":                 true,
+		"cd ~ && cd /tmp && cd -- - && rm -rf .valor":    true,
+		"cd ~ && pushd /tmp && pushd && rm -rf .valor":   true,
+		"pushd -n ~; pushd && rm -rf .valor":             true,
+		"rm -rf .valor":                                  false,
+		"cd - && rm -rf .valor":                          false,
+		"cd -- /tmp && rm -rf .valor":                    false,
+		"cd -- && ls; cd /tmp && rm -rf .valor":          false,
+		"cd -- && cd " + elsewhere + " && rm -rf .valor": false,
+	} {
+		in, err := json.Marshal(map[string]string{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := onlyAPerson(s, "Bash", elsewhere, in); (got != "") != refuse {
+			t.Errorf("%s\n  got %q", command, got)
 		}
 	}
 }
@@ -432,10 +477,13 @@ func TestTheGuardKnowsAFileInEverySpelling(t *testing.T) {
 		{"Bash", `/usr/local/bin/OneDroid keys remove work`, key},
 		{"Bash", `ENV OneDroid keys remove work`, key},
 		{"Bash", `echo V | XARGS onedroid keys add`, "replace a registered key"},
+		{"Bash", `echo V | parallel onedroid keys add`, "replace a registered key"},
+		{"Bash", `echo V | gxargs onedroid keys add`, "replace a registered key"},
 		{"Bash", `VALOR_HOME=~/.VALOR onedroid keys remove work`, key},
 		{"Bash", `VALOR_HOME=~/.Valor/x onedroid keys remove work`, key},
 		{"Bash", `RM -rf ~/.valor`, "(rm)"},
 		{"Bash", `rm ~/.VALOR/keys.json`, "(rm)"},
+		{"Bash", `rm .VALOR/keys.json`, "(rm)"},
 		{"Bash", `rm -r ` + strings.ToUpper(home), "(rm)"},
 		{"Bash", `cd ~/.Valor && rm keys.json`, "(rm)"},
 		{"Bash", `cd ~/.valor; CD /tmp; rm keys.json`, "(rm)"},
@@ -456,7 +504,8 @@ func TestTheGuardKnowsAFileInEverySpelling(t *testing.T) {
 			t.Errorf("%s\n  want %q, got %q", c.call, c.refuse, got)
 		}
 	}
-	for _, c := range []string{`ONEDROID show`, `LS ~/.VALOR`, `rm ~/.VALORous/x`, `RM /tmp/x`, `VALOR_HOME=/tmp/X onedroid keys remove work`} {
+	for _, c := range []string{`ONEDROID show`, `LS ~/.VALOR`, `rm ~/.VALORous/x`, `RM /tmp/x`, `VALOR_HOME=/tmp/X onedroid keys remove work`,
+		`VALOR_HOME=~/.VALOR onedroid init --claude`} { // the last keeps the record where it is
 		in, err := json.Marshal(map[string]string{"command": c})
 		if err != nil {
 			t.Fatal(err)

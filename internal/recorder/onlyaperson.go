@@ -158,7 +158,9 @@ var reKit = regexp.MustCompile(`^(?:onedroid|valor)(?:[-_]?v?[0-9][0-9A-Za-z._-]
 // guardCommand is what a kit command in the line takes from the guard of this store.
 func guardCommand(s Store, command string) string {
 	cmds, _ := shellcmd.Given(command)
-	xargs := slices.ContainsFunc(cmds, func(c shellcmd.Cmd) bool { return len(c.Words) > 0 && filepath.Base(c.Words[0]) == "xargs" })
+	xargs := slices.ContainsFunc(cmds, func(c shellcmd.Cmd) bool { // it adds words that the line may not show
+		return len(c.Words) > 0 && slices.Contains([]string{"xargs", "gxargs", "parallel"}, filepath.Base(c.Words[0]))
+	})
 	for _, cmd := range cmds {
 		words := cmd.Words
 		if len(words) < 2 || !reKit.MatchString(filepath.Base(words[0])) {

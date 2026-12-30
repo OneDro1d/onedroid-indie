@@ -111,22 +111,40 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		name := baseName(cmd.Words[0])
 		var args []string
-		flags := ""
+		flags, over := "", false // over: behind "--", where a word with a dash is a name too
 		for _, w := range cmd.Words[1:] {
-			if strings.HasPrefix(w, "-") {
-				flags += w + " "
-			} else {
+			switch {
+			case over || !strings.HasPrefix(w, "-"):
 				args = append(args, w)
+			case w == "--":
+				over = true
+			default:
+				flags += w + " "
 			}
 		}
 		if name == "cd" || name == "pushd" || name == "popd" {
 			var to []string
+			back := slices.Contains(cmd.Words[1:], "-")
 			switch {
+			case name != "cd" && (flags != "" || len(args) > 0 && strings.HasPrefix(args[0], "+")):
+				to = seen // pushd -n and +0 stay, and +1 turns the list
+				if len(args) > 0 { // a later pushd or popd may go to the folder that -n only puts on the list
+					for _, d := range at.may {
+						seen = add([]string{path(d, args[0])}, seen)
+					}
+				}
 			case len(args) > 0 && name != "popd":
 				for _, d := range at.may {
-					to = append(to, path(d, args[0]))
+					if args[0] == "" { // a shell stays then, or says that there is no such folder
+						to = append(to, d)
+					} else {
+						to = append(to, path(d, args[0]))
+					}
 				}
-			case name != "cd" || strings.Contains(flags, "- "):
+				if back { // behind "--" it is still the folder before
+					to = add(to, seen)
+				}
+			case name != "cd" || back:
 				to = seen
 			case home != "":
 				to = []string{shellcmd.FileName(home)}
