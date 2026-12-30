@@ -60,11 +60,6 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 		if cmd.Never != "" || len(cmd.Words) == 0 {
 			continue
 		}
-		if len(cmd.Words) == 2 && cmd.Words[0] == "cd" {
-			dir = path(dir, cmd.Words[1])
-			dirs = append(dirs, dir)
-			continue
-		}
 		name := baseName(cmd.Words[0])
 		var args []string
 		flags := ""
@@ -75,9 +70,19 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 				args = append(args, w)
 			}
 		}
+		if name == "cd" || name == "pushd" {
+			switch {
+			case len(args) > 0:
+				dir = path(dir, args[0])
+			case name == "cd" && !strings.Contains(flags, "- ") && home != "":
+				dir = home
+			}
+			dirs = append(dirs, dir)
+			continue
+		}
 		var hit, whole []string // the paths it changes, and those of them it changes with everything below
 		switch name {
-		case "rm", "rmdir", "unlink", "shred", "truncate", "tee":
+		case "rm", "rmdir", "unlink", "shred", "truncate", "tee", "touch":
 			hit = args
 			if name == "rm" && strings.ContainsAny(flags, "rR") {
 				whole = args
@@ -98,6 +103,17 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 			if len(args) > 1 {
 				hit = args[len(args)-1:]
 			}
+			if to := optionValues(cmd.Words[1:], 't', "target-directory"); len(to) > 0 && name != "rsync" { // rsync -t: times
+				hit = to
+			}
+		case "curl":
+			hit = append(optionValues(cmd.Words[1:], 'o', "output"), optionValues(cmd.Words[1:], 0, "output-dir")...)
+		case "wget":
+			hit = append(optionValues(cmd.Words[1:], 'O', "output-document"), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
+		case "tar":
+			if unpacks(cmd.Words[1:]) {
+				hit = optionValues(cmd.Words[1:], 'C', "directory")
+			}
 		case "sed", "perl":
 			hit = editedInPlace(cmd.Words)
 		case "dd":
@@ -107,7 +123,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 				}
 			}
 		case "find":
-			if strings.Contains(flags, "-delete") || strings.Contains(flags, "-exec") || strings.Contains(flags, "-ok") {
+			if findChanges(cmd.Words[1:]) {
 				for _, w := range cmd.Words[1:] {
 					if strings.HasPrefix(w, "-") {
 						break
@@ -135,4 +151,70 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 		}
 	}
 	return ""
+}
+
+// optionValues are the values given to an option: `-t DIR`, `-vt DIR`, `-tDIR`, `--long DIR` and `--long=DIR`. short is 0
+// for an option without a short form.
+func optionValues(words []string, short byte, long string) []string {
+	var out []string
+	for i, w := range words {
+		next := func() {
+			if i+1 < len(words) {
+				out = append(out, words[i+1])
+			}
+		}
+		if v, ok := strings.CutPrefix(w, "--"+long+"="); ok {
+			out = append(out, v)
+			continue
+		}
+		if w == "--"+long {
+			next()
+			continue
+		}
+		if short == 0 || len(w) < 2 || w[0] != '-' || w[1] == '-' {
+			continue
+		}
+		switch at := strings.IndexByte(w, short); {
+		case at == len(w)-1:
+			next()
+		case at == 1:
+			out = append(out, w[2:])
+		}
+	}
+	return out
+}
+
+// unpacks: these arguments have tar write files out of an archive.
+func unpacks(words []string) bool {
+	for i, w := range words {
+		switch {
+		case w == "--extract" || w == "--get":
+			return true
+		case strings.HasPrefix(w, "--"):
+		case i == 0 || strings.HasPrefix(w, "-"): // the first word needs no dash
+			if strings.Contains(w, "x") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// findChanges: find deletes or writes something, or runs a program that is not known to only read.
+func findChanges(words []string) bool {
+	for i := 0; i < len(words); i++ {
+		switch w := words[i]; {
+		case w == "-delete" || strings.HasPrefix(w, "-fprint") || w == "-fls":
+			return true
+		case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir":
+			var run []string
+			for i++; i < len(words) && !strings.HasSuffix(words[i], ";") && words[i] != "+"; i++ {
+				run = append(run, words[i])
+			}
+			if len(run) == 0 || !readOnlyCommand(run) {
+				return true
+			}
+		}
+	}
+	return false
 }

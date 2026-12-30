@@ -85,6 +85,8 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	sessionStore = "" // whatever a test before this one left
 	s := Store{Dir: filepath.Join(home, ".valor")}
 	work := filepath.Join(home, "work")
 	link := filepath.Join(home, "link")
@@ -112,6 +114,30 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("onedroid keys remove work"), "remove a registered key"},
 		{bash("onedroid block --all off"), "let credentials through"},
 		{bash("onedroid uninstall --claude"), "take OneDroid's hooks out"},
+		{bash("onedroid uninstall"), "take OneDroid's hooks out"},
+		{bash("VALOR_HOME=/tmp/x onedroid uninstall --claude"), "take OneDroid's hooks out"},
+		{bash("VALOR_HOME=/tmp/x onedroid uninstall"), "take OneDroid's hooks out"},
+		{bash("export VALOR_HOME=/tmp/x; onedroid uninstall --claude"), "take OneDroid's hooks out"},
+		{bash("onedroid uninstall --claude now --help"), "take OneDroid's hooks out"}, // the flags end at "now"
+		{bash("onedroid init --claude --uninstall"), "take OneDroid's hooks out"},
+		{bash("onedroid init -uninstall=true -claude"), "take OneDroid's hooks out"},
+		{bash("/opt/onedroid-0.6.41 uninstall --claude"), "take OneDroid's hooks out"},
+		{bash("onedroid init --claude --binary /bin/true"), "point OneDroid's hooks at another program"},
+		{bash("onedroid init --claude --binary=/bin/true"), "point OneDroid's hooks at another program"},
+		{bash("VALOR_HOME=/tmp/x onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("VALOR_HOME= onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("VALOR_HOME=$(mktemp -d) onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("export VALOR_HOME=/tmp/x && onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("VALOR_HOME=/tmp/x; onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("env VALOR_HOME=/tmp/x onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("env -u VALOR_HOME onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("unset VALOR_HOME; onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("HOME=/tmp/x onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("CLAUDE_CONFIG_DIR=" + home + "/.claude VALOR_HOME=/tmp/x onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("CLAUDE_CONFIG_DIR=/tmp/c true; VALOR_HOME=/tmp/x onedroid init --claude"), "move OneDroid's hooks to another record"},
+		{bash("(export VALOR_HOME=/tmp/x); onedroid resume 11111111"), "lift a pause"},
+		{bash("VALOR_HOME=" + link + " onedroid resume 11111111"), "lift a pause"},
+		{map[string]any{"cwd": work, "tool_name": "Monitor", "tool_input": map[string]any{"command": "onedroid resume 11111111", "description": "x"}}, "lift a pause"},
 		{bash("rm -f ~/.valor/sessions/*.paused"), "OneDroid's own folder (rm)"},
 		{bash("while sleep 1; do rm -f ~/.valor/sessions/*.paused; done &"), "(rm)"},
 		{bash("rm -rf " + s.Dir), "(rm)"},
@@ -132,6 +158,22 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("ln -sf /tmp/x ~/.valor/config.json"), "(ln)"},
 		{bash("dd if=/dev/null of=" + s.Dir + "/keys.json"), "(dd)"},
 		{bash("find ~/.valor -name '*.paused' -delete"), "(find)"},
+		{bash("find ~/.valor -name '*.paused' -exec rm {} +"), "(find)"},
+		{bash("find ~/.valor -name '*.jsonl' -exec wc -l {} \\; -exec rm {} \\;"), "(find)"},
+		{bash("find ~/.valor -type f -execdir sh -c 'cat {} | wc -l' \\;"), "(find)"},
+		{bash("find ~/.valor -name '*.jsonl' -fprint ~/.valor/keys.json"), "(find)"},
+		{bash("cd && rm .valor/keys.json"), "(rm)"},
+		{bash("cd -- ~/.valor && rm keys.json"), "(rm)"},
+		{bash("pushd ~/.valor && rm keys.json"), "(rm)"},
+		{bash("cp -t ~/.valor file"), "(cp)"},
+		{bash("cp -vt ~/.valor file"), "(cp)"},
+		{bash("install --target-directory=" + s.Dir + " file"), "(install)"},
+		{bash("touch ~/.valor/sessions/a.paused"), "(touch)"},
+		{bash("tar -xf a.tar -C ~/.valor"), "(tar)"},
+		{bash("tar xf a.tar --directory=" + s.Dir), "(tar)"},
+		{bash("curl -sSLo ~/.valor/keys.json https://example.com"), "(curl)"},
+		{bash("curl --output ~/.valor/keys.json https://example.com"), "(curl)"},
+		{bash("wget -O ~/.valor/keys.json https://example.com"), "(wget)"},
 		{file("Write", "file_path", s.Dir+"/config.json"), "change a file"},
 		{file("Edit", "file_path", link+"/config.json"), "change a file"},
 		{file("NotebookEdit", "notebook_path", "../.valor/x.ipynb"), "change a file"},
@@ -143,7 +185,16 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("onedroid block --all on"), ""},
 		{bash("onedroid verdict 11111111"), ""},
 		{bash("VALOR_HOME=/tmp/scratch onedroid resume 11111111"), ""},
-		{bash("export VALOR_HOME=/tmp/scratch; onedroid uninstall --claude"), ""},
+		{bash("VALOR_HOME=/tmp/scratch onedroid keys remove work && VALOR_HOME=/tmp/scratch onedroid block --all off"), ""},
+		{bash("onedroid init --claude"), ""},
+		{bash("onedroid init --claude --claims-ask; echo $VALOR_HOME"), ""},
+		{bash("VALOR_HOME=~/.valor onedroid init --claude"), ""},
+		{bash("export VALOR_HOME=\"$HOME/.valor\"; onedroid init --claude"), ""},
+		{bash("CLAUDE_CONFIG_DIR=/tmp/c VALOR_HOME=/tmp/x onedroid init --claude"), ""},
+		{bash("onedroid init --claude=false"), ""},
+		{bash("VALOR_HOME=/tmp/x onedroid init"), ""},
+		{bash("onedroid uninstall --help"), ""},
+		{bash("onedroid-notes uninstall"), ""},
 		{bash("echo onedroid resume 11111111"), ""},
 		{bash("git commit -m 'onedroid resume lifts a pause, rm ~/.valor/x'"), ""},
 		{bash("cat ~/.valor/sessions/a.jsonl > /tmp/a.jsonl"), ""},
@@ -155,6 +206,12 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("rm ~/*.tmp"), ""},
 		{bash("rm -rf *"), ""},
 		{bash("find ~/.valor -name '*.jsonl'"), ""},
+		{bash("find ~/.valor -name '*.jsonl' -exec wc -l {} +"), ""},
+		{bash("find ~/.valor -name '*.jsonl' -exec grep -l x {} \\; -exec wc -l {} +"), ""},
+		{bash("cp ~/.valor/config.json -t /tmp"), ""},
+		{bash("tar -czf /tmp/a.tgz -C ~/.valor ."), ""},
+		{bash("cd ~/.valor && cd - && rm keys.json"), "(rm)"}, // where `cd -` leads is not known: the safe side
+		{bash("curl -s -o /tmp/x https://example.com"), ""},
 		{bash("chmod 755 ~"), ""},
 		{bash("sed -n 1,5p ~/.valor/config.json"), ""},
 		{file("Write", "file_path", work+"/.valor/x"), ""},
@@ -195,6 +252,29 @@ func TestOnlyAPersonLiftsTheGuardBehindALink(t *testing.T) {
 			if out := string(answer(t, s, "PreToolUse", call)); !strings.Contains(out, `"deny"`) || !strings.Contains(out, "OneDroid's own folder") {
 				t.Errorf("%v: %q", call["tool_input"], out)
 			}
+		}
+	}
+}
+
+// The session's own environment names another record, by a project's settings or since VALOR_HOME was set only when the
+// hooks were installed: a plain `init --claude` of the agent would move the hooks there.
+func TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	defer func() { sessionStore, projectTook = "", projectSaid{} }()
+	s := Store{Dir: filepath.Join(home, "record")}
+	call := map[string]any{"cwd": home, "tool_name": "Bash", "tool_input": map[string]any{"command": "onedroid init --claude"}}
+	for env, refused := range map[string]bool{"": true, filepath.Join(home, "other"): true, s.Dir: false} {
+		t.Setenv("VALOR_HOME", env)
+		HookSetup(s.Dir, home, "PreToolUse", nil)
+		out := string(answer(t, s, "PreToolUse", call))
+		if got := strings.Contains(out, "move OneDroid's hooks to another record"); got != refused {
+			t.Errorf("VALOR_HOME=%q: %q", env, out)
 		}
 	}
 }

@@ -3228,15 +3228,23 @@ Resumed cccccccc-3333-4333-8333-000000000003.
 The dashboard's session page has the same Pause and Resume button (UI2).
 
 **Only a person lifts it.** The record holds the pause too: when the pause file is gone, the pause stays in force until a `resume` entry follows it.
-A tool call that plainly does what only a person may is refused, and the refusal says so: `onedroid resume`, `keys remove`, `block --all off` and
-`uninstall`; and in OneDroid's own folder, a file written by Edit, Write or NotebookEdit, or a Bash command that deletes, moves, writes or closes
-something there (`rm`, `mv`, `cp`, `ln`, `chmod`, `tee`, `sed -i`, `dd`, `find -delete`, a redirection). Reading there is allowed. Type such a command
-in a terminal of your own, or after `!` in Claude Code.
-**Limits:** this stops the direct way, not a hidden one. A script or a program that the agent writes runs as your own user, and can delete the pause file and
+A tool call that plainly does what only a person may is refused, and the refusal says so. Type such a command in a terminal of your own, or after `!` in
+Claude Code.
+
+| Refused in a Bash or Monitor call | Unless |
+|---|---|
+| `onedroid uninstall`, `onedroid init --claude --uninstall` | |
+| `onedroid init --claude` that would have the hooks keep another record (`VALOR_HOME`, `HOME`, or the session's own environment) or run another program (`--binary`) | `CLAUDE_CONFIG_DIR=` in front names the settings of another Claude Code |
+| `onedroid resume`, `keys remove`, `block --all off` | `VALOR_HOME=` directly in front names another record |
+| a command that deletes, moves, writes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `chmod`, `sed -i`, `find -delete` or a redirection | |
+
+Edit, Write and NotebookEdit are refused in OneDroid's own folder too. Reading there is allowed, also `find` with an `-exec` that only reads.
+
+**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. A script or a program that the agent writes runs as your own user, and can delete the pause file and
 the record, or write a `resume` entry. Changes to Claude Code's settings files are not refused; `onedroid doctor` tells of a hook that is gone (D4).
 When the session's record is there and cannot be read, its calls are refused, since it is not known whether it is paused.
 Source: `internal/recorder/onlyaperson.go` (`heldInRecord`, `onlyAPerson`), `internal/verdict/underfolder.go` (`ChangesIn`). Tests: `TestAPauseOutlivesItsFile`,
-`TestOnlyAPersonLiftsTheGuard`, `TestARecordThatCannotBeReadIsNoResume` (`internal/recorder/onlyaperson_test.go`).
+`TestOnlyAPersonLiftsTheGuard`, `TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment`, `TestARecordThatCannotBeReadIsNoResume` (`internal/recorder/onlyaperson_test.go`).
 
 The prompt hook and the tool-call hook also refuse when they cannot do their check, because Claude Code takes a hook that
 prints nothing as a yes: input that cannot be read or is over 64 MiB, a `keys.json` or `config.json` that is there and cannot be

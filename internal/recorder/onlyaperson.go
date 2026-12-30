@@ -8,6 +8,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
@@ -84,7 +86,7 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 				return "change a file in " + own
 			}
 		}
-	case tool == "Bash":
+	case tool == "Bash" || tool == "Monitor": // both run "command" in a shell
 		command, ok := BashCommand(input)
 		if !ok {
 			return ""
@@ -128,56 +130,112 @@ func insideStore(s Store, cwd, p string) bool {
 	return false
 }
 
+// isStore: p names the store's folder itself, also through a link.
+func isStore(s Store, p string) bool {
+	real, err := filepath.EvalSymlinks(p)
+	return slices.Contains(storeNames(s), filepath.Clean(p)) || err == nil && slices.Contains(storeNames(s), real)
+}
+
+// reKit is the file name of the kit's program: also the earlier name, and one with its version in it.
+var reKit = regexp.MustCompile(`^(?:onedroid|valor)(?:[-_]?v?[0-9][0-9A-Za-z._-]*)?(?:\.exe)?$`)
+
 // guardCommand is what a kit command in the line takes from the guard of this store.
 func guardCommand(s Store, command string) string {
-	elsewhere := false // VALOR_HOME names another store
-	other := func(assignment string) (is, value bool) {
-		v, ok := strings.CutPrefix(assignment, "VALOR_HOME=")
-		if !ok {
-			return false, false
-		}
-		v = strings.Trim(v, `"'`)
-		return true, filepath.IsAbs(v) && !insideStore(s, "", v)
-	}
-	for _, cmd := range shellcmd.ParseLenient(command) {
-		if cmd.Never != "" || len(cmd.Words) == 0 {
-			continue
-		}
+	cmds := shellcmd.ParseLenient(command)
+	for _, cmd := range cmds {
 		var words []string
-		here := elsewhere
-		for _, a := range cmd.Assign {
-			if is, v := other(a); is {
-				here = v
-			}
-		}
-		help := false
 		for _, w := range cmd.Words {
-			w = strings.Trim(w, `"'`)
-			words = append(words, w)
-			help = help || w == "-h" || w == "--help"
+			words = append(words, strings.Trim(w, `"'`))
 		}
-		if words[0] == "export" {
-			for _, w := range words[1:] {
-				if is, v := other(w); is {
-					elsewhere = v
-				}
-			}
+		if cmd.Never != "" || len(words) < 2 || !reKit.MatchString(filepath.Base(words[0])) {
 			continue
 		}
-		if name := strings.TrimSuffix(filepath.Base(words[0]), ".exe"); name != "onedroid" && name != "valor" || here || help || len(words) < 2 {
+		if len(words) > 2 && (words[2] == "-h" || words[2] == "--help") {
 			continue
 		}
 		args := strings.Join(words[1:], " ")
+		claude := words[1] == "init" && hasFlag(words[2:], "claude")
 		switch {
+		// These two change Claude Code's settings, whatever record the command names.
+		case words[1] == "uninstall" || claude && hasFlag(words[2:], "uninstall"):
+			return "take OneDroid's hooks out (`onedroid uninstall`)"
+		case claude && hasFlag(words[2:], "binary"):
+			return "point OneDroid's hooks at another program (`onedroid init --claude --binary`)"
+		case claude && movesHooks(s, cmds, cmd):
+			return "move OneDroid's hooks to another record (`onedroid init --claude`)"
+		case namesOtherStore(s, cmd):
+			continue
 		case words[1] == "resume":
 			return "lift a pause (`onedroid resume`)"
 		case strings.HasPrefix(args, "keys remove"):
 			return "remove a registered key (`onedroid keys remove`)"
 		case strings.HasPrefix(args, "block --all off"):
 			return "let credentials through (`onedroid block --all off`)"
-		case words[1] == "uninstall":
-			return "take OneDroid's hooks out (`onedroid uninstall`)"
 		}
 	}
 	return ""
+}
+
+// hasFlag: the flag is among args and not switched off, as Go's flag package reads it.
+func hasFlag(args []string, name string) bool {
+	for _, a := range args {
+		f, value, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		if f == name && f != a && value != "false" {
+			return true
+		}
+	}
+	return false
+}
+
+// assigned is the value the command itself is given for the variable, with ~ and $HOME written out.
+func assigned(cmd shellcmd.Cmd, name string) (value string, ok bool) {
+	for _, a := range cmd.Assign {
+		if v, is := strings.CutPrefix(a, name+"="); is {
+			value, ok = homeWrittenOut(v), true
+		}
+	}
+	return value, ok
+}
+
+func homeWrittenOut(v string) string {
+	v = strings.Trim(v, `"'`)
+	for _, h := range []string{"${HOME}", "$HOME", "~"} {
+		if rest, ok := strings.CutPrefix(v, h); ok && (rest == "" || rest[0] == '/') {
+			home, _ := os.UserHomeDir()
+			return home + rest
+		}
+	}
+	return v
+}
+
+// namesOtherStore: the command itself is told to use another record. One told so in any other way counts as this one's.
+func namesOtherStore(s Store, cmd shellcmd.Cmd) bool {
+	v, ok := assigned(cmd, "VALOR_HOME")
+	return ok && filepath.IsAbs(v) && !isStore(s, v) && !insideStore(s, "", v)
+}
+
+// movesHooks: this `init --claude` would have the installed hooks keep another record than s, or it is not plain that it
+// would not.
+func movesHooks(s Store, cmds []shellcmd.Cmd, cmd shellcmd.Cmd) bool {
+	if dir, ok := assigned(cmd, "CLAUDE_CONFIG_DIR"); ok && filepath.IsAbs(dir) && !sameFile(dir, filepath.Dir(ClaudeSettingsPath())) {
+		return false // the settings of another Claude Code
+	}
+	if v, ok := assigned(cmd, "VALOR_HOME"); ok {
+		return !isStore(s, v)
+	}
+	named := false
+	for _, c := range cmds {
+		for _, w := range slices.Concat(c.Assign, c.Words) {
+			v, sets := strings.CutPrefix(strings.Trim(w, `"'`), "VALOR_HOME=")
+			switch {
+			case sets && !isStore(s, homeWrittenOut(v)), strings.HasPrefix(w, "HOME="):
+				return true
+			case sets:
+				named = true
+			case strings.HasSuffix(w, "VALOR_HOME") && !strings.Contains(w, "$"): // unset, env -u
+				return true
+			}
+		}
+	}
+	return !named && sessionStore != "" && !isStore(s, sessionStore)
 }

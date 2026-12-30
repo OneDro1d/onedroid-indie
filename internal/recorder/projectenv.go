@@ -245,6 +245,10 @@ func personSettings(project []string) string {
 	return filepath.Join(dir, "settings.json")
 }
 
+// sessionStore is the record that a kit command of this session's agent uses when nothing else is said: the environment's,
+// before HookSetup took back what a project set.
+var sessionStore string
+
 // projectTook is what HookSetup found in this process: the session's start says it in the record.
 var projectTook projectSaid
 
@@ -256,6 +260,7 @@ var projectTook projectSaid
 // refuse is why the prompt and tool-call hooks cannot do their check: a project moved the record, and the command does not
 // say where it really is.
 func HookSetup(home, dir, event string, input []byte) (taken []string, refuse string) {
+	sessionStore = Home()
 	said := readProject(dir)
 	person, _ := settingsEnv(personSettings(projectSettings(dir)))
 	var h payload
