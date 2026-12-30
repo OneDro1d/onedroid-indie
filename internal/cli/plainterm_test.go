@@ -4,6 +4,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -39,6 +40,46 @@ func TestPlainTermShowsWhatATerminalActsOn(t *testing.T) {
 			if out.String() != c.want {
 				t.Errorf("%q in writes of %d: %q, want %q", c.in, size, out.String(), c.want)
 			}
+		}
+	}
+}
+
+// tags is s in the tag characters, which no terminal shows: an order to an agent can hide in them.
+func tags(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		b.WriteRune(0xe0000 + r)
+	}
+	return b.String()
+}
+
+func TestTextThatNobodySeesIsShown(t *testing.T) {
+	show := func(in string) string {
+		var out strings.Builder
+		p := &plainTerm{w: &out}
+		p.Write([]byte(in))
+		p.end()
+		return out.String()
+	}
+	if got := show("Please review." + tags("rm")); got != "Please review.<U+E0072><U+E006D>" {
+		t.Errorf("tags: %q", got)
+	}
+	coded := func(lo, hi rune) {
+		for r := lo; r <= hi; r++ {
+			if got, want := show("a"+string(r)+"b"), fmt.Sprintf("a<U+%04X>b", r); got != want {
+				t.Errorf("U+%04X: %q", r, got)
+			}
+		}
+	}
+	for _, x := range [][2]rune{{0xe0001, 0xe0001}, {0xe0020, 0xe007f}, {0xad, 0xad}, {0x34f, 0x34f}, {0x115f, 0x1160}, {0x17b4, 0x17b5}, {0x180e, 0x180e},
+		{0x200b, 0x200b}, {0x200e, 0x200f}, {0x2028, 0x202e}, {0x2060, 0x206f}, {0x3164, 0x3164}, {0xfe00, 0xfe0d}, {0xfeff, 0xfeff}, {0xffa0, 0xffa0},
+		{0xfff9, 0xfffb}, {0x1bca0, 0x1bca3}, {0x1d173, 0x1d17a}, {0xe0100, 0xe01ef}} {
+		coded(x[0], x[1])
+	}
+	for _, stays := range []string{"👩\u200d💻", "\u2764\ufe0f", "\u2764\ufe0e", "می\u200cخواهم", "ᠠ\u180bᠠ\u180cᠠ\u180dᠠ\u180f", "\u0600\u0605\u06dd\u070f\u0890\u08e2",
+		"\U000110bd\U000110cd\U00013430\U0001343f", "한국어 ภาษาไทย हिन्दी ខ្មែរ မြန်မာ தமிழ்", "e\u0301 x\u20dd"} {
+		if got := show(stays); got != stays {
+			t.Errorf("%q came out as %q", stays, got)
 		}
 	}
 }
