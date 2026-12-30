@@ -368,6 +368,7 @@ type rawLine struct {
 	IsSidechain bool   `json:"isSidechain"`
 	RequestID   string `json:"requestId"`
 	UUID        string `json:"uuid"`
+	ForkedFrom  fork   `json:"forkedFrom"`
 	Message     *struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
@@ -380,6 +381,26 @@ type block struct {
 	Type  string          `json:"type"`
 	Name  string          `json:"name"`
 	Input json.RawMessage `json:"input"`
+}
+
+// fork is the session a line was copied from, "" for a line of the file's own session.
+type fork string
+
+func (k *fork) UnmarshalJSON(b []byte) error {
+	var v struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(b, &v) // another shape names no session, and the line still counts
+	*k = fork(v.SessionID)
+	return nil
+}
+
+// carriedOver: a line of a session's own file that a resumed session took over from the conversation it continued. It is
+// that one's, counted in its own file. Claude Code left the earlier sessionId on such a line; since about 2.1.335 it writes
+// the new one there, and names the earlier session in forkedFrom.
+func carriedOver(sessionID string, from fork, f File) bool {
+	other := func(id string) bool { return id != "" && id != f.Session }
+	return other(sessionID) || other(string(from))
 }
 
 var assistantMark = []byte(`"assistant"`)
@@ -402,9 +423,7 @@ func parseLine(line []byte, f File, opt Options) (*Message, Skips) {
 		if j.SessionID != "" {
 			sid = j.SessionID
 		}
-	} else if j.SessionID != "" && j.SessionID != f.Session {
-		// A line a resumed session carried over from the conversation it continued: that
-		// one's, counted in its own file.
+	} else if carriedOver(j.SessionID, j.ForkedFrom, f) {
 		sk.Resumed++
 		return nil, sk
 	}
@@ -467,6 +486,7 @@ var (
 type rawUser struct {
 	Type             string `json:"type"`
 	SessionID        string `json:"sessionId"`
+	ForkedFrom       fork   `json:"forkedFrom"`
 	IsMeta           bool   `json:"isMeta"`
 	IsCompactSummary bool   `json:"isCompactSummary"`
 	Message          *struct {
@@ -486,7 +506,7 @@ func promptOf(line []byte, f File) (string, bool) {
 	if json.Unmarshal(line, &u) != nil || u.Type != "user" || u.Message == nil || u.IsMeta || u.IsCompactSummary {
 		return "", false
 	}
-	if !f.Sub && u.SessionID != "" && u.SessionID != f.Session {
+	if !f.Sub && carriedOver(u.SessionID, u.ForkedFrom, f) {
 		return "", false
 	}
 	c := bytes.TrimSpace(u.Message.Content)
