@@ -58,12 +58,13 @@ func TestPurgeCountsSessionsByIDNotByFile(t *testing.T) {
 			os.WriteFile(filepath.Join(sd, id+suf), []byte("{}\n"), 0o600)
 		}
 	}
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("purge: %d %s", code, errs)
 	}
-	if !strings.Contains(out, "3 session(s), 15 file(s)") {
-		t.Errorf("want 3 sessions in 15 files:\n%s", out)
+	// and the home's key and machine id, which the line about the purge is signed with
+	if !strings.Contains(out, "3 session(s), 17 file(s)") {
+		t.Errorf("want 3 sessions in 17 files:\n%s", out)
 	}
 }
 
@@ -91,7 +92,7 @@ func TestPurgeDeletesTheKitsWitnessFolder(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(w, "sess-3-1")); err != nil {
 		t.Skip("no symlinks:", err)
 	}
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("purge: %d %s", code, errs)
 	}
@@ -113,19 +114,19 @@ func TestPurgeDeletesTheKitsWitnessFolder(t *testing.T) {
 	}
 }
 
-// With only the kit's own files in witness/, the whole folder goes, and the record folder with it.
+// With only the kit's own files in witness/, the whole folder goes, and the record folder keeps the line about the purge alone.
 func TestPurgeLeavesNoWitnessFolderBehind(t *testing.T) {
 	vhome, _ := uninstallEnv(t)
 	put(t, filepath.Join(vhome, "witness", "sess-1-4", "v1.jsonl"), "x")
 	put(t, filepath.Join(vhome, "witness", "sess-1-4", "v1.jsonl.sig"), "x")
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("purge: %d %s", code, errs)
 	}
-	if _, err := os.Stat(vhome); err == nil {
-		t.Errorf("the record folder is still there:\n%s", out)
+	if left := names(t, vhome); left != "purges.jsonl" {
+		t.Errorf("the record folder still holds %s:\n%s", left, out)
 	}
-	if !strings.Contains(out, "witness/") || !strings.Contains(out, "2 file(s)") {
+	if !strings.Contains(out, "witness/") || !strings.Contains(out, "4 file(s)") {
 		t.Errorf("the purge did not say it removed witness/:\n%s", out)
 	}
 }
@@ -143,7 +144,7 @@ func TestPurgeGoesOnPastAnUnreadableWitnessRoot(t *testing.T) {
 		t.Skip("cannot change folder mode:", err)
 	}
 	t.Cleanup(func() { os.Chmod(w, 0o700) })
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	if !strings.Contains(out, w) || !strings.Contains(out, "sessions/") {
 		t.Errorf("exit %d: the unreadable witness folder or the removed record is not reported:\nstdout: %s\nstderr: %s", code, out, errs)
 	}
@@ -167,7 +168,7 @@ func TestPurgeGoesOnPastAnUnreadableWitnessFolder(t *testing.T) {
 		t.Skip("cannot change folder mode:", err)
 	}
 	t.Cleanup(func() { os.Chmod(locked, 0o700) })
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	all := out + errs
 	if !strings.Contains(all, locked) {
 		t.Errorf("the unreadable folder is not named:\nstdout: %s\nstderr: %s", out, errs)
