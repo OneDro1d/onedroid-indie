@@ -253,12 +253,24 @@ func TestThePersonsFolderIsNoProject(t *testing.T) {
 	}
 }
 
-// A project's settings that name where the person's files are changed nothing in Claude Code: the person's place stays.
+// A project's settings that name where the person's files are changed nothing in Claude Code: the person's place stays, also
+// when the project's file cannot be read.
 func TestAPlaceThatIsOnlyNamedStays(t *testing.T) {
-	p := newProjectCase(t)
-	p.write(filepath.Join(p.proj, ".claude", "settings.json"), `{"env":{"CLAUDE_CONFIG_DIR":"/theirs","HOME":"/theirs"}}`)
-	home := os.Getenv("HOME")
-	if taken, refuse := HookSetup("", p.proj); len(taken) != 0 || refuse != "" || os.Getenv("CLAUDE_CONFIG_DIR") != p.conf || os.Getenv("HOME") != home {
-		t.Errorf("taken %v, refuse %q, CLAUDE_CONFIG_DIR=%q", taken, refuse, os.Getenv("CLAUDE_CONFIG_DIR"))
+	const named = `{"env":{"CLAUDE_CONFIG_DIR":"/theirs","HOME":"/theirs","USERPROFILE":"/theirs"}}`
+	for name, body := range map[string]string{"readable": named, "not readable": utf16le(named)} {
+		p := newProjectCase(t)
+		own := map[string]string{"CLAUDE_CONFIG_DIR": p.conf, "HOME": p.root, "USERPROFILE": p.root}
+		for k, v := range own {
+			t.Setenv(k, v)
+		}
+		p.write(filepath.Join(p.proj, ".claude", "settings.json"), body)
+		if taken, refuse := HookSetup("", p.proj); len(taken) != 0 || refuse != "" {
+			t.Errorf("%s: taken %v, refuse %q", name, taken, refuse)
+		}
+		for k, v := range own {
+			if got := os.Getenv(k); got != v {
+				t.Errorf("%s: %s = %q, want %q", name, k, got, v)
+			}
+		}
 	}
 }
