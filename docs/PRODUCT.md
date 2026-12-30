@@ -3120,7 +3120,7 @@ onedroid hook claude PreToolUse   # with the same export AWS_ACCESS_KEY_ID=... i
 `onedroid alerts ack|fp|reopen <id>...` changes the status of one or more alerts (a new line, never an
 edit); `onedroid alerts --open` lists only the open ones. The excerpt shows a few characters around the
 match with the match redacted; the value itself is not kept. The patterns are the ones in the `redact`
-package: a credential shape it does not know is not seen. The text inside a PDF or a picture is not checked, for a registered key neither: Claude Code hands these files over in coded form. A tool call and its result are read as Claude Code sends them, in
+package: a credential shape it does not know is not seen. The text inside a PDF or a picture is not checked, not even for a registered key: Claude Code hands these files over in coded form. A tool call and its result are read as Claude Code sends them, in
 JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
 `TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
 
