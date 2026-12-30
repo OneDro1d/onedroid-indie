@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -349,16 +350,23 @@ func TestAnUnknownKeyIsLookedUpInTheWitnessesOwnList(t *testing.T) {
 		signs           int
 		taken           bool
 		behind, refused bool // what is said of an answer that is not taken
+		other           bool // it answers another claim than the one sent
 	}{
 		{name: "the next list", list: claimtest.Lists(2), signs: 2, taken: true},
 		{name: "a list of a key that ended", list: changed(3, nil, 1, 3), signs: 3, behind: true, refused: true},
 		{name: "no list", signs: 2, behind: true, refused: true},
 		{name: "a list without the key", list: claimtest.Lists(1), signs: 2, behind: true},
+		// the key is known now, so other answers can count: this one alone is refused
+		{name: "the next list, for another claim", list: claimtest.Lists(2), signs: 2, other: true},
 	} {
 		known := keyList(t, r.signs-1)
 		asked := 0
 		f := &fakeWitness{t: t, unsigned: true, reply: func(args map[string]any) map[string]any {
 			a := okResult(signedAnswer(Supported, "tests-passed", "", "stmt"))
+			if r.other {
+				args = maps.Clone(args)
+				args["assertion"] = args["assertion"] != true
+			}
 			claimtest.SignAs(r.signs, a, args)
 			return a
 		}}

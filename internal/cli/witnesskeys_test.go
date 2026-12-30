@@ -221,6 +221,13 @@ func TestNothingIsPaidForWhileNoAnswerCanCount(t *testing.T) {
 		{"no list, then it is there", none, "could not be read", func(_ *testing.T, f *rcFake, _ recorder.Store, _ string) {
 			f.signs, f.list = 2, func() []byte { return claimtest.Lists(2) }
 		}, false},
+		{"no list, then this Indie learns the keys and there is still none", none, "could not be read", func(t *testing.T, _ *rcFake, s recorder.Store, url string) {
+			for _, n := range []int{2, 3} {
+				if err := addWitnessKeys(s, url, claimtest.Lists(n)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}, false},
 		{"no list, then one that does not help", none, "could not be read", func(_ *testing.T, f *rcFake, _ recorder.Store, _ string) { f.list = two }, true},
 		{"two changes, then it goes back to the key known here", two, "not signed by the key that is in use here", func(_ *testing.T, f *rcFake, _ recorder.Store, _ string) {
 			f.signs, f.list = 1, func() []byte { return claimtest.Lists(1) }
