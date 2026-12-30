@@ -8,13 +8,15 @@ import (
 )
 
 // given is where a command stands: the words of the earlier commands of its pipeline, whether it gets their output as arguments
-// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, and its Cmd.Then.
+// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, and its Cmd.Then, By and Grows.
 type given struct {
 	pipe   [][]string
 	fed    bool
 	assign []string
 	depth  int
 	then   bool
+	by     [][]string
+	grows  bool
 }
 
 // starters start the program that their arguments name. The number is how many plain words stand in front of it, as the time
@@ -58,7 +60,7 @@ strip:
 		}
 		return
 	}
-	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then}
+	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then, By: g.by, Grows: g.grows}
 	if g.fed {
 		c.Fed = g.pipe
 	}
@@ -71,6 +73,7 @@ strip:
 	plain, shell := guardShells[name]
 	switch {
 	case shell:
+		g.grows = false // its text stays as it is, and the words are $0, $1 ...
 		if text, ok := shellText(args); ok && plain {
 			r.forAnyShell(text, g)
 		} else if ok {
@@ -88,10 +91,11 @@ strip:
 		if len(args) > 1 {
 			r.forShell(args[0], g, true, r.plain)
 		}
-	case name == "find" || name == "gfind":
+	case name == "find" || name == "gfind" || name == "fd" || name == "fdfind":
+		g.by, g.grows = append(slices.Clip(g.by), nil), name[0] == 'f' && name[1] == 'd'
 		for i := 0; i < len(args); i++ {
 			switch args[i] {
-			case "-exec", "-execdir", "-ok", "-okdir":
+			case "-exec", "-execdir", "-ok", "-okdir", "-x", "-X", "--exec", "--exec-batch": // the last four are fd's
 				from := i + 1
 				for i++; i < len(args) && args[i] != ";" && args[i] != "+"; i++ {
 				}
@@ -122,6 +126,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		}
 	}
 	option := false
+	adds, by := name == "xargs" || name == "gxargs" || name == "parallel", slices.Clip(g.by)
 	for i, w := range args {
 		switch {
 		case r.cut:
@@ -150,7 +155,23 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		case reSets.MatchString(w):
 			continue
 		}
-		if name == "watch" {
+		if adds {
+			g.by, g.grows = append(by, args[:i:i]), true
+		}
+		switch {
+		case name == "parallel" && strings.HasPrefix(w, ":::"): // no command: each of the words behind it is one
+			g.grows = false
+			for _, text := range args[i+1:] {
+				r.forAnyShell(text, g)
+			}
+			return
+		case name == "parallel":
+			to := slices.IndexFunc(args[i:], func(a string) bool { return strings.HasPrefix(a, ":::") })
+			if to < 0 {
+				to = len(args) - i
+			}
+			r.forAnyShell(strings.Join(args[i:i+to], " "), g)
+		case name == "watch":
 			r.forAnyShell(strings.Join(args[i:], " "), g)
 		}
 		r.run(args[i:], g)
@@ -222,7 +243,7 @@ func (r *reader) forShell(text string, g given, own, plain bool) {
 		r.cut = true
 		return
 	}
-	in := &reader{found: r.found, depth: g.depth - 1, plain: plain}
+	in := &reader{found: r.found, depth: g.depth - 1, plain: plain, by: g.by, grows: g.grows}
 	in.again(text, own)
 }
 

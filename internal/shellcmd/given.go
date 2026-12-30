@@ -46,7 +46,9 @@ type reader struct {
 	s     string
 	i     int
 	depth int
-	plain bool           // for a shell without [[ ]], (( )) and $'...', as sh is on some systems
+	plain bool       // for a shell without [[ ]], (( )) and $'...', as sh is on some systems
+	by    [][]string // Cmd.By and Cmd.Grows of the commands in this text
+	grows bool
 	docs  []heredoc      // named on this line; their bodies come after its end
 	lines map[string]int // where each line of s ends last, for heredocs without an end
 }
@@ -96,7 +98,7 @@ func (r *reader) inside(read func()) {
 
 // again reads a text that a shell reads once more. own: a shell of its own does.
 func (r *reader) again(text string, own bool) {
-	in := &reader{s: text, found: r.found, depth: r.depth, plain: r.plain}
+	in := &reader{s: text, found: r.found, depth: r.depth, plain: r.plain, by: r.by, grows: r.grows}
 	if own {
 		in.inside(func() { in.list(false) })
 	} else if in.depth++; in.depth > maxNested {
@@ -128,7 +130,7 @@ func (r *reader) list(closed bool) {
 		switch {
 		case len(words) > 0:
 			// behind a pipe or a || the command may not have run in this shell when the next one does
-			r.run(words, given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either})
+			r.run(words, given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either, by: r.by, grows: r.grows})
 		case op != and && !next:
 			r.ends()
 		}
@@ -317,7 +319,7 @@ func (r *reader) sum() bool {
 
 // expansions reads only the substitutions of a text.
 func (r *reader) expansions(text string) {
-	(&reader{s: text, found: r.found, depth: r.depth, plain: r.plain}).text(&strings.Builder{}, 0)
+	(&reader{s: text, found: r.found, depth: r.depth, plain: r.plain, by: r.by}).text(&strings.Builder{}, 0)
 }
 
 // redirect reads a redirection from its first sign on, with its word.
