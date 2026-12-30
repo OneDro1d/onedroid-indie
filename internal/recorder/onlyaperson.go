@@ -98,7 +98,9 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 			return "run a line that is nested too deep, or is too long, for OneDroid to read"
 		}
 		for _, dir := range storeNames(s) {
-			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by != "" {
+			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by == verdict.TooManyNames {
+				return "run a line that hands more names to its commands than OneDroid reads"
+			} else if by != "" {
 				return "change " + own + " (" + by + ")"
 			}
 		}
@@ -163,7 +165,7 @@ func guardCommand(s Store, command string) string {
 		if len(words) == 0 || !reKit.MatchString(filepath.Base(words[0])) {
 			continue
 		}
-		if len(cmd.By) > 0 { // whatever record the command names: the word may be uninstall
+		if cmd.By != nil { // whatever record the command names: the word may be uninstall
 			if what := addedCommand(cmd); what != "" {
 				return "run a command of OneDroid whose own words are not in the line (`onedroid " + what + "` may be one)"
 			}

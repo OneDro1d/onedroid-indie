@@ -145,6 +145,8 @@ func TestGivenSaysWhichNamesACommandGets(t *testing.T) {
 		"parallel 'ls; rm b' ::: a":             "echo a", // behind the last word of the text
 		"parallel 'echo a | xargs rm {}' ::: b": "echo b, echo a",
 		"parallel 'echo a | rm {}' ::: b":       "echo b",
+		"parallel 'ls {}; rm b' ::: a":          "",
+		"parallel '{ ls; }; rm b' ::: a":        "echo a", // a brace that is no place of parallel
 	} {
 		cmds, _ := Given(strings.ReplaceAll(line, " ;", " ';'"))
 		seen := false
@@ -163,6 +165,45 @@ func TestGivenSaysWhichNamesACommandGets(t *testing.T) {
 		if !seen {
 			t.Errorf("%s: no rm", line)
 		}
+	}
+}
+
+// Which texts keep the name from coming at their end, as GNU parallel 20240222 answers with --dry-run.
+func TestPlacesOfParallel(t *testing.T) {
+	always := []string{"{.}", "{/}", "{//}", "{/.}", "{#}", "{%}", "{1.}", "{1/}", "{1//}", "{1/.}", "{-1/.}", "{= $_=1 =}", "{=1 $_=1 =}", "{1#}", "{1%}", "{==}", "{=\n=}"}
+	plain := []string{"{}", "{1}", "{-1}", "{01}", "{2}", "{0}", "{}{", "'{}'"}
+	never := []string{"{+1}", "{ 1}", "{ true; }", "{a,b}", "${x}", "{x}", "{=}", "{= }", "{=x", `\{\}`, "{-}", "{+}", "{//.}", "{..1}", "", "x"}
+	for _, c := range []struct {
+		options    []string
+		take, none []string
+	}{
+		{nil, append(always, plain...), never},
+		{[]string{"-j", "2", "--retries", "3", "--results", "x"}, plain, append(never, "3")},
+		{[]string{"-I", "X"}, append(always, "aXb"), append(never, plain...)},
+		{[]string{"-kI", "X"}, append(always, "X"), append(never, plain...)},
+		{[]string{"-IX"}, append(always, "X"), append(never, plain...)},
+		{[]string{"-iX"}, append(always, "X"), append(never, plain...)},
+		{[]string{"--replace=X"}, append(always, "X"), append(never, plain...)},
+		{[]string{"-i"}, append(always, plain...), never},
+	} {
+		o := (*Options)(nil).and(c.options)
+		for _, w := range c.take {
+			if !o.takes("ls " + w + "; rm") {
+				t.Errorf("%q: %s is no place", c.options, w)
+			}
+		}
+		for _, w := range c.none {
+			if o.takes("ls " + w + "; rm") {
+				t.Errorf("%q: %s is a place", c.options, w)
+			}
+		}
+	}
+	many := strings.Fields(strings.Repeat("-I ", maxMarks+2))
+	for i := range many {
+		many[i] += strings.Repeat("x", i+1)
+	}
+	if (*Options)(nil).and(many).takes("ls {}") {
+		t.Error("with too many places to tell nothing comes at the end")
 	}
 }
 

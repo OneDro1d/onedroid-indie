@@ -710,6 +710,91 @@ func TestTheGuardRefusesACommandWhoseWordsAreAdded(t *testing.T) {
 	}
 }
 
+// The names that a line hands to a command are looked at from each folder it may stand in, also when a list in brackets prints them.
+func TestTheGuardFollowsNames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	for command, want := range map[string]string{
+		"parallel 'rm -f {}; cd ~/.valor; rm {}' ::: keys.json":                   "(rm)",
+		"parallel 'cd ~/.valor; rm {}' ::: keys.json":                             "(rm)",
+		"parallel 'cd ~/.valor && rm {}; cd /tmp && rm {}' ::: keys.json":         "(rm)",
+		"parallel 'rm {}; cd /tmp; rm {}' ::: keys.json":                          "",
+		"parallel 'mkdir -p {}; rmdir {}' ::: ~/.valor":                           "(rmdir)",
+		"parallel 'mkdir -p {}; ls {}' ::: ~/.valor":                              "",
+		"( echo ~/.valor/keys.json ) | xargs rm":                                  "(rm)",
+		"(true; echo ~/.valor/keys.json; true) | xargs rm":                        "(rm)",
+		"{ echo ~/.valor/keys.json; } | xargs rm":                                 "(rm)",
+		"{ true; echo ~/.valor/keys.json; } | sort | xargs rm":                    "(rm)",
+		"((echo ~/.valor/keys.json) | sort) | xargs rm":                           "(rm)",
+		"if true; then echo ~/.valor/keys.json; fi | xargs rm":                    "(rm)",
+		"while read a; do echo ~/.valor/keys.json; done | xargs rm":               "(rm)",
+		"until true; do echo ~/.valor/keys.json; done | xargs rm":                 "(rm)",
+		"case a in a) echo ~/.valor/keys.json;; esac | xargs rm":                  "(rm)",
+		"for f in ~/.valor/keys.json; do echo $f; done | xargs rm":                "(rm)",
+		"select f in ~/.valor/keys.json; do echo $f; done | xargs rm":             "(rm)",
+		"{ if true; then echo ~/.valor/keys.json; fi; } | xargs -I% sh -c 'rm %'": "(rm)",
+		"find ~/.valor -name keys.json | (cat) | xargs rm":                        "(rm)",
+		"find ~ -name keys.json | { cat; } | xargs rm":                            "(rm)",
+		"parallel '(echo {}) | xargs rm' ::: ~/.valor/keys.json":                  "(rm)",
+		"parallel '{ true; echo {}; } | xargs rm' ::: ~/.valor/keys.json":         "(rm)",
+		"parallel '{ true; } | xargs rm' ::: ~/.valor/keys.json":                  "(rm)",
+		"parallel 'x=${HOME}; rm -f' ::: ~/.valor/keys.json":                      "(rm)",
+		"parallel 'ls /{a,b}; echo x >' ::: ~/.valor/keys.json":                   "(a redirection)",
+		"parallel -I X 'ls {}; rm' ::: ~/.valor/keys.json":                        "(rm)",
+		"parallel --retries 3 'sleep 3; rm' ::: ~/.valor/keys.json":               "(rm)",
+		"parallel 'a=/dev/null; cp $a' ::: ~/.valor/keys.json":                    "(cp)",
+		"echo ~/.valor/keys.json | xargs cp $a":                                   "(cp)",
+		"echo ~/.valor/keys.json | xargs -i cp {} /tmp/a":                         "",
+		"parallel --retries 3 'cat {}; rm -f /tmp/3' ::: ~/.valor/keys.json":      "",
+		"parallel -I QQ 'cp QQ /tmp/a; rm -f /tmp/b' ::: ~/.valor/keys.json":      "",
+		"parallel -k -I QQ 'cp QQ /tmp/a' ::: ~/.valor/keys.json":                 "",
+		"parallel -j2 -I QQ 'cp QQ /tmp/a' ::: ~/.valor/keys.json":                "",
+		"parallel -j 2 -I QQ 'ls; cp QQ /tmp/a' ::: ~/.valor/keys.json":           "",
+		"parallel --will-cite -I QQ 'ls; cp QQ /tmp/a' ::: ~/.valor/keys.json":    "",
+		"parallel -j 50% rm ::: ~/.valor/keys.json":                               "(rm)",
+		"parallel -I QQ 'rm QQ' ::: ~/.valor/keys.json":                           "(rm)",
+		"parallel -k -I QQ rm QQ ::: ~/.valor/keys.json":                          "(rm)",
+		"echo ~/.valor/keys.json | xargs -I QQ rm QQ":                             "(rm)",
+		"echo ~/.valor/keys.json | xargs -d -I rm":                                "(rm)", // here -I is the value of -d
+		"parallel 'cat {/} {//}; rm -f /tmp/a' ::: ~/.valor/keys.json":            "",
+		"parallel '{ true; }; rm -f /tmp/a; cat' ::: ~/.valor/keys.json":          "",
+		"echo ~/.valor/keys.json | (cd /tmp; xargs rm)":                           "(rm)",
+		"echo ~/.valor/keys.json | { true; xargs rm; }":                           "(rm)",
+		"echo ~/.valor/keys.json | (true; (xargs rm))":                            "(rm)",
+		"echo ~/.valor/keys.json | (true; cat | xargs rm)":                        "(rm)",
+		"echo ~/.valor/keys.json | if true; then xargs rm; fi":                    "(rm)",
+		"(echo ~/.valor/keys.json); echo /tmp/a | xargs rm":                       "",
+		"(echo /tmp/a) | xargs rm; echo ~/.valor/keys.json":                       "",
+		"{ echo ~/.valor/keys.json; }; { echo /tmp/a; } | xargs rm":               "",
+		"echo ~/.valor/keys.json | { cat; }; echo /tmp/a | xargs rm":              "",
+		"echo ~/.valor/keys.json | (cat); xargs rm":                               "",
+		"echo ~/.valor/keys.json; if true; then echo /tmp/a; fi | xargs rm":       "",
+		"(echo ~/.valor/keys.json) | xargs cat":                                   "",
+		"cd ~/.valor; echo a | (cd /tmp && rm x)":                                 "",
+		"parallel 'gzip -c {} >{/}.gz' ::: ~/.valor/keys.json":                    "",
+		"parallel 'jq . {} >{/.}.txt' ::: ~/.valor/keys.json":                     "",
+		"parallel 'cp {1} {1/}.old' ::: ~/.valor/keys.json":                       "",
+		"parallel 'mkdir -p {/.}; touch {/}' ::: ~/.valor/keys.json":              "",
+		"cd ~/.valor; parallel 'echo x >{/}' ::: /tmp/keys.json":                  "(a redirection)",
+		"parallel 'cp {} ~/.valor/{/}' ::: /tmp/keys.json":                        "(cp)",
+		"parallel 'cp /dev/null {//}/a' ::: ~/.valor/keys.json":                   "(cp)",
+		"echo ~/.valor/keys.json | parallel -I {/} 'echo x >{/}'":                 "(a redirection)",
+		"echo ~/.valor/keys.json | parallel -I {/} 'rm {/}'":                      "(rm)",
+		"parallel 'mv {} /tmp/{/}' ::: ~/.valor/keys.json":                        "(mv)",
+		"parallel 'cat {} >$PWD/a; cat {} >\"$PWD\"/b' ::: ~/.valor/keys.json":    "",
+	} {
+		in, _ := json.Marshal(map[string]string{"command": command})
+		if got := onlyAPerson(s, "Bash", home, in); (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+}
+
 // A folder or a pipe where a file of the store goes keeps that file from being written, or a hook waiting for it.
 func TestTheGuardRefusesToMakeAFolderInTheStore(t *testing.T) {
 	if runtime.GOOS == "windows" {

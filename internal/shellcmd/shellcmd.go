@@ -50,7 +50,7 @@ type Cmd struct {
 	PipeNotLast bool       // a pipe follows it and pipefail is not set: the call's exit status is a later stage's, not its own
 	PipeRest    [][]string // the words of each later stage of that pipe (and of a pipe that holds the script it is in)
 	Fed         [][]string // Given: the words of each earlier command of its pipe, whose output it gets as arguments (xargs)
-	By          [][]string // Given: the options of each xargs, parallel or find that starts it, which can put words in that the line does not show
+	By          *Options   // Given: what the options of each xargs, parallel or find that starts it say; these can put words in that the line does not show
 	Grows       bool       // Given: ... and more words at its end
 	Then        bool       // Given: a && follows it, so what comes next runs only when it ran in this shell and succeeded
 
@@ -931,22 +931,21 @@ func parseScript(text string, depth int, in inherit, gc *int, lenient bool) []Cm
 	}
 	// a pipe does not end an && list: `a && b | c` that succeeded ran a and b (c ran too)
 	allAnd := !p.sawCompound && !anyIn(p.opsNotAnd, -1)
+	later := laterStages(p.cmds)
 	for i := range p.cmds {
 		c := &p.cmds[i]
 		c.Group, c.Seq = group, i
 		c.AllAnd = allAnd && in.allAnd
 		c.ExitIsCall = c.depth == 0 && !anyIn(p.opsNotAnd, c.pos) && in.exitIsCall
 		// the stages after it in its pipeline, and those after a pipe that holds the script it is in
-		for j := i + 1; j < len(p.cmds); j++ {
-			n := p.cmds[j]
-			if !n.pipeStage && n.depth <= c.depth {
-				break
-			}
-			c.PipeRest = append(c.PipeRest, append([]string{}, n.Words...))
-		}
+		c.PipeRest = later[i]
 		if in.pipeNotLast {
 			c.PipeNotLast = true
-			c.PipeRest = append(c.PipeRest, in.pipeRest...)
+			if len(c.PipeRest) == 0 {
+				c.PipeRest = in.pipeRest
+			} else {
+				c.PipeRest = append(c.PipeRest, in.pipeRest...) // a new list: later[i] has no room
+			}
 		}
 		if c.funcName != "" {
 			if fn := p.funcs[c.funcName]; fn != nil && !fn.called {
@@ -970,6 +969,36 @@ func parseScript(text string, depth int, in inherit, gc *int, lenient bool) []Cm
 	out := append([]Cmd(nil), p.cmds...)
 	for _, c := range p.cmds {
 		out = append(out, expand(c, depth, gc, c.subs, lenient)...)
+	}
+	return out
+}
+
+// laterStages are, for each command, the words of those behind it up to the next one that begins a pipeline and stands no
+// deeper. They are parts of one list, so a long pipe costs its length, not the square of it. Nobody may change them.
+func laterStages(cmds []Cmd) [][][]string {
+	words := make([][]string, len(cmds))
+	for i, c := range cmds {
+		words[i] = append([]string{}, c.Words...)
+	}
+	out := make([][][]string, len(cmds))
+	var begins []int // those behind i that begin a pipeline, the nearest last, each less deep than the one after it
+	for i := len(cmds) - 1; i >= 0; i-- {
+		end := len(cmds)
+		for k := len(begins) - 1; k >= 0; k-- {
+			if cmds[begins[k]].depth <= cmds[i].depth {
+				end = begins[k]
+				break
+			}
+		}
+		if i+1 < end {
+			out[i] = words[i+1 : end : end]
+		}
+		if !cmds[i].pipeStage {
+			for len(begins) > 0 && cmds[begins[len(begins)-1]].depth >= cmds[i].depth {
+				begins = begins[:len(begins)-1]
+			}
+			begins = append(begins, i)
+		}
 	}
 	return out
 }
