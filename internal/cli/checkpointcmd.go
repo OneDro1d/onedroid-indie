@@ -42,7 +42,7 @@ func checkpointsCmd(args []string, stdout, stderr io.Writer) int {
 	for _, c := range shown {
 		total += c.NewBytes
 		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%d\t%d\t%s\t%d\t%dms\n", c.SessionID, c.N, c.At.Local().Format("2006-01-02 15:04"),
-			c.Worktree, c.Commit[:12], c.Files, c.Changed, checkpoint.Human(c.NewBytes), len(c.Skipped), c.TookMS)
+			c.Worktree, c.ShortCommit(), c.Files, c.Changed, checkpoint.Human(c.NewBytes), len(c.Skipped), c.TookMS)
 	}
 	tw.Flush()
 	fmt.Fprintf(stdout, "\nNew content kept by these checkpoints: %s (before git's compression; unchanged files cost nothing).\n", checkpoint.Human(total))
@@ -97,6 +97,6 @@ func restoreCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid restore:", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "From checkpoint %d of session %s, taken %s (%s).\n", cp.N, cp.SessionID, cp.At.Local().Format("2006-01-02 15:04"), cp.Commit[:12])
+	fmt.Fprintf(stdout, "From checkpoint %d of session %s, taken %s (%s).\n", cp.N, cp.SessionID, cp.At.Local().Format("2006-01-02 15:04"), cp.ShortCommit())
 	return 0
 }
