@@ -70,7 +70,7 @@ func TestChangesInReadsNotTooManyNames(t *testing.T) {
 	}
 	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames,
 		"parallel '" + cds + "' ::: " + names:                                                              TooManyNames, // each cd leads elsewhere
-		"parallel '" + few + "rm {}' ::: " + strings.Repeat(names, 20):                                     TooManyNames, // in one command
+		few + "echo " + strings.Repeat(names, 20) + " | xargs rm":                                          TooManyNames, // in one command, which is read once
 		"parallel 'rm {}' ::: " + names:                                                                    "",
 		"parallel '" + text + "' ::: " + strings.ReplaceAll(names, "../", ""):                              "", // from these folders such names lead nowhere near
 		"parallel '" + strings.Repeat("true | xargs rm {}; ", 1000) + "rm /h/.kit/keys.json' ::: " + names: "rm"} {
