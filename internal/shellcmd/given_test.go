@@ -133,6 +133,39 @@ func TestGivenSaysWhatItCannotRead(t *testing.T) {
 	}
 }
 
+// The names that a pipe or a list brings go to what xargs or parallel starts, and to a command with a place for them.
+func TestGivenSaysWhichNamesACommandGets(t *testing.T) {
+	for line, want := range map[string]string{
+		"echo a | rm":                           "",
+		"echo a | xargs rm":                     "echo a",
+		"echo a | xargs find . -exec rm ;":      "", // they come behind the ;
+		"echo a | xargs find . -exec rm {} ;":   "echo a",
+		"parallel 'rm {}' ::: a":                "echo a",
+		"parallel 'rm b; ls' ::: a":             "",
+		"parallel 'ls; rm b' ::: a":             "echo a", // behind the last word of the text
+		"parallel 'echo a | xargs rm {}' ::: b": "echo b, echo a",
+		"parallel 'echo a | rm {}' ::: b":       "echo b",
+	} {
+		cmds, _ := Given(strings.ReplaceAll(line, " ;", " ';'"))
+		seen := false
+		for _, c := range cmds {
+			if len(c.Words) == 0 || c.Words[0] != "rm" {
+				continue
+			}
+			var got []string
+			for _, words := range c.Fed {
+				got = append(got, strings.Join(words, " "))
+			}
+			if seen = true; strings.Join(got, ", ") != want {
+				t.Errorf("%s: %q gets %q, want %q", line, c.Words, got, want)
+			}
+		}
+		if !seen {
+			t.Errorf("%s: no rm", line)
+		}
+	}
+}
+
 // The time grows with the length, whatever the line is made of.
 func TestGivenIsFast(t *testing.T) {
 	for _, part := range []string{"a|", "a;", "((;", "((", "$(", "{", "{,", "<<a\n", "<<a", "! ", "`", "'", "\"$(", "a <<E\nb\\\n", "x|xargs rm ", "[[ ", "case a in ", "${", "sudo -a ", "\\\n", "<(", "a=("} {

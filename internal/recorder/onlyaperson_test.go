@@ -771,6 +771,8 @@ func TestTheGuardRefusesToMakeAFolderInTheStore(t *testing.T) {
 		"parallel 'echo /tmp/a | xargs rm; cat' ::: ~/.valor/keys.json":              "",
 		"parallel 'rm /tmp/a; cat' ::: ~/.valor/keys.json":                           "",
 		"parallel 'cat {} >/tmp/{}' ::: ~/.valor/keys.json":                          "",
+		"parallel 'echo ~/.valor/keys.json | xargs rm {}' ::: /tmp/a":                "(rm)",
+		"parallel 'echo ~/.valor/keys.json | tee {}' ::: /tmp/a":                     "",
 		"cd ~/.valor; cd /tmp && echo a >b && rm x":                                  "",
 		"echo ~/.valor/keys.json | xargs mkdir":                                      "(mkdir)",
 		"mkfifo ~/.valor/signing-keys.jsonl":                                         "(mkfifo)",
