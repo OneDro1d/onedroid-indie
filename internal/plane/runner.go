@@ -89,7 +89,7 @@ func pinCentreKey(home, key string) (string, error) {
 		}
 		return key, nil
 	case errors.Is(err, os.ErrNotExist):
-		if err := os.MkdirAll(Dir(home), 0o700); err != nil {
+		if err := safefile.PrivateDir(Dir(home)); err != nil {
 			return "", err
 		}
 		return key, writeAtomic(path(home, centreKeyFile), []byte(key+"\n"))
@@ -295,7 +295,7 @@ type RunnerRefusal struct {
 
 // NoteRefusal appends a refusal to this machine's own log, whether or not the plane heard of it.
 func NoteRefusal(home string, r RunnerRefusal) error {
-	if err := os.MkdirAll(Dir(home), 0o700); err != nil {
+	if err := safefile.PrivateDir(Dir(home)); err != nil {
 		return err
 	}
 	b, _ := json.Marshal(r)

@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -332,6 +333,109 @@ func TestRunnerKeepsNoSentResult(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(plane.Dir(home), "runs", "*.unsent.json")); len(left) != 0 {
 		t.Fatalf("still kept: %v", left)
+	}
+}
+
+// A link where the runner keeps its copies: nothing is written behind it, and the plane still gets the result.
+func TestRunnerWritesNoCopyBehindALink(t *testing.T) {
+	for name, c := range map[string]struct {
+		at   string // the link, below plane/
+		gone bool   // it points to nothing
+	}{
+		"the runs folder":             {at: "runs"},
+		"a run's records":             {at: "runs/req_1.records"},
+		"a run's records, to nothing": {at: "runs/req_1.records", gone: true},
+		"one record":                  {at: "runs/req_1.records/B1"},
+		"one record, to nothing":      {at: "runs/req_1.records/B1", gone: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			centre := seed(1)
+			p := newRunnerPlane(t, centre)
+			fakePack(t)
+			home, _ := setup(t, p, centre, centre, "", false)
+			out, link := t.TempDir(), filepath.Join(plane.Dir(home), filepath.FromSlash(c.at))
+			target := out
+			if c.gone {
+				target = filepath.Join(out, "nothing")
+			}
+			if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Skipf("no symlinks here: %v", err)
+			}
+			code, said, errs := runnerOnce(t)
+			if code != 0 || len(p.results["req_1"]) == 0 {
+				t.Fatalf("runner: %d\n%s\n%s", code, said, errs)
+			}
+			if left, _ := os.ReadDir(out); len(left) != 0 {
+				t.Errorf("written behind the link: %v", left)
+			}
+			if !strings.Contains(said, "B1: the run record could not be kept on this machine") {
+				t.Errorf("it does not say that the record was not kept:\n%s", said)
+			}
+			_, err := os.Stat(filepath.Join(plane.Dir(home), "runs", "req_1.passlist.json"))
+			if kept := err == nil; kept != (c.at != "runs") {
+				t.Errorf("the pass list beside it was kept: %v", kept)
+			}
+		})
+	}
+}
+
+// A records folder that others may enter is closed before a record is written into it.
+func TestRunnerClosesTheFolderOfARunsRecords(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no permission bits")
+	}
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	dir := filepath.Join(plane.Dir(home), "runs", "req_1.records")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if code, said, errs := runnerOnce(t); code != 0 {
+		t.Fatalf("runner: %d\n%s\n%s", code, said, errs)
+	}
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o700 {
+		t.Errorf("the folder is %v after the run", fi.Mode().Perm())
+	}
+	if kept, _ := os.ReadDir(filepath.Join(dir, "B1")); len(kept) == 0 {
+		t.Error("no record was kept in it")
+	}
+}
+
+// Connected, but the connection cannot be used: the runner says why, not that there is no connection.
+func TestRunnerSaysWhyTheConnectionCannotBeUsed(t *testing.T) {
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	ran := fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	moved := filepath.Join(t.TempDir(), "plane")
+	if err := os.Rename(plane.Dir(home), moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, plane.Dir(home)); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	code, _, errs := runnerOnce(t)
+	if code != 1 || len(*ran) != 0 {
+		t.Fatalf("runner: %d, ran %v", code, *ran)
+	}
+	if !strings.Contains(errs, plane.Dir(home)+" is not a folder of its own") || strings.Contains(errs, "not connected") {
+		t.Errorf("it does not name the link: %s", errs)
+	}
+	t.Setenv("VALOR_HOME", t.TempDir())
+	if code, _, errs := runnerOnce(t); code != 1 || !strings.Contains(errs, plane.ErrNotConnected.Error()) {
+		t.Errorf("without a connection: %d %s", code, errs)
 	}
 }
 
