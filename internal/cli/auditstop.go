@@ -41,13 +41,10 @@ func stopAudit(s recorder.Store, payload []byte, recorderAnswer []byte, since, n
 	if err != nil {
 		return nil
 	}
-	stopSeq, promptSeq := int64(-1), int64(-1)
+	stopSeq, promptSeq := int64(-1), turnPromptSeq(entries)
 	for _, e := range entries {
-		switch e.Kind {
-		case record.KindAssistantMessage:
+		if e.Kind == record.KindAssistantMessage {
 			stopSeq = e.Sequence
-		case record.KindPrompt:
-			promptSeq = e.Sequence
 		}
 	}
 	if stopSeq < 0 {
@@ -120,18 +117,21 @@ func countAsk(s recorder.Store, payload, recorderAnswer []byte) {
 	if err != nil {
 		return
 	}
-	promptSeq := int64(-1)
-	for _, e := range entries {
-		if e.Kind == record.KindPrompt {
-			promptSeq = e.Sequence
-		}
-	}
+	promptSeq := turnPromptSeq(entries)
 	st := loadRounds(s, h.SessionID)
 	if st.PromptSeq != promptSeq {
 		st = fixRounds{PromptSeq: promptSeq}
 	}
 	st.Rounds++
 	_ = saveRounds(s, h.SessionID, st) // unsaved: the recorder asks only once per turn end anyway (stop_hook_active)
+}
+
+// turnPromptSeq is the record number of the prompt that started the turn, -1 when there is none.
+func turnPromptSeq(entries []record.Entry) int64 {
+	if p, ok := recorder.TurnPrompt(entries); ok {
+		return p.Sequence
+	}
+	return -1
 }
 
 // fixRounds counts the send-backs of one prompt's turn.

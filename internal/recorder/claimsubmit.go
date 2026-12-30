@@ -265,7 +265,7 @@ func findPending(claims *os.Root, session, rows, file string, within time.Durati
 	return "", pendingSubmit{}, why
 }
 
-// takeSubmitted returns and forgets the rows submitted since the last prompt ("" and false: none). The Stop calls it.
+// takeSubmitted returns and forgets the rows the turn submitted ("" and false: none). The Stop calls it.
 // It reads and removes <session>.submitted only through the store and its claims folder held open (openStore,
 // openDirIn), as forgetIn and the sweep do, never by its path: by path, a claims/ that is a link to an outside folder,
 // or one exchanged with such a link during the Stop, made the Stop read and remove the outside entry at that name, a

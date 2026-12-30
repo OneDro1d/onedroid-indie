@@ -50,6 +50,7 @@ type payload struct {
 	Source         string          `json:"source"`
 	Reason         string          `json:"reason"`
 	Prompt         *string         `json:"prompt"`
+	PromptID       string          `json:"prompt_id"` // one for a whole turn (turn.go)
 	ToolName       string          `json:"tool_name"`
 	ToolUseID      string          `json:"tool_use_id"`
 	ToolInput      json.RawMessage `json:"tool_input"`
@@ -174,6 +175,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 			prompt = *h.Prompt
 		}
 		e.Summary = "prompt: " + g.text(prompt)
+		e.PromptID = plainPromptID(h.PromptID)
 		evKind, ev = record.EvidencePrompt, []byte(prompt)
 	case "PreToolUse":
 		e.Summary = toolSummary(h.ToolName, h.ToolInput, g.text)
@@ -288,7 +290,9 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	case event == "SessionStart":
 		sweepClaimsCalls(s, now, h.SessionID) // what a killed session left (the second check of #25, N6; #28, F1)
 	case event == "UserPromptSubmit":
-		forgetSubmitted(s, h.SessionID)
+		if !inTurn(s, h.SessionID, e.PromptID) { // a message in the middle of a turn ends nothing
+			forgetSubmitted(s, h.SessionID)
+		}
 	case event == "PreToolUse" && answer == nil:
 		keepClaimsCall(s, h)
 		noteWitnessOn(s, h, now) // a release, pull request, deploy or document: witnessnote.go (B12)

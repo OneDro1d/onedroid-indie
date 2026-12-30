@@ -355,7 +355,7 @@ onedroid disconnect                          # forget the plane on this machine
   inputs, messages, errors and denial reasons** unless `onedroid text hash` is set on this home, in
   which case those are sent as hashes. With `onedroid text full` this home keeps whole texts, but
   the plane still gets only the first 511 characters of each summary, then "…". Tool names, hosts,
-  file paths and short labels are sent as they are in every mode. Usage rows (tokens per message) are sent too. Alerts, claims and verdicts
+  file paths, short labels and ids (of the session, a call, a prompt's turn) are sent as they are in every mode. Usage rows (tokens per message) are sent too. Alerts, claims and verdicts
   are not part of it; `onedroid evidence push <folder>` sends a claims folder you made, and only
   when you run it, and of it only the files its `manifest.json` names and the format's own files beside it
   (`signatures.json`, `allowed_signers`, `anchors.json`, `CHECK.json`, `CHECK.txt`). It lists those and what it did not

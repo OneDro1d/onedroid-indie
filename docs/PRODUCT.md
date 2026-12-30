@@ -560,6 +560,12 @@ view: a row left out of the next claims is shown ⚪ withdrawn, and with no clai
 still open; a sentence of the reply left out of the next reply is shown ⚪ "sent back as 🔴 (…), then left out of
 the new reply".
 
+**A turn goes on when a message arrives in it.** A background command that ended, or a message sent while the agent works,
+also reaches Indie as a prompt. It starts no new turn: the claims already handed over still count at the turn's end, so does
+what the turn changed before it, and it gives no further send-backs. Indie knows such a message by the id Claude Code gives
+all prompts of one turn (`prompt_id`), kept with each prompt in the record (`internal/recorder/turn.go`). **Limit:** a Claude
+Code that gives no such id has each prompt start a turn, as before.
+
 One kind of 🟠 is shown to the person and not sent back: a sentence of the reply, when every submitted claim is clean (🟢 or
 ⚪) and at least one of them is 🟢. Such a sentence is most often true and only worded in a form the check does not read, and
 sending it back costs a second closing message. The turn still goes back, with every 🔴 and 🟠 claim in the list, when any
@@ -2338,7 +2344,7 @@ is.
 **What happens at that turn's end.**
 1. The turn is asked for claims, also in a home that never chose the ask, so there is something to witness; a person who
    turned the ask off is asked only if the witness will check the turn (B3) (`notesAtStop`,
-   `internal/recorder/witnessturn.go:62`, used by `askNeeded`). A claims block it already submitted or wrote is used
+   `internal/recorder/witnessturn.go:57`, used by `askNeeded`). A claims block it already submitted or wrote is used
    as it is. A call Claude Code refused before it ran (a deny rule, a "No" in the permission dialog, another hook's block;
    Indie reads these from the transcript at the turn's end) does not make the turn count, and neither does a call of an
    earlier prompt. The ask also tells the agent, once, to put the claims and the witness record into what it made.
@@ -2406,7 +2412,7 @@ every install that runs `onedroid init --claude`; see B3.
 
 Source: `witnessActive` (`internal/cli/witnessturn.go:96`), `witnessTurnLines` (`internal/cli/remotesession.go:139`),
 `witnessedLine` (`internal/cli/witnessturn.go:116`), `releasesConsentText` (`internal/cli/witnessturn.go:24`),
-`footerText` (`internal/cli/witnessfooter.go:110`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
+`footerText` (`internal/cli/witnessfooter.go:110`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:30`).
 Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, earlier prompts) and
 `internal/cli/witnessturn_test.go`: `TestWitnessedLineAtAReleaseTurnInReleasesMode`,
 `TestWitnessedLineCountsOneCreditSingular`, `TestNotWitnessedWithoutKeyOrConsent`,
@@ -3902,7 +3908,7 @@ The first is what the developer sees (🟢 proven, ⚪ not checkable: B0's table
 agent, which fixes the claims by itself, at most twice per prompt. A developer who set `claims fix off` (T5) sees the
 marks and nothing is sent back.
 
-Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:103` (the `systemMessage`), `internal/cli/audit.go:122` (`auditTurn`).
+Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:100` (the `systemMessage`), `internal/cli/audit.go:122` (`auditTurn`).
 Tests: as B0 (`TestStopAuditMarksAndSendsBack`, `internal/cli/audit_test.go:128`).
 
 ### T8. Each commit carries its own author's `Valor:` line, and `onedroid report` on the shared repository totals everyone's commits per ticket and per model, with the author in `--csv` and `--json`.

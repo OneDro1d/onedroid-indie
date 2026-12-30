@@ -137,19 +137,18 @@ func RecordUpTo(ss Session, seq int64) ([]byte, int, error) {
 	return nil, 0, fmt.Errorf("the session record holds no entry #%d", seq)
 }
 
-// turnDidWork says whether the session made a tool call since its last prompt that can change something
+// turnDidWork says whether the session made a tool call since its turn started (turn.go) that can change something
 // (worktools.go: the file tools, a Bash call not noted as harmless, an MCP tool whose name says it writes).
 func turnDidWork(s Store, c Config, session string) bool {
 	es, err := sessionEntries(s, session)
 	if err != nil {
 		return false
 	}
+	start, _ := TurnPrompt(es)
 	did := false
 	for _, e := range es {
 		switch {
-		case e.Kind == record.KindPrompt:
-			did = false
-		case did || e.Kind != record.KindToolCall:
+		case e.Sequence < start.Sequence || did || e.Kind != record.KindToolCall:
 		case e.ToolName == "Bash":
 			did = bashIsWork(s, session, e.ToolUseID)
 		default:
