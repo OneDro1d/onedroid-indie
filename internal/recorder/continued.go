@@ -3,8 +3,8 @@
 package recorder
 
 // continued.go: a session that Claude Code continued under a new id. Its transcript begins with a copy of the earlier
-// session's lines (seen with 2.1.335 to 2.1.358): they carry the new id, and forkedFrom names the session they were copied
-// from. The hooks of those tool calls ran in the earlier session, so its record holds them. forkedFrom is only text in a
+// session's lines (seen with 2.1.335 to 2.1.358): they carry the new id, and name the session they were copied from beside it
+// (tx.Copied). The hooks of those tool calls ran in the earlier session, so its record holds them. That name is only text in a
 // file: a copied call counts as recorded when the record of that session holds it, and not because the line says so.
 
 import (
@@ -50,22 +50,24 @@ func newEarlier(s Store, session string) *earlier {
 	return &earlier{s, session, map[string][]recorded{}}
 }
 
-// holding is the record that holds the tool call id of a line copied from the session from.
-func (k *earlier) holding(from tx.Fork, id string) (recorded, bool) {
-	for _, r := range k.chain(string(from)) {
-		if r.called[id] {
-			return r, true
+// holding is the record that holds the tool call id of a copied line.
+func (k *earlier) holding(line tx.Copied, id string) (recorded, bool) {
+	for _, from := range line.From(k.session) {
+		for _, r := range k.chain(from) {
+			if r.called[id] {
+				return r, true
+			}
 		}
 	}
 	return recorded{}, false
 }
 
 // take adds what an earlier session's record holds of a copied call to have, and says whether one held it.
-func (k *earlier) take(have recorded, from tx.Fork, id string) bool {
+func (k *earlier) take(have recorded, line tx.Copied, id string) bool {
 	if have.called[id] {
 		return false
 	}
-	r, ok := k.holding(from, id)
+	r, ok := k.holding(line, id)
 	if ok {
 		have.called[id] = true
 		have.resulted[id] = have.resulted[id] || r.resulted[id]
@@ -78,9 +80,9 @@ func (k *earlier) take(have recorded, from tx.Fork, id string) bool {
 const maxEarlier = 50
 
 // chain is the record of the session from, and of each session that one was continued from in its turn: the copied lines
-// name only the last.
+// may name only the last.
 func (k *earlier) chain(from string) []recorded {
-	if c, ok := k.chains[from]; ok || from == "" {
+	if c, ok := k.chains[from]; ok {
 		return c
 	}
 	var c []recorded
@@ -109,11 +111,12 @@ func continuedFrom(session string) string {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)
 	for n := 0; n < 100 && sc.Scan(); n++ { // a few lines of Claude Code's own come first
-		var l struct {
-			ForkedFrom tx.Fork `json:"forkedFrom"`
+		var l tx.Copied
+		if json.Unmarshal(sc.Bytes(), &l) != nil {
+			continue
 		}
-		if json.Unmarshal(sc.Bytes(), &l) == nil && l.ForkedFrom != "" {
-			return string(l.ForkedFrom)
+		if from := l.From(session); len(from) > 0 {
+			return from[0]
 		}
 	}
 	return ""

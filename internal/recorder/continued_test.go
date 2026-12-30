@@ -115,6 +115,65 @@ func TestCallsOfAnEarlierSessionAreNoGap(t *testing.T) {
 	}
 }
 
+// commandLineFork is what `claude -p --resume ID --fork-session` writes of a call and its result: the call's line names the
+// session that made the request, and the result's names none.
+func commandLineFork(from string, lines []string) []string {
+	out := append([]string{}, lines...)
+	for i, l := range out {
+		if strings.Contains(l, `"assistant"`) {
+			out[i] = strings.TrimSuffix(l, "}") + `,"requestSessionId":"` + from + `"}`
+		}
+	}
+	return out
+}
+
+// The same for a fork made on the command line, a fork of such a fork, and one of a session continued the other way.
+func TestCallsOfACommandLineForkAreNoGap(t *testing.T) {
+	g, p, own := pair("toolu_grand"), pair("toolu_parent"), pair("toolu_own")
+	join := func(parts ...[]string) []string {
+		var out []string
+		for _, x := range parts {
+			out = append(out, x...)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name          string
+		child, parent []string
+		grand         string // the call that the first session's record holds
+		want          string // the first missed call, "" for no gap
+	}{
+		{"a fork of a fork", join(commandLineFork(grandSession, g), commandLineFork(parentSession, p), own), join(commandLineFork(grandSession, g), p), "toolu_grand", ""},
+		{"every line names the last", join(commandLineFork(parentSession, g), commandLineFork(parentSession, p), own), join(commandLineFork(grandSession, g), p), "toolu_grand", ""},
+		{"both marks, two sessions", join(copies(parentSession, commandLineFork(grandSession, g)), copies(parentSession, p), own), p, "toolu_grand", ""},
+		{"no record holds it", join(commandLineFork(grandSession, g), commandLineFork(parentSession, p), own), join(commandLineFork(grandSession, g), p), "toolu_other", "toolu_grand"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, settings := continuedEnv(t, map[string][]string{hbSession: c.child, parentSession: c.parent, grandSession: g})
+			has(t, s, grandSession, c.grand)
+			has(t, s, parentSession, "toolu_parent")
+			has(t, s, hbSession, "toolu_own")
+			out := texts(Doctor(s, settings, hbSession, time.Now()))
+			gap := "1 of 3 tool calls in Claude Code's transcript never reached the PreToolUse hook (first: " + c.want + " "
+			if c.want == "" {
+				if strings.Contains(out, "never reached") || !strings.Contains(out, "note: 2 tool calls in Claude Code's transcript are from the session it continues") {
+					t.Errorf("doctor said:\n%s", out)
+				}
+			} else if !strings.Contains(out, gap) {
+				t.Errorf("want %q, doctor said:\n%s", gap, out)
+			}
+		})
+	}
+	// a refusal in the copied part is not written again
+	at := time.Now().Add(-10 * time.Minute)
+	lines := []string{tAt(tUse("toolu_no", "Bash", false), at), strings.Replace(tAt(tResult("toolu_no", true), at), `{`, `{"toolDenialKind":"user-rejected",`, 1)}
+	s, _ := continuedEnv(t, map[string][]string{hbSession: commandLineFork(parentSession, lines), parentSession: lines})
+	has(t, s, parentSession, "toolu_no")
+	if got := transcriptRefusals(s, &guard{}, "Stop", payload{SessionID: hbSession, TranscriptPath: transcriptFor(hbSession)}, time.Now()); len(got) != 0 {
+		t.Errorf("written again: %q", got[0].Summary)
+	}
+}
+
 // A copied call that the hooks refused in the earlier session has no result there, by design. One that ran and whose result is
 // not in that record is a missing result here too.
 func TestACopiedCallKeepsWhatItsRecordSays(t *testing.T) {

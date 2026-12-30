@@ -57,6 +57,36 @@ func TestLinesOfAnEarlierSessionAreCountedOnce(t *testing.T) {
 	}
 }
 
+// `claude -p --resume ID --fork-session` (2.1.356, 2.1.358) copies the lines without forkedFrom. The assistant's carry
+// requestSessionId, the session that made the request; the prompts and the tool results carry nothing. In a copy of a copy
+// it names the first one, and beside forkedFrom it can name another session than that.
+func TestACommandLineForkIsCountedOnce(t *testing.T) {
+	by := func(line, mark string) string { return strings.TrimSuffix(line, "}") + "," + mark + "}" }
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	writeLines(t, p,
+		by(ln{sid: "s", id: "copied", in: 100, out: 50, tools: []string{`{"command":"ls"}`}}.String(), `"requestSessionId":"earlier"`),
+		by(ln{sid: "s", id: "both", in: 100, out: 50}.String(), `"requestSessionId":"first","forkedFrom":{"sessionId":"earlier"}`),
+		by(ln{sid: "s", id: "half", in: 100, out: 50}.String(), `"requestSessionId":"first","forkedFrom":{"sessionId":"s"}`),
+		by(ln{sid: "s", id: "itself", out: 1}.String(), `"requestSessionId":"s"`),
+		by(ln{sid: "s", id: "null", out: 1}.String(), `"requestSessionId":null`),
+		by(ln{sid: "s", id: "empty", out: 1}.String(), `"requestSessionId":""`),
+		by(ln{sid: "s", id: "number", out: 1}.String(), `"requestSessionId":7`),
+		by(ln{sid: "s", id: "object", out: 1}.String(), `"requestSessionId":{"sessionId":"earlier"}`),
+		ln{sid: "s", id: "own", out: 1}.String())
+	var ob seen
+	r, err := ReadFile(File{Path: p, Session: "s"}, &FileState{}, Options{Final: true, Observer: &ob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range r.Messages {
+		ids = append(ids, m.ID)
+	}
+	if got := strings.Join(ids, " "); got != "itself null empty number object own" || r.Skips != (Skips{Resumed: 3}) || len(ob.tools) != 0 {
+		t.Errorf("counted %q, skips %+v, tools %v", got, r.Skips, ob.tools)
+	}
+}
+
 // Claude Code copies the sub-agents' files of the earlier session into the new session's folder too, byte for byte: their
 // lines keep the earlier sessionId and have no forkedFrom. Both folders are read, and each message counts in its own.
 func TestACopiedSubAgentFileIsCountedOnce(t *testing.T) {

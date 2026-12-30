@@ -47,9 +47,9 @@ type tLine struct {
 	Type      string `json:"type"`
 	Side      bool   `json:"isSidechain"`
 	Timestamp string `json:"timestamp"`
-	// ForkedFrom is the session a line was copied from, when Claude Code continued that one under a new id: the hooks of
-	// its calls ran there.
-	ForkedFrom tx.Fork `json:"forkedFrom"`
+	// Copied names the session a line was copied from, when Claude Code continued that one under a new id: the hooks of
+	// its calls ran there. A result has no such mark in every copy, so it goes with its call.
+	tx.Copied
 	// ToolDenialKind is Claude Code's own mark on a tool result for a call that never ran: "permission-rule" (a hook
 	// or a permission rule refused it), "user-rejected", "interrupted", "cancelled" (all four seen on this workspace,
 	// 11 Nov). No PostToolUse fires for those; any non-empty value is excused.
@@ -127,7 +127,7 @@ func crossCheck(es []record.Entry, path string, o checkOpts) (coverage, error) {
 			case l.Type == "assistant" && b.Type == "tool_use" && b.ID != "" && !seenCall[b.ID]:
 				seenCall[b.ID] = true
 				names[b.ID] = b.Name
-				if o.before.take(have, l.ForkedFrom, b.ID) {
+				if o.before.take(have, l.Copied, b.ID) {
 					c.continued++
 				}
 				if !called[b.ID] && datedBefore(l.Timestamp, since) {

@@ -71,7 +71,7 @@ func transcriptRefusals(s Store, g *guard, event string, h payload, now time.Tim
 			switch {
 			case l.Type == "assistant" && b.Type == "tool_use" && b.ID != "":
 				names[b.ID] = b.Name
-				if _, ok := before.holding(l.ForkedFrom, b.ID); ok {
+				if _, ok := before.holding(l.Copied, b.ID); ok {
 					answered[b.ID] = true // copied from an earlier session, whose record it is for
 				}
 			case l.Type == "user" && b.Type == "tool_result" && names[b.ToolUseID] != "" && !answered[b.ToolUseID]:
