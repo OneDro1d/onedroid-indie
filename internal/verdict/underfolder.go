@@ -163,9 +163,11 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					if looked += 64; looked > maxNames {
 						break
 					}
-					p := path(d, places.With(w, name))
-					if in(p) || holds(p) {
-						to = append(to, p)
+					for _, f := range places.Folders(w, name) {
+						looked += 64
+						if p := path(d, f); in(p) || holds(p) {
+							to = append(to, p)
+						}
 					}
 					if find == nil {
 						continue
@@ -267,7 +269,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 						there, placed := leads(cmd, args[0], d)
 						if to = append(to, there...); placed {
 							to = append(to, d) // it leads elsewhere, or nowhere
-						} else {
+						}
+						if !placed || folderVar != "" && strings.Contains(args[0], folderVar) {
 							to = append(to, path(d, args[0]))
 						}
 					}
