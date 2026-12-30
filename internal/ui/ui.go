@@ -822,13 +822,13 @@ func verdictOf(v *verdict.Verdict, hide func(string) string) *verdictView {
 }
 
 func checkpointView(c checkpoint.Checkpoint, hide func(string) string) checkpointRow {
-	commit := c.Commit
-	if len(commit) > 12 {
-		commit = commit[:12]
+	restore := fmt.Sprintf("onedroid restore %s <file or folder> --at %d", c.SessionID, c.N)
+	if c.Damaged() {
+		restore = "not possible: damaged"
 	}
-	r := checkpointRow{Session: c.SessionID, Taken: local(c.At), Worktree: hide(c.Worktree), Commit: commit,
+	r := checkpointRow{Session: c.SessionID, Taken: local(c.At), Worktree: hide(c.Worktree), Commit: c.ShortCommit(),
 		New: checkpoint.Human(c.NewBytes), N: c.N, Files: c.Files, Changed: c.Changed,
-		Restore: fmt.Sprintf("onedroid restore %s <file or folder> --at %d", c.SessionID, c.N)}
+		Restore: restore}
 	for _, s := range c.Skipped {
 		r.Skipped = append(r.Skipped, hide(string(s.Path))+" ("+s.Reason+")")
 	}
