@@ -54,9 +54,6 @@ Snapshots taken by earlier versions kept the content of changed and untracked pr
   This holds for the reply's sentences, for submitted claims and for `onedroid claims hash` (PRODUCT.md B1). **You may see it
   after resuming an older session**: runs from before its record began have to be run again. The record now also keeps the hash
   of what a failed call printed, and which calls a sub-agent made.
-- **A credential at the start of a line is seen in every file and command.** In a tool call's JSON a line break is an escape, and
-  five patterns (GitHub, Google and Stripe keys, JWT, bearer tokens) did not look past it. They raise an alert now, are refused with
-  `block --all on`, and are redacted (PRODUCT.md D2).
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither
