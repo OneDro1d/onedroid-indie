@@ -173,7 +173,7 @@ vendor's published pricing page is the source of truth.
 | Sonnet 5.5 cache read | **$0.10** per million, the published price | $0.20 in Claude Code's built-in table |
 | Scope | each repository's share of a turn (split evenly between repositories) | the whole session, every folder |
 | Long prompts (Haiku 5.5 over 100,000 tokens) | priced at the first tier: a turn's tokens do not say each request's size | the request's own tier |
-| Lines a resumed session carries over, `<synthetic>` messages | not counted (counted in their own session) | as Claude Code counts them |
+| Lines a resumed session carries over, also in its sub-agents' files, `<synthetic>` messages | not counted (counted in their own session) | as Claude Code counts them |
 
 Prices are list prices, not a bill: on a subscription an extra token costs nothing until the
 limit is hit.

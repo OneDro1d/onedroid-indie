@@ -56,3 +56,41 @@ func TestLinesOfAnEarlierSessionAreCountedOnce(t *testing.T) {
 		t.Errorf("FirstPrompt = %q", first)
 	}
 }
+
+// Claude Code copies the sub-agents' files of the earlier session into the new session's folder too, byte for byte: their
+// lines keep the earlier sessionId and have no forkedFrom. Both folders are read, and each message counts in its own.
+func TestACopiedSubAgentFileIsCountedOnce(t *testing.T) {
+	root := t.TempDir()
+	prompt := `{"type":"user","sessionId":"old","isSidechain":true,"message":{"role":"user","content":"the earlier task"}}`
+	copied := []string{prompt, ln{sid: "old", id: "sub-old", in: 7, out: 300, tools: []string{`{"command":"ls"}`}}.String()}
+	writeLines(t, filepath.Join(root, "p", "old", "subagents", "agent-a.jsonl"), copied...)
+	writeLines(t, filepath.Join(root, "p", "new", "subagents", "agent-a.jsonl"), copied...)
+	// a sub-agent that goes on in the new session, and a workflow's one level deeper
+	writeLines(t, filepath.Join(root, "p", "new", "subagents", "workflows", "wf", "agent-b.jsonl"), append(copied,
+		`{"type":"user","sessionId":"new","isSidechain":true,"message":{"role":"user","content":"the new task"}}`,
+		ln{sid: "new", id: "sub-new", in: 1, out: 5}.String(),
+		ln{id: "no-session", out: 2}.String())...)
+
+	got := map[string]string{}
+	var ob seen
+	skipped := 0
+	for _, f := range List(root) {
+		r, err := ReadFile(f, &FileState{}, Options{Final: true, Observer: &ob})
+		if err != nil || !f.Sub {
+			t.Fatalf("%+v: %v", f, err)
+		}
+		skipped += r.Skips.Resumed
+		for _, m := range r.Messages {
+			if was, ok := got[m.ID]; ok {
+				t.Errorf("%s is counted in %s and in %s", m.ID, was, m.Session)
+			}
+			got[m.ID] = m.Session
+		}
+	}
+	if len(got) != 3 || got["sub-old"] != "old" || got["sub-new"] != "new" || got["no-session"] != "new" || skipped != 2 {
+		t.Errorf("counted %v, skipped %d", got, skipped)
+	}
+	if strings.Join(ob.texts, "|") != "the new task|the earlier task" || len(ob.tools[1]) != 1 {
+		t.Errorf("prompts %q, tools %v", ob.texts, ob.tools)
+	}
+}

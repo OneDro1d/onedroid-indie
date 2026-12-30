@@ -395,9 +395,9 @@ func (k *Fork) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// carriedOver: a line of a session's own file that a resumed session took over from the conversation it continued. It is
-// that one's, counted in its own file. Claude Code left the earlier sessionId on such a line; since about 2.1.335 it writes
-// the new one there, and names the earlier session in forkedFrom.
+// carriedOver: a line that a resumed session took over from the conversation it continued. It is that one's, counted in its
+// own file. Claude Code left the earlier sessionId on such a line; since about 2.1.335 it writes the new one there, and
+// names the earlier session in forkedFrom. The sub-agents' files it copies whole: their lines keep the earlier sessionId.
 func carriedOver(sessionID string, from Fork, f File) bool {
 	other := func(id string) bool { return id != "" && id != f.Session }
 	return other(sessionID) || other(string(from))
@@ -418,12 +418,7 @@ func parseLine(line []byte, f File, opt Options) (*Message, Skips) {
 	if j.Type != "assistant" || j.Message == nil {
 		return nil, sk
 	}
-	sid := f.Session
-	if f.Sub {
-		if j.SessionID != "" {
-			sid = j.SessionID
-		}
-	} else if carriedOver(j.SessionID, j.ForkedFrom, f) {
+	if carriedOver(j.SessionID, j.ForkedFrom, f) {
 		sk.Resumed++
 		return nil, sk
 	}
@@ -462,7 +457,7 @@ func parseLine(line []byte, f File, opt Options) (*Message, Skips) {
 		branch = ""
 	}
 	m := &Message{
-		ID: id, Session: sid, File: f.Path, Sub: f.Sub, Sidechain: j.IsSidechain,
+		ID: id, Session: f.Session, File: f.Path, Sub: f.Sub, Sidechain: j.IsSidechain,
 		Model: model, At: at, CWD: j.CWD, Branch: branch, Fast: fast, Tokens: tok,
 	}
 	if c := bytes.TrimSpace(j.Message.Content); len(c) > 0 && c[0] == '[' {
@@ -506,7 +501,7 @@ func promptOf(line []byte, f File) (string, bool) {
 	if json.Unmarshal(line, &u) != nil || u.Type != "user" || u.Message == nil || u.IsMeta || u.IsCompactSummary {
 		return "", false
 	}
-	if !f.Sub && carriedOver(u.SessionID, u.ForkedFrom, f) {
+	if carriedOver(u.SessionID, u.ForkedFrom, f) {
 		return "", false
 	}
 	c := bytes.TrimSpace(u.Message.Content)

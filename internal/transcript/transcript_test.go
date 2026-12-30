@@ -389,8 +389,9 @@ func TestSubagentSession(t *testing.T) {
 	for _, m := range r.Messages {
 		got[m.ID] = m.Session
 	}
-	// A sub-agent's line names its session; carried-over skipping is for session files only.
-	if got["s1"] != "sess-a" || got["s2"] != "sess-a" || got["s3"] != "other" {
+	// A line that names another session is a copy from that one's folder, where it counts. On real transcripts of Claude Code
+	// 2.1.335 to 2.1.358 the other session's own folder held each of the 627 such messages.
+	if got["s1"] != "sess-a" || got["s2"] != "sess-a" || len(got) != 2 {
 		t.Errorf("sessions = %v", got)
 	}
 }

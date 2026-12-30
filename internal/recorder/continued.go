@@ -119,10 +119,11 @@ func continuedFrom(session string) string {
 	return ""
 }
 
-// afterTheFact marks an entry that transcriptRefusals wrote: its time is the transcript's, so it does not show that the hooks
-// ran then.
+// afterTheFact marks a permission_denied entry that transcriptRefusals wrote: its time is the transcript's, so it does not
+// show that the hooks ran then. The same words in another entry are that call's own text.
 const afterTheFact = " refused before it ran (read from the transcript after the fact):"
 
 func hookWasThere(e record.Entry) bool {
-	return e.Kind != record.KindCollectionGap && !e.TSAgent.IsZero() && !strings.Contains(e.Summary, afterTheFact)
+	readLater := e.Kind == record.KindPermissionDenied && strings.Contains(e.Summary, afterTheFact)
+	return e.Kind != record.KindCollectionGap && !e.TSAgent.IsZero() && !readLater
 }

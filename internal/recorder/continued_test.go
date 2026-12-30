@@ -175,4 +175,12 @@ func TestACopiedRefusalIsNotWrittenAgain(t *testing.T) {
 	if c.missCalls != 0 || c.before != 1 {
 		t.Errorf("missed %d, before %d, want 0 and 1", c.missCalls, c.before)
 	}
+
+	// the same words in a call's own summary: a hook wrote that entry when the call ran
+	for kind, there := range map[record.Kind]bool{record.KindPermissionDenied: false, record.KindToolCall: true, record.KindToolResult: true} {
+		e := record.Entry{Kind: kind, TSAgent: at.UTC(), Summary: "Bash" + afterTheFact + " x"}
+		if hookWasThere(e) != there {
+			t.Errorf("%s: hookWasThere = %v", kind, !there)
+		}
+	}
 }
