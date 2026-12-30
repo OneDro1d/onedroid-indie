@@ -34,6 +34,20 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
   no longer missed. **Update if you open repositories you did not make** (PRODUCT.md D5).
+- **The session-start snapshot keeps private files out of the repository.** The content of a changed or untracked file that not
+  everybody can read goes to `~/.valor/checkpoint-files/` now, which only you can open, and not into the repository's `.git`.
+  Snapshots taken before the update stay as they are, the kit does not delete them.
+  **To delete them:** docs/INSTALL-CODER.md, "Checkpoint and restore". Afterwards those sessions can no
+  longer be restored (PRODUCT.md D5).
+- **`onedroid restore` keeps a private file private.** A file, or a folder, that not everybody could read comes back that way, and never
+  replaces a file by one that more people can read. It writes a new file inside the worktree, never through a link at that place
+  (PRODUCT.md D5).
+- **`onedroid evidence push` sends the files the folder's `manifest.json` names, and the format's own files beside it**
+  (`signatures.json`, `allowed_signers`, `anchors.json`, `CHECK.json`, `CHECK.txt`). It lists those, and every other file as not sent. It
+  sends nothing when a named file is missing or is another file. The first receipt pins the evidence store's key; a receipt signed
+  with another key is refused until `onedroid connect` runs again.
+- **A file taken into a claims folder is checked and read through one handle**, so a folder swapped for a link meanwhile cannot lead
+  outside `--dir`.
 - **The prompt hook and the tool-call hook refuse when they cannot do their check.** An unreadable input, a broken `keys.json` or
   `config.json`, a damaged entry in `keys.json`, a folder of the home or a pause file that cannot be opened or a crash let the prompt
   or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
