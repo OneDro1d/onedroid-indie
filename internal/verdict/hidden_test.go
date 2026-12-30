@@ -71,8 +71,10 @@ func TestASavedVerdictKeepsWhatIsHeldAgainstTheRecord(t *testing.T) {
 		if got := saved.StaleRun("t", "the tests pass", false); (got != "") != c.pass {
 			t.Errorf("%s: the tests pass: %q", c.name, got)
 		}
-		if got := saved.StaleRun("t", "the last test run passed", false); (got != "") != c.last {
-			t.Errorf("%s: the last test run passed: %q", c.name, got)
+		for _, text := range []string{"the last test run passed", "the last test run failed"} {
+			if got := saved.StaleRun("t", text, false); (got != "") != c.last {
+				t.Errorf("%s: %s: %q", c.name, text, got)
+			}
 		}
 		if got := saved.StaleRun("t", "it printed one line", false) + saved.StaleRun("x", "the tests pass", false); got != "" {
 			t.Errorf("%s: another claim, another run: %q", c.name, got)

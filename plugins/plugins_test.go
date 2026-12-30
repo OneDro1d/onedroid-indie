@@ -268,6 +268,30 @@ func TestInstallsAtOnceDoNotDisturbEachOther(t *testing.T) {
 	sameAsTree(t, "8 at once", dir, temp)
 }
 
+// A start removes the stamp of another version, also the one that another start has just written: that one is done then.
+func TestAStampThatAnotherStartRemovesIsNoError(t *testing.T) {
+	tree, dir := fstest.MapFS{"x.txt": {Data: []byte("one")}}, t.TempDir()
+	stop, gone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(gone)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				os.Remove(filepath.Join(dir, StampName))
+			}
+		}
+	}()
+	for i := 0; i < 200 && !t.Failed(); i++ {
+		if _, err := Extract(tree, dir, "v1"); err != nil {
+			t.Error(err)
+		}
+	}
+	close(stop)
+	<-gone
+}
+
 func TestAHalfWrittenFolderIsWrittenAgain(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := Install(dir, "v1"); err != nil {

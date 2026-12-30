@@ -298,10 +298,6 @@ func ensureDir(p string) error {
 	}
 }
 
-// writeFile replaces target with b through safefile.WriteAtomic, which never writes through a link, and sets 0644.
-func writeFile(target string, b []byte) error {
-	if err := safefile.WriteAtomic(target, b, 0o644); err != nil {
-		return err
-	}
-	return os.Chmod(target, 0o644)
-}
+// writeFile replaces target with b through safefile.WriteAtomic, which never writes through a link. The file has its mode
+// before it gets its name: after that another start may remove it (the stamp), so nothing more is done with it.
+func writeFile(target string, b []byte) error { return safefile.WriteAtomic(target, b, 0o644) }

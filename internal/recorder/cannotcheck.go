@@ -68,11 +68,20 @@ func whyFolder(err error) string {
 	return err.Error() + ". In a terminal, make it a folder your user can open again, or move it away (what it holds is not used then)."
 }
 
+// whyNoPause: it is not known whether the session is paused.
+func whyNoPause(err error) string {
+	var r closedRecord
+	if errors.As(err, &r) {
+		return err.Error() + ", so it is not known whether a person paused this session. In a terminal, make it a file your user can read again."
+	}
+	return whyFolder(err)
+}
+
 // whyKeys: the registered keys, or one of them, cannot be looked for.
 func whyKeys(s Store, err error) string {
 	var d damagedKey
 	if errors.As(err, &d) {
-		return fmt.Sprintf("the entry %s in keys.json in %s is damaged, so that registered key would not be recognised. In a terminal, remove it (`onedroid keys remove <label>`) and add the key again.", d.label, s.Dir)
+		return fmt.Sprintf("the entry %s in keys.json in %s is damaged, so that registered key would not be recognised. In a terminal, remove it (`onedroid keys remove <label>`) and add the key again, or move keys.json away and add your keys again.", d.label, s.Dir)
 	}
 	return whyFile(s, "keys.json")
 }

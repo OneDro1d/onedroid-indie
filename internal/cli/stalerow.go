@@ -11,13 +11,13 @@ import (
 )
 
 // staleRow holds back a proven row that says the tests pass when the code changed after every test run it cites, or the
-// transcript hides a later call that the signed record holds (internal/verdict/stalepass.go). One cited run with nothing of
-// this after it is enough to keep the row.
+// transcript hides a later call that the signed record holds, or the run ran no test or only some
+// (internal/verdict/stalepass.go). One cited run with nothing of this is enough to keep the row.
 func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) auditLine {
 	if l.Mark != markGreen || v == nil {
 		return l
 	}
-	why, cmd := "", ""
+	why, prove := "", ""
 	for _, raw := range row.Evidence {
 		var p pointer
 		if json.Unmarshal(raw, &p) != nil || p.Command == "" {
@@ -27,14 +27,20 @@ func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []rec
 		if !verdictRan(v, id) {
 			continue
 		}
-		stale := v.StaleRun(id, row.Text, row.ExpectValue() == "pass")
+		pass := row.ExpectValue() == "pass"
+		if why = v.NoFullRun(id, row.Text, pass); why != "" {
+			prove = "run the tests the claim is about, all of them, then " + citeAgain
+			continue
+		}
+		stale := v.StaleRun(id, row.Text, pass)
 		if stale == "" {
 			return l
 		}
-		why, cmd = "the tests passed ("+id+"), but "+stale, p.Command
+		why = "the tests passed (" + id + "), but " + stale
+		prove = "run `" + p.Command + "` again, then " + citeAgain + "; or say in the claim that the tests passed before that change"
 	}
 	if why != "" {
-		l.Mark, l.Why, l.Prove = markOrange, why, "run `"+cmd+"` again, then "+citeAgain+"; or say in the claim that the tests passed before that change"
+		l.Mark, l.Why, l.Prove = markOrange, why, prove
 		l.onlyShown = verdict.Claim{Text: row.Text}.SaysChangedAfter()
 	}
 	return l

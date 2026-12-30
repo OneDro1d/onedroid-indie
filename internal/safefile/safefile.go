@@ -5,6 +5,7 @@
 // truncated, because it would send the kit's bytes to a file the person never meant to touch. Standard library
 // only, a leaf package, so every writer can use it without an import cycle.
 //
+//   - PrivateDir makes a folder, or closes the one that is there, for this user only.
 //   - WriteAtomic replaces a file through a randomly named, exclusively created temp file beside it.
 //   - OpenAppend / Append / AppendSync append to a file that is regular and still the same file once opened,
 //     and create a new one exclusively.
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -25,6 +27,26 @@ var ErrNotRegular = errors.New("not a regular file: the store does not write thr
 // StaleTempAge is how old a temp file left by WriteAtomic must be before the next WriteAtomic of the same file
 // removes it: a live writer's temp file lives for milliseconds, a crashed one's forever.
 const StaleTempAge = 10 * time.Minute
+
+// PrivateDir makes dir (and its parents) when it is not there, and has it open to this user only: a folder that others
+// may enter or write is closed to them, and one that cannot be is an error, as is a link or a file in its place.
+func PrivateDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	fi, err := os.Lstat(dir)
+	switch {
+	case err != nil:
+		return err
+	case !fi.IsDir():
+		return fmt.Errorf("%s is not a folder of its own (a link?): the store does not write through a link", dir)
+	case runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0:
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return fmt.Errorf("%s is open to other users, and could not be closed: %w", dir, err)
+		}
+	}
+	return nil
+}
 
 // OpenAppend opens path for appending without following a symlink at path: an existing file must be regular and
 // still the same file once opened, and a new one is created exclusively (0600). created says it was new.

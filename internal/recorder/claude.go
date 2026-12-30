@@ -40,7 +40,11 @@ var rePlainWindows = regexp.MustCompile(`^[A-Za-z0-9_./:~-]+$`)
 // path is written with / (no Windows file name holds a \), and bare when it can be, for PowerShell reads a quoted path
 // as text, not as a program. A path that needs quotes runs in Git Bash only.
 func hookCommandOn(goos, binary, event string) string {
-	b := binary
+	return shellPath(goos, binary) + " hook claude " + event
+}
+
+func shellPath(goos, path string) string {
+	b := path
 	if goos == "windows" {
 		b = strings.ReplaceAll(b, `\`, "/")
 	}
@@ -49,7 +53,16 @@ func hookCommandOn(goos, binary, event string) string {
 		// is expanded, and a ' in the path is written '\'' (close, escaped quote, reopen).
 		b = `'` + strings.ReplaceAll(b, `'`, `'\''`) + `'`
 	}
-	return b + " hook claude " + event
+	return b
+}
+
+// command is the kit's hook command for event, with this store's folder in it (projectenv.go).
+func (s Store) command(binary, event string) string {
+	dir := s.Dir
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	return hookCommand(binary, event) + homeFlag + shellPath(runtime.GOOS, dir)
 }
 
 // unquoteBinary undoes hookCommand's quoting of the program word (the single-quoted form, or the
@@ -65,14 +78,15 @@ func unquoteBinary(b string) string {
 }
 
 // reOurs knows the kit's hooks by their shape, whatever the binary is called (onedroid, valor before the rename, or a copy
-// under any other name): a program, then ` hook claude <one of ClaudeEvents>`, and nothing after it. No other tool's
+// under any other name): a program, then ` hook claude <one of ClaudeEvents>`, and nothing after it but the record's folder
+// (homeFlag; none in a command written before 0.6.41). No other tool's
 // hook has that subcommand, and matching the shape lets a renamed copy find, replace and remove its own hooks.
-var reOurs = regexp.MustCompile(`^(?:"[^"]+"|'(?:[^']|'\\'')*'|\S+) hook claude (?:` + strings.Join(ClaudeEvents, "|") + `)$`)
+var reOurs = regexp.MustCompile(`^(?:"[^"]+"|'(?:[^']|'\\'')*'|\S+) hook claude (?:` + strings.Join(ClaudeEvents, "|") + `)(?:` + homeFlag + `(?:'(?:[^']|'\\'')*'|[^\s']+))?$`)
 
 // retarget points the kit's hooks in groups at want (the current binary's command), in place. It
 // answers whether anything changed: hooks installed by another binary (an old `valor`, a moved
 // install) would otherwise keep running that binary.
-func retarget(groups []any, want string) bool {
+func retarget(groups []any, want string, refuses bool) bool {
 	changed := false
 	for _, g := range groups {
 		gm, _ := g.(map[string]any)
@@ -84,6 +98,10 @@ func retarget(groups []any, want string) bool {
 			hm := h.(map[string]any)
 			if c, _ := hm["command"].(string); c != want {
 				hm["command"] = want
+				changed = true
+			}
+			if refuses && hm["onFailure"] != "block" { // taken out, or installed before Claude Code knew it
+				hm["onFailure"] = "block"
 				changed = true
 			}
 		}
@@ -171,12 +189,12 @@ func InstallClaude(s Store, settings, binary string, now time.Time) ([]string, e
 	for _, ev := range ClaudeEvents {
 		groups, _ := hooks[ev].([]any)
 		if hasOurs(groups) {
-			if retarget(groups, hookCommand(binary, ev)) {
-				added = append(added, ev) // moved to this binary
+			if retarget(groups, s.command(binary, ev), failClosed[ev]) {
+				added = append(added, ev) // moved to this binary, given its folder, or made to refuse again
 			}
 			continue
 		}
-		cmd := map[string]any{"type": "command", "command": hookCommand(binary, ev)}
+		cmd := map[string]any{"type": "command", "command": s.command(binary, ev)}
 		if failClosed[ev] {
 			cmd["onFailure"] = "block"
 		}

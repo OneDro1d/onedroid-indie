@@ -173,7 +173,7 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 		if run, which, ok := runWithCount(v, n); ok {
 			c.Status = Supported
 			c.Evidence = []string{fmt.Sprintf("%s test run (%s) shows %d passing", which, run.ToolUseID, n)}
-			return c
+			return narrowedBefore(c, run)
 		}
 	}
 	seen := passedOnly(last)
@@ -191,5 +191,5 @@ func countOfRun(c Claim, v Verdict, n, total int, pass bool) Claim {
 	}
 	c.Status = Supported
 	c.Evidence = []string{fmt.Sprintf("the last test run (%s) shows %d %s (%d passed, %d failed)", last.ToolUseID, got, what, last.Pass, last.Fail)}
-	return staleIfChanged(c, last)
+	return narrowedBefore(staleIfChanged(c, last), last)
 }

@@ -259,7 +259,7 @@ func Connect(home, rawURL, code string, o Options) (Conn, error) {
 	if o.PublicKey != "" && strings.TrimSpace(ans.PublicKey) == o.PublicKey {
 		c.KeyBound = o.PublicKey
 	}
-	if err := os.MkdirAll(Dir(home), 0o700); err != nil {
+	if err := safefile.PrivateDir(Dir(home)); err != nil {
 		return Conn{}, err
 	}
 	if err := writeAtomic(path(home, "credential"), []byte(ans.Credential+"\n")); err != nil {
@@ -326,6 +326,10 @@ func Load(home string) (Conn, bool, error) {
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		return c, false, fmt.Errorf("%s: %v", path(home, "connection.json"), err)
+	}
+	// Every command that talks to the plane comes through here, before it reads the credential or writes a file.
+	if err := safefile.PrivateDir(Dir(home)); err != nil {
+		return c, false, err
 	}
 	return c, true, nil
 }
@@ -593,7 +597,7 @@ func advance(home string, p pendingFile) error {
 }
 
 func setAside(home string, p pendingFile, status int, reason string, now time.Time) error {
-	if err := os.MkdirAll(path(home, "refused"), 0o700); err != nil {
+	if err := safefile.PrivateDir(path(home, "refused")); err != nil {
 		return err
 	}
 	ref := Refused{BatchID: p.BatchID, Status: status, Reason: reason, At: now, Entries: p.Entries, Batch: json.RawMessage(p.Batch)}
@@ -912,7 +916,7 @@ func ReadStatus(home string, now time.Time) (Status, error) {
 // ---------- files ----------
 
 func lockSync(home string) (func(), error) {
-	if err := os.MkdirAll(Dir(home), 0o700); err != nil {
+	if err := safefile.PrivateDir(Dir(home)); err != nil {
 		return nil, err
 	}
 	p := path(home, "sync.lock")

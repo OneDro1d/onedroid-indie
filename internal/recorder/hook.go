@@ -162,7 +162,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	var stopAnswer []byte     // Stop: the ask for a claims block, when one is due
 	switch event {
 	case "SessionStart":
-		e.Summary = "session started" + g.kv("source", h.Source) + g.hide(takeCheckpoint(s, h, now))
+		e.Summary = "session started" + g.kv("source", h.Source) + g.hide(takeCheckpoint(s, h, now)) + projectTook.note()
 	case "SubagentStart":
 		e.Summary = "sub-agent started" + g.kv("type", h.AgentType)
 	case "SubagentStop":
@@ -212,7 +212,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 			e.Summary += tally
 		}
 	case "ConfigChange":
-		e.Summary = "settings changed" + g.kv("source", h.Source) + g.kv("file", h.FilePath)
+		e.Summary = "settings changed" + g.kv("source", h.Source) + g.kv("file", h.FilePath) + projectTook.note()
 		evKind, ev = record.EvidenceHookPayload, raw
 	case "SessionEnd":
 		e.Summary = "session ended" + g.kv("reason", h.Reason)
@@ -266,10 +266,14 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	if event == "PreToolUse" {
 		switch p, err := pauseInForce(s, h.SessionID); {
 		case err != nil && answer == nil:
-			answer = CannotCheck(event, whyFolder(err))
+			answer = CannotCheck(event, whyNoPause(err))
 		case p != nil:
 			answer = refusal(event, pauseReason(g, h.SessionID, p))
 			e.Summary = "refused, session paused: " + e.Summary
+		case answer == nil:
+			if what := onlyAPerson(s, h.ToolName, h.Cwd, h.ToolInput); what != "" {
+				answer = refusal(event, "onedroid: this call was refused: it would "+what+", and only a person may do that, in a terminal of their own.")
+			}
 		}
 	}
 	if answer != nil && !strings.HasPrefix(e.Summary, "refused") {

@@ -644,7 +644,7 @@ func (sv *Server) view(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) row(ss recorder.Session, now time.Time, hide func(string) string) sessionRow {
 	r := sessionRow{ID: ss.ID, Started: local(ss.Start), Last: local(ss.Last), Events: ss.Events, Gaps: ss.Gaps,
-		Paused: recorder.Paused(sv.store, ss.ID),
+		Paused: ss.Paused(sv.store),
 		Prompt: glance(hide(ss.LastPrompt), GlanceChars), Reply: glance(hide(ss.LastReply), GlanceChars)}
 	if a := readAudits(sv.store.Dir, ss.ID, 1, hide); len(a) > 0 {
 		r.Claims = a[0].Tally
