@@ -1274,7 +1274,7 @@ and `internal/cli/initclaims_test.go`.
 **On by default since B12.** `onedroid init --claude` turns the ask on for every session and prints `Claims ask: on, for
 every session. ...`. `init --claude --no-claims-ask` or `onedroid claims ask off` turns it off. A choice made before is
 kept: a home where `--no-claims-ask` or `claims ask off` was given stays off on a later plain init (`Claims ask: kept as
-you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:45`).
+you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:46`).
 
 **Off means off, with one exception you agreed to.** With the ask turned off no turn is asked, also one that made a
 release, a pull request, a deploy or a document (B12), unless the claim witness will check that turn: a key is stored, you
@@ -2183,7 +2183,7 @@ unless you pass `--public`, and a file audit fetches no page.
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
    either, the run is refused (exit 2) and nothing is sent.
    The check is that standard input is a character device other than the null device (`isTerminal`,
-   `internal/cli/claimsremote.go:501`). It cannot tell a person from a script that answers through a pseudo-terminal.
+   `internal/cli/claimsremote.go:502`). It cannot tell a person from a script that answers through a pseudo-terminal.
    Input from `/dev/null` is not a terminal: no question is asked, and the run is refused with the "not a terminal"
    message (`onedroid claims remote show|fix` names `--yes`). The device is recognised by what it is, not by its name:
    as standard input it is named `/dev/stdin`, not `/dev/null`. Tests: `TestTheNullDeviceIsNotATerminal`,
@@ -3570,8 +3570,8 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:492-508` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
-`:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
+Source: `internal/cli/main.go:492-508` (the `--claude` branch), `internal/cli/blackbox.go:91-127` (`claudeInstall`),
+`:46-89` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
 
@@ -3598,7 +3598,7 @@ WARNING: this project's own Claude Code settings also run recording hooks (<walk
 `onedroid doctor` checks the user's settings only: when none of Indie's hooks is there, its problem line adds "hooks in
 a project's own .claude/settings.json are not checked".
 
-Source: `internal/cli/blackbox.go:82-86` (the warning), `internal/recorder/skillsinstall.go:160-189`
+Source: `internal/cli/blackbox.go:83-87` (the warning), `internal/recorder/skillsinstall.go:160-189`
 (`ProjectRecordingHooks`: reads `.claude/settings.json` and `settings.local.json` of the folder), `internal/recorder/heartbeat.go:521`
 (the doctor line).
 Tests: `TestInitClaudeLeavesAForeignSkillAndWarnsOfDoubleHooks` (`internal/cli/initclaims_test.go:80`),
@@ -3798,8 +3798,8 @@ With no key at all, `show` and `fix` say both ways to get one: a key from https:
 or a private instance's key from its operator, given with the instance's address.
 
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
-`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:366`
-(which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:388`,
+`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:367`
+(which keys are stored), `:384-443` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:388`,
 `internal/cli/auditwitness.go:945` and `:968` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:177` and `:194-210` (`checkURL`), `internal/cli/egresscmd.go:26`,
 `internal/cli/remoteurl.go` (`claims remote url`), `internal/cli/witnesskeys.go` (`acceptWitness`), `internal/claimcheck/keys.go`.
@@ -3923,7 +3923,7 @@ history. Order matters: with the hooks installed and the binary gone, Claude Cod
 P3), while the git hooks never block a commit. `.github/valor.yml` is the team's file: delete it, or set `enabled: false`,
 and commit that, to stop the lines for everyone.
 
-Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
+Source: `internal/cli/blackbox.go:129-163` (`claudeUninstall`), `:165-178` (`uninstallCmd`: `--claude` leaves git hooks),
 `internal/cli/main.go:548-555` (`init --uninstall`), `internal/recorder/claude.go:249-341` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
