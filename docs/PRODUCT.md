@@ -3071,7 +3071,7 @@ Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundO
 (`c19r3_test.go`), from the independent checks, `TestPauseReasonHidesKeysKnownNow`,
 `TestToolInputKeyNamesRedactedOneByOne` (`r3followups_test.go`),
 `TestOwnKeyBlocksPrompt` (`internal/recorder/guard_test.go:64`), `TestOwnKeyDeniesToolCall` (`:92`),
-`TestOwnKeyHiddenInEverySummary` (`:287`), `TestGuardKeepsBesideMarkersExactlyAsRedactDoes`,
+`TestOwnKeyHiddenInEverySummary` (`:297`), `TestGuardKeepsBesideMarkersExactlyAsRedactDoes`,
 `TestRedactedWithOwnKeysIsIdempotent`, `TestOwnFindsKeysGluedOrHoldingASlashOrDot`,
 `TestStopPEMWithNoENDLineLeaksNothing` (`internal/recorder/followups26_test.go`), `TestRedactKeepsClosingPunctuationBesideAMarker`,
 `TestRedactPiecesOfOneMatchAreOneMarker`, `TestRedactMarkerJoinerValueAt4MB`, `TestRedactPEMWithNoENDLineAndProse`,
@@ -3114,6 +3114,9 @@ match with the match redacted; the value itself is not kept. The patterns are th
 package: a credential shape it does not know is not seen. A tool call and its result are read as Claude Code sends them, in
 JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
 `TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
+
+**You are told in the session.** A hook that sees a credential and does not refuse it says so at once, as Claude Code's `systemMessage`, which you see and the agent does not get: "onedroid: a credential was seen and not refused: github-token in the result of Bash. ...". Each rule, and each own key, is said once in a session. A refusal shows its own reason. A text that you marked as a false positive is not said again, in any session. **Limit:** the text is known without the value in it, so another credential in the very same words is not said either, a real one too: after `export GITHUB_TOKEN=…` was marked, no later token in that line is said. `onedroid alerts` lists it as open all the same.
+Source: `internal/recorder/notices.go` (`seenNotice`). Tests: `TestAPersonIsToldOfACredential`, `TestAPersonIsNotToldTwiceOfARefusalOrAFalsePositive` (`internal/recorder/notices_test.go`).
 
 **One alert per credential and text.** The same credential in the same text, seen again in the same
 session (a file read again, a command's output shown again), is one alert, not a new one each time: SEEN
@@ -3208,7 +3211,7 @@ what it returned. The text itself, with the value, is only in Claude Code's own 
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
 Source: `internal/recorder/guard.go:50-56` (`OwnKeyRule`, `BlockAll`), `:839` (`findings`), `:1105` (`appendAlerts`),
 `:1230` (`SetAlertStatus`); patterns in `redact/`.
-Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
+Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:150`),
 `TestAlertStatusIsAppended`.
 
 ### D3. `onedroid pause <session>` makes every tool call of that session refuse until a person runs `onedroid resume`.
@@ -3257,7 +3260,7 @@ install and refuses nothing. Not covered: the event could not be written to the 
 says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
 Source: `internal/recorder/guard.go:1320` (`Pause`), `:1338` (`Resume`), `:1436` (`pauseReason`);
 `internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
-Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
+Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:166`), `TestBrokenPauseFileStillPauses`,
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
 `TestADamagedKeyCanBeRemoved` (`internal/recorder/cannotcheck_test.go`).
 
@@ -3310,6 +3313,9 @@ note      session cccccccc-...: Claude Code's transcript for it was not found (i
 ```
 
 A gap found is also written into that session's record, so `onedroid show` and `onedroid verdict` carry it.
+
+Without doctor, a session says it too when hooks are gone from the settings file that `onedroid init --claude` put them in: at its start, and when Claude Code reports a change of its settings. The message names the events, and whether a pause or a registered key still stops a call. It comes from a hook of the kit, so when all of them are gone, it comes only as long as Claude Code still runs the old ones; after that `onedroid doctor` is where it shows.
+Source: `internal/recorder/notices.go` (`hooksNotice`). Test: `TestAPersonIsToldOfHooksThatAreGone` (`internal/recorder/notices_test.go`).
 
 A home (`~/.valor`, `VALOR_HOME`) that other users can enter or write, or that belongs to another user, is a problem line too: it holds the record and its signing key. A hook that records, and a command that writes a setting, a key, an alert or a log in it or in a folder below it, closes the home to others first (mode 0700), and so does `uninstall --claude`, after which no hook does. So this line says that none did since the home was opened, or that it could not be closed, as in a container's volume of another user. The record is still written then. On Windows neither is done: the mode bits there do not hold a folder's access list.
 Source: `internal/safefile/safefile.go` (`Home`, `HomeOpen`). Tests: `TestHomeIsClosedToOthers`, `TestHomeOpenSaysHow`, `TestHomeOfAnotherUser` (`internal/safefile/home_unix_test.go`), `TestEveryWriterClosesTheHome`, `TestNoWriterMakesTheHomeItself`, `TestDoctorNamesAnOpenHome` (`internal/recorder/homeopen_unix_test.go`), `TestCommandsCloseTheHome` (`internal/cli/homeclosed_unix_test.go`).

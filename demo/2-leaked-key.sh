@@ -37,9 +37,10 @@ expect "the prompt is blocked" '"decision":"block"'
 expect "the reason names the label" 'registered key \\"work-token\\"'
 expect_not "the reason does not repeat the key" "$OWN"
 
-say "3. A tool call that exports AWS's example key raises an alert and goes ahead."
+say "3. A tool call that exports AWS's example key raises an alert, says so in the session, and goes ahead."
 hook PreToolUse "{$B,\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_use_id\":\"toolu_1\",\"tool_input\":{\"command\":\"export AWS_ACCESS_KEY_ID=$AWS\"}}"
-expect_allowed "the call goes ahead (the hook answers nothing, exit 0)"
+answer
+expect_told "the call goes ahead, and you are told at once" "aws-access-key-id in a call of Bash"
 hook PostToolUse "{$B,\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"tool_use_id\":\"toolu_1\",\"tool_input\":{\"command\":\"echo key=$AWS\"},\"tool_response\":{\"stdout\":\"key=$AWS\",\"stderr\":\"\",\"interrupted\":false}}"
 run "$OD" alerts
 expect "the prompt alert is listed, blocked" "own-key:work-token +open +true"
