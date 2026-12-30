@@ -65,8 +65,11 @@ that plane decides what runs here. Connect, and run this, only for a plane you t
 	}
 	home := recorder.Home()
 	conn, ok, err := plane.Load(home)
-	if err != nil || !ok {
-		fmt.Fprintln(stderr, "onedroid runner:", plane.ErrNotConnected)
+	if err == nil && !ok {
+		err = plane.ErrNotConnected
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid runner:", err)
 		return 1
 	}
 	k, _, err := passlist.LoadOrCreateKey(home)
@@ -286,15 +289,20 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 	// one run record per scenario (SPEC 13): kept here, its artefacts in the bundle when the organisation keeps bytes
 	parts, notes := runRecords(runRecordsIn{req: req, order: order, files: byName, results: results, logs: logs, key: r.key, passList: signed,
 		keep: bnd != nil, agentVersion: r.agentVersion, now: r.clock().UTC()})
+	recordsDir := filepath.Join(dir, req.RequestID+".records")
+	noRecords := notKept
+	if noRecords == nil && len(parts) > 0 {
+		noRecords = safefile.PrivateDir(recordsDir) // claimrecord.Write makes the folders below it, and would follow a link here
+	}
 	var records []plane.RunRecord
 	for _, rp := range parts {
 		id, p := rp.ID, rp.Part
 		pf, err := p.Files()
 		if err == nil {
-			err = notKept
+			err = noRecords
 		}
 		if err == nil {
-			err = claimrecord.Write(filepath.Join(dir, req.RequestID+".records", safeFolder(id)), pf)
+			err = claimrecord.Write(filepath.Join(recordsDir, safeFolder(id)), pf)
 		}
 		if err != nil {
 			notes = append(notes, fmt.Sprintf("%s: the run record could not be kept on this machine: %v", id, err))
@@ -311,8 +319,7 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 		}
 		records = append(records, w)
 	}
-	fmt.Fprintf(r.stdout, "Request %s: %d run record(s) (test-run, signed by this machine's enrolled key) in %s.\n", req.RequestID, len(records),
-		filepath.Join(dir, req.RequestID+".records"))
+	fmt.Fprintf(r.stdout, "Request %s: %d run record(s) (test-run, signed by this machine's enrolled key) in %s.\n", req.RequestID, len(records), recordsDir)
 	for _, n := range notes {
 		fmt.Fprintln(r.stdout, "  note: "+n)
 	}
