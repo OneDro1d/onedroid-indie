@@ -411,7 +411,8 @@ deletes: the sessions, verdicts, claims
 `ui.start.lock`), token usage (`usage/`), the pass lists `onedroid test` keeps (`passlists/`), the witness files (`witness/<session>-<seq>/`: the
 decisions and their signature files: every `*.jsonl`, `*.jsonl.sig`, `signatures.json` and `allowed_signers` in a
 `<session>-<seq>/` folder there counts as the kit's, so keep your own files elsewhere; a link, a file of any other
-kind, or a folder it cannot read stays and is named), keys, config, alerts, egress and checkpoint logs,
+kind, or a folder it cannot read stays and is named), keys, config (and `settings.lock`), alerts, egress and checkpoint logs, the private files of the
+checkpoints (`checkpoint-files/`), the log of changes in the guard (`changes.jsonl`, `changes.sigs`, `changes.seq`, `changes.lock`), `runs-taken/`,
 the plane connection and the install records (`claude-install.json`, `claude-skills.json`). It names
 anything else it finds there, which it keeps ("not onedroid's"). If Claude Code's hooks cannot be
 removed (an unreadable settings file), it stops and deletes nothing. A Claude Code session that is
