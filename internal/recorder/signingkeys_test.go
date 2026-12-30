@@ -822,3 +822,32 @@ func TestEverOwnKey(t *testing.T) {
 	}
 	check("no list", map[string]bool{first: true, second: false, third: true, stranger: false})
 }
+
+// A lock that a clock left in the future is a crashed writer's, for a session and for a change of the key.
+func TestALockFromTheFutureIsTakenOver(t *testing.T) {
+	s := store(t)
+	signedSession(t, s)
+	p := filepath.Join(s.sessions(), fileKey(signSession)+".lock")
+	put := func(at time.Time) {
+		t.Helper()
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(time.Now().Add(time.Hour))
+	start := time.Now()
+	note(t, s, signSession, "one more")
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("the append took %s", took)
+	}
+	put(time.Now().Add(time.Hour))
+	rotate(t, s)
+	os.Remove(p)
+	put(time.Now().Add(time.Second)) // a clock that is a little ahead: the writer runs
+	if _, err := lock(p, 50*time.Millisecond, 5*time.Second); err == nil {
+		t.Error("a running writer's lock was taken")
+	}
+}

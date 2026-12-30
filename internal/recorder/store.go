@@ -111,7 +111,7 @@ func lock(path string, wait, stale time.Duration) (func(), error) {
 			// once (the hook reports it) rather than wait out the lock or remove what is not ours.
 			return nil, fmt.Errorf("%s: %w", path, errNotRegular)
 		}
-		if serr == nil && time.Since(fi.ModTime()) > stale {
+		if serr == nil && over(fi.ModTime(), stale) {
 			os.Remove(path)
 			continue
 		}
@@ -120,6 +120,12 @@ func lock(path string, wait, stale time.Duration) (func(), error) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
+}
+
+// over: a lock of this time is no running writer's. One from the future was made before the clock was put right.
+func over(at time.Time, stale time.Duration) bool {
+	age := time.Since(at)
+	return age > stale || age < -stale
 }
 
 // Append numbers the entries in order and appends them, with their manifests, to the session's
