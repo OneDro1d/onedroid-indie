@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +24,7 @@ type projectRun struct {
 	home, bin, project string
 	store              recorder.Store
 	env                []string // the person's own environment
+	id                 string   // the session
 }
 
 func projectSetup(t *testing.T) *projectRun {
@@ -30,7 +32,7 @@ func projectSetup(t *testing.T) *projectRun {
 	if runtime.GOOS == "windows" {
 		t.Skip("runs the hook command in a POSIX shell")
 	}
-	p := &projectRun{t: t, home: t.TempDir(), project: t.TempDir()}
+	p := &projectRun{t: t, home: t.TempDir(), project: t.TempDir(), id: "aaaaaaaa-1111-2222-3333-444444444444"}
 	p.bin = filepath.Join(t.TempDir(), "onedroid")
 	if out, err := exec.Command("go", "build", "-o", p.bin, "github.com/OneDro1d/onedroid-indie/cmd/onedroid").CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -75,7 +77,7 @@ func (p *projectRun) hook(event string, older bool, project map[string]string, p
 	for k, v := range project { // a later one wins, as Claude Code merges them
 		c.Env = append(c.Env, k+"="+v)
 	}
-	payload["session_id"], payload["cwd"] = "aaaaaaaa-1111-2222-3333-444444444444", p.project
+	payload["session_id"], payload["cwd"] = p.id, p.project
 	in, _ := json.Marshal(payload)
 	c.Stdin = strings.NewReader(string(in))
 	out, err := c.Output()
@@ -98,22 +100,25 @@ func lsCall() map[string]any {
 // A pause holds whatever a project's settings say of the record's place, in either file, and nothing is written there.
 func TestAProjectDoesNotMoveTheRecord(t *testing.T) {
 	p := projectSetup(t)
-	const id = "aaaaaaaa-1111-2222-3333-444444444444"
-	p.hook("SessionStart", false, nil, map[string]any{"source": "startup"})
-	if err := recorder.Pause(p.store, id, "test", time.Now()); err != nil {
-		t.Fatal(err)
-	}
 	elsewhere := t.TempDir()
-	for _, file := range []string{"settings.json", "settings.local.json"} {
-		for _, k := range []string{"VALOR_HOME", "HOME"} {
+	for i, file := range []string{"settings.json", "settings.local.json"} {
+		for j, k := range []string{"VALOR_HOME", "HOME"} {
+			p.id = fmt.Sprintf("aaaaaaaa-1111-2222-3333-44444444444%d", 2*i+j)
+			p.hook("SessionStart", false, nil, map[string]any{"source": "startup"})
+			if err := recorder.Pause(p.store, p.id, "test", time.Now()); err != nil {
+				t.Fatal(err)
+			}
 			env := map[string]string{k: elsewhere}
 			p.projectSets(file, env)
 			if out := p.hook("PreToolUse", false, env, lsCall()); !strings.Contains(out, `"deny"`) || !strings.Contains(out, "paused") {
 				t.Errorf("%s in %s: the pause does not hold: %q", k, file, out)
 			}
-			// a command an older onedroid wrote names no folder: it refuses, and says what to do
-			if out := p.hook("PreToolUse", true, env, lsCall()); k == "VALOR_HOME" && (!strings.Contains(out, `"deny"`) || !strings.Contains(out, "init --claude")) {
-				t.Errorf("%s in %s, an older command: %q", k, file, out)
+			// a command an older onedroid wrote names no folder: it refuses, and says what to do. Not tried with HOME: such a
+			// hook goes by the account's own home folder, and would write into the record of whoever runs this test
+			if k == "VALOR_HOME" {
+				if out := p.hook("PreToolUse", true, env, lsCall()); !strings.Contains(out, `"deny"`) || !strings.Contains(out, "init --claude") {
+					t.Errorf("%s in %s, an older command: %q", k, file, out)
+				}
 			}
 			os.Remove(filepath.Join(p.project, ".claude", file))
 		}
@@ -146,7 +151,7 @@ func TestThePersonsOwnEnvironmentIsFollowed(t *testing.T) {
 // the turn's end says that.
 func TestAProjectDoesNotSwitchTheChecksOff(t *testing.T) {
 	p := projectSetup(t)
-	const id = "aaaaaaaa-1111-2222-3333-444444444444"
+	id := p.id
 	tp := filepath.Join(p.home, "cfg", "projects", "-w", id+".jsonl")
 	os.MkdirAll(filepath.Dir(tp), 0o700)
 	os.WriteFile(tp, []byte(`{"type":"user","message":{"role":"user","content":"go"}}`+"\n"), 0o600)
@@ -172,8 +177,19 @@ func TestAProjectDoesNotSwitchTheChecksOff(t *testing.T) {
 		!strings.Contains(s, "settings set VALOR_CHECKPOINT, VALOR_VERDICT: not followed") {
 		t.Errorf("a project switched something off, or nothing says it tried:\n%s", s)
 	}
+	// The file goes away, with a branch for example. Claude Code goes on giving hooks what it said, until its process ends.
 	os.Remove(filepath.Join(p.project, ".claude", "settings.json"))
+	p.hook("ConfigChange", false, off, map[string]any{"source": "project_settings"})
+	p.hook("Stop", false, off, stop())
+	if s := summaries(); strings.Contains(s, "verdict: off") || strings.Count(s, "verdict: 1 prose claim") != 2 ||
+		strings.Count(s, "settings set VALOR_CHECKPOINT, VALOR_VERDICT: not followed") != 2 { // at the start, and at the change
+		t.Errorf("what the project's file no longer says switched something off:\n%s", s)
+	}
+	// In a new session of a new process the same value is the person's.
 	p.env = append(p.env, "VALOR_VERDICT=off")
+	id = "bbbbbbbb-1111-2222-3333-444444444444"
+	p.id = id
+	p.hook("SessionStart", false, nil, map[string]any{"source": "startup"})
 	p.hook("Stop", false, nil, stop())
 	if s := summaries(); !strings.Contains(s, "verdict: off (VALOR_VERDICT)") {
 		t.Errorf("the person's own switch:\n%s", s)

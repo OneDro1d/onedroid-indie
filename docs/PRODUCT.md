@@ -280,6 +280,10 @@ names them: "this project's settings set VALOR_VERDICT: not followed". It also n
   repository's root (for a second worktree, the main one's). That is what Claude Code 2.1.358 gives to hooks.
 - **A settings file that Indie cannot read** counts as one that sets everything in this list, but `HOME` and `CLAUDE_CONFIG_DIR`, since Claude Code can
   read some that Indie cannot. The session's start says "cannot read" with its path.
+- **A variable that the project's file no longer names** (another branch, a corrected file) stays taken back until you start a new session: Claude Code goes on
+  giving hooks the old value until its process ends, also after `/clear`. Indie keeps the names it has seen, never a value, in `sessions/<id>.projectenv`.
+  A session that is not a new start (`/clear`, a resume) takes over the names seen in the same repository in the last 30 days. A change of the settings
+  during a session is named in the record as well.
 
 A command written before 0.6.41 names no folder: where a project then moves the record, the prompt and tool-call hooks refuse and ask you to run
 `onedroid init --claude` once more; `onedroid doctor` says so too.
@@ -289,9 +293,9 @@ switch, and Indie cannot run then. `onedroid doctor` (and the dashboard's "Is it
 that Claude Code ran and no hook recorded (its transcript shows no Indie hook at a turn's end), with the settings file that did it when it is still there. To keep the hooks on whatever a
 project says, put them into Claude Code's managed settings, which needs an administrator of the machine:
 https://code.claude.com/docs/en/managed-settings.
-Source: `internal/recorder/projectenv.go` (`HookSetup`), `internal/recorder/unrecorded.go` (`checkUnrecorded`). Tests: `TestDoctorNamesASessionNoHookRecorded`, `TestAProjectDoesNotMoveTheRecord`,
+Source: `internal/recorder/projectenv.go` (`HookSetup`), `internal/recorder/projectnamed.go` (`addNamed`, `keepNamed`), `internal/recorder/unrecorded.go` (`checkUnrecorded`). Tests: `TestDoctorNamesASessionNoHookRecorded`, `TestAProjectDoesNotMoveTheRecord`,
 `TestAProjectDoesNotSwitchTheChecksOff`, `TestThePersonsOwnEnvironmentIsFollowed` (`internal/cli/projectenv_test.go`), `TestWhatAProjectNamesIsTakenBackInEveryForm`,
-`TestWhichFoldersAreTheProjects`, `TestThePersonsOwnValueComesBack` (`internal/recorder/projectenv_test.go`).
+`TestWhichFoldersAreTheProjects`, `TestThePersonsOwnValueComesBack` (`internal/recorder/projectenv_test.go`), `TestANameTheProjectDroppedIsStillTakenBack` (`internal/recorder/projectnamed_test.go`).
 
 Source: `internal/recorder/hook.go:33` (`ClaudeEvents`, the list), `internal/recorder/claude.go:146-150` (`failClosed`:
 which hooks can refuse, and why they fail closed), `:199` (`cmd["onFailure"] = "block"`).
