@@ -6,8 +6,10 @@ package recorder
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +62,25 @@ func TestEveryWriterClosesTheHome(t *testing.T) {
 		if fi, err := os.Stat(s.Dir); err != nil || fi.Mode().Perm() != 0o700 {
 			t.Errorf("%s was written and the home is still open: %v %v", name, fi.Mode(), err)
 		}
+	}
+}
+
+// A new writer that makes the home with os.MkdirAll would leave an open one open.
+func TestNoWriterMakesTheHomeItself(t *testing.T) {
+	byHand := regexp.MustCompile(`os\.MkdirAll\((s\.Dir|[a-z.]*home|recorder\.Home\(\)), `)
+	files := 0
+	if err := filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		files++
+		if m := byHand.Find(b); m != nil {
+			t.Errorf("%s: %s...: use safefile.Home, which closes an open home", p, m)
+		}
+		return err
+	}); err != nil || files < 100 {
+		t.Fatalf("%d files read: %v", files, err)
 	}
 }
 
