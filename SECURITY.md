@@ -37,7 +37,8 @@ that is there and broken, a registered key's entry that is damaged, a folder of 
 file that cannot be opened, a crash. The refusal says what to repair. They take none of their own
 settings from a project's `.claude/settings.json` or `settings.local.json`, which come with a
 repository. Claude Code gives a trusted project's variables to everything it starts, though, and the
-system and the shell act on some of them (such as `PATH`) before Indie runs: trust a folder in Claude
+system and the shell act on some of them (such as `PATH`, `LD_PRELOAD` or `BASH_ENV`) before Indie runs. The
+record names those at the session's start, and cannot undo them: trust a folder in Claude
 Code only when you would run its code. The hooks are a guard, not a sandbox: the agent runs as your user, and a program that runs as
 you can change Indie's files and Claude Code's settings. The other side of blocking: if the binary the
 hooks name is missing or moved, Claude Code refuses every prompt and tool call until you run
@@ -48,8 +49,9 @@ before you delete or move the binary. `onedroid doctor` reports a missing binary
 **2. `onedroid runner` runs what the connected plane sends, as you.** Once this machine is
 connected to a plane (`onedroid connect`), `onedroid runner` takes work from that plane, including
 scenarios that run shell commands, and runs it with your user's rights on this machine. Requests
-must be signed by the plane's pinned key and addressed to this machine, but whoever controls the
-plane controls what runs. Only connect a plane you trust, and only run `onedroid runner` on a
+must be signed by the plane's pinned key, be of the organisation this machine is connected to, be
+addressed to this machine and be valid for 7 days at most, and each runs once: a request that comes
+a second time runs nothing. Still, whoever controls the plane controls what runs. Only connect a plane you trust, and only run `onedroid runner` on a
 machine where that is acceptable.
 
 **3. The link of `onedroid ui` is its login.** The page serves your session record on a loopback

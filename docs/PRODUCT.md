@@ -269,9 +269,19 @@ SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11
 **The hooks follow your settings, not a project's.** Claude Code gives the `env` of a project's `.claude/settings.json` and
 `settings.local.json` to every hook, also to the ones in your own settings. Those files come with a repository. So each hook's
 command names the folder of your record (`--home`), and a hook takes back every variable it reads (`VALOR_*`, `ONEDROID_*`,
-`HOME`, `CLAUDE_CONFIG_DIR`, `GH_HOST`) that a project set. The session's start in the record names them: "this project's settings
-set VALOR_VERDICT: not followed". What you set in your shell or in your user settings holds. A command written before 0.6.40
-names no folder: where a project then moves the record, the prompt and tool-call hooks refuse and ask you to run
+`HOME`, `CLAUDE_CONFIG_DIR`, `GH_HOST`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) that a project set. The session's start in the record
+names them: "this project's settings set VALOR_VERDICT: not followed". It also names variables that act before Indie runs, such as
+`PATH`: those stay ([SECURITY.md](../SECURITY.md), boundary 1).
+
+- **Your own value** comes back when it is in the `env` of your user settings (`~/.claude/settings.json`, or the one in your
+  `CLAUDE_CONFIG_DIR`). One that you set in your shell holds in every project whose settings do not name that variable. In one that does,
+  Claude Code has already replaced it, and the hook uses neither: so put such a switch into your user settings.
+- **Which files are the project's:** the two in the folder the session was started in, and the `settings.local.json` at the
+  repository's root (for a second worktree, the main one's). That is what Claude Code 2.1.358 gives to hooks.
+- **A settings file that Indie cannot read** counts as one that sets everything in this list, but `HOME` and `CLAUDE_CONFIG_DIR`, since Claude Code can
+  read some that Indie cannot. The session's start says "cannot read" with its path.
+
+A command written before 0.6.41 names no folder: where a project then moves the record, the prompt and tool-call hooks refuse and ask you to run
 `onedroid init --claude` once more; `onedroid doctor` says so too.
 
 **A project can switch every hook off**, yours too, with `"disableAllHooks": true` in its settings. That is Claude Code's own
@@ -280,7 +290,8 @@ that Claude Code ran and no hook recorded (its transcript shows no Indie hook at
 project says, put them into Claude Code's managed settings, which needs an administrator of the machine:
 https://code.claude.com/docs/en/managed-settings.
 Source: `internal/recorder/projectenv.go` (`HookSetup`), `internal/recorder/unrecorded.go` (`checkUnrecorded`). Tests: `TestDoctorNamesASessionNoHookRecorded`, `TestAProjectDoesNotMoveTheRecord`,
-`TestAProjectDoesNotSwitchTheChecksOff`, `TestThePersonsOwnEnvironmentIsFollowed` (`internal/cli/projectenv_test.go`).
+`TestAProjectDoesNotSwitchTheChecksOff`, `TestThePersonsOwnEnvironmentIsFollowed` (`internal/cli/projectenv_test.go`), `TestWhatAProjectNamesIsTakenBackInEveryForm`,
+`TestWhichFoldersAreTheProjects`, `TestThePersonsOwnValueComesBack` (`internal/recorder/projectenv_test.go`).
 
 Source: `internal/recorder/hook.go:33` (`ClaudeEvents`, the list), `internal/recorder/claude.go:146-150` (`failClosed`:
 which hooks can refuse, and why they fail closed), `:199` (`cmd["onFailure"] = "block"`).
@@ -3007,8 +3018,8 @@ base64 characters, prose on those lines included (rule `private-key` v4); an AWS
 glued after a word character (`mcp__AKIA…`, v2), and a Slack token after an escaped line break (`\nxoxb-…`,
 v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) before it is stored, and again, with
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
-Source: `redact/redact.go:457` (`Redact`), `:463` (`Settle`), `:523` (`BesideMarkers`), `:510`
-(`keptJoiners`), `:590` (`Cut`), `:63` (`private-key` v4), `:81` (`aws-access-key-id` v2), `:85`
+Source: `redact/redact.go:479` (`Redact`), `:485` (`Settle`), `:545` (`BesideMarkers`), `:532`
+(`keptJoiners`), `:612` (`Cut`), `:67` (`private-key` v4), `:87` (`aws-access-key-id` v2), `:91`
 (`slack-token` v2); `internal/recorder/guard.go:281` (`AddKey`), `:355` (`KeysToAddAgain`), `:557` (`own`),
 `:829` (`withOwn`), `:911` (`redacted`), `:950` (`hide`), `:966` (`rehide`), `:970` (`kept`), `:1296` (`Pause`),
 `:1393` (`refuseReason`), `:1412` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
@@ -3059,7 +3070,9 @@ onedroid hook claude PreToolUse   # with the same export AWS_ACCESS_KEY_ID=... i
 `onedroid alerts ack|fp|reopen <id>...` changes the status of one or more alerts (a new line, never an
 edit); `onedroid alerts --open` lists only the open ones. The excerpt shows a few characters around the
 match with the match redacted; the value itself is not kept. The patterns are the ones in the `redact`
-package: a credential shape it does not know is not seen.
+package: a credential shape it does not know is not seen. A tool call and its result are read as Claude Code sends them, in
+JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
+`TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
 
 **One alert per credential and text.** The same credential in the same text, seen again in the same
 session (a file read again, a command's output shown again), is one alert, not a new one each time: SEEN
@@ -3388,7 +3401,8 @@ Left behind on purpose: the binary, a repository's `.git/valor/` and `refs/valor
 
 Not shown here: it needs a plane. Tests: `internal/cli/connectcmd_test.go`, `internal/plane`. What is sent and
 when: [INSTALL-CODER.md](INSTALL-CODER.md), "Connecting to OneDroid Enterprise". `onedroid runner` runs what that
-plane sends, as you (SECURITY.md, boundary 2).
+plane sends, as you (SECURITY.md, boundary 2), and each request once. When the plane did not get a result, the runner
+sends it again and runs nothing. Tests: `internal/cli/runnercmd_test.go`, `internal/plane/taken_test.go`.
 
 ---
 

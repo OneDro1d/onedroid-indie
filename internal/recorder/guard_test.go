@@ -416,3 +416,35 @@ func TestInstallFailClosed(t *testing.T) {
 		t.Fatalf("uninstall %v %v", removed, err)
 	}
 }
+
+// A token at the start of a line of a written file, a script or a file that was read: the hook's payload is JSON, where that
+// line break is an escape. It is refused with block --all on, and raises an alert without it.
+func TestATokenAtTheStartOfALineIsSeen(t *testing.T) {
+	token := "gh" + "p_" + strings.Repeat("a1B2c3", 6)
+	for _, block := range []bool{true, false} {
+		s := store(t)
+		if err := SaveConfig(s, Config{BlockAll: block}); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for tool, in := range map[string]map[string]any{
+			"Write": {"file_path": "/w/.env", "content": "# keys\n" + token + "\n"},
+			"Edit":  {"file_path": "/w/.env", "old_string": "x", "new_string": "\t" + token},
+			"Bash":  {"command": "cat > t <<'E'\n" + token + "\nE"},
+		} {
+			out := answer(t, s, "PreToolUse", map[string]any{"tool_name": tool, "tool_use_id": "toolu_" + tool, "tool_input": in})
+			if denied := strings.Contains(string(out), `"deny"`); denied != block {
+				t.Errorf("%s, block --all %v: %q", tool, block, out)
+			}
+			n++
+			as, err := Alerts(s)
+			if err != nil || len(as) != n || as[n-1].RuleID != "github-token" {
+				t.Errorf("%s, block --all %v: alerts %+v %v", tool, block, as, err)
+			}
+		}
+		fire(t, s, "PostToolUse", map[string]any{"tool_name": "Read", "tool_response": map[string]any{"content": "a\n" + token}})
+		if as, _ := Alerts(s); len(as) != n+1 {
+			t.Errorf("a file that was read, block --all %v: %d alerts, want %d", block, len(as), n+1)
+		}
+	}
+}
