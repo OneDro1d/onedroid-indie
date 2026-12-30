@@ -221,7 +221,7 @@ Credentials and the pause:
 // cmd/valor, the old name kept as an alias for one release, which says so first.
 func Main(args []string) int {
 	started = time.Now()
-	return run(args, os.Stdin, os.Stdout, os.Stderr)
+	return runAtTerminal(args)
 }
 
 // AliasNote is what `valor` prints on stderr before it runs, except where a hook or the background

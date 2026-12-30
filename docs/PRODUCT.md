@@ -3420,6 +3420,15 @@ result is kept as a hash and size. When Claude Code's `settings.json` (in `CLAUD
 a full, unredacted copy of it, secrets included, as `claude-settings.backup-<time>.json` in this folder (`-rw-------`),
 for uninstall to restore from; `onedroid uninstall --purge` (or `--claude --purge`) deletes it.
 The full list of files is in the README, "What stays on your machine".
+
+**What a terminal shows is the text that is there.** The text in the record is other people's and the agent's: a prompt, a command, a reply. Some characters
+in it make a terminal act (an escape sequence, a carriage return) or show the text in another order than it has (U+202E). When onedroid prints to a
+terminal, each such character is printed as its code: `run <U+202E> txt.exe`. So are characters that take no room, but not the joiners that some scripts and
+emoji need. It holds for every command but `demo` and `audit`, which hand the terminal to another program, and for records of older versions too. The record,
+JSON and what you send into a pipe or a file keep the text as it is. So does the dashboard: an escape sequence does nothing there, but a direction
+mark still turns the text of its own cell around.
+Source: `internal/cli/plainterm.go`. Tests: `TestPlainTermShowsWhatATerminalActsOn` (`internal/cli/plainterm_test.go`), `TestShowAtATerminalIsPlain`
+(`internal/cli/plainterm_linux_test.go`).
 Source: `internal/recorder/guard.go:113-133` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
 Tests: `TestTextModeFullRedactsAtAnyPosition`, `TestTextModeFullHidesOwnKeyPast200` (`internal/recorder`),
 `internal/cli/textmode_test.go`.
