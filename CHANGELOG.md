@@ -24,13 +24,6 @@ Snapshots taken by earlier versions kept the content of changed and untracked pr
   (PRODUCT.md UI2).
 - **The dashboard's Pause and Resume buttons work in a browser.** They answered `refused: the request came from "null"`: the page told
   the browser to name no sender, and then refused its own form for having none. `onedroid pause` and `onedroid resume` were not affected.
-- **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and
-  `settings.local.json` to every hook. The hooks no longer take `VALOR_*`, `ONEDROID_*`, `HOME` or `CLAUDE_CONFIG_DIR` from there, and
-  the session's start in the record says what a project tried to set (PRODUCT.md A0). **After updating, run `onedroid init --claude`
-  once:** the hooks' commands then name the folder of your record. A turn whose check you switched off (`VALOR_VERDICT=off`) says so
-  in the record now.
-- **`onedroid doctor` names a session that no hook recorded.** One line in a project's settings (`disableAllHooks`) switches off every
-  hook in Claude Code, yours too, and nothing said so (PRODUCT.md A0).
 - **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
