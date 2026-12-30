@@ -1040,7 +1040,7 @@ func TestPurgeRemovesTheRemoteCheckFolderWithTheKey(t *testing.T) {
 	}
 	os.MkdirAll(filepath.Join(vhome, "claims-remote"), 0o700)
 	os.WriteFile(filepath.Join(vhome, "claims-remote", "key"), []byte(rcKey+"\n"), 0o600)
-	if code, out, errs := initRun(t, "uninstall", "--purge"); code != 0 {
+	if code, out, errs := initRun(t, "uninstall", "--purge", "--yes"); code != 0 {
 		t.Fatalf("purge: %d %s %s", code, out, errs)
 	}
 	if _, err := os.Stat(filepath.Join(vhome, "claims-remote")); err == nil {

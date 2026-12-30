@@ -60,7 +60,7 @@ func TestUninstallRemovesEverythingAndSaysWhat(t *testing.T) {
 		t.Errorf("uninstall without --purge removed the record: %v", err)
 	}
 
-	code, out, errs = call("uninstall", "--purge")
+	code, out, errs = call("uninstall", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("uninstall --purge: %d %s", code, errs)
 	}
@@ -78,7 +78,7 @@ func TestUninstallRemovesEverythingAndSaysWhat(t *testing.T) {
 		t.Errorf("the purge touched a file that is not Valor's: %q %v", b, err)
 	}
 
-	code, out, _ = call("uninstall", "--purge")
+	code, out, _ = call("uninstall", "--purge", "--yes")
 	if code != 0 || !strings.Contains(out, "Nothing of onedroid's") {
 		t.Errorf("second purge: %d\n%s", code, out)
 	}
@@ -101,7 +101,7 @@ func TestUninstallClaudePurgeLeavesGitHooks(t *testing.T) {
 	settings := recorder.ClaudeSettingsPath()
 	chdir(t, a)
 
-	code, out, errs := call("uninstall", "--claude", "--purge")
+	code, out, errs := call("uninstall", "--claude", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("uninstall --claude --purge: %d %s", code, errs)
 	}
@@ -124,7 +124,7 @@ func TestUninstallClaudePurgeLeavesGitHooks(t *testing.T) {
 	}
 
 	// A second run finds nothing of Claude Code's left, and must not claim the git hooks are gone.
-	code, out, _ = call("uninstall", "--claude", "--purge")
+	code, out, _ = call("uninstall", "--claude", "--purge", "--yes")
 	if code != 0 || !strings.Contains(out, "Nothing of onedroid's") || strings.Contains(out, "no git hooks") {
 		t.Errorf("second --claude --purge: %d\n%s", code, out)
 	}
@@ -139,7 +139,7 @@ func TestClaudePurgeOpenSessionAdvice(t *testing.T) {
 	s := recorder.Store{Dir: vhome}
 	s.Append("open-1", []record.Entry{{Agent: "claude-code", SessionID: "open-1", Kind: record.KindSessionStart, Summary: "start", TSAgent: time.Now().UTC()}}, nil)
 	chdir(t, w.base)
-	code, out, errs := call("uninstall", "--claude", "--purge")
+	code, out, errs := call("uninstall", "--claude", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
@@ -162,14 +162,14 @@ func TestPurgeNamesOpenSessions(t *testing.T) {
 		{Agent: "claude-code", SessionID: "done-1", Kind: record.KindSessionEnd, Summary: "end", TSAgent: now},
 	}, nil)
 	chdir(t, w.base)
-	code, out, errs := call("uninstall", "--purge")
+	code, out, errs := call("uninstall", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
 	if !strings.Contains(out, "Still open when purged: open-1.") || strings.Contains(out, "done-1.") {
 		t.Errorf("open sessions not named right:\n%s", out)
 	}
-	code, out, _ = call("uninstall", "--purge")
+	code, out, _ = call("uninstall", "--purge", "--yes")
 	if code != 0 || strings.Contains(out, "Still open") {
 		t.Errorf("second purge: %d\n%s", code, out)
 	}
@@ -184,7 +184,7 @@ func TestPurgeLeavesAForeignFolderAlone(t *testing.T) {
 	os.WriteFile(filepath.Join(vhome, "src", "x.go"), []byte("package src"), 0o644)
 	t.Setenv("VALOR_HOME", vhome)
 	chdir(t, w.base)
-	code, out, errs := call("uninstall", "--purge")
+	code, out, errs := call("uninstall", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("%d %s", code, errs)
 	}
@@ -207,7 +207,7 @@ func TestPurgeNeedsTheHooksGone(t *testing.T) {
 	os.MkdirAll(vhome, 0o700)
 	os.WriteFile(filepath.Join(vhome, "keys.json"), []byte("{}"), 0o600)
 	chdir(t, w.base)
-	code, _, errs := call("uninstall", "--purge")
+	code, _, errs := call("uninstall", "--purge", "--yes")
 	if code == 0 {
 		t.Fatalf("purge went ahead with Claude Code's settings unreadable")
 	}

@@ -162,11 +162,12 @@ func claudeUninstall(stdout, stderr io.Writer) int {
 	return 0
 }
 
-func uninstallCmd(args []string, stdout, stderr io.Writer) int {
+func uninstallCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	claude := fs.Bool("claude", false, "only the black box's recording hooks in Claude Code's settings")
-	purge := fs.Bool("purge", false, "also delete the record (only the files onedroid writes in its folder)")
+	purge := fs.Bool("purge", false, "also delete the record (only the files onedroid writes in its folder); asks first")
+	yes := fs.Bool("yes", false, "with --purge: delete the record without asking (for a script of your own)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -174,7 +175,7 @@ func uninstallCmd(args []string, stdout, stderr io.Writer) int {
 		return claudeUninstall(stdout, stderr)
 	}
 	// --claude --purge is --claude plus the record: the git hooks stay (docs/PRODUCT.md P3).
-	return uninstallAll(*purge, !*claude, stdout, stderr)
+	return uninstallAll(*purge, !*claude, func(dir string) bool { return purgeAgreed(dir, *yes, stdin, stdout, stderr) }, stdout, stderr)
 }
 
 // storeNames are the entries Valor writes in its record folder; a purge deletes only these.
@@ -201,7 +202,8 @@ func isStoreName(n string) bool {
 // uninstallAll removes everything the kit installed: Claude Code's recording hooks, the
 // global git hooks, this clone's git hooks; with purge, the record too. It prints each thing.
 // gitHooks false leaves the global and this clone's git hooks alone (`uninstall --claude --purge`).
-func uninstallAll(purge, gitHooks bool, stdout, stderr io.Writer) int {
+// agreed asks before a purge.
+func uninstallAll(purge, gitHooks bool, agreed func(dir string) bool, stdout, stderr io.Writer) int {
 	var removed, kept []string
 	s := recorder.Store{Dir: recorder.Home()}
 	// A dashboard serving the record (it holds ui.lock) would go on serving a deleted record, and `ui stop` could not
@@ -209,6 +211,9 @@ func uninstallAll(purge, gitHooks bool, stdout, stderr io.Writer) int {
 	// statOK first: asking the lock creates ui.lock, and a serving dashboard always has it.
 	if purge && statOK(uiLockPath(s)) && uiServing(s) {
 		fmt.Fprintf(stderr, "onedroid uninstall --purge: a dashboard is running for %s. Stop it first (onedroid ui stop), then run this again. Nothing was changed.\n", s.Dir)
+		return 1
+	}
+	if purge && !agreed(s.Dir) {
 		return 1
 	}
 	settings := recorder.ClaudeSettingsPath()
@@ -282,6 +287,13 @@ func uninstallAll(purge, gitHooks bool, stdout, stderr io.Writer) int {
 				}
 			}
 		}
+		if holdsRecord(s.Dir) {
+			if err := recorder.LogPurge(s, len(sessionIDs(filepath.Join(s.Dir, "sessions"))), time.Now()); err != nil {
+				fmt.Fprintf(stderr, "onedroid uninstall --purge: %s could not be written, so the record was not deleted: %v\n", recorder.PurgesName, err)
+				return 1
+			}
+			defer fmt.Fprintf(stdout, "Left in %s: one signed line about this purge (when, how many sessions, from where). Delete it yourself if you do not want it.\n", filepath.Join(s.Dir, recorder.PurgesName))
+		}
 		r, k, err := purgeStore(s.Dir)
 		if err != nil {
 			fmt.Fprintln(stderr, "onedroid uninstall --purge:", err)
@@ -352,6 +364,9 @@ func purgeStore(dir string) (removed, kept []string, err error) {
 				names = append(names, "witness/")
 			}
 			continue
+		}
+		if e.Name() == recorder.PurgesName {
+			continue // uninstallAll says it
 		}
 		if !isStoreName(e.Name()) {
 			kept = append(kept, filepath.Join(dir, e.Name())+" (not onedroid's)")

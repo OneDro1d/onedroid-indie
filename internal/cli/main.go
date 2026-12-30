@@ -71,9 +71,9 @@ Usage:
 The black box for Claude Code (records every session on this machine; nothing leaves it):
   onedroid init --claude                      add the recording hooks to Claude Code's settings
   onedroid uninstall --claude [--purge]       remove exactly those hooks again; --purge also deletes the record
-                                           (git hooks stay)
+                                           (it asks; --yes in a script; git hooks stay)
   onedroid uninstall [--purge]                remove everything onedroid installed (recording hooks, global and
-                                           this clone's git hooks) and print each; --purge deletes the record
+                                           this clone's git hooks) and print each; --purge deletes the record (asks)
   onedroid sessions                           the recorded sessions
   onedroid sessions verify <session> [--key "ssh-ed25519 …"] [--json]
                                            check the session's signature lines: every byte of its record signed,
@@ -274,7 +274,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "scope":
 		return scopeCmd(args[1:], stdout, stderr)
 	case "uninstall":
-		return uninstallCmd(args[1:], stdout, stderr)
+		return uninstallCmd(args[1:], stdin, stdout, stderr)
 	case "sessions":
 		if len(args) > 1 && args[1] == "verify" {
 			return sessionsVerifyCmd(args[2:], stdout, stderr)

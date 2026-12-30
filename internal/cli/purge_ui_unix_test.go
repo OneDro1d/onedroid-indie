@@ -101,7 +101,7 @@ func TestPurgeChangesNothingWhileTheDashboardRuns(t *testing.T) {
 	writeUIState(s, helper.Process.Pid)
 	settings, _ := os.ReadFile(filepath.Join(cfg, "settings.json"))
 
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	if code == 0 {
 		t.Fatalf("uninstall --purge went on while a dashboard served the record:\n%s", out)
 	}
@@ -124,7 +124,7 @@ func TestPurgeChangesNothingWhileTheDashboardRuns(t *testing.T) {
 	if code, out, errs := initRun(t, "ui", "stop"); code != 0 || !strings.Contains(out, "Stopped the dashboard") {
 		t.Fatalf("ui stop: %d %q %q", code, out, errs)
 	}
-	if code, out, errs := initRun(t, "uninstall", "--purge"); code != 0 {
+	if code, out, errs := initRun(t, "uninstall", "--purge", "--yes"); code != 0 {
 		t.Fatalf("uninstall --purge after ui stop: %d %s %s", code, out, errs)
 	}
 	if _, err := os.Stat(filepath.Join(vhome, "sessions")); err == nil {
@@ -148,7 +148,7 @@ func TestPurgeSignalsNoProcessUIJSONNames(t *testing.T) {
 	otherDone := watch(t, other)
 	writeUIState(s, other.Process.Pid)
 
-	code, out, _ := initRun(t, "uninstall", "--purge")
+	code, out, _ := initRun(t, "uninstall", "--purge", "--yes")
 	if ended(otherDone, 500*time.Millisecond) {
 		t.Errorf("the purge signalled the process ui.json names, which is not the dashboard")
 	}
@@ -172,7 +172,7 @@ func TestPurgeRefusesWhileAnUnknownDashboardServes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	if code == 0 {
 		t.Fatalf("uninstall --purge went on while a dashboard served the record:\n%s", out)
 	}
