@@ -3485,9 +3485,10 @@ in it make a terminal act (an escape sequence, a carriage return) or show the te
 terminal, each such character is printed as its code: `run <U+202E> txt.exe`. So is a character that nobody sees, by Unicode's own tables: a whole sentence in
 tag characters (U+E0020 to U+E007F) can stand unseen behind a prompt, and the agent reads it. So the flags of England, Scotland and Wales, which are built with
 tags, show codes too. What still passes unseen is what real text needs: the two joiners (U+200C, U+200D), and what picks the form of an emoji or of a
-Mongolian letter (U+FE0E, U+FE0F, U+180B to U+180D, U+180F). They pass only where real text has them: at most two in a row, and not behind a Latin letter
-or another ASCII character, but for the emoji form of a digit, `#` or `*`. Else they show codes too, since a sentence can be written in them as well. The limit:
-behind each emoji or each letter of another script, up to two of them still pass unseen. It holds for every command but `demo` and `audit`, which hand the terminal to another program, and
+Mongolian letter (U+FE0E, U+FE0F, U+180B to U+180D, U+180F). They pass only where real text has them, at most two in a row: behind an emoji or an arrow or
+sign from the same blocks of Unicode, and behind a letter or a digit of another script than Latin, with the marks on it. The emoji form alone also passes
+behind a digit, `#`, `*`, `‼`, `⁉`, `〰` and `ℹ`. Else they show codes too, since a sentence can be written in them as well. The limit: behind each of these
+characters, up to two of them still pass unseen. It holds for every command but `demo` and `audit`, which hand the terminal to another program, and
 `hook`, whose answer Claude Code reads, and for records of older versions too. The record keeps the text as it is, and so does everything you send into a
 pipe or a file, JSON too. JSON that is printed to a terminal has the codes. The dashboard is not changed: an escape sequence does nothing there, but a direction
 mark still turns the text of its own cell around, and a character that nobody sees stays unseen.
