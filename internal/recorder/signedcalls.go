@@ -28,6 +28,11 @@ const (
 	whyUnreadable = "the session's signed record could not be read"
 	whyBroken     = "the session's record is not signed without a break from this call on (onedroid sessions verify says where)"
 	whyOpenEnd    = "the session's record is not signed without a break up to its end (onedroid sessions verify says where)"
+	whyCutOff     = "entries were cut off the end of the session's signed record"
+	// for a reader of single entries (SplitEntries): the part before the break is not signed, the rest is
+	whyBrokenBefore = "the session's record is not signed without a break from its start (onedroid sessions verify says where)"
+	whyNoSignatures = "the session's record has no signatures (onedroid sessions verify)"
+	whyChanged      = "the session's record changed while it was read"
 )
 
 // SignedCalls is what the session's signed record says of its Bash calls and file edits, for the verdict to hold the
@@ -169,7 +174,7 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, tail unsig
 		r.Calls[e.ToolUseID] = c
 	})
 	if r.Why == "" && next > last+1 {
-		r.Why = "entries were cut off the end of the session's signed record"
+		r.Why = whyCutOff
 	}
 	return r, tail
 }
