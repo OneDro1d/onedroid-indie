@@ -47,9 +47,6 @@ Snapshots taken by earlier versions kept the content of changed and untracked pr
   or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
   **Update if you rely on the pause or on refused keys**
   (SECURITY.md, PRODUCT.md D3).
-- **`onedroid runner` runs each request of the plane once.** A request that comes again runs nothing: when the plane did not get
-  the result, the kept one is sent again, else it is refused. A request of another organisation, one valid for more than 7 days and
-  one from the future are refused too. The text of a refused request is printed without control characters (SECURITY.md, boundary 2).
 - **🟢 needs the signed record now, not only Claude Code's transcript.** The transcript is an ordinary file, so Indie holds each call
   it reads there against the hashes its hooks signed while the session ran: the command and what it printed must be the same.
   Whether a call failed is the record's to say. A call the record does not hold is 🟠, with the reason, and so is a run after which
