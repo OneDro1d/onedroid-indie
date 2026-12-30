@@ -17,7 +17,7 @@ and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1)
 - **The guard follows a file's name into more places.** Where `xargs` or `parallel` puts the name of a file of OneDroid's own folder into a text for a shell,
   or into a redirection that writes to it, the command is refused, as `echo FILE | xargs rm` was before: `parallel 'rm {}' ::: FILE`. **Not every way is read.**
   A name that comes out of a file, a program or a function is not seen, and neither is one from a here-string (`xargs rm <<< FILE`) or from `<( )`; PRODUCT.md D3
-  has the limits we know. It can also refuse a line that changes nothing there, for example when the command only reads the file and writes to a place that
+  names more. It can also refuse a line that changes nothing there, for example when the command only reads the file and writes to a place that
   begins with a variable (`cp {} $out`).
 - **The guard is faster for very long commands**, above all for a pipe of thousands of commands. A line that hands very many names to its commands in very many
   folders is refused as too long to read.
