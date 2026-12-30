@@ -125,9 +125,25 @@ func Changes(s Store) ([]Change, error) {
 	return out, sc.Err()
 }
 
-// VerifyChanges checks the log's signed lines, as VerifySession does a session's.
-func VerifyChanges(s Store) (Verification, error) {
-	return VerifySession(s, Session{ID: changesID, File: s.changesBase() + ".jsonl"}, "")
+// VerifyChanges checks the log's signed lines, as VerifySession does a session's. A line is written first and signed then, so
+// a fault counts only when it is still there while nobody writes.
+func VerifyChanges(s Store) (v Verification, err error) {
+	look := func() bool {
+		v, err = VerifySession(s, Session{ID: changesID, File: s.changesBase() + ".jsonl"}, "")
+		return err == nil && v.OK()
+	}
+	if !look() {
+		s.whileNobodyLogs(func() { look() })
+	}
+	return v, err
+}
+
+// whileNobodyLogs calls look under the log's lock, and not at all when it cannot have that.
+func (s Store) whileNobodyLogs(look func()) {
+	if unlock, err := lock(s.changesBase()+".lock", lockWait, 5*time.Second); err == nil {
+		defer unlock()
+		look()
+	}
 }
 
 // fileSHA is the sha256 of a file of the home, "" when it is not there or cannot be read.
@@ -280,11 +296,23 @@ func MissingAlerts(s Store) ([]Change, error) {
 	if err != nil || len(cs) == 0 {
 		return nil, err
 	}
-	as, err := Alerts(s)
-	if err != nil {
-		return nil, err
+	gone, _, err := s.goneAlerts(cs)
+	return gone, err
+}
+
+// goneAlerts are the credentials of cs that alerts.jsonl does not hold, and what it holds. An alert is logged first and
+// written then, after a wait of up to lockWait for the file's lock, so one that was seen just now gets the time for it. cs
+// stays the log as it was read before: what was logged since is no loss.
+func (s Store) goneAlerts(cs []Change) (gone []Change, as []Alert, err error) {
+	for end := time.Now().Add(lockWait + time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if as, err = Alerts(s); err != nil {
+			return nil, nil, err
+		}
+		gone = missingAlerts(cs, as)
+		if time.Now().After(end) || !slices.ContainsFunc(gone, func(c Change) bool { return time.Since(c.At) < 10*time.Second }) {
+			return gone, as, nil
+		}
 	}
-	return missingAlerts(cs, as), nil
 }
 
 func missingAlerts(cs []Change, as []Alert) []Change {
@@ -379,19 +407,17 @@ func checkChanges(s Store, now time.Time, add func(sev, session, text string)) {
 	for _, name := range s.notAsLogged(cs) {
 		add("note", "", name+" is not as onedroid last wrote it: something else changed or removed it, or an older onedroid did."+see)
 	}
-	as, err := Alerts(s)
-	if err == nil && (len(missingAlerts(cs, as)) > 0 || unloggedStatus(cs, as) > 0) {
-		// an alert is logged first and written then: one that a hook is just writing is there a moment later
-		time.Sleep(300 * time.Millisecond)
-		if cs, err = Changes(s); err == nil {
-			as, err = Alerts(s)
-		}
-	}
-	if err == nil {
-		if gone := missingAlerts(cs, as); len(gone) > 0 {
+	if gone, as, err := s.goneAlerts(cs); err == nil {
+		if len(gone) > 0 {
 			add("note", "", fmt.Sprintf("%d alert(s) in the log are gone from alerts.jsonl; the last: %s, %s.", len(gone), gone[len(gone)-1].What, gone[len(gone)-1].At.Local().Format("2006-01-02 15:04"))+see)
 		}
-		if n := unloggedStatus(cs, as); n > 0 {
+		n := unloggedStatus(cs, as)
+		if n > 0 { // a status is logged first too, so the log as it is now has the one of every alert just read
+			if now, err := Changes(s); err == nil && len(now) > 0 {
+				n = unloggedStatus(now, as)
+			}
+		}
+		if n > 0 {
 			add("note", "", fmt.Sprintf("%d alert(s) got a status that is not in the log: something else wrote it, or an older onedroid did.", n)+see)
 		}
 	}
