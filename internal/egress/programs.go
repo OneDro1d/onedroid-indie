@@ -29,7 +29,7 @@ func ProgramsPath(home string) string { return filepath.Join(home, "programs.jso
 
 // AppendRun adds one line to the programs log.
 func AppendRun(home string, r Run) error {
-	if err := os.MkdirAll(home, 0o700); err != nil {
+	if err := safefile.Home(home); err != nil {
 		return err
 	}
 	b, err := json.Marshal(r)

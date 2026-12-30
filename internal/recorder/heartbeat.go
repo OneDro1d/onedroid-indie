@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	tx "github.com/OneDro1d/onedroid-indie/internal/transcript"
 	"github.com/OneDro1d/onedroid-indie/record"
 )
@@ -446,7 +447,11 @@ func doctor(s Store, settings, only string, now time.Time, write bool) Report {
 		}
 	}
 
-	checkStoreFiles(s, only, add)
+	if open := safefile.HomeOpen(s.Dir); open != "" {
+		add("problem", "", fmt.Sprintf("%s holds the record and its signing key, and it %s. Indie closes it with each entry it writes, "+
+			"so either none was written since or it could not. Close it with chmod 700, or keep the record in a folder of your own (VALOR_HOME)", s.Dir, open))
+	}
+	checkHome(s, only, now, write, add)
 	if again, kerr := KeysToAddAgain(s); kerr == nil && len(again) > 0 {
 		add("note", "", OlderKeysNotice(len(again))+" To add again: "+strings.Join(again, ", ")+".")
 	}
@@ -825,6 +830,9 @@ func AcceptLoss(s Store, session string) (LostRecord, error) {
 		return LostRecord{}, fmt.Errorf("more than one session with lost entries starts with %s: give more of its id", session)
 	}
 	l := hit[0]
+	if err := LogChange(s, l.Key, fmt.Sprintf("the loss of %d entries of session %s accepted", l.Lost, l.Key), true); err != nil {
+		return LostRecord{}, err
+	}
 	if err := writeAtomic(s.lossAcceptedPath(l.Key), []byte(strconv.FormatInt(l.Lost, 10)+"\n")); err != nil {
 		return LostRecord{}, err
 	}

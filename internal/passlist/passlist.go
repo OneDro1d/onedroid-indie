@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 // Format names this list's shape; Verify refuses any other.
@@ -120,7 +122,7 @@ func LoadOrCreateKey(dir string) (k Key, created bool, err error) {
 	case !errors.Is(kerr, os.ErrNotExist) || !errors.Is(merr, os.ErrNotExist):
 		return Key{}, false, fmt.Errorf("the signing key could not be read: %v %v", kerr, merr)
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := safefile.Home(dir); err != nil {
 		return Key{}, false, err
 	}
 	seed := make([]byte, ed25519.SeedSize)

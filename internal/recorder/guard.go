@@ -36,6 +36,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/record"
 	"github.com/OneDro1d/onedroid-indie/redact"
 )
@@ -91,6 +92,8 @@ type Config struct {
 	// (the whole text, redacted) or "hash" (the sha256 only). Empty is short. Full is never written as hash_text,
 	// so a binary that predates Text reads full as short: it keeps less than was chosen, never more.
 	Text string `json:"text_mode,omitempty"`
+
+	read map[string]string // the settings as they were read, so that a save changes only what was changed since (settingslock.go)
 }
 
 // The text modes.
@@ -141,16 +144,29 @@ func LoadConfig(s Store) Config {
 	if b, err := os.ReadFile(configPath(s)); err == nil {
 		json.Unmarshal(b, &c)
 	}
+	c.read = settingsOf(c)
 	return c
 }
 
-// SaveConfig writes config.json.
-func SaveConfig(s Store, c Config) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+// SaveConfig writes config.json: what c changed since LoadConfig read it, onto what the home has now.
+func SaveConfig(s Store, c Config) error { return SaveConfigIf(s, c, nil) }
+
+// SaveConfigIf is SaveConfig, unless agreed, which gets the settings as they are about to be written, has an objection. A
+// person's yes holds for what the question said, and another command may have changed that while it was open.
+func SaveConfigIf(s Store, c Config, agreed func(Config) error) error {
+	unlock, err := s.lockSettings()
+	if err != nil {
 		return err
 	}
+	defer unlock()
+	c = c.onto(LoadConfig(s))
+	if agreed != nil {
+		if err := agreed(c); err != nil {
+			return err
+		}
+	}
 	b, _ := json.MarshalIndent(c, "", "  ")
-	return writeAtomic(configPath(s), append(b, '\n'))
+	return s.writeLogged(configPath(s), append(b, '\n'), configChange(s, c)) // changes.go
 }
 
 // ---------- own keys ----------
@@ -256,12 +272,10 @@ func (kf keyFile) usable() (salt []byte, keys []ownKey, err error) {
 	return salt, keys, err
 }
 
+// saveKeys writes keys.json. The caller has read it under the same lock (lockSettings).
 func saveKeys(s Store, kf keyFile) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return err
-	}
 	b, _ := json.MarshalIndent(kf, "", "  ")
-	return writeAtomic(keysPath(s), append(b, '\n'))
+	return s.writeLogged(keysPath(s), append(b, '\n'), keysChange(s, kf)) // changes.go
 }
 
 func mac(salt []byte, v string) []byte {
@@ -286,6 +300,11 @@ func AddKey(s Store, label, value string, now time.Time) error {
 	if !reWholeToken.MatchString(value) {
 		return errors.New("the key must be 12 to 512 characters of letters, digits and _-+/.~= (no spaces): only such keys can be recognised in text")
 	}
+	unlock, err := s.lockSettings()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	kf, err := loadKeys(s)
 	if err != nil {
 		return err
@@ -316,6 +335,11 @@ func AddKey(s Store, label, value string, now time.Time) error {
 
 // RemoveKey forgets the key registered under label; false when there was none.
 func RemoveKey(s Store, label string) (bool, error) {
+	unlock, err := s.lockSettings()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	kf, err := loadKeys(s)
 	if err != nil {
 		return false, err
@@ -1082,7 +1106,7 @@ func appendAlerts(s Store, as []Alert) error {
 	if len(as) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return err
 	}
 	unlock, err := lock(filepath.Join(s.Dir, "alerts.lock"), lockWait, 5*time.Second)
@@ -1233,7 +1257,7 @@ func SetAlertStatus(s Store, prefix, status string, now time.Time) (AlertGroup, 
 	for _, id := range g.IDs {
 		lines = append(lines, Alert{AlertID: id, Status: status, OpenedAt: g.OpenedAt, ChangedAt: &t})
 	}
-	if err := appendAlerts(s, lines); err != nil {
+	if err := setStatus(s, g, status, t, lines); err != nil {
 		return AlertGroup{}, err
 	}
 	g.Status, g.ChangedAt = status, &t
@@ -1305,7 +1329,7 @@ func Pause(s Store, session, reason string, now time.Time) error {
 		return err
 	}
 	e := record.Entry{Agent: Agent, SessionID: session, Kind: record.KindPause, TSAgent: now.UTC(),
-		Summary: summary("paused_by=person" + kv("reason", p.Reason))}
+		Summary: summary("paused_by=person" + kv("from", s.from()) + kv("reason", p.Reason))}
 	return s.Append(session, []record.Entry{e}, nil)
 }
 
@@ -1323,7 +1347,7 @@ func Resume(s Store, session string, now time.Time) (bool, error) {
 		return false, err
 	}
 	e := record.Entry{Agent: Agent, SessionID: session, Kind: record.KindResume, TSAgent: now.UTC(),
-		Summary: summary("resumed_by=person" + kv("paused_at", p.PausedAt.Format(time.RFC3339)))}
+		Summary: summary("resumed_by=person" + kv("from", s.from()) + kv("paused_at", p.PausedAt.Format(time.RFC3339)))}
 	return true, s.Append(session, []record.Entry{e}, nil)
 }
 

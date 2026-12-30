@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 // reSessionID is what a Claude Code session id looks like (a UUID today): letters, digits and dashes, nothing that
@@ -30,6 +32,11 @@ func ValidSessionID(id string) bool { return reSessionID.MatchString(id) }
 // With create, a missing folder is made; without, a missing one is os.ErrNotExist.
 func askDir(s Store, create bool) (string, error) {
 	d := filepath.Join(s.Dir, "claims-ask")
+	if create { // who can write in the home can put another folder in this one's place
+		if err := safefile.Home(s.Dir); err != nil {
+			return "", err
+		}
+	}
 	fi, err := os.Lstat(d)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -63,6 +70,9 @@ func SetSessionAsk(s Store, id string, on bool) error {
 	case err == nil && !fi.Mode().IsRegular():
 		return fmt.Errorf("%s is not a regular file: refused", p)
 	case err != nil && !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	if err := LogChange(s, id, "claims ask of session "+id+": "+map[bool]string{true: "on", false: "off"}[on], !on); err != nil {
 		return err
 	}
 	if on {

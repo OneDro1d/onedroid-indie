@@ -18,6 +18,7 @@ import (
 
 	"github.com/OneDro1d/onedroid-indie/internal/egress"
 	"github.com/OneDro1d/onedroid-indie/internal/plane"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 	"github.com/OneDro1d/onedroid-indie/record"
 )
 
@@ -131,6 +132,9 @@ func TestConnectCommands(t *testing.T) {
 	code, out, _ = call("disconnect")
 	if code != 0 || !strings.Contains(out, "revoked on the plane") {
 		t.Errorf("disconnect: %d %q", code, out)
+	}
+	if cs, err := recorder.Changes(store()); err != nil || len(cs) != 2 || !strings.HasPrefix(cs[0].What, "connected to http") || !strings.HasPrefix(cs[1].What, "disconnected from http") || !cs[1].Loosens {
+		t.Errorf("the log of changes: %+v %v", cs, err)
 	}
 	before, _ := egress.Read(home)
 	code, _, errs = call("sync")

@@ -4,9 +4,11 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -86,7 +88,13 @@ func remoteURLCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 	if addr == claimcheck.DefaultURL {
 		c.ClaimsRemoteURL = ""
 	}
-	if err := recorder.SaveConfig(s, c); err != nil {
+	same := func(now recorder.Config) error { // the question named the check that sends to the address
+		if m := remoteMode(now); m != mode || !slices.Equal(now.ClaimsRemoteOnly, c.ClaimsRemoteOnly) || sessionsWithOwnRemote(s) > sessions {
+			return errors.New("the claims check was changed by another command meanwhile, so nothing was changed. Run the command again")
+		}
+		return nil
+	}
+	if err := recorder.SaveConfigIf(s, c, same); err != nil {
 		fmt.Fprintln(stderr, "onedroid claims remote url:", err)
 		return 1
 	}

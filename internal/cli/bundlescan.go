@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/extprog"
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 const scanFile = "scan.json"
@@ -172,7 +173,7 @@ func (c *bundleScan) start(args []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(home, 0o700); err != nil {
+	if err := safefile.Home(home); err != nil {
 		return nil, err
 	}
 	tmp, err := os.MkdirTemp(home, "scan-")
