@@ -17,13 +17,12 @@ lift a pause, and a 🔴 on a sentence of the reply can still be a false alarm (
   records needs the new public key (`onedroid key`). `onedroid sessions verify --key` takes one key, so it does not verify a session that two keys signed
   (PRODUCT.md B7, [SIGNING.md](docs/SIGNING.md)).
 - **Fewer characters that nobody sees pass a terminal unseen.** The two joiners and what picks an emoji's form are printed as they are only where real text
-  has them: at most two in a row, and not behind a Latin letter or another ASCII character, but for the emoji form of a digit, `#` or `*`. Elsewhere
-  `onedroid` prints their code (PRODUCT.md P2).
+  has them: at most two in a row, behind an emoji or a letter of another script than Latin. Elsewhere `onedroid` prints their code (PRODUCT.md P2).
 - **A message that arrives while the agent works no longer costs the turn its claims.** A background command that ended, or a message sent meanwhile,
   counted as a new turn: claims already handed over were dropped, the work before it was not asked about, and the send-backs were counted from the start
   again. The record now keeps the id Claude Code gives a turn's prompts (PRODUCT.md B0).
-- **The guard refuses more of what only a person may do.** A command of `onedroid` whose words `xargs` or `parallel` adds is refused when they could make it
-  one for a person only, and so is a folder, a pipe or a node made in OneDroid's own folder (PRODUCT.md D3).
+- **The guard refuses more of what only a person may do.** A command of `onedroid` into which `xargs`, `parallel`, `find -exec` or `fd -x` puts words is
+  refused when they could make it one for a person only, and so is a folder, a pipe or a node made in OneDroid's own folder (PRODUCT.md D3).
 - **The guard is faster on macOS and Windows** for very long commands.
 - **A lock with a time in the future holds up no session.** It is taken over like one that a crashed writer left.
 
