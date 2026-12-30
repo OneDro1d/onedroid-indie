@@ -19,10 +19,13 @@ import (
 type plainTerm struct {
 	w    io.Writer
 	rest []byte // the start of a character whose end has not come yet, or a carriage return
+
+	before rune // the last character that is seen, 0 at the start
+	unseen int  // how many of needed stand behind it
 }
 
 // needed are characters that nobody sees and that real text needs: the two joiners, and what picks the form of an emoji or
-// of a Mongolian letter.
+// of a Mongolian letter. Where it needs them: fits.
 var needed = &unicode.RangeTable{R16: []unicode.Range16{{Lo: 0x180b, Hi: 0x180d, Stride: 1}, {Lo: 0x180f, Hi: 0x180f, Stride: 1},
 	{Lo: 0x200c, Hi: 0x200d, Stride: 1}, {Lo: 0xfe0e, Hi: 0xfe0f, Stride: 1}}, R32: nil}
 
@@ -33,13 +36,29 @@ var seen = &unicode.RangeTable{R16: []unicode.Range16{{Lo: 0x0600, Hi: 0x0605, S
 	R32: []unicode.Range32{{Lo: 0x110bd, Hi: 0x110bd, Stride: 1}, {Lo: 0x110cd, Hi: 0x110cd, Stride: 1}, {Lo: 0x13430, Hi: 0x1343f, Stride: 1}}}
 
 // actsOnATerminal: a control character, one that changes the direction of text, one that breaks a line, or one that nobody
-// sees, by Unicode's own tables.
+// sees, by Unicode's own tables. Those of needed are judged by where they stand, in fits.
 func actsOnATerminal(r rune) bool {
-	if r == '\n' || r == '\t' || unicode.In(r, needed, seen) {
+	if r == '\n' || r == '\t' || unicode.Is(seen, r) {
 		return false
 	}
 	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Bidi_Control,
 		unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
+// mostUnseen is how many of needed real text has in a row: an emoji's form and then a joiner.
+const mostUnseen = 2
+
+// fits: r, one of needed, stands where real text has it. A whole sentence can be written in these characters, many in a row
+// or a few behind each letter of a harmless one. No text needs one behind a Latin letter or another ASCII character, but for
+// the emoji form of a key: a digit, # or *.
+func (t *plainTerm) fits(r rune) bool {
+	if t.unseen > mostUnseen {
+		return false
+	}
+	if t.before <= unicode.MaxASCII || unicode.Is(unicode.Latin, t.before) {
+		return (r == 0xfe0e || r == 0xfe0f) && (t.before >= '0' && t.before <= '9' || t.before == '#' || t.before == '*')
+	}
+	return true
 }
 
 func (t *plainTerm) Write(p []byte) (int, error) {
@@ -55,10 +74,17 @@ func (t *plainTerm) Write(p []byte) (int, error) {
 		case r == '\r' && b[1] == '\n': // a line's end
 		case r == utf8.RuneError && n == 1:
 			out = fmt.Appendf(out, "<0x%02X>", b[0])
+		case unicode.Is(needed, r):
+			if t.unseen++; t.fits(r) {
+				out = append(out, b[:n]...)
+			} else {
+				out = fmt.Appendf(out, "<U+%04X>", r)
+			}
 		case actsOnATerminal(r):
 			out = fmt.Appendf(out, "<U+%04X>", r)
 		default:
 			out = append(out, b[:n]...)
+			t.before, t.unseen = r, 0
 		}
 		b = b[n:]
 	}

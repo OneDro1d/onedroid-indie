@@ -84,6 +84,45 @@ func TestTextThatNobodySeesIsShown(t *testing.T) {
 	}
 }
 
+// The characters nobody sees that real text needs stay only where real text has them: at most two in a row, and not behind a
+// Latin letter or another ASCII character. Else a sentence can stand in them behind a harmless one.
+func TestUnseenCharactersStayOnlyWhereTextNeedsThem(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		// two in a row is what an emoji needs, a third is not
+		{"\u2764\ufe0f\u200d\U0001f525", "\u2764\ufe0f\u200d\U0001f525"},
+		{"\u2764\ufe0f\u200d\u200d\ufe0e\U0001f525", "\u2764\ufe0f\u200d<U+200D><U+FE0E>\U0001f525"},
+		{"\u0645" + strings.Repeat("\u200c\u200d", 3) + "\u062e\u200c", "\u0645\u200c\u200d<U+200C><U+200D><U+200C><U+200D>\u062e\u200c"},
+		// a character that is shown as its code does not start the count again
+		{"\u2764\ufe0f\u200d\u200b\u200d", "\u2764\ufe0f\u200d<U+200B><U+200D>"},
+		// behind Latin letters, digits, signs, a space, a line's end, and at the start
+		{"ok\u200dgo\u200c \ufe0f\n\ufe0e", "ok<U+200D>go<U+200C> <U+FE0F>\n<U+FE0E>"},
+		{"\u017c\u200c.\u200d1\u200d\u180b", "\u017c<U+200C>.<U+200D>1<U+200D><U+180B>"},
+		{"\u200dx", "<U+200D>x"},
+		{"\xff\u200d", "<0xFF><U+200D>"},
+		// what picks the form of a sign that is on a key, and of a sign or letter in a circle
+		{"1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3 9\ufe0e", "1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3 9\ufe0e"},
+		{"\u00a9\ufe0f \u2139\ufe0f \u24c2\ufe0f \U0001f170\ufe0f", "\u00a9\ufe0f \u2139\ufe0f \u24c2\ufe0f \U0001f170\ufe0f"},
+		{"a\ufe0f +\ufe0f", "a<U+FE0F> +<U+FE0F>"},
+		// the joiners of Hindi and Persian, a flag and a family
+		{"\u0915\u094d\u200d\u0937 \u0646\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0915\u094d\u200d\u0937 \u0646\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"},
+		{"\U0001f3f3\ufe0f\u200d\U0001f308 \U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f3f3\ufe0f\u200d\U0001f308 \U0001f468\u200d\U0001f469\u200d\U0001f467"},
+	} {
+		for _, size := range []int{1, 2, 3, len(c.in)} {
+			var out strings.Builder
+			p := &plainTerm{w: &out}
+			for in := c.in; in != ""; {
+				n := min(size, len(in))
+				p.Write([]byte(in[:n]))
+				in = in[n:]
+			}
+			p.end()
+			if out.String() != c.want {
+				t.Errorf("%q in writes of %d: %q, want %q", c.in, size, out.String(), c.want)
+			}
+		}
+	}
+}
+
 type brokenPipe struct{}
 
 func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
