@@ -151,14 +151,38 @@ func (c Cmd) PutIn() int {
 // reOwnValue is a variable whose value the shell has of its own: no name was put into it.
 var reOwnValue = regexp.MustCompile(`^\$\{?(?:HOME|PWD|TMPDIR)\b`)
 
-// Gets: w, a word of the command, begins with such a place, so one of the names in Fed may be the file that it names.
-func (c Cmd) Gets(w string) bool {
-	return len(c.Fed) > 0 && !reOwnValue.MatchString(w) && slices.ContainsFunc(append(marks(c.By), "$"), func(p string) bool { return strings.HasPrefix(w, p) })
+// reLastPart are the places in which parallel puts the last part of a name, without its folder: {/}, {/.} and {2/}.
+var reLastPart = regexp.MustCompile(`\{-?\d*/\.?\}`)
+
+// Places are the places of a command for the names in Fed; own are those that -I and the like name.
+type Places struct{ own []string }
+
+// Places are where the names in Fed are put into the words of the command.
+func (c Cmd) Places() Places { return Places{marks(c.By)[1:]} }
+
+// Begins: w begins with a place, so one of the names may be the file that it names.
+func (p Places) Begins(w string) bool {
+	begins := func(m string) bool { return strings.HasPrefix(w, m) }
+	if slices.ContainsFunc(p.own, begins) {
+		return true
+	}
+	if at := reLastPart.FindStringIndex(w); at != nil && at[0] == 0 || reOwnValue.MatchString(w) {
+		return false
+	}
+	return begins("{") || begins("$")
+}
+
+// In: a name is put into w with its folder.
+func (p Places) In(w string) bool {
+	return containsAny(w, p.own) || strings.ContainsAny(reLastPart.ReplaceAllString(w, ""), "{$")
 }
 
 func containsAny(w string, parts []string) bool {
 	return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(w, p) })
 }
+
+// maxMarks is how many different places a line may name. With more of them every word counts as one.
+const maxMarks = 16
 
 // marks are the places of parallel and find, and what these options give to -I.
 func marks(by [][]string) []string {
@@ -176,8 +200,10 @@ func marks(by [][]string) []string {
 			case i+1 < len(options):
 				mark = options[i+1]
 			}
-			if mark != "" {
-				out = append(out, mark)
+			if mark != "" && !slices.Contains(out[1:], mark) {
+				if out = append(out, mark); len(out) > maxMarks {
+					return []string{"{", ""}
+				}
 			}
 		}
 	}

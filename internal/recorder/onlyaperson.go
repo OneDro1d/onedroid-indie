@@ -98,7 +98,9 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 			return "run a line that is nested too deep, or is too long, for OneDroid to read"
 		}
 		for _, dir := range storeNames(s) {
-			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by != "" {
+			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by == verdict.TooManyNames {
+				return "run a line that hands more names to its commands than OneDroid reads"
+			} else if by != "" {
 				return "change " + own + " (" + by + ")"
 			}
 		}
