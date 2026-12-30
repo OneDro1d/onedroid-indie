@@ -2,6 +2,56 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.41 (30 Dec 2026)
+
+A security release: **update if you use any earlier version.** The hooks follow your own settings, not a repository's, only a person lifts a
+pause, an answer of the claim witness counts only with the witness's own signature, and a credential at the start of a line is seen in files
+and commands. **To update:** install the new `onedroid`, run `onedroid init --claude` once, then `onedroid ui stop` and `onedroid ui` once,
+and open the new link. **If you use a private Evidence instance,** also run `onedroid claims remote url https://...` in a terminal and take
+its key: nothing is sent to it before. Known limits: a program that runs as you can read and replace the signing key and can lift a pause, and a
+🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **An answer of the claim witness counts only when the witness signed it for exactly this claim** (B9, `onedroid audit`). Indie
+  checks the signature with the keys of OneDroid's witnesses, which it holds, and that the signed record names the claim and the
+  evidence it sent. A kept answer is read from its signed record each time it is used. Anything else is "not checked", with the reason.
+  While Indie does not know the witness's key, it sends nothing more that would be paid for and not count.
+  In a report of `onedroid audit` an answer whose signed record is missing or does not verify says `NOT COUNTED`; run
+  `onedroid audit witness` again for it.
+  **If you use a private Evidence instance:** run `onedroid claims remote url https://...` once more in a terminal. Indie shows
+  the instance's signing key, you compare it with what its operator gave you, and take it. Until then nothing is sent to it.
+  `--yes` alone cannot take a new witness any more (PRODUCT.md T6).
+- **A `go test` that ran no test is no pass.** When every `ok` line says `[no tests to run]`, "All tests pass." is 🟠 now, and so is a submitted
+  claim that cites such a run or one with no test files. So is a pass after `go env -w GOFLAGS=` with a flag that chooses among the tests, such as `-run`
+  or `-short`, until `go env -u GOFLAGS` takes it back (PRODUCT.md B1).
+- **`go test -json` with a package that has no test files is no longer 🟠.** It said that no test ran, though tests of other packages did.
+- **A credential at the start of a line is seen in every file and command.** In a tool call's JSON a line break is an escape, and
+  five patterns (GitHub, Google and Stripe keys, JWT, bearer tokens) did not look past it. They raise an alert now, are refused with
+  `block --all on`, and are redacted (PRODUCT.md D2).
+- **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and
+  `settings.local.json` to every hook. The hooks no longer take `VALOR_*`, `ONEDROID_*`, `HOME`, `CLAUDE_CONFIG_DIR`, `GH_HOST`,
+  `SSL_CERT_FILE` or `SSL_CERT_DIR` from there, and the session's start in the record says what a project tried to set (PRODUCT.md A0).
+  That holds until you start a new session, also when the project's file no longer names the variable.
+  **After updating, run `onedroid init --claude` once:** the hooks' commands then name the folder of your record. **Put a switch such as
+  `VALOR_CHECKPOINT=off` into the `env` of your user settings:** one in your shell does not hold in a project that names the same variable.
+  A turn whose check you switched off (`VALOR_VERDICT=off`) says so in the record now.
+- **`onedroid doctor` names a session that no hook recorded.** One line in a project's settings (`disableAllHooks`) switches off every
+  hook in Claude Code, yours too, and nothing said so (PRODUCT.md A0).
+- **Running `onedroid init --claude` again puts a missing `"onFailure": "block"` back** on the two hooks that can refuse. `onedroid doctor`
+  names a hook without it, as before.
+- **Only a person lifts a pause.** A pause stays in force when its file is deleted, because the record holds it. And a tool call that runs
+  `onedroid resume`, `keys remove`, `block --all off` or `uninstall`, has the hooks keep another record or run another program (`init --claude`), or changes
+  OneDroid's own folder, is refused: do it in a terminal of your own, or after `!` in Claude Code. A script that the agent writes is not
+  seen (PRODUCT.md D3). **After updating,** a session whose pause you lifted by deleting the file is paused again: run
+  `onedroid resume <session>` once.
+- **`onedroid runner` runs each request of the plane once.** A request that comes again runs nothing: when the plane did not get
+  the result, the kept one is sent again, else it is refused. A request of another organisation, one valid for more than 7 days and
+  one from the future are refused too. The text of a refused request is printed without control characters (SECURITY.md, boundary 2).
+- **The folders of the plane connection are closed to other users.** A `plane/`, `plane/runs/` or `runs-taken/` folder in the kit's home that
+  others may enter is set to this user only, and a link in its place is refused. A run's files there are never written through a link.
+  When a connection is there but cannot be used, `onedroid runner` names the reason and no longer says "not connected".
+- **Audits that start at the same moment no longer stop each other.** One of several `onedroid audit` starts could end with
+  "chmod ... .onedroid-plugin-stamp: no such file or directory", most likely when one of them was the first of a new version.
+
 ## v0.6.40 (30 Dec 2026)
 
 A security release: **update if you use any earlier version.** A 🟢 needs the session's signed record now, the dashboard opens only with
