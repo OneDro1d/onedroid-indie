@@ -3070,7 +3070,7 @@ Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundO
 (`c19r3_test.go`), from the independent checks, `TestPauseReasonHidesKeysKnownNow`,
 `TestToolInputKeyNamesRedactedOneByOne` (`r3followups_test.go`),
 `TestOwnKeyBlocksPrompt` (`internal/recorder/guard_test.go:64`), `TestOwnKeyDeniesToolCall` (`:92`),
-`TestOwnKeyHiddenInEverySummary` (`:287`), `TestGuardKeepsBesideMarkersExactlyAsRedactDoes`,
+`TestOwnKeyHiddenInEverySummary` (`:297`), `TestGuardKeepsBesideMarkersExactlyAsRedactDoes`,
 `TestRedactedWithOwnKeysIsIdempotent`, `TestOwnFindsKeysGluedOrHoldingASlashOrDot`,
 `TestStopPEMWithNoENDLineLeaksNothing` (`internal/recorder/followups26_test.go`), `TestRedactKeepsClosingPunctuationBesideAMarker`,
 `TestRedactPiecesOfOneMatchAreOneMarker`, `TestRedactMarkerJoinerValueAt4MB`, `TestRedactPEMWithNoENDLineAndProse`,
@@ -3210,7 +3210,7 @@ what it returned. The text itself, with the value, is only in Claude Code's own 
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
 Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:829` (`findings`), `:1095` (`appendAlerts`),
 `:1220` (`SetAlertStatus`); patterns in `redact/`.
-Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
+Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:150`),
 `TestAlertStatusIsAppended`.
 
 ### D3. `onedroid pause <session>` makes every tool call of that session refuse until a person runs `onedroid resume`.
@@ -3258,7 +3258,7 @@ install and refuses nothing. Not covered: the event could not be written to the 
 says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
 Source: `internal/recorder/guard.go:1310` (`Pause`), `:1328` (`Resume`), `:1426` (`pauseReason`);
 `internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
-Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
+Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:166`), `TestBrokenPauseFileStillPauses`,
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
 `TestADamagedKeyCanBeRemoved` (`internal/recorder/cannotcheck_test.go`).
 
