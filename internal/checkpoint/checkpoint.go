@@ -10,8 +10,9 @@
 // files with `git add -A`; `git write-tree` and `git commit-tree` turn it into a commit;
 // refs/valor/checkpoints/<session>/<n> keeps it alive through gc. The developer's own index,
 // HEAD, branches and stash are never touched. Unchanged files are already objects, so they cost
-// nothing (git deduplicates by content). The content of a changed or untracked file that not everybody could read is
-// kept in the kit's own home instead (private.go): everybody who can enter the repository can read its objects.
+// nothing (git deduplicates by content). The content of a changed or untracked file that not everybody could read, or that
+// holds a credential, is kept in the kit's own home instead (private.go, credential.go): everybody who can enter the
+// repository can read its objects, and they stay when the file is deleted.
 //
 // What it does not do: take ignored files (build output, .env files listed in .gitignore),
 // nested repositories or submodules, or files over the caps (listed in Skipped). It runs none of the
@@ -125,7 +126,7 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 		return nil, err
 	}
 	cp := &Checkpoint{SessionID: session, Head: head, Worktree: top, GitDir: own.Common, At: now.UTC()}
-	keep, err := newKeeper(store, top, own.Common, lim.MaxFile)
+	keep, err := newKeeper(store, top, own.Common, lim)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +171,7 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 		case total+fi.Size() > lim.MaxTotal:
 			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Size: fi.Size(),
 				Reason: "the total cap of " + Human(lim.MaxTotal) + " was reached"})
-		case keep.private(p, fi.Mode().Perm()):
+		case keep.private(p, fi.Mode().Perm()) || keep.credential(p):
 			n, why, err := keep.keep(p)
 			if err != nil {
 				return nil, err
