@@ -822,6 +822,9 @@ func AcceptLoss(s Store, session string) (LostRecord, error) {
 		return LostRecord{}, fmt.Errorf("more than one session with lost entries starts with %s: give more of its id", session)
 	}
 	l := hit[0]
+	if err := LogChange(s, l.Key, fmt.Sprintf("the loss of %d entries of session %s accepted", l.Lost, l.Key), true); err != nil {
+		return LostRecord{}, err
+	}
 	if err := writeAtomic(s.lossAcceptedPath(l.Key), []byte(strconv.FormatInt(l.Lost, 10)+"\n")); err != nil {
 		return LostRecord{}, err
 	}

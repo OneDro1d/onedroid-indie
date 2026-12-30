@@ -91,6 +91,8 @@ type Config struct {
 	// (the whole text, redacted) or "hash" (the sha256 only). Empty is short. Full is never written as hash_text,
 	// so a binary that predates Text reads full as short: it keeps less than was chosen, never more.
 	Text string `json:"text_mode,omitempty"`
+
+	read map[string]string // the settings as they were read, so that a save changes only what was changed since (settingslock.go)
 }
 
 // The text modes.
@@ -141,14 +143,18 @@ func LoadConfig(s Store) Config {
 	if b, err := os.ReadFile(configPath(s)); err == nil {
 		json.Unmarshal(b, &c)
 	}
+	c.read = settingsOf(c)
 	return c
 }
 
-// SaveConfig writes config.json.
+// SaveConfig writes config.json: what c changed since LoadConfig read it, onto what the home has now.
 func SaveConfig(s Store, c Config) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	unlock, err := s.lockSettings()
+	if err != nil {
 		return err
 	}
+	defer unlock()
+	c = c.onto(LoadConfig(s))
 	b, _ := json.MarshalIndent(c, "", "  ")
 	return s.writeLogged(configPath(s), append(b, '\n'), configChange(s, c)) // changes.go
 }
@@ -256,10 +262,8 @@ func (kf keyFile) usable() (salt []byte, keys []ownKey, err error) {
 	return salt, keys, err
 }
 
+// saveKeys writes keys.json. The caller has read it under the same lock (lockSettings).
 func saveKeys(s Store, kf keyFile) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return err
-	}
 	b, _ := json.MarshalIndent(kf, "", "  ")
 	return s.writeLogged(keysPath(s), append(b, '\n'), keysChange(s, kf)) // changes.go
 }
@@ -286,6 +290,11 @@ func AddKey(s Store, label, value string, now time.Time) error {
 	if !reWholeToken.MatchString(value) {
 		return errors.New("the key must be 12 to 512 characters of letters, digits and _-+/.~= (no spaces): only such keys can be recognised in text")
 	}
+	unlock, err := s.lockSettings()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	kf, err := loadKeys(s)
 	if err != nil {
 		return err
@@ -316,6 +325,11 @@ func AddKey(s Store, label, value string, now time.Time) error {
 
 // RemoveKey forgets the key registered under label; false when there was none.
 func RemoveKey(s Store, label string) (bool, error) {
+	unlock, err := s.lockSettings()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	kf, err := loadKeys(s)
 	if err != nil {
 		return false, err
