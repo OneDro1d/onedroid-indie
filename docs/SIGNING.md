@@ -77,9 +77,10 @@ the one before it, so that one hash stands for all lines up to there. Somebody w
 add nothing to a session, change nothing in it, and make no new one.
 
 While the change is made, the new key stands in `passlist.key.next`, and the hooks of running sessions wait for it to go. A change
-that was stopped halfway is finished by the next hook when its line is written, and dropped when it is not. One that a hook can
-neither finish nor drop, and anything else under that name, holds up no session: it is recorded with the key that is there, and
-`onedroid doctor` names what is in the way.
+that was stopped halfway is finished by the next hook when its line is written and no line was signed since the ones it names. Else
+it is dropped: the earlier key stays in force, all that it signed still verifies, and `onedroid key rotate` can be run again. One
+that a hook can neither finish nor drop, and anything else under that name, holds up no session: it is recorded with the key that
+is there, and `onedroid doctor` names what is in the way.
 
 An earlier key is refused as a witness (`onedroid witness --key`, `onedroid record witness --key`) as the present one is: each key
 that the list names, and each that signed a line in this home.
