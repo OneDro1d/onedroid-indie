@@ -44,16 +44,12 @@ func (k *keeper) credential(p string) bool {
 
 // changedSince keeps in the home, and takes out of take, the files that were written after they were looked at: what git
 // is about to read is not what was searched. A write between this look and git's is not seen. gone are the files that are
-// not there any more.
+// not there: a file that was gone at the look and is there again was not searched either.
 func (k *keeper) changedSince(take []string, looked map[string]fs.FileInfo) (rest, gone []string, err error) {
 	for _, p := range take {
 		was := looked[p]
-		if was == nil { // a link, or a file that is gone
-			rest = append(rest, p)
-			continue
-		}
 		fi, err := k.top.Lstat(filepath.FromSlash(p))
-		if err == nil && os.SameFile(was, fi) && fi.Size() == was.Size() && fi.ModTime().Equal(was.ModTime()) && fi.Mode() == was.Mode() {
+		if err == nil && was != nil && os.SameFile(was, fi) && fi.Size() == was.Size() && fi.ModTime().Equal(was.ModTime()) && fi.Mode() == was.Mode() {
 			rest = append(rest, p)
 			continue
 		}

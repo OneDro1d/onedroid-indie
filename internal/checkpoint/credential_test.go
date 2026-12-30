@@ -3,6 +3,7 @@
 package checkpoint
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,6 +152,131 @@ func TestAFileWrittenAfterTheLookStaysOutOfTheRepository(t *testing.T) {
 	os.Remove(filepath.Join(d, "grows.txt"))
 	if _, err := Restore(kitHome, cp, filepath.Join(d, "grows.txt"), time.Now()); err != nil || !strings.Contains(read(t, filepath.Join(d, "grows.txt")), madeUpKey()) {
 		t.Errorf("it did not come back: %v", err)
+	}
+}
+
+// Files come and go while a session starts. One that does costs the checkpoint nothing but itself, whenever it goes.
+func TestAFileThatVanishesCostsNoCheckpoint(t *testing.T) {
+	wasLooked, wasAdd := lookedAll, beforeAdd
+	defer func() { lookedAll, beforeAdd = wasLooked, wasAdd }()
+	for _, when := range []string{"while the others are looked at", "when all were looked at", "right before git reads it"} {
+		for _, c := range []struct {
+			name string
+			do   func(t *testing.T, d string)
+			tree string // what the checkpoint has of new.txt and tracked.txt
+			skip string // the files it names as not taken
+		}{
+			{"an untracked file", func(t *testing.T, d string) { os.Remove(filepath.Join(d, "new.txt")) }, "tracked.txt", ""},
+			{"a tracked file", func(t *testing.T, d string) { os.Remove(filepath.Join(d, "tracked.txt")) }, "new.txt", ""},
+			{"a link", func(t *testing.T, d string) { os.Remove(filepath.Join(d, "new-link")) }, "new.txt tracked.txt", ""},
+			{"a folder in its place", func(t *testing.T, d string) {
+				os.Remove(filepath.Join(d, "new.txt"))
+				write(t, filepath.Join(d, "new.txt", "below"), "secret! below\n")
+			}, "tracked.txt", "new.txt"},
+			{"a link in its place", func(t *testing.T, d string) {
+				os.Remove(filepath.Join(d, "new.txt"))
+				if err := os.Symlink("nowhere", filepath.Join(d, "new.txt")); err != nil {
+					t.Skip("no links here:", err)
+				}
+			}, "tracked.txt", "new.txt"},
+		} {
+			if when == "right before git reads it" && c.skip != "" {
+				continue // git reads what is there in that moment (PRODUCT.md D5)
+			}
+			t.Run(when+": "+c.name, func(t *testing.T) {
+				d := repo(t)
+				write(t, filepath.Join(d, "tracked.txt"), "one\n")
+				git(t, d, "add", "tracked.txt")
+				git(t, d, "commit", "-q", "-m", "two")
+				for _, p := range []string{"new.txt", "tracked.txt", "z-last.txt"} {
+					write(t, filepath.Join(d, p), "nothing yet in "+p+"\n")
+				}
+				if err := os.Symlink("z-last.txt", filepath.Join(d, "new-link")); err != nil {
+					t.Skip("no links here:", err)
+				}
+				done := false
+				now := func() {
+					if !done {
+						done = true
+						c.do(t, d)
+					}
+				}
+				lookedAll, beforeAdd = wasLooked, wasAdd
+				lim := Default
+				switch when {
+				case "while the others are looked at":
+					lim.Own = func(text string) bool {
+						if strings.Contains(text, "z-last") {
+							now()
+						}
+						return false
+					}
+				case "when all were looked at":
+					lookedAll = now
+				default:
+					beforeAdd = now
+				}
+				cp := take(t, d, lim)
+				if !done {
+					t.Fatal("nothing was changed meanwhile")
+				}
+				var has, skipped []string
+				for _, p := range strings.Fields(git(t, d, "ls-tree", "-r", "--name-only", cp.Commit)) {
+					if p == "new.txt" || p == "tracked.txt" || strings.HasPrefix(p, "new.txt/") {
+						has = append(has, p)
+					}
+				}
+				for _, s := range cp.Skipped {
+					skipped = append(skipped, string(s.Path))
+				}
+				if got := strings.Join(has, " "); got != c.tree || strings.Join(skipped, " ") != c.skip {
+					t.Errorf("the checkpoint has %q and names %q as not taken", got, skipped)
+				}
+				if want := int64(len("nothing yet in tracked.txt\nnothing yet in z-last.txt\nb edited, not staged\npackage deep // untracked\n")); c.name == "an untracked file" && when != "right before git reads it" && cp.NewBytes != want {
+					t.Errorf("%d new bytes, want %d", cp.NewBytes, want)
+				}
+				if all := objects(t, d); strings.Contains(all, "secret!") || !strings.Contains(all, "nothing yet in z-last.txt") {
+					t.Error("the objects are not the files that were looked at")
+				}
+			})
+		}
+	}
+}
+
+// A file that was gone when its turn came was not searched, so it does not go to git when it is there again.
+func TestAFileThatComesBackStaysOutOfTheRepository(t *testing.T) {
+	d := repo(t)
+	write(t, filepath.Join(d, "tracked.txt"), "one\n")
+	git(t, d, "add", "tracked.txt")
+	git(t, d, "commit", "-q", "-m", "two")
+	if err := os.Remove(filepath.Join(d, "tracked.txt")); err != nil {
+		t.Fatal(err)
+	}
+	was := lookedAll
+	defer func() { lookedAll = was }()
+	lookedAll = func() { write(t, filepath.Join(d, "tracked.txt"), "now a key: "+madeUpKey()+"\n") }
+	cp := take(t, d, Default)
+	if strings.Contains(objects(t, d), madeUpKey()) {
+		t.Error("nobody searched it, and it is among the repository's objects")
+	}
+	os.Remove(filepath.Join(d, "tracked.txt"))
+	if _, err := Restore(kitHome, cp, filepath.Join(d, "tracked.txt"), time.Now()); err != nil || !strings.Contains(read(t, filepath.Join(d, "tracked.txt")), madeUpKey()) {
+		t.Errorf("it did not come back: %v", err)
+	}
+}
+
+// The figure for new content is for people: a git that cannot say it costs no checkpoint, and all content counts as new.
+func TestNewBytesWithoutAnAnswer(t *testing.T) {
+	for _, fails := range []string{"hash-object", "cat-file"} {
+		g := func(_ []string, _ []byte, args ...string) ([]byte, error) {
+			if args[0] == fails {
+				return nil, errors.New("could not open 'a'")
+			}
+			return []byte("1\n2\n"), nil
+		}
+		if n := newBytes(g, []string{"a", "b", "gone"}, []string{"a", "b", "a-link"}, map[string]int64{"a": 3, "b": 4, "gone": 100}); n != 7 {
+			t.Errorf("%s fails: %d bytes, want 7", fails, n)
+		}
 	}
 }
 

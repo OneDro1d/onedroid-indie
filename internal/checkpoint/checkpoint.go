@@ -33,7 +33,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -138,7 +137,7 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 	kitDir, inTop := inside(realPath(top), realPath(filepath.Join(store, PrivateDir)))
 	var take, regular []string
 	size := map[string]int64{}
-	looked := map[string]fs.FileInfo{} // as each file was when it was looked at
+	looked := map[string]fs.FileInfo{} // as each file or link was when it was looked at; none for one that was gone
 	var total int64
 	for _, p := range uniq(splitNul(out)) {
 		if strings.Contains("/"+p, "/"+filepath.Base(own.Dir)+"/") {
@@ -167,6 +166,7 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 				cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Reason: why})
 			}
 		case fi.Mode()&fs.ModeSymlink != 0:
+			looked[p] = fi
 			take = append(take, p)
 		case !fi.Mode().IsRegular():
 			cp.Skipped = append(cp.Skipped, Skipped{Path: Name(p), Reason: "not a regular file"})
@@ -193,37 +193,56 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 			size[p] = fi.Size()
 		}
 	}
-	cp.Changed = len(take) + len(keep.kept)
-
-	if len(take) > 0 {
-		cp.NewBytes, err = newBytes(g, regular, size)
-		if err != nil {
-			return nil, err
-		}
-		lookedAll()
+	var known map[string]bool // what git's index has
+	still := func() error {   // take is what git may read now
 		var gone []string
-		if take, gone, err = keep.changedSince(take, looked); err != nil {
+		var err error
+		if take, gone, err = keep.changedSince(take, looked); err != nil || len(gone) == 0 {
+			return err
+		}
+		if known == nil {
+			b, err := g(nil, nil, "ls-files", "-z")
+			if err != nil {
+				return err
+			}
+			known = map[string]bool{}
+			for _, p := range splitNul(b) {
+				known[p] = true
+			}
+		}
+		for _, p := range gone { // git records one that its index has as gone, and takes no list with a name that it does not know
+			if known[p] {
+				take = append(take, p)
+			}
+		}
+		return nil
+	}
+	if len(take) > 0 {
+		lookedAll()
+		if err := still(); err != nil {
 			return nil, err
 		}
-		if len(gone) > 0 { // git records one that its index has as gone, and takes no list with a name that it does not know
-			known, err := g(nil, nil, "ls-files", "-z")
-			if err != nil {
+		cp.NewBytes = newBytes(g, regular, take, size)
+		// Files come and go while a session starts, and git ends at one that it cannot open: look again, and leave that one out.
+		for try := 1; len(take) > 0; try++ {
+			if err := still(); err != nil {
 				return nil, err
 			}
-			for _, p := range splitNul(known) {
-				if slices.Contains(gone, p) {
-					take = append(take, p)
-				}
+			if len(take) == 0 {
+				break
+			}
+			beforeAdd()
+			_, err := g(nil, []byte(strings.Join(take, "\x00")+"\x00"), "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul")
+			if err == nil {
+				break
+			}
+			if try == 5 {
+				return nil, err
 			}
 		}
 		cp.Skipped = append(cp.Skipped, keep.late...)
 	}
-	if len(take) > 0 {
-		if _, err := g(nil, []byte(strings.Join(take, "\x00")+"\x00"),
-			"add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
-			return nil, err
-		}
-	}
+	cp.Changed = len(take) + len(keep.kept)
 	tree, err := str(nil, nil, "write-tree", "--missing-ok") // a partial clone's index names objects that are not here
 	if err != nil {
 		return nil, err
@@ -275,15 +294,25 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 	return cp, nil
 }
 
-// lookedAll does nothing; a test replaces it to change files after they were looked at.
-var lookedAll = func() {}
+// lookedAll and beforeAdd do nothing; a test replaces them to change files after they were looked at, and right before git
+// reads them.
+var lookedAll, beforeAdd = func() {}, func() {}
 
-// newBytes: the content of the files about to be taken that the object store does not hold yet.
-// The files are hashed without writing (the same filters as git add), then looked up.
-func newBytes(g func([]string, []byte, ...string) ([]byte, error), regular []string, size map[string]int64) (int64, error) {
+// newBytes: the content of the regular files in take that the object store does not hold yet. The files are hashed without
+// writing (the same filters as git add), then looked up. It is a figure for people: when git cannot say it, because a file
+// went away meanwhile, all of them count as new.
+func newBytes(g func([]string, []byte, ...string) ([]byte, error), regular, take []string, size map[string]int64) int64 {
+	taken := map[string]bool{}
+	for _, p := range take {
+		taken[p] = true
+	}
 	var paths []string
-	var n int64
+	var n, all int64
 	for _, p := range regular {
+		if !taken[p] {
+			continue
+		}
+		all += size[p]
 		if strings.ContainsAny(p, "\n\r") {
 			n += size[p] // a name --stdin-paths cannot carry: counted as new
 			continue
@@ -291,19 +320,16 @@ func newBytes(g func([]string, []byte, ...string) ([]byte, error), regular []str
 		paths = append(paths, p)
 	}
 	if len(paths) == 0 {
-		return n, nil
+		return n
 	}
 	out, err := g(nil, []byte(strings.Join(paths, "\n")+"\n"), "hash-object", "--stdin-paths")
-	if err != nil {
-		return 0, err
-	}
 	shas := gitx.Lines(string(out))
-	if len(shas) != len(paths) {
-		return 0, fmt.Errorf("hash-object returned %d hashes for %d files", len(shas), len(paths))
+	if err != nil || len(shas) != len(paths) {
+		return all
 	}
 	check, err := g(nil, []byte(strings.Join(shas, "\n")+"\n"), "cat-file", "--batch-check")
 	if err != nil {
-		return 0, err
+		return all
 	}
 	seen := map[string]bool{}
 	for i, line := range gitx.Lines(string(check)) {
@@ -312,7 +338,7 @@ func newBytes(g func([]string, []byte, ...string) ([]byte, error), regular []str
 			n += size[paths[i]]
 		}
 	}
-	return n, nil
+	return n
 }
 
 // Restored is one file restore wrote, or left alone.
