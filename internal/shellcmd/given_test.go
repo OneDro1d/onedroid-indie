@@ -202,7 +202,7 @@ func TestPlacesOfParallel(t *testing.T) {
 	for i := range many {
 		many[i] += strings.Repeat("x", i+1)
 	}
-	if (*Options)(nil).and(many).takes("ls {}") {
+	if o := (*Options)(nil).and(many); o.takes("ls {}") || o.takes("ls x") {
 		t.Error("with too many places to tell nothing comes at the end")
 	}
 }

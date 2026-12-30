@@ -73,6 +73,18 @@ func TestChangesInReadsNotTooManyNames(t *testing.T) {
 	}
 }
 
+// A cd to a pattern may lead above the folder, and the names count from there.
+func TestChangesInFollowsNamesFromAPattern(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	for line, want := range map[string]string{"cd /?; parallel 'rm {}' ::: .kit/keys.json": "rm", "cd /?; parallel 'rm {}' ::: other/keys.json": ""} {
+		if by := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != want {
+			t.Errorf("%s: %q, want %q", line, by, want)
+		}
+	}
+}
+
 // After very many folders the one that counts is still known.
 func TestChangesInKeepsTheFolderAmongMany(t *testing.T) {
 	if runtime.GOOS == "windows" {
