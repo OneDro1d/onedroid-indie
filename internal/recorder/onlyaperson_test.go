@@ -648,3 +648,42 @@ func TestTheGuardRefusesACommandWhoseWordsAreAdded(t *testing.T) {
 		}
 	}
 }
+
+// A folder or a pipe where a file of the store goes keeps that file from being written, or a hook waiting for it.
+func TestTheGuardRefusesToMakeAFolderInTheStore(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	for command, want := range map[string]string{
+		"mkdir ~/.valor/passlist.key.next":               "(mkdir)",
+		"mkdir -p ~/.valor/sessions/a.lock/x":            "(mkdir)",
+		"mkdir -m 700 ~/.valor/signing-keys.jsonl":       "(mkdir)",
+		"mkdir -pm 700 -- ~/.valor/signing-keys.jsonl":   "(mkdir)",
+		"mkdir /tmp/x $HOME/.valor/keys.json":            "(mkdir)",
+		"cd ~/.valor && mkdir passlist.key.next":         "(mkdir)",
+		"cd ~/.valor && mkdir -m 700 passlist.key.next":  "(mkdir)",
+		"mkdir -p ~/.valor/{a,b}":                        "(mkdir)",
+		"echo ~/.valor/keys.json | xargs mkdir":          "(mkdir)",
+		"mkfifo ~/.valor/signing-keys.jsonl":             "(mkfifo)",
+		"mkfifo -m 600 ~/.valor/signing-keys.jsonl":      "(mkfifo)",
+		"mknod ~/.valor/signing-keys.jsonl p":            "(mknod)",
+		"mknod -m 600 ~/.valor/signing-keys.jsonl c 1 3": "(mknod)",
+
+		"mkdir -p ~/.valor":                              "",
+		"mkdir -p ~/.valor/":                             "",
+		"mkdir ~/.valorous ~/valor":                      "",
+		"mkdir -p build/out; ls ~/.valor":                "",
+		"cd ~/.valor && mkdir -m 700 /tmp/x":             "",
+		"cd ~/.valor && mkdir --mode 700 /tmp/x":         "",
+		"cd ~/.valor && mknod /tmp/x p":                  "",
+		"echo ~/.valor/keys.json | xargs dirname":        "",
+		"mkdir -p out && cp ~/.valor/config.json out/":   "",
+		"cat ~/.valor/config.json | xargs mkdir -p /tmp": "",
+	} {
+		in, _ := json.Marshal(map[string]string{"command": command})
+		if got := onlyAPerson(s, "Bash", home, in); (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+}
