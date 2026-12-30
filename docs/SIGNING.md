@@ -56,6 +56,32 @@ when such lines do not cover every byte of the record they hash ([PRODUCT.md](PR
 - The plane does not take `.sigs` yet. It stores canonical events, not the raw bytes, so the line signatures check
   against the local files only.
 
+## Replacing the key
+
+`onedroid key rotate` makes a new key and deletes the present one. Each change is one line of `<home>/signing-keys.jsonl`, JSON
+`{"line", "old_signature", "new_signature", "last"}`. `line` is the signed text:
+
+```
+onedroid-key-change/1 at=<time> old=<base64> new=<base64> last=sha256:<hex> prev=sha256:<hex>
+```
+
+- `old` and `new` are the public keys, as `onedroid key` prints them, without `ssh-ed25519`. Both keys sign `line` (SSHSIG, namespace
+  `onedroid-key-change`).
+- `last` names, for each session that had signed lines, the sha256 of the text of its last one. The log of changes is among them, under
+  a hashed name. `line` holds the sha256 of that list as compact JSON with sorted keys.
+- `prev` is the sha256 of the previous change's text (64 zeros on the first one). The last change has to bring the key that the
+  home has now.
+
+A signed line of an earlier key counts only up to the one that `last` names for its session. Each signed line holds the hash of
+the one before it, so that one hash stands for all lines up to there. Somebody with a copy of the earlier key can therefore
+add nothing to a session, change nothing in it, and make no new one.
+
+While the change is made, the new key stands in `passlist.key.next`, and the hooks of running sessions wait for it to go. A change
+that was stopped halfway is finished by the next hook when its line is written, and dropped when it is not.
+
+What it does not do: a program that runs as you can read the new key too. A pass list or a claims folder that the earlier
+key signed still names that key, and nothing in it says when it was signed.
+
 ## The key at enrolment
 
 `onedroid connect` sends the key as `public_key` with the enrol code. A plane that binds keys answers it back, and the

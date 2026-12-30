@@ -29,13 +29,16 @@ func printKey(stdout, stderr io.Writer, who string) bool {
 	return true
 }
 
-// keyCmd prints the pass-list public key and the machine id.
-func keyCmd(args []string, stdout, stderr io.Writer) int {
+// keyCmd prints the pass-list public key and the machine id, or replaces the key.
+func keyCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "rotate" {
+		return keyRotateCmd(args[1:], stdin, stdout, stderr)
+	}
 	if len(args) != 0 {
-		fmt.Fprintln(stderr, "usage: onedroid key")
+		fmt.Fprintln(stderr, "usage: onedroid key [rotate [--yes]]")
 		return 2
 	}
-	if !printKey(stdout, stderr, "onedroid key") {
+	if !printKey(stdout, stderr, "onedroid key") || !sayEarlierKeys(store(), stdout) {
 		return 1
 	}
 	return 0

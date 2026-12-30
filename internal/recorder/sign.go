@@ -38,6 +38,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -157,6 +158,7 @@ type Verification struct {
 	Session      string
 	Lines        int      // signature lines read
 	Key          string   // the key the lines are signed with (the first line's)
+	Keys         []string // all keys that lines are signed with, in order: more than one when the home's key was replaced meanwhile
 	RecordBytes  int64    // the size of sessions/<id>.jsonl
 	SignedRecord int64    // how many of its bytes, from the start, signed lines cover without a break
 	Problems     []string // anything that fails: a bad signature, a broken chain, a hash that differs, bytes no line covers
@@ -179,23 +181,25 @@ func (v *Verification) add(p string) {
 func (v Verification) OK() bool { return len(v.Problems) == 0 && v.Lines > 0 }
 
 // VerifySession checks sessions/<id>.sigs against the session's two files. wantKey is the public key the lines must be
-// signed with ("ssh-ed25519 <base64>"); empty means this home's own key.
+// signed with ("ssh-ed25519 <base64>"); empty means this home's own key, and each it had before up to the last line that key
+// signed here (signingkeys.go).
 func VerifySession(s Store, ss Session, wantKey string) (Verification, error) {
 	v := Verification{Session: ss.ID}
+	var g signers
 	if wantKey == "" {
 		// verify never makes a key: with none in this home there is nothing to check against but --key
 		if _, err := os.Stat(filepath.Join(s.Dir, "passlist.key")); err != nil {
 			return v, errors.New("this home has no signing key (passlist.key): pass the key the record should be signed with, --key \"ssh-ed25519 …\"")
 		}
-		k, _, err := passlist.LoadOrCreateKey(s.Dir)
-		if err != nil {
+		var err error
+		if g, err = s.signers(); err != nil {
 			return v, err
 		}
-		wantKey = claimrecord.AuthorizedKey(k.Private().Public().(ed25519.PublicKey))
-	}
-	wantKey = strings.TrimSpace(wantKey)
-	if f := strings.Fields(wantKey); len(f) >= 2 {
-		wantKey = f[0] + " " + f[1] // a comment after the key is not part of it
+	} else {
+		g.present = strings.TrimSpace(wantKey)
+		if f := strings.Fields(wantKey); len(f) >= 2 {
+			g.present = f[0] + " " + f[1] // a comment after the key is not part of it
+		}
 	}
 	base := strings.TrimSuffix(ss.File, ".jsonl")
 	rec, err := os.ReadFile(ss.File)
@@ -207,7 +211,7 @@ func VerifySession(s Store, ss Session, wantKey string) (Verification, error) {
 		return v, err
 	}
 	v.RecordBytes = int64(len(rec))
-	f, err := os.Open(base + ".sigs")
+	sigs, err := os.ReadFile(base + ".sigs")
 	if errors.Is(err, os.ErrNotExist) {
 		v.add("no signature file: this session was recorded before the kit signed its record, or the file was removed")
 		return v, nil
@@ -215,12 +219,12 @@ func VerifySession(s Store, ss Session, wantKey string) (Verification, error) {
 	if err != nil {
 		return v, err
 	}
-	defer f.Close()
+	own, earlier := g.ownLines(fileKey(ss.ID), sigs), false
 
 	prev := zeroPrev
 	var rEnd, mEnd, nextSeq int64
 	broken := false // a break in the record's coverage: SignedRecord stops counting there
-	r := bufio.NewReaderSize(f, 64<<10)
+	r := bufio.NewReader(bytes.NewReader(sigs))
 	for n := 1; ; n++ {
 		raw, rerr := r.ReadBytes('\n')
 		if len(bytes.TrimSpace(raw)) == 0 {
@@ -248,8 +252,12 @@ func VerifySession(s Store, ss Session, wantKey string) (Verification, error) {
 		if v.Key == "" {
 			v.Key = l.Key
 		}
-		if l.Key != wantKey {
-			bad("signed by %s, not the expected key %s", l.Key, wantKey)
+		if !slices.Contains(v.Keys, l.Key) && len(v.Keys) < MaxProblems {
+			v.Keys = append(v.Keys, l.Key)
+		}
+		if !own(v.Lines-1, l.Key) {
+			bad("%s", g.notOwn(l.Key))
+			earlier = true
 		} else if err := claimrecord.VerifySSH(l.Key, SigNamespace, []byte(l.Line), []byte(l.Signature)); err != nil {
 			bad("the signature does not verify: %v", err)
 		}
@@ -332,6 +340,9 @@ func VerifySession(s Store, ss Session, wantKey string) (Verification, error) {
 	// The closing summary is always kept, past the cap: it is the line a reader needs most.
 	if v.Lines == 0 {
 		v.Problems = append(v.Problems, "the signature file holds no lines")
+	}
+	if earlier && g.problem != "" {
+		v.Problems = append(v.Problems, "the keys this home had before are not known: "+g.problem)
 	}
 	if rEnd < int64(len(rec)) {
 		v.Problems = append(v.Problems, fmt.Sprintf("the record's bytes %d to %d are not covered by any signed line", rEnd, len(rec)))

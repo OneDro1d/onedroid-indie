@@ -127,7 +127,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			back := slices.Contains(cmd.Words[1:], "-")
 			switch {
 			case name != "cd" && (flags != "" || len(args) > 0 && strings.HasPrefix(args[0], "+")):
-				to = seen // pushd -n and +0 stay, and +1 turns the list
+				to = seen          // pushd -n and +0 stay, and +1 turns the list
 				if len(args) > 0 { // a later pushd or popd may go to the folder that -n only puts on the list
 					for _, d := range at.may {
 						seen = add([]string{path(d, args[0])}, seen)

@@ -185,6 +185,8 @@ func guardCommand(s Store, command string) string {
 			return "lift a pause (`onedroid resume`)"
 		case strings.HasPrefix(args, "checkpoints prune") && (!dryRun(words[3:]) || xargs):
 			return "delete the checkpoints of sessions (`onedroid checkpoints prune`)"
+		case strings.HasPrefix(args, "key rotate"):
+			return "replace the signing key (`onedroid key rotate`)"
 		case strings.HasPrefix(args, "keys remove"):
 			return "remove a registered key (`onedroid keys remove`)"
 		case strings.HasPrefix(args, "keys add") && (replacesKey(s, words[3:]) || xargs && len(words) == 3): // or xargs reads the label

@@ -202,7 +202,8 @@ The open basic pack and the signed pass list (offline; no account):
   onedroid test [--runs 3] [--model M] [--only B1,B7] [--out passlist.json] [--keep]
                                            run the ten scenarios (B1 … B10) against Claude Code in throwaway
                                            repositories, k of N per scenario, and sign the pass list
-  onedroid key                               this machine's pass-list public key and machine id (made once)
+  onedroid key                               this machine's public signing key and machine id (made once)
+  onedroid key rotate [--yes]                replace the signing key (asks): what the earlier one signed still verifies here
   onedroid verify <passlist.json> [--pubkey <hex>]
                                            check a pass list was not changed after signing; it does not
                                            prove the checks ran as written (smoke test, not a certificate)
@@ -319,7 +320,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "test":
 		return testCmd(args[1:], stdout, stderr)
 	case "key":
-		return keyCmd(args[1:], stdout, stderr)
+		return keyCmd(args[1:], stdin, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, versionLine())
 		return 0

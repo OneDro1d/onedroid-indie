@@ -77,7 +77,7 @@ func readSigned(s Store, session, base string) (rec []byte, entries span, next i
 	sigs, serr := os.ReadFile(base + ".sigs")
 	rec, rerr := os.ReadFile(base + ".jsonl")
 	man, merr := os.ReadFile(base + ".manifests.jsonl")
-	switch key, kerr := homePublicKey(s); {
+	switch g, kerr := s.signers(); {
 	case errors.Is(rerr, os.ErrNotExist) || errors.Is(serr, os.ErrNotExist):
 		why = whyNoSignatures
 	case rerr != nil || serr != nil || merr != nil && !errors.Is(merr, os.ErrNotExist):
@@ -85,7 +85,7 @@ func readSigned(s Store, session, base string) (rec []byte, entries span, next i
 	case kerr != nil:
 		why = whyNoKey
 	default:
-		if entries, _ = signedSpan(session, key, sigs, rec, man); entries.to != int64(len(rec)) {
+		if entries, _ = signedSpan(session, g, sigs, rec, man); entries.to != int64(len(rec)) {
 			why = whyOpenEnd
 		} else if entries.from > 0 {
 			why = whyBrokenBefore
