@@ -61,6 +61,14 @@ func TestAnUnknownWitnessIsTakenByAPersonOnly(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "It calls itself witness:test and signs with the key\n  sha256:") || !strings.Contains(errs, "not taken") || url() != "" {
 		t.Errorf("a no: %d %s %s", code, out, errs)
 	}
+	if cs, _ := recorder.Changes(store()); len(cs) != 1 { // the user's own key, stored above
+		t.Errorf("a refused key is in the log of changes: %+v", cs)
+	}
+	defer func() {
+		if cs, _ := recorder.Changes(store()); len(cs) < 3 || !strings.HasPrefix(cs[1].What, "keys of the claim witness at ") || !strings.HasPrefix(cs[2].What, "claims_remote_url: ") {
+			t.Errorf("the log of changes: %+v", cs)
+		}
+	}()
 	if code, out, errs = rcRun(t, "y\n", "url", addr); code != 0 || url() != addr {
 		t.Fatalf("a yes: %d %s %s", code, out, errs)
 	}

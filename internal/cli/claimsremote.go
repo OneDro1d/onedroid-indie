@@ -341,6 +341,12 @@ func remoteKeyCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 	p := remoteKeyPath(s)
 	safefile.CloseHome(s.Dir)
 	if *remove {
+		if _, err := os.Lstat(p); err == nil {
+			if err := recorder.LogChange(s, "", "key of the claim witness removed", true); err != nil {
+				fmt.Fprintln(stderr, "onedroid claims remote key:", err)
+				return 1
+			}
+		}
 		switch err := os.Remove(p); {
 		case err == nil:
 			fmt.Fprintln(stdout, "Claim witness key removed.")
@@ -373,12 +379,26 @@ func remoteKeyCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		fmt.Fprintln(stderr, "onedroid claims remote key:", err)
 		return 1
 	}
+	if err := recorder.LogChange(s, "", "key of the claim witness stored", false); err != nil {
+		fmt.Fprintln(stderr, "onedroid claims remote key:", err)
+		return 1
+	}
 	if err := safefile.WriteAtomic(p, []byte(key+"\n"), 0o600); err != nil {
 		fmt.Fprintln(stderr, "onedroid claims remote key:", err)
 		return 1
 	}
 	fmt.Fprintf(stdout, "Claim witness key stored in %s (mode 0600). It is never printed or logged.\n", p)
 	return 0
+}
+
+// stillAt: the person agreed to one address of the claim witness, asked, and the settings must still name it.
+func stillAt(asked string) func(recorder.Config) error {
+	return func(c recorder.Config) error {
+		if now := remoteURL(c); now != asked {
+			return fmt.Errorf("the claim witness's address was changed to %s after you were asked about %s, so nothing was changed. Run the command again: it asks about the new address", now, asked)
+		}
+		return nil
+	}
 }
 
 func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -468,7 +488,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 		onlyText = " (only " + kindsText(kinds) + ")"
 	}
 	if per {
-		if err := recorder.SetSessionRemote(s, session, &recorder.SessionRemote{Mode: mode, Only: kinds, Consent: consent}); err != nil {
+		if err := recorder.SetSessionRemoteIf(s, session, &recorder.SessionRemote{Mode: mode, Only: kinds, Consent: consent}, stillAt(remoteURL(c))); err != nil {
 			fmt.Fprintln(stderr, "onedroid claims remote:", err)
 			return 1
 		}
@@ -483,7 +503,7 @@ func remoteOn(s recorder.Store, mode string, args []string, stdin io.Reader, std
 	}
 	c.ClaimsRemote, c.ClaimsRemoteOnly = mode, kinds
 	c.ClaimsRemoteConsent = consent
-	if err := recorder.SaveConfig(s, c); err != nil {
+	if err := recorder.SaveConfigIf(s, c, stillAt(remoteURL(c))); err != nil {
 		fmt.Fprintln(stderr, "onedroid claims remote:", err)
 		return 1
 	}

@@ -64,6 +64,9 @@ func connectCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid connect:", err)
 		return 1
 	}
+	if err := recorder.LogChange(store(), "", "connected to "+c.URL, false); err != nil {
+		fmt.Fprintln(stderr, "onedroid connect: connected, but not in the log of changes:", errors.Unwrap(err))
+	}
 	defer func() {
 		if c.KeyBound != "" {
 			fmt.Fprintf(stdout, "The plane recorded this home's signing key for member %s: %s\n", c.UserID, c.KeyBound)
@@ -192,6 +195,10 @@ func disconnectCmd(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		fmt.Fprintln(stdout, "Not connected.")
 		return 0
+	}
+	if err := recorder.LogChange(store(), "", "disconnected from "+c.URL, true); err != nil {
+		fmt.Fprintln(stderr, "onedroid disconnect:", err)
+		return 1
 	}
 	if err := plane.Disconnect(home); err != nil {
 		fmt.Fprintln(stderr, "onedroid disconnect:", err)
