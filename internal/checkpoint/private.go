@@ -4,7 +4,7 @@ package checkpoint
 
 // private.go: what the repository's object store must not hold or cannot say. git's objects are readable by everybody who
 // can enter the repository, and git keeps of a file's permission bits only whether it is executable. So the content
-// of a changed or untracked file that not everybody could read goes to the kit's own home (<store>/checkpoint-files,
+// of a changed or untracked file that not everybody could read, or that holds a credential (credential.go), goes to the kit's own home (<store>/checkpoint-files,
 // 0700, each file 0600 and named by its sha256), and so does a list of the bits of the files and folders that were not open
 // to all. Restore reads both.
 
@@ -22,6 +22,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -87,15 +88,18 @@ type keeper struct {
 	shut  map[string]fs.FileMode // a folder: the classes that cannot get below it
 	kept  map[string]bool        // the files whose content is in the kit's home
 	list  private
-	fresh int64 // bytes of content the home did not hold yet
+	fresh int64             // bytes of content the home did not hold yet
+	look  time.Duration     // what is left for the search for credentials (credential.go)
+	own   func(string) bool // Limits.Own
+	late  []Skipped         // files that were written after they were looked at and could not be kept
 }
 
-func newKeeper(store, top, gitDir string, max int64) (*keeper, error) {
+func newKeeper(store, top, gitDir string, lim Limits) (*keeper, error) {
 	root, err := os.OpenRoot(top)
 	if err != nil {
 		return nil, err
 	}
-	k := &keeper{store: store, top: root, max: max, shut: map[string]fs.FileMode{".": 0}, kept: map[string]bool{}}
+	k := &keeper{store: store, top: root, max: lim.MaxFile, look: lookFor(lim.Budget), own: lim.Own, shut: map[string]fs.FileMode{".": 0}, kept: map[string]bool{}}
 	if fi, err := root.Stat("."); err == nil {
 		k.folder(".", fi)
 	}
