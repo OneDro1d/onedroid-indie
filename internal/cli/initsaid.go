@@ -3,7 +3,7 @@
 package cli
 
 // initsaid.go: what `init --claude` says without --details: what a person must know before the first session, in at most
-// 120 words. What went another way than usual (a skill left alone, a kept setting, a warning, an error) is always said.
+// 120 words on a first run in a home that sends nothing. What went another way than usual (a skill left alone, a kept setting, a warning, an error) is always said.
 
 import (
 	"fmt"

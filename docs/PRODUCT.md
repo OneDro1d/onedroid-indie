@@ -266,14 +266,15 @@ Output (trimmed): `Added or moved to this binary: 11 recording hook(s) in <scrat
 SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11` and `2`.
 `PreToolUse` and `UserPromptSubmit` carry `"onFailure": "block"`.
 
-**What `init --claude` says.** Without `--details` it is at most 120 words: where the hooks are, that the record stays on this machine, how much text it
+**What `init --claude` says.** Without `--details` it is short, at most 120 words for a first run in a home that sends nothing: where the hooks are, that the record stays on this machine, how much text it
 keeps, that a session's start copies the repository's files, how to turn the claims ask off, where the copy of your settings file is, and that the
 program must not be deleted while the hooks are there. In a home that is connected to a plane, or whose claims go to the claim witness, it says that the record is
 sent where you set that up. What did not go as usual is always said: hooks that were moved here from another program, or added beside others of Indie's, a skill of your own that was left alone, a
 claims ask that was kept as you set it, hooks of the project that record too, an error. `--details` says all of it at length, with the list of the hooks,
 what each text mode keeps, and this machine's public key and id; it does so on a later run too, when there is nothing left to install.
+Without `--claude`, `--details` is an error that names the whole command.
 Source: `internal/cli/initsaid.go`. Tests: `TestInitSaysInShortWhatAPersonMustKnow`, `TestInitDetailsSaysAll`, `TestInitInShortSaysWhatWasNotUsual`,
-`TestInitSaysWhatTheTextModeKeeps`, `TestInitDoesNotSayOnlyHereInAHomeThatSends` (`internal/cli/initsaid_test.go`).
+`TestInitSaysWhatTheTextModeKeeps`, `TestInitDoesNotSayOnlyHereInAHomeThatSends`, `TestInitDetailsNeedsClaude` (`internal/cli/initsaid_test.go`).
 
 **The hooks follow your settings, not a project's.** Claude Code gives the `env` of a project's `.claude/settings.json` and
 `settings.local.json` to every hook, also to the ones in your own settings. Those files come with a repository. So each hook's
@@ -2902,7 +2903,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:637` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:641` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2944,7 +2945,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:943`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:947`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -3661,7 +3662,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:499-515` (the `--claude` branch), `internal/cli/blackbox.go:100-154` (`claudeInstall`),
+Source: `internal/cli/main.go:499-519` (the `--claude` branch), `internal/cli/blackbox.go:100-154` (`claudeInstall`),
 `:49-96` (`claimsSetup`), `internal/recorder/claude.go:24` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:42` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -3719,7 +3720,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:610-628`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:614-632`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -3748,7 +3749,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:566,586-609`.
+folder), `internal/cli/main.go:570,590-613`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -4015,7 +4016,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:156-190` (`claudeUninstall`), `:192-206` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:555-562` (`init --uninstall`), `internal/recorder/claude.go:264-361` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:559-566` (`init --uninstall`), `internal/recorder/claude.go:264-361` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

@@ -513,6 +513,10 @@ func initCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		return claudeInstall(*binary, ask, *details, stdout, stderr)
 	}
+	if *details {
+		fmt.Fprintln(stderr, "onedroid init: --details belongs to --claude: onedroid init --claude --details")
+		return 2
+	}
 	o := install.Options{Binary: *binary}
 	if *global {
 		var rep install.Report

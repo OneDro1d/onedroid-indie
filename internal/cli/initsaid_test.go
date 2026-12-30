@@ -115,6 +115,23 @@ func TestInitDetailsSaysAll(t *testing.T) {
 	}
 }
 
+// Without --claude, init is about the git hooks and has no details to say: it names the whole command and installs nothing.
+func TestInitDetailsNeedsClaude(t *testing.T) {
+	initHome(t, "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+	for _, args := range [][]string{{"--details"}, {"--global", "--details"}, {"--details", "--opt-in"}, {"--uninstall", "--details"}} {
+		code, out, errs := initRun(t, append([]string{"init"}, args...)...)
+		if code != 2 || out != "" || !strings.Contains(errs, "onedroid init --claude --details") {
+			t.Errorf("init %v: %d %q %q", args, code, out, errs)
+		}
+	}
+	if left, _ := os.ReadDir(home); len(left) > 0 {
+		t.Errorf("something was written: %v", left)
+	}
+}
+
 // What went another way than usual is said in short too: some hooks only, a skill that was left alone, a choice that was kept.
 func TestInitInShortSaysWhatWasNotUsual(t *testing.T) {
 	_, file := initHome(t, "")
