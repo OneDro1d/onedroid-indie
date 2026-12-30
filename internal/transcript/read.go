@@ -368,7 +368,8 @@ type rawLine struct {
 	IsSidechain bool   `json:"isSidechain"`
 	RequestID   string `json:"requestId"`
 	UUID        string `json:"uuid"`
-	Message     *struct {
+	Copied
+	Message *struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
 		Usage   json.RawMessage `json:"usage"`
@@ -380,6 +381,54 @@ type block struct {
 	Type  string          `json:"type"`
 	Name  string          `json:"name"`
 	Input json.RawMessage `json:"input"`
+}
+
+// Copied is what a line says of the session it was copied from. forkedFrom names that session, on every copied line. The
+// copy that `claude -p --resume ID --fork-session` writes has none: there only the assistant's lines have a mark,
+// requestSessionId, the session that made the request.
+type Copied struct {
+	ForkedFrom  fork    `json:"forkedFrom"`
+	RequestedBy textual `json:"requestSessionId"`
+}
+
+// Another shape than Claude Code's names no session, and the line still counts.
+type (
+	fork    string
+	textual string
+)
+
+func (k *fork) UnmarshalJSON(b []byte) error {
+	var v struct {
+		SessionID string `json:"sessionId"`
+	}
+	_ = json.Unmarshal(b, &v)
+	*k = fork(v.SessionID)
+	return nil
+}
+
+func (k *textual) UnmarshalJSON(b []byte) error {
+	var v string
+	_ = json.Unmarshal(b, &v)
+	*k = textual(v)
+	return nil
+}
+
+// From is the other sessions the line names, none for a line of session's own.
+func (c Copied) From(session string) []string {
+	var out []string
+	for _, id := range []string{string(c.ForkedFrom), string(c.RequestedBy)} {
+		if id != "" && id != session {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// carriedOver: a line that a resumed session took over from the conversation it continued. It is that one's, counted in its
+// own file. Claude Code left the earlier sessionId on such a line; since about 2.1.335 it writes the new one there, and
+// names the earlier session beside it (Copied). The sub-agents' files it copies whole: their lines keep the earlier sessionId.
+func carriedOver(sessionID string, c Copied, f File) bool {
+	return sessionID != "" && sessionID != f.Session || len(c.From(f.Session)) > 0
 }
 
 var assistantMark = []byte(`"assistant"`)
@@ -397,14 +446,7 @@ func parseLine(line []byte, f File, opt Options) (*Message, Skips) {
 	if j.Type != "assistant" || j.Message == nil {
 		return nil, sk
 	}
-	sid := f.Session
-	if f.Sub {
-		if j.SessionID != "" {
-			sid = j.SessionID
-		}
-	} else if j.SessionID != "" && j.SessionID != f.Session {
-		// A line a resumed session carried over from the conversation it continued: that
-		// one's, counted in its own file.
+	if carriedOver(j.SessionID, j.Copied, f) {
 		sk.Resumed++
 		return nil, sk
 	}
@@ -443,7 +485,7 @@ func parseLine(line []byte, f File, opt Options) (*Message, Skips) {
 		branch = ""
 	}
 	m := &Message{
-		ID: id, Session: sid, File: f.Path, Sub: f.Sub, Sidechain: j.IsSidechain,
+		ID: id, Session: f.Session, File: f.Path, Sub: f.Sub, Sidechain: j.IsSidechain,
 		Model: model, At: at, CWD: j.CWD, Branch: branch, Fast: fast, Tokens: tok,
 	}
 	if c := bytes.TrimSpace(j.Message.Content); len(c) > 0 && c[0] == '[' {
@@ -465,10 +507,11 @@ var (
 )
 
 type rawUser struct {
-	Type             string `json:"type"`
-	SessionID        string `json:"sessionId"`
-	IsMeta           bool   `json:"isMeta"`
-	IsCompactSummary bool   `json:"isCompactSummary"`
+	Type      string `json:"type"`
+	SessionID string `json:"sessionId"`
+	Copied
+	IsMeta           bool `json:"isMeta"`
+	IsCompactSummary bool `json:"isCompactSummary"`
 	Message          *struct {
 		Role    string          `json:"role"`
 		Content json.RawMessage `json:"content"`
@@ -486,7 +529,7 @@ func promptOf(line []byte, f File) (string, bool) {
 	if json.Unmarshal(line, &u) != nil || u.Type != "user" || u.Message == nil || u.IsMeta || u.IsCompactSummary {
 		return "", false
 	}
-	if !f.Sub && u.SessionID != "" && u.SessionID != f.Session {
+	if carriedOver(u.SessionID, u.Copied, f) {
 		return "", false
 	}
 	c := bytes.TrimSpace(u.Message.Content)

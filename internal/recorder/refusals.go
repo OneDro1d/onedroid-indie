@@ -54,7 +54,7 @@ func transcriptRefusals(s Store, g *guard, event string, h payload, now time.Tim
 		return nil
 	}
 	defer f.Close()
-	names := map[string]string{}
+	names, before := map[string]string{}, newEarlier(s, h.SessionID)
 	var out []record.Entry
 	sc := bufio.NewScanner(io.LimitReader(f, maxVerdictTranscript))
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
@@ -71,6 +71,9 @@ func transcriptRefusals(s Store, g *guard, event string, h payload, now time.Tim
 			switch {
 			case l.Type == "assistant" && b.Type == "tool_use" && b.ID != "":
 				names[b.ID] = b.Name
+				if _, ok := before.holding(l.Copied, b.ID); ok {
+					answered[b.ID] = true // copied from an earlier session, whose record it is for
+				}
 			case l.Type == "user" && b.Type == "tool_result" && names[b.ToolUseID] != "" && !answered[b.ToolUseID]:
 				kind, never, reason := verdict.Refusal(l.ToolDenialKind, b.IsError, b.Content, l.ToolUseResult)
 				if !never {
@@ -83,7 +86,7 @@ func transcriptRefusals(s Store, g *guard, event string, h payload, now time.Tim
 				}
 				e := record.Entry{Agent: Agent, SessionID: h.SessionID, Kind: record.KindPermissionDenied, ToolName: names[b.ToolUseID],
 					ToolUseID: b.ToolUseID, TSAgent: at,
-					Summary: names[b.ToolUseID] + " refused before it ran (read from the transcript after the fact): kind=" + kind + g.kvText("reason", reason)}
+					Summary: names[b.ToolUseID] + afterTheFact + " kind=" + kind + g.kvText("reason", reason)}
 				e.Summary = summaryMax(e.Summary, g.summaryRunes())
 				out = append(out, e)
 			}
