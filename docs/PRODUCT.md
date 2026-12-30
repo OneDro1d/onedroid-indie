@@ -3272,18 +3272,18 @@ Signed: every line, in one chain, by this home's key. The key is a file in this 
 
 The log is `changes.jsonl` in the home, one line for each change of a setting, each own key added, replaced or removed (its label only), each credential
 seen (the rule and where, in every text mode, never the excerpt), each status given to an alert, a session's own ask or witness setting, a witness's keys
-taken, `connect` and `disconnect`, the hooks taken out by `uninstall --claude`, and a loss accepted with `sessions accept-loss`. A line is signed as a
+taken, your key for the witness stored or removed (never its value), `connect` and `disconnect`, the hooks taken out by `uninstall --claude`, and a loss accepted with `sessions accept-loss`. A line is signed as a
 session's record is, and says whether the command ran at a terminal and in Claude Code's environment. A change that cannot be logged is not made, with
 two exceptions: `connect` is logged once the plane has answered, and hooks are taken out all the same. When only the signature cannot be written (a damaged
 `passlist.key`, say), the change is made, because a person must be able to make the guard stricter then too, and the command says that its line is not signed.
-Two commands at the same moment both keep their change: the two settings files are read, logged and written under one lock. A pause and a resume stand in their session's record and say `from=command` or `from=page`.
+Two commands at the same moment both keep their change: the two settings files are read, logged and written under one lock. But a yes holds only for what the question said: when another command changes the claim witness's address, or the check, while the question is open, nothing is changed and the command says so. A pause and a resume stand in their session's record and say `from=command` or `from=page`.
 When something else has written `config.json` or `keys.json`, the next change through onedroid logs that first, with what the file holds, so it does not hide it.
 `onedroid alerts` names the alerts that the log holds and `alerts.jsonl` does not. `onedroid doctor` says when `config.json` or `keys.json` is not as
 onedroid last wrote it, or was found so in the last 30 days, when an alert is gone or got a status that is not in the log, when a change without a terminal
 made the guard refuse or show less in the last 30 days (these are notes), and when the log's signatures fail or its lines are gone (a problem).
 Refusing or showing less is: `block --all off`; an own key removed or replaced; the claims ask, the send-back or the GitHub check off; a claim witness check that is
 weaker (from `fix` to `show`, `releases` or `off`, fewer kinds, fewer rounds), for the home or for a session; another address or other keys of the witness; a tool word that
-no longer counts as work; a text mode that keeps less; a false positive; `disconnect`; hooks taken out; a loss accepted. An alert that you acknowledge
+no longer counts as work; a text mode that keeps less; a false positive; `disconnect`; hooks taken out; a loss accepted; your key for the witness removed. An alert that you acknowledge
 (`alerts ack`) is normal work and does not count, although `alerts --open` no longer lists it.
 **Limits:** the log stays on this machine; `onedroid sync` does not send it. The words "at a terminal" and "in Claude Code" are what the process saw
 of itself, and a program can arrange both. A program that runs as your own user can delete the whole log, with `changes.sigs` and `changes.seq`; when one of them is left, `onedroid changes` and doctor say that lines are gone. A home from before the log has nothing to
@@ -3291,7 +3291,7 @@ compare with until its first change.
 Source: `internal/recorder/changes.go` (`logChanges`, `writeLogged`, `checkChanges`), `internal/recorder/settingslock.go` (`lockSettings`, `loosens`, `editedOutside`, `LostChanges`), `internal/cli/changescmd.go`. Tests: `TestSettingsChangesAreLogged`,
 `TestAChangeThatCannotBeLoggedIsNotMade`, `TestAlertsAreInTheSignedLogInEveryMode`, `TestDoctorComparesTheHomeWithItsLog`,
 `TestAnEditOutsideIsNotHidden`, `TestTwoCommandsAtOnceKeepBothChanges`, `TestLinesOfTheLogThatAreGone`, `TestAChangeWhoseLineCannotBeSigned`
-(`internal/recorder/changes_test.go`), `TestEveryChangingCommandIsInTheLog` (`internal/cli/changescmd_test.go`).
+(`internal/recorder/changes_test.go`), `TestAYesHoldsForTheAddressAskedAbout` (`internal/cli/askedabout_test.go`), `TestEveryChangingCommandIsInTheLog` (`internal/cli/changescmd_test.go`).
 
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
 

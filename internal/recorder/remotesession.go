@@ -51,8 +51,24 @@ func remoteSessionDir(s Store, create bool) (string, error) {
 // SetSessionRemote writes one session's setting, or, with nil, removes it (the home's setting applies again). The
 // session's file is a regular file; anything else with its name (a folder, a symlink) is refused, never replaced.
 func SetSessionRemote(s Store, id string, r *SessionRemote) error {
+	return SetSessionRemoteIf(s, id, r, nil)
+}
+
+// SetSessionRemoteIf is SetSessionRemote, unless agreed, which gets the home's settings, has an objection (SaveConfigIf): the
+// session's claims go to the home's address.
+func SetSessionRemoteIf(s Store, id string, r *SessionRemote, agreed func(Config) error) error {
 	if !ValidSessionID(id) {
 		return ErrBadSessionID
+	}
+	unlock, err := s.lockSettings()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if agreed != nil {
+		if err := agreed(LoadConfig(s)); err != nil {
+			return err
+		}
 	}
 	d, err := remoteSessionDir(s, r != nil)
 	if r == nil && errors.Is(err, os.ErrNotExist) {
