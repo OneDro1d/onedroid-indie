@@ -11,8 +11,8 @@ import (
 )
 
 // The fixture run under testdata/audit/a-fixture is a finished argus-claims run of a made-up publisher, example.com.
-// testdata/audit/expected holds what the witness step writes for it against the fake witness (witness.jsonl) and what the
-// report step makes of that (report.md, report.html). Set ONEDROID_UPDATE_GOLDEN=1 to write them again.
+// testdata/audit/expected holds what the witness step writes for it against the fake witness (witness.jsonl and the signed
+// records) and what the report step makes of that (report.md, report.html). Set ONEDROID_UPDATE_GOLDEN=1 to write them again.
 
 const awExpected = "testdata/audit/expected"
 
@@ -37,6 +37,18 @@ func goldenCheck(t *testing.T, name, got string) {
 	}
 }
 
+// answeredRun puts the expected answers and their signed records into the run folder dir, in a home that knows the stand-in's key.
+func answeredRun(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("VALOR_HOME", filepath.Join(t.TempDir(), "valor"))
+	knownWitness(t, "http://127.0.0.1:9/mcp")
+	copyFile(t, filepath.Join(awExpected, "witness.jsonl"), filepath.Join(dir, "witness.jsonl"))
+	if err := os.MkdirAll(filepath.Join(dir, "records"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	copyTree(t, filepath.Join(awExpected, "records"), filepath.Join(dir, "records"))
+}
+
 func TestAuditFixtureRunWitnessThenReportMatchesTheExpectedFiles(t *testing.T) {
 	f := &awFake{keepCredits: 1, shareCred: 2}
 	e := awStart(t, f, true, true)
@@ -44,6 +56,21 @@ func TestAuditFixtureRunWitnessThenReportMatchesTheExpectedFiles(t *testing.T) {
 		t.Fatalf("witness exit %d\n%s\n%s", code, e.stdout.String(), e.stderr.String())
 	}
 	goldenCheck(t, "witness.jsonl", readFile(t, filepath.Join(e.run, "witness.jsonl")))
+	if os.Getenv("ONEDROID_UPDATE_GOLDEN") != "" {
+		if err := os.RemoveAll(filepath.Join(awExpected, "records")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(awExpected, "records"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	made, _ := filepath.Glob(filepath.Join(e.run, "records", "*.json"))
+	for _, p := range made {
+		goldenCheck(t, filepath.Join("records", filepath.Base(p)), readFile(t, p))
+	}
+	if kept, _ := filepath.Glob(filepath.Join(awExpected, "records", "*.json")); len(kept) != len(made) || len(made) == 0 {
+		t.Fatalf("%d records made, %d expected", len(made), len(kept))
+	}
 	if code := run([]string{"audit", "report", e.run}, strings.NewReader(""), &e.stdout, &e.stderr); code != 0 {
 		t.Fatalf("report exit %d\n%s", code, e.stderr.String())
 	}
@@ -83,7 +110,7 @@ func TestAuditReportReadsOnlyTheRunFolder(t *testing.T) {
 	}
 	copyTree(t, filepath.Join(awFixture, "a-fixture"), dir)
 	copyFile(t, filepath.Join(awFixture, "a-fixture.onedroid.json"), filepath.Join(runs, "a-fixture.onedroid.json"))
-	copyFile(t, filepath.Join(awExpected, "witness.jsonl"), filepath.Join(dir, "witness.jsonl"))
+	answeredRun(t, dir)
 	var out, errb strings.Builder
 	if code := run([]string{"audit", "report", dir}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("exit %d %s", code, errb.String())

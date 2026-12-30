@@ -1,0 +1,35 @@
+{
+ "record_id": "917c06481d3b0a3f33d0c26e180a1995ab8b3341997030c605aa9f96ce6e80a5",
+ "envelope": {
+  "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYm9keV9jb21taXRtZW50IjoiNDgwMDY2YTk1NjQyZGRlYmYxZTdjYzYxZjYxYjM2NjY1NTJmNGY5NzlhYzkyYjg3MDcxNjViZWUzZDI2MTAzNiIsImV2aWRlbmNlIjpudWxsLCJmaW5kaW5nIjoicXVvdGUtZm91bmQiLCJtYWRlX3VwX2lkIjoiMGYwYjM1ZjdiOTNjYTA3MjE0ZTZlMTNmNjk0ZmUxMDU5OTVkNjRiYjJhOWFiN2Q4M2I3ZDZhNzVlZDZjNDkyYyIsIm91dGNvbWUiOiJTVVBQT1JURUQiLCJyZWFzb24iOiIiLCJ2aXNpYmlsaXR5IjoicHJpdmF0ZSIsIndpdG5lc3MiOnsiaWQiOiJ3aXRuZXNzOnRlc3QiLCJrZXlfaWQiOiJ3aXRuZXNzOnRlc3Q6MSIsImtleV9saXN0X3NlcSI6MX0sIndpdG5lc3NlZF9hdCI6IjIwMjYtMTItMjVUMDA6MDA6MDBaIn0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL29uZWRyb2lkLmFpL3dpdG5lc3MvY2xhaW0vdjEiLCJzdWJqZWN0IjpbeyJkaWdlc3QiOnsic2hhMjU2IjoiN2NiYmE3NDE0ODY4NmY2NWYwODBmN2RmMjFjNzcxM2JlNzQyODRjYjIwYzZhMmQyZjY4ZTdlZjBiYTYzZTExZSJ9LCJuYW1lIjoiY2xhaW0ifV19",
+  "payloadType": "application/vnd.in-toto+json",
+  "signatures": [
+   {
+    "keyid": "witness:test:1",
+    "sig": "OuTWIg4XGuERJmoltm9IdV4gCrV7j7c9N7aanNfSagxYXduCHrcemaFlw2Mq6b05ix/abm4/6i3f8EA1i3abCQ=="
+   }
+  ]
+ },
+ "disclosure": {
+  "body": {
+   "claim": {
+    "assertion": true,
+    "method": "quote.in-source",
+    "method_major": 1,
+    "params": {
+     "quote": "Open source projects use it free of charge."
+    },
+    "statement": null
+   },
+   "evidence": [
+    {
+     "kind": "object",
+     "sha256": "9e5279fc53b52776a14908b05749f66de119cd04daa002204abe7fe81785b170",
+     "slot": "source"
+    }
+   ],
+   "statement": "the quote is in the source"
+  },
+  "salt": "c2FsdA"
+ }
+}
