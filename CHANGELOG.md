@@ -2,6 +2,31 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.43 (30 Dec 2026)
+
+A release for a key that somebody may have read: `onedroid key rotate` replaces this machine's signing key and keeps the record valid. A message that arrives
+while the agent works no longer costs the turn its claims, and the guard refuses more of what only a person may do.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key, the new one too, and can
+lift a pause, and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **`onedroid key rotate` replaces this machine's signing key, and what the earlier key signed still verifies.** Until now the only way to a new key was
+  `uninstall --purge`, which deletes the record with it. The command asks for the word `rotate` at a terminal (a script of your own needs `--yes`), and the guard
+  refuses it to an agent. A copy of the earlier key signs nothing more: a list signed with both keys names the last line each session had until then. A session
+  that is running goes on. **A home that is connected to a plane has to run `onedroid disconnect` first**, and whoever checks your pass lists or claim
+  records needs the new public key (`onedroid key`). `onedroid sessions verify --key` takes one key, so it does not verify a session that two keys signed
+  (PRODUCT.md B7, [SIGNING.md](docs/SIGNING.md)).
+- **Fewer characters that nobody sees pass a terminal unseen.** The two joiners and what picks an emoji's form are printed as they are only where real text
+  has them: at most two in a row, and not behind a Latin letter or another ASCII character, but for the emoji form of a digit, `#` or `*`. Elsewhere
+  `onedroid` prints their code (PRODUCT.md P2).
+- **A message that arrives while the agent works no longer costs the turn its claims.** A background command that ended, or a message sent meanwhile,
+  counted as a new turn: claims already handed over were dropped, the work before it was not asked about, and the send-backs were counted from the start
+  again. The record now keeps the id Claude Code gives a turn's prompts (PRODUCT.md B0).
+- **The guard refuses more of what only a person may do.** A command of `onedroid` whose words `xargs` or `parallel` adds is refused when they could make it
+  one for a person only, and so is a folder, a pipe or a node made in OneDroid's own folder (PRODUCT.md D3).
+- **The guard is faster on macOS and Windows** for very long commands.
+- **A lock with a time in the future holds up no session.** It is taken over like one that a crashed writer left.
+
 ## v0.6.42 (30 Dec 2026)
 
 A security release: **update if you use any earlier version.** The guard sees through more spellings of a command, a checkpoint keeps files in
