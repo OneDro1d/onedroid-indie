@@ -315,10 +315,10 @@ func RotateKey(s Store, now time.Time) (c KeyChange, err error) {
 		return c, err
 	}
 	next, err := passlist.MakeNext(s.Dir)
+	if err != nil && s.nextKey() == nextNoFile { // Windows says of a folder that it is one, not that it exists
+		return c, fmt.Errorf("nothing was changed: %s", noFileText(s))
+	}
 	if errors.Is(err, os.ErrExist) {
-		if s.nextKey() == nextNoFile {
-			return c, fmt.Errorf("nothing was changed: %s", noFileText(s))
-		}
 		return c, errors.New("nothing was changed: another command is changing the key, or was stopped halfway; try again in half a minute")
 	}
 	if err != nil {
