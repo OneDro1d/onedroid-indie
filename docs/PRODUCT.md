@@ -778,7 +778,7 @@ and tests are under each point.
   `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
   (`internal/verdict/gochdir_stage_test.go`).
 - **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:87`;
-  `internal/shellcmd/shellcmd.go:1067`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
+  `internal/shellcmd/shellcmd.go:1069`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
   Tests: `TestFindLooseSeesThroughGoChdir` (`internal/shellcmd/loose_test.go`), `TestFindSeesThroughGoChdir`
   (`internal/shellcmd/shellcmd_test.go`).
 - **Which flags mean "fewer tests than all" depends on the runner.** The lists are per runner (go, pytest, unittest,
@@ -917,7 +917,7 @@ and tests are under each point.
   (`internal/verdict/round13_hooksentence_test.go`).
 - **A placeholder in a cited command stands for one word (round 13).** In `npm --prefix <dir> test` the `<dir>` is a
   word the writer did not spell out, not a shell redirection. Each `<name>` word of a cited command is replaced on its
-  own (`internal/shellcmd/shellcmd.go:1026`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
+  own (`internal/shellcmd/shellcmd.go:1028`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
   that is not a flag (`internal/shellcmd/loose.go:101`); `<a> <b>` side by side need two words. A time clause before
   the subject ("After lunch, …") no longer reaches into a cited command (`internal/verdict/narrative.go:20`). Tests:
   `TestAPlaceholderInACitedCommandStandsForOneWord`, `TestAdjacentPlaceholdersEachNeedAWord`,
@@ -3238,13 +3238,14 @@ Claude Code.
 | `onedroid resume`, `keys remove`, `keys add` with a label that has a key, `block --all off` | `VALOR_HOME=` directly in front names another record |
 | a command that deletes, moves, writes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `chmod`, `sed -i`, `find -delete` or a redirection | |
 
+A word counts as the shell hands it to the program: `\rm`, `r"m"`, `{rm,file}` and a line that a backslash carries on are read. So is every place of the line in which a command can run: a part after `||`, a function, `$(…)` also in a here-document, `<(…)`, the text of `bash -c`, `eval` and `trap`, and a program behind `env`, `sudo`, `timeout`, `xargs`, `find -exec` and the like. A redirection counts for any descriptor. For `xargs rm`, the files that the line itself names in front of the `|` count. Where a `cd` leads is taken as known only for what `&&` joins to it. Anywhere else it may have failed, so each folder until there counts. A `find` that deletes and begins above OneDroid's folder is refused when nothing in it keeps it from the files there. A line that is nested more than 50 deep, or is too long to read to its end, is refused. On macOS and Windows a file has one name in every spelling, so there `RM` counts as `rm`, and `~/.VALOR` as `~/.valor`.
 Edit, Write and NotebookEdit are refused in OneDroid's own folder too. Reading there is allowed, also `find` with an `-exec` that only reads.
 
-**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. A script or a program that the agent writes runs as your own user, and can delete the pause file and
+**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. A name that only the shell works out (`$x`, `{a..c}`, an alias, a pattern for the program's own name) is not read, and neither is a text that a shell gets on its input (`bash <<E`, `… | bash`) or a file name that `xargs` gets from a program or a file. A script or a program that the agent writes runs as your own user, and can delete the pause file and
 the record, or write a `resume` entry. Changes to Claude Code's settings files are not refused; `onedroid doctor` tells of a hook that is gone (D4).
 When the session's record is there and cannot be read, its calls are refused, since it is not known whether it is paused.
 Source: `internal/recorder/onlyaperson.go` (`heldInRecord`, `onlyAPerson`), `internal/verdict/underfolder.go` (`ChangesIn`). Tests: `TestAPauseOutlivesItsFile`,
-`TestOnlyAPersonLiftsTheGuard`, `TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment`, `TestARecordThatCannotBeReadIsNoResume` (`internal/recorder/onlyaperson_test.go`).
+`TestOnlyAPersonLiftsTheGuard`, `TestTheGuardReadsWordsAsTheShellDoes`, `TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment`, `TestARecordThatCannotBeReadIsNoResume` (`internal/recorder/onlyaperson_test.go`).
 
 The prompt hook and the tool-call hook also refuse when they cannot do their check, because Claude Code takes a hook that
 prints nothing as a yes: input that cannot be read or is over 64 MiB, a `keys.json` or `config.json` that is there and cannot be

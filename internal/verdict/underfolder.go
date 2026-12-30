@@ -4,20 +4,26 @@ package verdict
 
 import (
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 // ChangesIn is what in a Bash command plainly deletes, moves, writes or closes something in folder: the program's name,
-// or "a redirection"; "" when nothing does. cwd is where the command starts, home the person's home folder, and
-// folderVar a variable that names folder ("" for none). A script, another program's own writes and a path the shell works
-// out in any other way are not seen.
-func ChangesIn(command, cwd, home, folder, folderVar string) string {
+// or "a redirection"; "" when nothing does. cwd is where the command starts, home the person's home folder, folderVar a
+// variable that names folder ("" for none), and files gives names of files in it. A script, another program's own writes and a
+// path the shell works out in any other way are not seen; the file names that a command writes into a pipe for xargs count as
+// far as the line names them. Paths are compared as the system's file names are (shellcmd.FileName).
+//
+// Where a `cd` leads is known only for what is joined to it by &&. Anywhere else it may have failed, or run in a shell of its
+// own, so the shell may stand in any of the folders until there.
+func ChangesIn(command, cwd, home, folder, folderVar string, files func() []string) string {
 	if folder == "" {
 		return ""
 	}
-	folder = filepath.Clean(folder)
+	folder = shellcmd.FileName(filepath.Clean(folder))
 	path := func(dir, w string) string {
 		w = strings.ReplaceAll(strings.ReplaceAll(w, `"`, ""), "'", "")
 		if home != "" {
@@ -35,14 +41,17 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 		case w == "":
 			return ""
 		case filepath.IsAbs(w):
-			return filepath.Clean(w)
+			return shellcmd.FileName(filepath.Clean(w))
 		}
-		return filepath.Join(dir, w)
+		return shellcmd.FileName(filepath.Join(dir, w))
 	}
 	// in: the path is the folder, or something in it, or a pattern that may name one of the two
 	in := func(p string) bool {
 		if fixed := strings.IndexAny(p, "*?["); fixed >= 0 {
 			if ok, _ := filepath.Match(p, folder); ok {
+				return true
+			}
+			if matchesAbove(p, folder) {
 				return true
 			}
 			p = filepath.Dir(p[:fixed] + "x")
@@ -54,33 +63,103 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 		return p != "" && strings.HasPrefix(folder, strings.TrimSuffix(p, "/")+"/")
 	}
 
-	dirs := []string{cwd}
-	dir := cwd
-	for _, cmd := range shellcmd.ParseLenient(command) {
-		if cmd.Never != "" || len(cmd.Words) == 0 {
+	// add puts new folders before the ones that were possible. Of very many the newest stay, and those around or in folder.
+	add := func(to, old []string) []string {
+		out := make([]string, 0, len(to)+len(old))
+		for i, d := range slices.Concat(to, old) {
+			if len(d) <= maxPath && !slices.Contains(out, d) && (len(out) < maxFolders || i >= len(to) && len(out) < 2*maxFolders && (in(d) || holds(d))) {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	type place struct {
+		may    []string // where the shell may stand
+		before []string // and where else, once the list joined by && is over
+	}
+	at := place{may: []string{cwd}}
+	seen := at.may // for `cd -` and popd
+	var outer []place
+	ends := func() {
+		if at.before != nil {
+			at = place{may: add(at.may, at.before)}
+		}
+	}
+	fed := 0 // how many commands of this pipe were looked at
+	var pipe *[]string
+	cmds, _ := shellcmd.Given(command)
+	for _, cmd := range cmds {
+		switch {
+		case cmd.Op == "(":
+			outer = append(outer, at)
+			continue
+		case cmd.Op == ")":
+			at, outer = outer[len(outer)-1], outer[:len(outer)-1]
+			continue
+		case cmd.Op == ">":
+			for _, d := range at.may {
+				if in(path(d, cmd.Words[0])) {
+					return "a redirection"
+				}
+			}
+			continue
+		case len(cmd.Words) == 0:
+			if !cmd.Then {
+				ends()
+			}
 			continue
 		}
 		name := baseName(cmd.Words[0])
 		var args []string
-		flags := ""
+		flags, over := "", false // over: behind "--", where a word with a dash is a name too
 		for _, w := range cmd.Words[1:] {
-			if strings.HasPrefix(w, "-") {
-				flags += w + " "
-			} else {
+			switch {
+			case over || !strings.HasPrefix(w, "-"):
 				args = append(args, w)
+			case w == "--":
+				over = true
+			default:
+				flags += w + " "
 			}
 		}
-		if name == "cd" || name == "pushd" {
+		if name == "cd" || name == "pushd" || name == "popd" {
+			var to []string
+			back := slices.Contains(cmd.Words[1:], "-")
 			switch {
-			case len(args) > 0:
-				dir = path(dir, args[0])
-			case name == "cd" && !strings.Contains(flags, "- ") && home != "":
-				dir = home
+			case name != "cd" && (flags != "" || len(args) > 0 && strings.HasPrefix(args[0], "+")):
+				to = seen // pushd -n and +0 stay, and +1 turns the list
+				if len(args) > 0 { // a later pushd or popd may go to the folder that -n only puts on the list
+					for _, d := range at.may {
+						seen = add([]string{path(d, args[0])}, seen)
+					}
+				}
+			case len(args) > 0 && name != "popd":
+				for _, d := range at.may {
+					if args[0] == "" { // a shell stays then, or says that there is no such folder
+						to = append(to, d)
+					} else {
+						to = append(to, path(d, args[0]))
+					}
+				}
+				if back { // behind "--" it is still the folder before
+					to = add(to, seen)
+				}
+			case name != "cd" || back:
+				to = seen
+			case home != "":
+				to = []string{shellcmd.FileName(home)}
 			}
-			dirs = append(dirs, dir)
+			seen = add(to, seen)
+			if cmd.Then {
+				at = place{may: add(to, nil), before: add(at.may, at.before)}
+			} else {
+				at.may = add(to, at.may)
+				ends()
+			}
 			continue
 		}
-		var hit, whole []string // the paths it changes, and those of them it changes with everything below
+		var hit, whole []string     // the paths it changes, and those of them it changes with everything below
+		var around, search []string // where a find that changes files begins, and its arguments
 		switch name {
 		case "rm", "rmdir", "unlink", "shred", "truncate", "tee", "touch":
 			hit = args
@@ -122,36 +201,186 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 					hit = append(hit, f)
 				}
 			}
-		case "find":
+		case "find", "gfind":
 			if findChanges(cmd.Words[1:]) {
-				for _, w := range cmd.Words[1:] {
-					if strings.HasPrefix(w, "-") {
-						break
-					}
-					hit = append(hit, w)
+				hit = findRoots(cmd.Words[1:])
+				around = findRoots(cmd.Words[1:])
+				search = cmd.Words[1:]
+			}
+		}
+		if len(cmd.Fed) > 0 && changesNamed[name] {
+			if pipe != &cmd.Fed[0] {
+				pipe, fed = &cmd.Fed[0], 0
+			}
+			for i := fed; i < len(cmd.Fed); i++ {
+				named, find := printsNames(cmd.Fed[i])
+				hit = append(hit[:len(hit):len(hit)], named...)
+				if find != nil && !slices.ContainsFunc(cmd.Fed[i+1:], picks) {
+					around, search = named, find
+				}
+			}
+			fed = len(cmd.Fed)
+		}
+		for _, d := range at.may {
+			for _, a := range hit {
+				if in(path(d, a)) {
+					return name
+				}
+			}
+			for _, a := range whole {
+				if holds(path(d, a)) {
+					return name
+				}
+			}
+			for _, a := range around {
+				if p := path(d, a); holds(p) && findReaches(search, p, folder, files) {
+					return name
 				}
 			}
 		}
-		for _, a := range hit {
-			if in(path(dir, a)) {
-				return name
-			}
-		}
-		for _, a := range whole {
-			if holds(path(dir, a)) {
-				return name
-			}
-		}
-	}
-	for _, f := range shellcmd.WritesTo(command) {
-		for _, d := range dirs {
-			if in(path(d, f)) {
-				return "a redirection"
-			}
+		if !cmd.Then {
+			ends()
 		}
 	}
 	return ""
 }
+
+// maxFolders is how many folders the shell may stand in, as far as they are kept, and maxPath how long the path of one is: a
+// longer one is no folder that a cd comes to.
+const maxFolders, maxPath = 16, 1024
+
+// matchesAbove: the pattern goes on below a path that matches folder. A pattern matches a name with a dot in front only when
+// it begins with one, as in the shell.
+func matchesAbove(pattern, folder string) bool {
+	ps, fs := strings.Split(pattern, "/"), strings.Split(folder, "/")
+	if len(ps) <= len(fs) {
+		return false
+	}
+	for i, f := range fs {
+		if strings.HasPrefix(f, ".") && !strings.HasPrefix(ps[i], ".") {
+			return false
+		}
+		if ok, _ := filepath.Match(ps[i], f); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// printsNames are the paths that a command of a pipe is given and whose names it prints, and for find its arguments.
+func printsNames(words []string) (named, find []string) {
+	for i, w := range words[:min(len(words), 4)] {
+		args := words[i+1:]
+		switch baseName(shellcmd.FileName(w)) {
+		case "echo", "printf":
+			for _, a := range args {
+				named = append(named, strings.Fields(a)...)
+			}
+			return named, nil
+		case "find", "gfind":
+			return findRoots(args), args
+		case "grep", "egrep", "fgrep", "rg":
+			if !slices.ContainsFunc(args, func(a string) bool {
+				return strings.HasPrefix(a, "--files") || len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.ContainsAny(a, "lL")
+			}) {
+				return nil, nil
+			}
+		case "ls", "fd", "realpath", "readlink":
+		default:
+			continue
+		}
+		for _, a := range args {
+			if !strings.HasPrefix(a, "-") {
+				named = append(named, a)
+			}
+		}
+		if named == nil {
+			named = []string{"."}
+		}
+		return named, nil
+	}
+	return nil, nil
+}
+
+// picks: this command of a pipe may leave out lines, so what comes behind it is not known.
+func picks(words []string) bool {
+	return len(words) > 0 && !slices.Contains([]string{"sort", "uniq", "cat", "tee"}, baseName(words[0]))
+}
+
+// findRoots are the paths that find begins at.
+func findRoots(args []string) []string {
+	var out []string
+	for _, w := range args {
+		if w == "-H" || w == "-L" || w == "-P" || strings.HasPrefix(w, "-O") {
+			continue
+		}
+		if strings.HasPrefix(w, "-") || w == "!" || w == "(" {
+			break
+		}
+		out = append(out, w)
+	}
+	if out == nil {
+		return []string{"."}
+	}
+	return out
+}
+
+// findReaches: a find that begins at root, above folder, may come to a file of folder, or to folder itself: nothing in its
+// arguments keeps it away.
+func findReaches(args []string, root, folder string, files func() []string) bool {
+	below := strings.Split(strings.TrimPrefix(folder[len(strings.TrimSuffix(root, "/")):], "/"), "/")
+	own := below[len(below)-1]
+	if i := slices.Index(args, "-maxdepth"); i >= 0 && i+1 < len(args) {
+		if n, err := strconv.Atoi(args[i+1]); err == nil && n < len(below) {
+			return false
+		} else if err == nil && n == len(below) {
+			files = func() []string { return nil } // it comes to folder and no deeper
+		}
+	}
+	filtered, reaches, not := false, false, false
+	for i, w := range args {
+		value := ""
+		if i+1 < len(args) {
+			value = args[i+1]
+		}
+		switch w {
+		case "!", "-not":
+			not = true
+			continue
+		case "-path", "-wholename", "-ipath", "-iwholename", "-regex", "-iregex":
+			names := strings.Contains(shellcmd.FileName(value), own)
+			if names && (not || slices.Contains(args, "-prune")) {
+				return false // it leaves the folder out
+			}
+			if !not {
+				filtered = true
+				reaches = reaches || names || strings.Trim(value, "*./") == ""
+			}
+		case "-name", "-iname":
+			if value == own && slices.Contains(args, "-prune") {
+				return false
+			}
+			if not {
+				break
+			}
+			filtered = true
+			for _, f := range append(files(), own) {
+				if w == "-iname" {
+					value, f = strings.ToLower(value), strings.ToLower(f)
+				}
+				if ok, _ := filepath.Match(value, f); ok {
+					reaches = true
+				}
+			}
+		}
+		not = false
+	}
+	return reaches || !filtered
+}
+
+// changesNamed are the programs that change every file they are given.
+var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "truncate": true, "tee": true, "touch": true, "mv": true,
+	"chmod": true, "chown": true, "chgrp": true}
 
 // optionValues are the values given to an option: `-t DIR`, `-vt DIR`, `-tDIR`, `--long DIR` and `--long=DIR`. short is 0
 // for an option without a short form.
