@@ -102,6 +102,9 @@ func TestPurgeLeavesOneSignedLine(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "one signed line about this purge") || !strings.Contains(out, p) {
 		t.Fatalf("%d %s%s", code, out, errs)
 	}
+	if strings.Contains(out, "not onedroid's") {
+		t.Errorf("its own line is called somebody else's: %s", out)
+	}
 	ps, bad, err := recorder.Purges(s)
 	if err != nil || bad != 0 || len(ps) != 1 || ps[0].Sessions != 1 || ps[0].Terminal || ps[0].ClaudeCode || time.Since(ps[0].At) > time.Minute {
 		t.Fatalf("%+v %d %v", ps, bad, err)
