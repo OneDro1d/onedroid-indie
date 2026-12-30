@@ -75,12 +75,7 @@ func readProject(dir string) projectSaid {
 		env, err := settingsEnv(p)
 		if err != nil {
 			// Claude Code follows some files that cannot be read here. So this one may set anything the environment holds
-			said.unread = append(said.unread, p)
-			for _, kv := range os.Environ() {
-				if k, _, _ := strings.Cut(kv, "="); readByHooks(k) && !isPlace(k) && said.taken[k] == "" {
-					said.taken[k] = p
-				}
-			}
+			said.takeAll(p)
 			continue
 		}
 		for k, v := range env {
@@ -93,6 +88,17 @@ func readProject(dir string) projectSaid {
 		}
 	}
 	return said
+}
+
+// takeAll: the file p cannot be read, so it may have set anything the environment holds.
+func (said *projectSaid) takeAll(p string) {
+	said.unread = append(said.unread, p)
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if k = varName(k); readByHooks(k) && !isPlace(k) && said.taken[k] == "" {
+			said.taken[k] = p
+		}
+	}
 }
 
 // projectSettings are the settings files a session's project has a say with. An older Claude Code names no project: then
@@ -208,7 +214,7 @@ func settingsEnv(path string) (map[string]string, error) {
 		if json.Unmarshal(raw, &s) != nil {
 			s = string(raw) // Claude Code gives a number or a boolean as its text
 		}
-		out[k] = s
+		out[varName(k)] = s
 	}
 	return out, nil
 }
@@ -245,12 +251,37 @@ var projectTook projectSaid
 // HookSetup makes this process, a Claude Code hook, follow the person's settings only: home is the folder its command
 // names ("" for a command written before there was one). It takes back every variable a project set, and returns them. One
 // that the person's user settings hold gets its value from there. What the person's shell held is gone: Claude Code put the
-// project's value in its place.
+// project's value in its place. A variable that a project set earlier counts too (projectnamed.go): event and input are the
+// hook's, input being the payload that names the session and how it began.
 // refuse is why the prompt and tool-call hooks cannot do their check: a project moved the record, and the command does not
 // say where it really is.
-func HookSetup(home, dir string) (taken []string, refuse string) {
+func HookSetup(home, dir, event string, input []byte) (taken []string, refuse string) {
 	said := readProject(dir)
 	person, _ := settingsEnv(personSettings(projectSettings(dir)))
+	var h payload
+	_ = json.Unmarshal(input, &h) // no session: nothing is remembered, and the recorder refuses such an input
+	place := placeOf(dir)
+	if h.SessionID != "" {
+		stores := []string{home}
+		if home == "" {
+			stores = []string{Home(), person["VALOR_HOME"]}
+			if usual, err := os.UserHomeDir(); err == nil {
+				stores = append(stores, filepath.Join(usual, ".valor")) // where the record is once VALOR_HOME is taken back
+			}
+		}
+		for _, d := range stores {
+			if d != "" {
+				said.addNamed(Store{Dir: d}, h.SessionID, event, h.Source, place)
+			}
+		}
+		defer func() {
+			if s := (Store{Dir: Home()}); refuse == "" {
+				if err := said.keepNamed(s, h.SessionID, place); err != nil {
+					s.logError(event, err)
+				}
+			}
+		}()
+	}
 	for k := range said.taken {
 		taken = append(taken, k)
 		own, set := person[k]

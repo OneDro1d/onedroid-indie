@@ -443,6 +443,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/keys.json` | your registered keys: label, two salted HMACs (of the whole key, and the first 16 bits of the HMAC of its first 12 characters), length, never a value |
 | `~/.valor/config.json` | `block_all`, `claims_ask`, `text_mode` (`onedroid text short\|full\|hash`: summaries keep the first 200 characters of a prompt, message or tool input (default), all of it (whole prompts on disk), or only its sha256) and `hash_text` (true only in hash mode, for older versions) |
 | `~/.valor/sessions/<id>.paused` | present while a person has paused that session |
+| `~/.valor/sessions/<id>.projectenv` | only when a project's settings set a variable that Indie reads: its name, the file that set it and the repository, never the value ([PRODUCT.md](PRODUCT.md) A0) |
 | `~/.valor/errors.log` | anything that could not be recorded even as a gap |
 | `~/.valor/checkpoints.jsonl` | one line per worktree checkpoint: repository, commit, cost, what was skipped |
 | `~/.valor/checkpoint-files/` | **the content** of the files in those checkpoints that not everybody could read, each named by its sha256, and lists of the names and permission bits of such files and folders |

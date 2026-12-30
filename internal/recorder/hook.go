@@ -212,7 +212,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 			e.Summary += tally
 		}
 	case "ConfigChange":
-		e.Summary = "settings changed" + g.kv("source", h.Source) + g.kv("file", h.FilePath)
+		e.Summary = "settings changed" + g.kv("source", h.Source) + g.kv("file", h.FilePath) + projectTook.note()
 		evKind, ev = record.EvidenceHookPayload, raw
 	case "SessionEnd":
 		e.Summary = "session ended" + g.kv("reason", h.Reason)

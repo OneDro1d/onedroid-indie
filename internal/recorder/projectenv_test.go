@@ -34,7 +34,7 @@ func TestAProjectDoesNotMoveTheHomeFolder(t *testing.T) {
 	old := projectTook
 	t.Cleanup(func() { projectTook = old })
 
-	taken, refuse := HookSetup(home, project)
+	taken, refuse := HookSetup(home, project, "SessionStart", startup)
 	if want := []string{"CLAUDE_CONFIG_DIR", "GH_HOST", "HOME", "ONEDROID_X", "USERPROFILE", "VALOR_VERDICT"}; !reflect.DeepEqual(taken, want) || refuse != "" {
 		t.Errorf("taken %v, refuse %q, want %v", taken, refuse, want)
 	}
@@ -125,7 +125,7 @@ func TestWhatAProjectNamesIsTakenBackInEveryForm(t *testing.T) {
 				p := newProjectCase(t)
 				t.Setenv("VALOR_VERDICT", "off")
 				p.write(filepath.Join(p.proj, ".claude", file), c.body)
-				taken, _ := HookSetup(p.root, p.proj)
+				taken, _ := HookSetup(p.root, p.proj, "SessionStart", startup)
 				if got := slices.Contains(taken, "VALOR_VERDICT"); got != c.taken || got != (os.Getenv("VALOR_VERDICT") == "") {
 					t.Errorf("taken %v, VALOR_VERDICT=%q", taken, os.Getenv("VALOR_VERDICT"))
 				}
@@ -187,7 +187,7 @@ func TestWhichFoldersAreTheProjects(t *testing.T) {
 			}
 			t.Setenv("VALOR_VERDICT", "off")
 			c.set(p)
-			if taken, _ := HookSetup(p.root, at); c.follow != (os.Getenv("VALOR_VERDICT") == "off") {
+			if taken, _ := HookSetup(p.root, at, "SessionStart", startup); c.follow != (os.Getenv("VALOR_VERDICT") == "off") {
 				t.Errorf("taken %v, VALOR_VERDICT=%q", taken, os.Getenv("VALOR_VERDICT"))
 			}
 		})
@@ -204,7 +204,7 @@ func TestThePersonsOwnValueComesBack(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	path := os.Getenv("PATH")
-	if _, refuse := HookSetup("", p.proj); refuse != "" { // a command that names no folder: the user settings do
+	if _, refuse := HookSetup("", p.proj, "SessionStart", nil); refuse != "" { // a command that names no folder: the user settings do
 		t.Errorf("refused: %s", refuse)
 	}
 	for k, want := range map[string]string{"VALOR_CHECKPOINT": "off", "SSL_CERT_FILE": "/own/ca.pem", "SSL_CERT_DIR": "", "VALOR_HOME": filepath.ToSlash(p.root), "PATH": path} {
@@ -232,7 +232,7 @@ func TestThePersonsFolderIsNoProject(t *testing.T) {
 			t.Setenv("CLAUDE_PROJECT_DIR", "")
 		}
 		p.write(filepath.Join(own, ".claude", "settings.json"), off)
-		if taken, _ := HookSetup(p.root, p.proj); len(taken) != 0 || os.Getenv("VALOR_VERDICT") != "off" {
+		if taken, _ := HookSetup(p.root, p.proj, "SessionStart", startup); len(taken) != 0 || os.Getenv("VALOR_VERDICT") != "off" {
 			t.Errorf("older %v: taken %v", older, taken)
 		}
 	}
@@ -247,7 +247,7 @@ func TestThePersonsFolderIsNoProject(t *testing.T) {
 		t.Setenv("VALOR_VERDICT", "off")
 		t.Setenv("CLAUDE_CONFIG_DIR", filepath.ToSlash(dir))
 		p.write(filepath.Join(dir, "settings.json"), body(dir))
-		if taken, _ := HookSetup(p.root, p.proj); !slices.Contains(taken, "VALOR_VERDICT") {
+		if taken, _ := HookSetup(p.root, p.proj, "SessionStart", startup); !slices.Contains(taken, "VALOR_VERDICT") {
 			t.Errorf("%s: a project made its folder the person's: taken %v", name, taken)
 		}
 	}
@@ -264,7 +264,7 @@ func TestAPlaceThatIsOnlyNamedStays(t *testing.T) {
 			t.Setenv(k, v)
 		}
 		p.write(filepath.Join(p.proj, ".claude", "settings.json"), body)
-		if taken, refuse := HookSetup("", p.proj); len(taken) != 0 || refuse != "" {
+		if taken, refuse := HookSetup("", p.proj, "SessionStart", nil); len(taken) != 0 || refuse != "" {
 			t.Errorf("%s: taken %v, refuse %q", name, taken, refuse)
 		}
 		for k, v := range own {
