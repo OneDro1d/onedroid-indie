@@ -62,15 +62,6 @@ Snapshots taken by earlier versions kept the content of changed and untracked pr
   record, and writes that into the note of a decision that rests on it. `onedroid claims bundle` and `snapshot` warn when the record
   they hash is not covered by its signatures (PRODUCT.md B4).
 - **"`make build` succeeded on main and exits 1 here" is no longer 🔴.** It says itself that the command fails here, as "fails here" does.
-- **An answer of the claim witness counts only when the witness signed it for exactly this claim** (B9, `onedroid audit`). Indie
-  checks the signature with the keys of OneDroid's witnesses, which it holds, and that the signed record names the claim and the
-  evidence it sent. A kept answer is read from its signed record each time it is used. Anything else is "not checked", with the reason.
-  While Indie does not know the witness's key, it sends nothing more that would be paid for and not count.
-  In a report of `onedroid audit` an answer whose signed record is missing or does not verify says `NOT COUNTED`; run
-  `onedroid audit witness` again for it.
-  **If you use a private Evidence instance:** run `onedroid claims remote url https://...` once more in a terminal. Indie shows
-  the instance's signing key, you compare it with what its operator gave you, and take it. Until then nothing is sent to it.
-  `--yes` alone cannot take a new witness any more (PRODUCT.md T6).
 - **The replayed demo cannot write into your real record.** When the `onedroid` it finds is a wrapper that sets `VALOR_HOME` or
   `CLAUDE_CONFIG_DIR` itself, it stops before it installs anything, and names the folder.
 - **The audit plugin starts only the program its own source gives.** It packs its Python files into one file in its data folder. A
