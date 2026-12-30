@@ -132,7 +132,7 @@ func TestPruneLeavesAStartingSessionsFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, err := Prune(store, now.AddDate(0, 0, -30), now, false); err != nil || len(p.Gone) != 1 {
+	if p, err := Prune(store, now.AddDate(0, 0, -30), time.Now().Add(time.Second), false); err != nil || len(p.Gone) != 1 {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if err := Append(store, starting); err != nil {
@@ -147,7 +147,9 @@ func TestPruneLeavesAStartingSessionsFiles(t *testing.T) {
 // What cannot be deleted stays in the list, and is named.
 func TestPruneKeepsWhatItCannotDelete(t *testing.T) {
 	store, d, now := t.TempDir(), repo(t), time.Now()
+	write(t, filepath.Join(d, ".env"), "A=1\n")
 	cp := takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
+	aged(t, store)
 	month := now.AddDate(0, 0, -30)
 	lock := filepath.Join(cp.GitDir, filepath.FromSlash(cp.Ref)) + ".lock"
 	write(t, lock, "")
@@ -158,17 +160,24 @@ func TestPruneKeepsWhatItCannotDelete(t *testing.T) {
 	if list, _ := List(store); len(list) != 1 {
 		t.Error("it is not in the list any more")
 	}
+	if p.Files != 0 || !strings.Contains(private_(t, store), "A=1") {
+		t.Errorf("its files were deleted: %+v", p)
+	}
 	os.Remove(lock)
 
 	// a line somebody changed must not delete another ref
 	bad := *cp
-	bad.Ref = "refs/heads/main"
+	bad.Ref = "refs/heads/work"
+	git(t, d, "branch", "work", cp.Commit) // the very commit, so only its name saves it
 	bad.SessionID = "bad"
 	if err := Append(store, &bad); err != nil {
 		t.Fatal(err)
 	}
 	if p, err = Prune(store, month, now, false); err != nil || len(p.Gone) != 1 || len(p.Left) != 1 || p.Left[0].SessionID != "bad" {
 		t.Errorf("%+v %v", p, err)
+	}
+	if git(t, d, "rev-parse", "work") != cp.Commit {
+		t.Error("a branch was deleted")
 	}
 
 	// a repository that is gone took its checkpoints along

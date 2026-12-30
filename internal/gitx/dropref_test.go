@@ -43,6 +43,11 @@ func TestDropRef(t *testing.T) {
 			git("update-ref", oneRef, sha)
 			git("pack-refs", "--all")
 		}, ""},
+		"packed, its folder there": {func(sha, _ string, git func(...string) string) {
+			git("update-ref", oneRef, sha)
+			git("pack-refs", "--all")
+			git("update-ref", "refs/valor/checkpoints/s/1", sha)
+		}, ""},
 		"packed, and since": {func(sha, other string, git func(...string) string) {
 			git("update-ref", oneRef, sha)
 			git("pack-refs", "--all")
