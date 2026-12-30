@@ -41,10 +41,13 @@ onedroid-session-sig/1 session=<id> seq=<first>..<next> record=<offset>+<length>
 transcript only when they hash to what this record holds, in the part after the last break in its signatures. An entry or a
 manifest no valid line covers backs nothing. An entry can still count against a claim ([PRODUCT.md](PRODUCT.md), B1).
 
+`onedroid witness` shows only entries that valid lines cover as evidence. `onedroid claims bundle` and `onedroid claims snapshot` warn
+when such lines do not cover every byte of the record they hash ([PRODUCT.md](PRODUCT.md), B4).
+
 ## What it proves, and what it does not
 
-- **It proves** that the bytes were not changed, reordered or inserted after the recorder wrote them, by whoever held
-  the key. Bytes added by hand are named as not covered.
+- **It proves** that nobody without the key changed, reordered or inserted bytes after the recorder wrote them. Whoever
+  holds the key could have. Bytes added by hand are named as not covered.
 - **It does not prove who held the key.** The key is a file in the agent's own home, and the agent's user can read
   it. An agent with a shell can therefore write and sign a record of its own. Call it **integrity only** until the
   signer is out of the agent's reach (below).
