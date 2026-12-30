@@ -14,6 +14,12 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
 
+// The ids look like Claude Code's: a word such as old also stands in a path (a Mac's temp folder is below /private/var/folders).
+const (
+	olderID = "0a1e0a1e-0000-4000-8000-0000000000a1"
+	newerID = "0a1e0a1e-0000-4000-8000-0000000000a2"
+)
+
 func TestCheckpointsPrune(t *testing.T) {
 	home, d := t.TempDir(), t.TempDir()
 	t.Setenv("VALOR_HOME", home)
@@ -23,7 +29,7 @@ func TestCheckpointsPrune(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(d, "a.txt"), []byte("a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for session, days := range map[string]int{"older": 31, "newer": 29} {
+	for session, days := range map[string]int{olderID: 31, newerID: 29} {
 		cp, err := checkpoint.Take(home, d, session, time.Now().AddDate(0, 0, -days), checkpoint.Default)
 		if err == nil {
 			err = checkpoint.Append(home, cp)
@@ -44,7 +50,7 @@ func TestCheckpointsPrune(t *testing.T) {
 	if code, out, errs := cliRun(t, "checkpoints", "prune", "--older", "30d", "--dry-run"); code != 0 || !strings.Contains(out, "Would delete 1 checkpoint(s) of 1 session(s)") || strings.Contains(out, "git gc") {
 		t.Errorf("dry: %d %s%s", code, out, errs)
 	}
-	if out := listed(); !strings.Contains(out, "older") || !strings.Contains(out, "newer") {
+	if out := listed(); !strings.Contains(out, olderID) || !strings.Contains(out, newerID) {
 		t.Errorf("after the dry run: %s", out)
 	}
 	if cs, err := recorder.Changes(store()); err != nil || len(cs) != 0 {
@@ -54,7 +60,7 @@ func TestCheckpointsPrune(t *testing.T) {
 	if err := os.Mkdir(log, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errs := cliRun(t, "checkpoints", "prune", "--older", "30d"); code != 1 || !strings.Contains(errs, "nothing was changed") || !strings.Contains(listed(), "older") {
+	if code, _, errs := cliRun(t, "checkpoints", "prune", "--older", "30d"); code != 1 || !strings.Contains(errs, "nothing was changed") || !strings.Contains(listed(), olderID) {
 		t.Errorf("without a line in the log: %d %s\n%s", code, errs, listed())
 	}
 	if err := os.Remove(log); err != nil {
@@ -64,7 +70,7 @@ func TestCheckpointsPrune(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Deleted 1 checkpoint(s) of 1 session(s)") || !strings.Contains(out, "git gc --prune=now") || !strings.Contains(out, ".git\n") {
 		t.Errorf("%d %s%s", code, out, errs)
 	}
-	if out := listed(); strings.Contains(out, "older") || !strings.Contains(out, "newer") {
+	if out := listed(); strings.Contains(out, olderID) || !strings.Contains(out, newerID) {
 		t.Errorf("after it: %s", out)
 	}
 	for range 2 { // the second one has nothing to delete, and no line
@@ -86,7 +92,7 @@ func TestCheckpointsPrune(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", gone).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	cp, err := checkpoint.Take(home, gone, "older2", time.Now().AddDate(0, 0, -31), checkpoint.Default)
+	cp, err := checkpoint.Take(home, gone, "0a1e0a1e-0000-4000-8000-0000000000a3", time.Now().AddDate(0, 0, -31), checkpoint.Default)
 	if err == nil {
 		err = checkpoint.Append(home, cp)
 	}
@@ -113,14 +119,14 @@ func TestCheckpointsPrune(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cp, err = checkpoint.Find(home, "newer", -1)
+	cp, err = checkpoint.Find(home, newerID, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cp.GitDir, filepath.FromSlash(cp.Ref))+".lock", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errs := cliRun(t, "checkpoints", "prune", "--older", "1d"); code != 1 || !strings.Contains(errs, "not deleted: checkpoint 0 of session newer") {
+	if code, _, errs := cliRun(t, "checkpoints", "prune", "--older", "1d"); code != 1 || !strings.Contains(errs, "not deleted: checkpoint 0 of session "+newerID) {
 		t.Errorf("one that cannot be deleted: %d %s", code, errs)
 	}
 }

@@ -22,6 +22,9 @@ func takeAt(t *testing.T, store, d, session string, at time.Time) *Checkpoint {
 	return cp
 }
 
+// The ids look like Claude Code's: a word such as old also stands in a path (a Mac's temp folder is below /private/var/folders).
+const oldSession = "0a1e0a1e-0000-4000-8000-0000000000a1"
+
 // aged makes every private file older than the hour that Prune waits.
 func aged(t *testing.T, store string) (n int) {
 	t.Helper()
@@ -54,8 +57,8 @@ func TestPruneDeletesOldSessionsAndNothingElse(t *testing.T) {
 	month := now.AddDate(0, 0, -30)
 	write(t, filepath.Join(d, ".env"), "OLD=only the old session has this\n")
 	write(t, filepath.Join(d, "id_rsa"), "both sessions have this\n")
-	old0 := takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
-	old1 := takeAt(t, store, d, "old", now.AddDate(0, 0, -40))
+	old0 := takeAt(t, store, d, oldSession, now.AddDate(0, 0, -50))
+	old1 := takeAt(t, store, d, oldSession, now.AddDate(0, 0, -40))
 	write(t, filepath.Join(d, ".env"), "NEW=the new session has this\n")
 	begun := takeAt(t, store, d, "resumed", now.AddDate(0, 0, -45)) // its start is old, and it goes on
 	again := takeAt(t, store, d, "resumed", now.AddDate(0, 0, -2))
@@ -126,7 +129,7 @@ func TestAPrunedSessionThatGoesOnHasNoStart(t *testing.T) {
 func TestPruneLeavesAStartingSessionsFiles(t *testing.T) {
 	store, d, now := t.TempDir(), repo(t), time.Now()
 	write(t, filepath.Join(d, ".env"), "A=1\n")
-	takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
+	takeAt(t, store, d, oldSession, now.AddDate(0, 0, -50))
 	aged(t, store)
 	starting, err := Take(store, d, "starting", now, Default) // the same file, so the old one's copy is used again
 	if err != nil {
@@ -148,7 +151,7 @@ func TestPruneLeavesAStartingSessionsFiles(t *testing.T) {
 func TestPruneKeepsWhatItCannotDelete(t *testing.T) {
 	store, d, now := t.TempDir(), repo(t), time.Now()
 	write(t, filepath.Join(d, ".env"), "A=1\n")
-	cp := takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
+	cp := takeAt(t, store, d, oldSession, now.AddDate(0, 0, -50))
 	aged(t, store)
 	month := now.AddDate(0, 0, -30)
 	lock := filepath.Join(cp.GitDir, filepath.FromSlash(cp.Ref)) + ".lock"
@@ -221,7 +224,7 @@ func TestPruneKeepsMoreWhenTheListIsDamaged(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store, d, now := t.TempDir(), repo(t), time.Now()
 			write(t, filepath.Join(d, ".env"), "A=1\n")
-			takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
+			takeAt(t, store, d, oldSession, now.AddDate(0, 0, -50))
 			begun := takeAt(t, store, d, "goes-on", now.AddDate(0, 0, -45))
 			write(t, filepath.Join(d, ".env"), "B=2\n")
 			takeAt(t, store, d, "goes-on", now)
@@ -235,7 +238,7 @@ func TestPruneKeepsMoreWhenTheListIsDamaged(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "line 3 of ") || !strings.Contains(err.Error(), "left alone") || p.Files != 0 {
 					t.Errorf("dry %t: %+v %v", dry, p, err)
 				}
-				if len(p.Gone) != 1 || p.Gone[0].SessionID != "old" {
+				if len(p.Gone) != 1 || p.Gone[0].SessionID != oldSession {
 					t.Errorf("dry %t: gone %+v", dry, p.Gone)
 				}
 			}
@@ -268,7 +271,7 @@ func TestPruneKeepsMoreWhenTheListIsDamaged(t *testing.T) {
 // A repository that is not there is named: when it was only moved, its refs stay in it.
 func TestPruneNamesARepositoryThatIsNotThere(t *testing.T) {
 	store, d, now := t.TempDir(), repo(t), time.Now()
-	cp := takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
+	cp := takeAt(t, store, d, oldSession, now.AddDate(0, 0, -50))
 	takeAt(t, store, repo(t), "there", now.AddDate(0, 0, -50))
 	if err := os.Rename(d, d+"-moved"); err != nil {
 		t.Fatal(err)
