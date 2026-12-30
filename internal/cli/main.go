@@ -5,7 +5,6 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -406,18 +405,19 @@ func hookCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 				home = args[3] // the folder `init --claude` was told, not the one the environment names (recorder/projectenv.go)
 			}
 			cwd, _ := os.Getwd()
-			if _, why := recorder.HookSetup(home, cwd); why != "" && (args[1] == "UserPromptSubmit" || args[1] == "PreToolUse") {
+			in, payload := stdin, []byte(nil)
+			if stdin != nil {
+				// read first: the setup asks which session this is, and the turn audit reads it after the recorder
+				// has written the turn end
+				payload, in = recorder.ReadPayload(stdin)
+			}
+			_, why := recorder.HookSetup(home, cwd, args[1], payload)
+			if why != "" && (args[1] == "UserPromptSubmit" || args[1] == "PreToolUse") {
 				answered = true
 				stdout.Write(recorder.CannotCheck(args[1], why))
 				return 0
 			}
 			store := recorder.Store{Dir: recorder.Home()}
-			in, payload := stdin, []byte(nil)
-			if (args[1] == "Stop" || args[1] == "SessionStart") && stdin != nil {
-				// kept for the turn audit, which reads the payload after the recorder has written the turn end
-				payload, _ = io.ReadAll(io.LimitReader(stdin, 64<<20+1))
-				in = bytes.NewReader(payload)
-			}
 			started := time.Now()
 			answer, notice, lost := recorder.HookNoticed(store, args[1], in, started)
 			if args[1] == "Stop" && lost == nil {
