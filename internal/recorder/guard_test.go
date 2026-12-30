@@ -338,6 +338,57 @@ func TestAlertStatusIsAppended(t *testing.T) {
 	}
 }
 
+// Running init again puts "onFailure": "block" back where a hook can refuse, and nowhere else; the user's own hooks and
+// other fields stay as they are.
+func TestInstallAgainPutsTheRefusalBack(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	now := time.Now()
+	if _, err := InstallClaude(s, settings, "/opt/onedroid", now); err != nil {
+		t.Fatal(err)
+	}
+	whole, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := bytes.Count(whole, []byte(`"onFailure": "block"`)); n != 2 {
+		t.Fatalf("%d hooks refuse after the install, want 2:\n%s", n, whole)
+	}
+	for name, change := range map[string]func(hook map[string]any){
+		"taken out": func(h map[string]any) { delete(h, "onFailure") },
+		"allow":     func(h map[string]any) { h["onFailure"] = "allow" },
+	} {
+		doc := map[string]any{}
+		if err := json.Unmarshal(whole, &doc); err != nil {
+			t.Fatal(err)
+		}
+		hooks := doc["hooks"].(map[string]any)
+		for _, ev := range []string{"PreToolUse", "UserPromptSubmit"} {
+			g := hooks[ev].([]any)[0].(map[string]any)
+			h := g["hooks"].([]any)[0].(map[string]any)
+			change(h)
+			h["timeout"] = 7
+			g["hooks"] = append(g["hooks"].([]any), map[string]any{"type": "command", "command": "my-own"})
+		}
+		b, _ := json.Marshal(doc)
+		if err := os.WriteFile(settings, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		added, err := InstallClaude(s, settings, "/opt/onedroid", now)
+		if err != nil || len(added) != 2 {
+			t.Fatalf("%s: init again changed %v, %v", name, added, err)
+		}
+		after, _ := os.ReadFile(settings)
+		if bytes.Count(after, []byte(`"onFailure": "block"`)) != 2 || bytes.Count(after, []byte(`"onFailure"`)) != 2 ||
+			bytes.Count(after, []byte(`"timeout": 7`)) != 2 || bytes.Count(after, []byte("my-own")) != 2 {
+			t.Errorf("%s: after init again:\n%s", name, after)
+		}
+		if added, err := InstallClaude(s, settings, "/opt/onedroid", now); err != nil || len(added) != 0 {
+			t.Errorf("%s: a third init changed %v, %v", name, added, err)
+		}
+	}
+}
+
 // The blocking hooks are installed to fail closed; the recording-only ones are not.
 func TestInstallFailClosed(t *testing.T) {
 	s := store(t)
