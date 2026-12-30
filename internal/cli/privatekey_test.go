@@ -66,6 +66,7 @@ func TestTurnEndCheckStaysOffForAPrivateKeyOnThePublicAddress(t *testing.T) {
 		t.Fatalf("key: %d %s", code, errs)
 	}
 	private := "https://witness.example.internal/mcp"
+	knownWitness(t, private)
 	if code, out, errs := rcRun(t, "", "show", "--url", private, "--yes"); code != 0 {
 		t.Fatalf("show --url private: %d %s %s", code, out, errs)
 	}
@@ -179,6 +180,7 @@ func TestAPrivateKeyNeedsItsInstancesAddress(t *testing.T) {
 	if _, out, _ := rcRun(t, "", "status"); !strings.Contains(out, "off") {
 		t.Errorf("a refused show changed the mode: %s", out)
 	}
+	knownWitness(t, "https://witness.example.internal/mcp")
 	if code, out, errs := rcRun(t, "", "show", "--url", "https://witness.example.internal/mcp", "--yes"); code != 0 {
 		t.Fatalf("show --url with a private key: %d %s %s", code, out, errs)
 	}
@@ -187,6 +189,7 @@ func TestAPrivateKeyNeedsItsInstancesAddress(t *testing.T) {
 	rcRun(t, "", "key", "--remove")
 	home2 := filepath.Join(t.TempDir(), "valor")
 	t.Setenv("VALOR_HOME", home2)
+	knownWitness(t, "https://witness.example.internal/mcp")
 	t.Setenv("ONEDROID_WITNESS_KEY", pkKey)
 	if code, _, errs := rcRun(t, "", "show", "--yes"); code != 1 || !strings.Contains(errs, setInstanceURL) {
 		t.Errorf("show with a private key from the environment and the public address: %d %s", code, errs)

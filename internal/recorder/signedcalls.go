@@ -122,6 +122,7 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, tail unsig
 	})
 	last := int64(-1)
 	bySigned := map[string]bool{} // the calls with a signed entry
+	subs, noted := false, false   // a sub-agent has started; an entry of a call says that it is a sub-agent's
 	eachLine(rec, func(start, end int64, line []byte) {
 		var e record.Entry
 		if json.Unmarshal(line, &e) != nil {
@@ -130,6 +131,8 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, tail unsig
 		signed := entries.covers(start, end)
 		if signed {
 			last = max(last, e.Sequence)
+			subs = subs || e.Kind == record.KindSubagentStart
+			noted = noted || e.ToolUseID != "" && e.AgentInstanceID != ""
 		}
 		if e.ToolUseID == "" || !verdict.RecordsTool(e.ToolName) {
 			return
@@ -168,6 +171,7 @@ func signedCalls(s Store, session, base string) (r *verdict.Recorded, tail unsig
 			c.Seq, c.At = e.Sequence, e.TSAgent
 		}
 		c.SubAgent = c.SubAgent || signed && e.AgentInstanceID != ""
+		c.MaybeSub = c.MaybeSub || subs && !noted
 		if c.Unsigned == "" && !signed {
 			c.Unsigned = whyBroken
 		}

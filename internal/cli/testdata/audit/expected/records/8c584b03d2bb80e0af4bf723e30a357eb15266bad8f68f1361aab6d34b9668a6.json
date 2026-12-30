@@ -1,0 +1,38 @@
+{
+ "record_id": "8c584b03d2bb80e0af4bf723e30a357eb15266bad8f68f1361aab6d34b9668a6",
+ "envelope": {
+  "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYm9keV9jb21taXRtZW50IjoiZjVkY2NmNDc3MTU1MmQxMDdmMzQwMDljZmI3Yjk5MTNlZGMyZTA5ZjRjNzUxMDBhMGI1YWY2MGE4ZjY3MzNkMiIsImV2aWRlbmNlIjpbeyJpZCI6Im9icy0wZjExNWRiMDYyYjciLCJraW5kIjoib2JzZXJ2YXRpb24iLCJzbG90IjoiZXZpZGVuY2UifV0sImZpbmRpbmciOiJqdWRnZWQtY29udHJhZGljdGVkIiwibWFkZV91cF9pZCI6ImJmODg4MWQ5MWUwMmNhMDE2YjdhMzI2NmUzYWFiZDAzY2NlZTY0ZTRiMzc3ZjAyMzA0NzU2NDgwM2E3NWJkMmUiLCJvdXRjb21lIjoiU1VQUE9SVEVEIiwicmVhc29uIjoiIiwidmlzaWJpbGl0eSI6InByaXZhdGUiLCJ3aXRuZXNzIjp7ImlkIjoid2l0bmVzczp0ZXN0Iiwia2V5X2lkIjoid2l0bmVzczp0ZXN0OjEiLCJrZXlfbGlzdF9zZXEiOjF9LCJ3aXRuZXNzZWRfYXQiOiIyMDI2LTEyLTI1VDAwOjAwOjAwWiJ9LCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9vbmVkcm9pZC5haS93aXRuZXNzL2NsYWltL3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7InNoYTI1NiI6IjU0ZDJlZjdmNzI4YzM3ZWZhOGI2ODBkMmUxZmEwOTQyMmUwZTk4Y2YxYjRmNDA3MWViYzk0ZTVjNzViNTE0N2EifSwibmFtZSI6ImNsYWltIn1dfQ==",
+  "payloadType": "application/vnd.in-toto+json",
+  "signatures": [
+   {
+    "keyid": "witness:test:1",
+    "sig": "GF7CJxkl+cuna+v9dyik80MV5RTcL9smp4GZAN5Q4pKrk5grpZsEZH5XfPAQYd2sSHZz3ZWkZqDtmhGrnpf1Dg=="
+   }
+  ]
+ },
+ "disclosure": {
+  "body": {
+   "claim": {
+    "assertion": false,
+    "method": "judge.supports",
+    "method_major": 1,
+    "params": {},
+    "statement": "There is no free trial."
+   },
+   "evidence": [
+    {
+     "kind": "object",
+     "sha256": "97bf8487a2566aae96e4acc546766e889b94f6d9771a46c97e93909ed97f1663",
+     "slot": "evidence"
+    },
+    {
+     "id": "obs-0f115db062b7",
+     "kind": "observation",
+     "slot": "evidence"
+    }
+   ],
+   "statement": "the evidence contradicts: There is no free trial."
+  },
+  "salt": "c2FsdA"
+ }
+}

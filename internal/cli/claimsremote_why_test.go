@@ -26,7 +26,7 @@ func rcSilent(statement string, notes ...string) rcReply {
 	runs := []any{}
 	for _, n := range notes {
 		runs = append(runs, map[string]any{"model": "nace-ai/drex-max", "finding": "judged-silent", "quotes": []any{}, "note": n,
-			"rejected": 0, "choice": "supports", "confidence": 0.5})
+			"rejected": 0, "choice": "supports", "confidence_bp": 5000})
 	}
 	body := map[string]any{"statement": statement, "finding": "judged-silent", "reason": "judged-silent",
 		"judgment": map[string]any{"runs": runs}}

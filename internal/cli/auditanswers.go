@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -163,14 +162,23 @@ func (q auditQuestion) notSent() *witnessLine {
 // ---------- the witness step ----------
 
 func (a *witnessSession) loadEarlier(runDir string) {
-	a.earlier = map[string][]witnessLine{}
+	a.earlier, a.lost = map[string][]witnessLine{}, map[string]int{}
 	old, err := readJSONL[witnessLine](filepath.Join(runDir, "witness.jsonl"))
+	for i, l := range old {
+		if !l.answered() {
+			continue
+		}
+		if n, serr := signedLine(runDir, l, a.known); serr == nil {
+			old[i] = n
+		} // else recordCounts says so again where the answer would be used, and it is asked anew
+	}
 	a.evidence = linesEvidence(a.r, old)
 	if err != nil {
 		return
 	}
 	for _, l := range old {
 		if !l.answered() {
+			a.lost[l.key()] += l.Lost
 			continue
 		}
 		k := l.key()
@@ -190,6 +198,8 @@ func (a *witnessSession) take(q auditQuestion) (*witnessLine, []witnessLine) {
 
 // plan adds the line and, after it, the earlier answers that are not its own.
 func (a *witnessSession) plan(l *witnessLine, rest []witnessLine) *witnessLine {
+	l.Lost += a.lost[l.key()]
+	delete(a.lost, l.key())
 	a.lines = append(a.lines, l)
 	a.byKey[l.key()] = l
 	for _, o := range rest {
@@ -200,7 +210,7 @@ func (a *witnessSession) plan(l *witnessLine, rest []witnessLine) *witnessLine {
 }
 
 // line returns the planned line for l: the answered one from an earlier run when there is one, else l itself. An answer
-// that was not kept, or whose signed record the run has no copy of (a run from before records/ existed), is planned again:
+// that was not kept, or whose signed record the run has no good copy of (a run from before records/ existed), is planned again:
 // the file does not hold the record a keep needs, and the resend carries the same idempotency key, so the witness answers
 // the first record again (0 credits) rather than making a second, as long as it remembers the call (24 hours); after that it
 // makes a new record, at its price. Until it answers, prev holds the answer.
@@ -223,7 +233,7 @@ func (a *witnessSession) line(l witnessLine) *witnessLine {
 			a.resent[l.key()] = old.Finding
 			return a.plan(&l, rest)
 		}
-		if old.kept() && a.recordSaved(old.RecordID) {
+		if old.kept() && a.recordCounts(*old) {
 			return a.plan(old, rest)
 		}
 		a.prev[old.key()] = *old
@@ -315,8 +325,8 @@ func (a *witnessSession) reuse(l *witnessLine) {
 		}
 		a.lines = append(a.lines[:i:i], a.lines[i+1:]...)
 		o := *o
-		o.Superseded = ""
-		if !o.kept() || !a.recordSaved(o.RecordID) {
+		o.Superseded, o.Lost = "", o.Lost+l.Lost
+		if !o.kept() || !a.recordCounts(o) {
 			a.prev[l.key()] = o
 			return
 		}
@@ -325,12 +335,9 @@ func (a *witnessSession) reuse(l *witnessLine) {
 	}
 }
 
-func (a *witnessSession) recordSaved(id string) bool {
-	p := a.recordPath(id)
-	if p == "" {
-		return false
-	}
-	_, err := os.Stat(p)
+// recordCounts: the run has the signed record of the answer, and it is signed.
+func (a *witnessSession) recordCounts(l witnessLine) bool {
+	_, err := signedLine(a.r.dir, l, a.known)
 	return err == nil
 }
 
@@ -401,6 +408,9 @@ func (q auditQuestion) unanswered(l *witnessLine) *witnessLine {
 		return l
 	}
 	n := q.q
+	if l != nil {
+		n.Lost = l.Lost
+	}
 	n.Note = notAskedYet
 	return &n
 }
