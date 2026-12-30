@@ -352,6 +352,45 @@ func TestConnectHistory(t *testing.T) {
 	}
 }
 
+// What the checkpoints keep of private files stays here: a sync sends nothing of it, neither the content nor the names.
+func TestSyncSendsNothingOfTheCheckpoints(t *testing.T) {
+	f := newFake(t)
+	home := t.TempDir()
+	rec(t, home, "s1", 3)
+	for name, text := range map[string]string{
+		"checkpoint-files/ab/ab" + strings.Repeat("0", 62): "kept-content",
+		"checkpoint-files/cd/cd" + strings.Repeat("0", 62): `{"files":[{"path":"kept-name","perm":384}]}`,
+		"checkpoint-files/sessions/s1.jsonl":               "kept-lookalike",
+		"checkpoints.jsonl":                                `{"session_id":"s1","worktree":"/kept-worktree","private_list":"cd"}` + "\n",
+	} {
+		p := filepath.Join(home, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := opts(f)
+	o.History = true
+	if _, err := Connect(home, f.srv.URL, goodCode, o); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := Sync(home, opts(f)); err != nil || r.Sent != 3 {
+		t.Fatalf("sync = %+v %v", r, err)
+	}
+	for id, body := range f.bodies {
+		if bytes.Contains(body, []byte("kept-")) {
+			t.Errorf("batch %s holds something of the checkpoints: %s", id, body)
+		}
+	}
+	for _, p := range f.paths {
+		if p != "POST /agent-record/v1/enrol" && p != "POST /agent-record/v1/batches" {
+			t.Errorf("the plane also got %s", p)
+		}
+	}
+}
+
 // Retries of a real batch reuse its id and its bytes; the backlog is reported meanwhile.
 func TestSyncRetryKeepsBatchID(t *testing.T) {
 	f := newFake(t)

@@ -830,7 +830,7 @@ func checkpointView(c checkpoint.Checkpoint, hide func(string) string) checkpoin
 		New: checkpoint.Human(c.NewBytes), N: c.N, Files: c.Files, Changed: c.Changed,
 		Restore: fmt.Sprintf("onedroid restore %s <file or folder> --at %d", c.SessionID, c.N)}
 	for _, s := range c.Skipped {
-		r.Skipped = append(r.Skipped, hide(s.Path)+" ("+s.Reason+")")
+		r.Skipped = append(r.Skipped, hide(string(s.Path))+" ("+s.Reason+")")
 	}
 	return r
 }
