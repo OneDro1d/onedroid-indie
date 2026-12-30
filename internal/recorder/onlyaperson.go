@@ -231,7 +231,7 @@ func addedCommand(cmd shellcmd.Cmd) string {
 	}
 	known := cmd.Words[1:]
 	at := slices.IndexFunc(known, func(w string) bool {
-		return strings.HasPrefix(w, ":::") || slices.ContainsFunc(marks, func(m string) bool { return strings.Contains(w, m) })
+		return slices.ContainsFunc(marks, func(m string) bool { return strings.Contains(w, m) })
 	})
 	switch {
 	case at >= 0:

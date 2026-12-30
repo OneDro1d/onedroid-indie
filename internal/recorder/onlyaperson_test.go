@@ -665,6 +665,8 @@ func TestTheGuardRefusesACommandWhoseWordsAreAdded(t *testing.T) {
 		"find . -regex '.*rotate' -exec onedroid key {} ';'":                added,
 		"fd . -X onedroid keys":                                             added,
 		"fd rotate --exec-batch onedroid key {}":                            added,
+		"xargs -a diow onedroid show":                                       "", // no mark is in the name of a file
+		"xargs --arg-file=show onedroid show":                               "",
 		"find . -exec onedroid checkpoints ';'":                             "",
 		"fd . -x onedroid show":                                             "",
 		"parallel 'onedroid show {}' ::: a b":                               "",
