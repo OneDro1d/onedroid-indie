@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck"
 	"github.com/OneDro1d/onedroid-indie/internal/claimcheck/claimtest"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
@@ -27,6 +29,7 @@ func TestAnAnswerChangedInTheRunIsReadFromItsSignedRecord(t *testing.T) {
 	e.edit(t, func(l *witnessLine) {
 		if l.ClaimID == "C-003" && l.Method == "judge.supports" {
 			l.Outcome, l.Finding, l.Statement, l.MethodVersion, l.ObservationIDs = "SUPPORTED", "judged-contradicted", "painted", "9.9.9", []string{"obs-painted"}
+			l.Assertion = !l.Assertion
 		}
 	})
 	if c3, _ := e.reportOnly(t); c3 != before || strings.Contains(c3, "painted") {
@@ -35,7 +38,8 @@ func TestAnAnswerChangedInTheRunIsReadFromItsSignedRecord(t *testing.T) {
 	if n := e.step(t); n != 0 {
 		t.Errorf("%d judgements sent again for a record that is there", n)
 	}
-	if now, _ := e.judge(t); now.Outcome != "CANNOT_WITNESS" || now.Statement != first.Statement || len(now.ObservationIDs) != len(first.ObservationIDs) {
+	if now, _ := e.judge(t); now.Outcome != "CANNOT_WITNESS" || now.Statement != first.Statement ||
+		now.Assertion != first.Assertion || now.MethodVersion != first.MethodVersion || !slices.Equal(now.ObservationIDs, first.ObservationIDs) {
 		t.Errorf("after the rerun: %+v", now)
 	}
 }
@@ -154,11 +158,19 @@ func TestTheKeptKeyListsCountAfterTwoChanges(t *testing.T) {
 			t.Fatalf("after change %d: %+v", n-1, l)
 		}
 	}
+	// from the list a program holds (OneDroid's own witnesses) the newest alone would not count: every one in between is kept
+	own, err := claimcheck.ReadKeyList(claimtest.Lists(1), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := readWitnessChain(witnessKeysPath(s, addr), own); l.Seq != 3 {
+		t.Errorf("from the first list: list %d, want 3", l.Seq)
+	}
 	// a list in between that does not count ends the reading, and one that is older is passed over
 	for name, c := range map[string]struct {
 		lists []int
 		seq   int
-	}{"a gap": {[]int{1, 3}, 1}, "an older one": {[]int{2, 1, 3}, 3}} {
+	}{"a gap": {[]int{1, 3}, 1}, "a gap, and then the one that was missing": {[]int{1, 3, 2}, 1}, "an older one": {[]int{2, 1, 3}, 3}} {
 		k := keyChain{}
 		for _, n := range c.lists {
 			k.Lists = append(k.Lists, claimtest.Lists(n))

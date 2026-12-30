@@ -243,12 +243,14 @@ func TestANewKeyListCountsOnlyFromTheKeyInUse(t *testing.T) {
 		{"an end moved later", changed(3, func(_ map[string]any, k func(int) map[string]any) { k(1)["valid_to"] = "2030-01-01T00:00:00Z" }, 2, 3), keyList(t, 2), "takes back"},
 		{"a revocation taken back", claimtest.Lists(3), keyList(t, 2, revoke), "takes back"},
 		{"a known key's bytes changed", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(1)["public"] = k(2)["public"] }, 2), keyList(t, 1), "both"},
+		{"an ended key's bytes changed", changed(3, func(_ map[string]any, k func(int) map[string]any) { k(1)["public"] = k(3)["public"] }, 2, 3), keyList(t, 2), "changes or leaves out"},
 		{"a known key's start changed", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(1)["valid_from"] = "2019-01-01T00:00:00Z" }, 1, 2), keyList(t, 1), "changes or leaves out"},
 		{"a known key left out", changed(3, func(p map[string]any, _ func(int) map[string]any) { p["keys"] = p["keys"].([]any)[1:] }, 2, 3), keyList(t, 2), "changes or leaves out"},
 		// both keys sign, and every signature is one
 		{"signed by the old key alone", changed(2, none, 1), keyList(t, 1), "both"},
 		{"signed by the new key alone", changed(2, none, 2), keyList(t, 1), "both"},
 		{"signed twice by one key", changed(2, none, 1, 1), keyList(t, 1), "both"},
+		{"signed twice by the new key", changed(2, none, 2, 2), keyList(t, 1), "both"},
 		{"one key under two names", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(2)["public"] = k(1)["public"] }, 1), keyList(t, 1), "both"},
 		{"a new key that ended at once", changed(2, func(_ map[string]any, k func(int) map[string]any) { k(2)["valid_to"] = revoked }, 1, 2), keyList(t, 1), "both"},
 		{"a signature by a key the list does not hold", changed(2, none, 1, 2, 3), keyList(t, 1), "does not verify"},
@@ -266,6 +268,15 @@ func TestANewKeyListCountsOnlyFromTheKeyInUse(t *testing.T) {
 	}
 }
 
+// named is the stand-in's first list with its key called name, and signed under that name.
+func named(name string) []byte {
+	var l map[string]any
+	json.Unmarshal(changed(1, func(_ map[string]any, k func(int) map[string]any) { k(1)["key_id"] = name }, 1), &l)
+	l["envelope"].(map[string]any)["signatures"].([]any)[0].(map[string]any)["keyid"] = name
+	b, _ := json.Marshal(l)
+	return b
+}
+
 // What a person compares is read beside names the witness gave itself: they hold nothing that could move or hide text.
 func TestAWitnessCannotPaintItsName(t *testing.T) {
 	fingerprint := "sha256:" + strings.Repeat("a", 64)
@@ -276,17 +287,14 @@ func TestAWitnessCannotPaintItsName(t *testing.T) {
 	} {
 		for what, raw := range map[string][]byte{
 			"witness": changed(1, func(p map[string]any, _ func(int) map[string]any) { p["witness"] = name }, 1),
-			"key":     changed(2, func(_ map[string]any, k func(int) map[string]any) { k(1)["key_id"] = name }, 2),
+			"key":     named(name), // in order but for its name
 		} {
 			_, err := ReadKeyList(raw, nil)
-			if what == "witness" && (err == nil) != ok {
-				t.Errorf("the witness %q: %v", name, err)
+			if (err == nil) != ok {
+				t.Errorf("the %s %q: %v", what, name, err)
 			}
 			if err != nil && strings.ContainsAny(err.Error(), "\n\r\x1b\u202e") {
 				t.Errorf("the %s %q is painted into the error: %v", what, name, err)
-			}
-			if what == "key" && !ok && err == nil {
-				t.Errorf("the key %q was taken", name)
 			}
 		}
 	}
