@@ -87,19 +87,24 @@ type Checkpoint struct {
 	TookMS      int64  `json:"took_ms"`
 }
 
+// leastTime is what a git call gets when the budget is nearly used up; a test takes it away.
+var leastTime = 100 * time.Millisecond
+
 // Take snapshots the worktree that dir is in; store is the kit's home. It returns ErrNotRepo outside a git worktree.
-func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, error) {
+func Take(store, dir, session string, now time.Time, lim Limits) (_ *Checkpoint, err error) {
+	defer func() {
+		if errors.Is(err, gitx.ErrTimeout) { // whichever git call it was: a slow git is the budget running out
+			err = fmt.Errorf("checkpoint took longer than %s", lim.Budget)
+		}
+	}()
 	start := time.Now()
 	deadline := start.Add(lim.Budget)
 	left := func() time.Duration {
-		if d := time.Until(deadline); d > 100*time.Millisecond {
-			return d
-		}
-		return 100 * time.Millisecond
+		return max(time.Until(deadline), leastTime)
 	}
 	top, err := showToplevel(left(), dir, "rev-parse", "--show-toplevel")
-	if errors.Is(err, gitx.ErrTimeout) { // a slow git is the budget running out, not a folder outside a worktree (#110)
-		return nil, fmt.Errorf("checkpoint took longer than %s", lim.Budget)
+	if errors.Is(err, gitx.ErrTimeout) { // not a folder outside a worktree (#110)
+		return nil, err
 	}
 	if err != nil || top == "" {
 		return nil, ErrNotRepo

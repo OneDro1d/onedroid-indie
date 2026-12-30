@@ -3,8 +3,6 @@
 package cli
 
 import (
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -401,10 +399,8 @@ func recordWitnessCmd(args []string, stdout, stderr io.Writer) int {
 		if p.Meta.Auditor != nil && signer.AuthorizedKey() == p.Meta.Auditor.AuthorizedKey {
 			return fail(errors.New("that key signed the run part: the witness is never the runner (VR-I11)"))
 		}
-		if k, _, kerr := passlist.LoadOrCreateKey(recorder.Home()); kerr == nil {
-			if pub, herr := hex.DecodeString(k.Public()); herr == nil && signer.SameKey(ed25519.PublicKey(pub)) {
-				return fail(errors.New("that key is this machine's enrolled key, the runner's: the witness is never the runner (VR-I11)"))
-			}
+		if recorder.EverOwnKey(store(), signer.Ed25519Key()) {
+			return fail(errors.New("that key is this machine's enrolled key, the runner's, or was before `onedroid key rotate`: the witness is never the runner (VR-I11)"))
 		}
 		if sig, err = witness.Sign(*key, line); err != nil {
 			return fail(err)

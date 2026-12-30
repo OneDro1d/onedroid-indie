@@ -162,6 +162,9 @@ onedroid alerts ack <id>                         # or: fp <id> (false positive),
 onedroid block --all on                          # also refuse every other credential pattern (default: alert only)
 ```
 
+- **A credential that is seen and not refused is said in the session at once**, each kind once in a session. You see the message, the agent does
+  not get it. `onedroid alerts fp <id>` ends it for a text that is no credential, and for every later credential in the very same
+  words, a real one too: those are only in `onedroid alerts`.
 - **Your registered keys are refused** in a prompt or a tool call's input. Claude Code shows why,
   naming the label, never the value. Only two salted hashes (of the whole key, and 16 bits of a
   hash of its first 12 characters) and the key's length are kept, in `~/.valor/keys.json`.
@@ -408,7 +411,8 @@ deletes: the sessions, verdicts, claims
 `ui.start.lock`), token usage (`usage/`), the pass lists `onedroid test` keeps (`passlists/`), the witness files (`witness/<session>-<seq>/`: the
 decisions and their signature files: every `*.jsonl`, `*.jsonl.sig`, `signatures.json` and `allowed_signers` in a
 `<session>-<seq>/` folder there counts as the kit's, so keep your own files elsewhere; a link, a file of any other
-kind, or a folder it cannot read stays and is named), keys, config, alerts, egress and checkpoint logs,
+kind, or a folder it cannot read stays and is named), keys (and `signing-keys.jsonl`, `passlist.key.next`), config (and `settings.lock`), alerts, egress and checkpoint logs, the private files of the
+checkpoints (`checkpoint-files/`), the log of changes in the guard (`changes.jsonl`, `changes.sigs`, `changes.seq`, `changes.lock`), `runs-taken/`,
 the plane connection and the install records (`claude-install.json`, `claude-skills.json`). It names
 anything else it finds there, which it keeps ("not onedroid's"). If Claude Code's hooks cannot be
 removed (an unreadable settings file), it stops and deletes nothing. A Claude Code session that is
@@ -462,6 +466,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/plane/` | only once connected: the plane's address and ids, the credential (0600), what was delivered, the batch in flight, refused batches. By file: `connection.json` (address and ids), `credential`, `state.json` (outcome of the last delivery), `cursors.json` (how far each session was sent), `pending.json` (the batch in flight), `refused/` (batches the plane refused), `skipped.jsonl` (lines never sent), `runner-refusals.jsonl` (runner requests this machine refused), `runs/` (signed pass lists of runs the plane asked for, and `<request>.unsent.json`, a result the plane has not taken yet), `centre.pub` (the plane's public key for run requests) and `sync.lock` |
 | `~/.valor/runs-taken/` | only after `onedroid runner` took a request: its id, when it was taken and when it expires, so it never runs twice. It stays over `onedroid disconnect`; a file goes a day after its request expired |
 | `~/.valor/passlist.key`, `~/.valor/machine-id` | this machine's signing key (a private key: keep it secret, 0600; it signs the session record, pass lists and claim records, and only `onedroid` reads it) and its id (random, not secret) |
+| `~/.valor/signing-keys.jsonl` | only after `onedroid key rotate`: one line for each change of the signing key, with both public keys and, by session id, the hash of the last line that the earlier one signed. Keep it: without it, older sessions no longer verify. `passlist.key.next` is the new key for the moment of the change |
 
 `VALOR_HOME` moves `~/.valor`: set it when you run `onedroid init --claude`, which writes the folder into the hooks' commands
 (`--home`). A project's settings cannot move it. Folders are created 0700 and files 0600.

@@ -216,7 +216,9 @@ The full guide, with credentials, pause, checkpoints and the plane:
     never copy it into a repository, a chat or a shared backup. Only `onedroid` itself (your
     commands and its hooks) reads it, to sign, and the key is never sent anywhere. What you give to someone who checks your
     records is the public half (`onedroid key`), which `onedroid connect` also sends to the plane
-    you name. `machine-id` is a random id for this machine (`m-` and hex), not a secret.
+    you name. `onedroid key rotate` replaces the key; `signing-keys.jsonl` then names the earlier public keys and, by session id, the hash of
+    the last line each one signed (`passlist.key.next` is there only for the moment of the change).
+    `machine-id` is a random id for this machine (`m-` and hex), not a secret.
   - `config.json`: your settings (`block_all`, `claims_ask`, `claims_fix_off`, `text_mode`, and `hash_text`, which an older version of `onedroid`
     reads; it is true only in hash mode). `keys.json`: the
     labels, lengths and salted hashes of the keys you registered with `onedroid keys add`, never

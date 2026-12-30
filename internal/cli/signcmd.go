@@ -81,10 +81,17 @@ func sessionsVerifyCmd(args []string, stdout, stderr io.Writer) int {
 		if problems == nil {
 			problems = []string{} // [] in the JSON, never null (a nil slice inside an `any` is not a nil `any`)
 		}
-		json.NewEncoder(stdout).Encode(map[string]any{"session": v.Session, "ok": v.OK(), "signature_lines": v.Lines, "key": v.Key,
+		json.NewEncoder(stdout).Encode(map[string]any{"session": v.Session, "ok": v.OK(), "signature_lines": v.Lines, "key": v.Key, "keys": append([]string{}, v.Keys...),
 			"record_bytes": v.RecordBytes, "signed_record_bytes": v.SignedRecord, "problems": problems, "problems_omitted": v.Omitted})
 	} else {
 		fmt.Fprintf(stdout, "Session %s: %d signature line(s), key %s\n", v.Session, v.Lines, v.Key)
+		by, without := "by that key", "without that key"
+		for i, k := range v.Keys {
+			if i > 0 {
+				fmt.Fprintf(stdout, "  then key %s\n", k)
+				by, without = "by those keys, each until this home replaced it", "without those keys"
+			}
+		}
 		fmt.Fprintf(stdout, "  record: %d of %d bytes signed from the start without a break\n", v.SignedRecord, v.RecordBytes)
 		for _, p := range v.Problems {
 			fmt.Fprintln(stdout, "  PROBLEM: "+p)
@@ -93,8 +100,8 @@ func sessionsVerifyCmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "  … and %d more problem(s), not listed\n", v.Omitted)
 		}
 		if v.OK() {
-			fmt.Fprintln(stdout, "  OK: every byte of the record and its manifests is signed, in one chain, by that key.")
-			fmt.Fprintln(stdout, "  What this proves: nobody without that key changed the record after it was written. It does not show an end that was cut off, nor who held the key: the key is a file in this home, so the agent could have signed too (integrity only).")
+			fmt.Fprintln(stdout, "  OK: every byte of the record and its manifests is signed, in one chain, "+by+".")
+			fmt.Fprintln(stdout, "  What this proves: nobody "+without+" changed the record after it was written. It does not show an end that was cut off, nor who held the key: the key is a file in this home, so the agent could have signed too (integrity only).")
 		} else {
 			fmt.Fprintln(stdout, "  Not verified: for the reasons above, this does not show that the record is as it was written.")
 		}

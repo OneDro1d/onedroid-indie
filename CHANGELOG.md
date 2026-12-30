@@ -2,6 +2,47 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.42 (30 Dec 2026)
+
+A security release: **update if you use any earlier version.** The guard sees through more spellings of a command, a checkpoint keeps files in
+which it finds a credential out of the repository, a session says at once when a credential was seen, and `onedroid changes` lists what was changed in the guard.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. **A script that runs `onedroid uninstall --purge` needs `--yes` now.** Known limits: a program
+that runs as you can read and replace the signing key and can lift a pause, and a 🔴 on a sentence of the reply can still be a false alarm
+(PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **A session that Claude Code continues under a new id, or forks with `--fork-session`, is counted once.** The new transcript begins with a copy of the earlier one's
+  messages, and the earlier sub-agents' files are copied whole. Indie counted them again in usage rows, in reports and in the cost line of
+  a commit made in the continued session. **Cost lines and usage rows written before this version are not changed, so those of a
+  continued session can be too high** ([COST-LINES.md](docs/COST-LINES.md)).
+- **`onedroid doctor` no longer calls the copied tool calls gaps.** It looks each one up in the record of the session it is from. One that no
+  record holds stays a gap (PRODUCT.md D4).
+- **One damaged line no longer ends `onedroid checkpoints` with a crash.** The line is listed as `(damaged)`, and `onedroid restore` refuses that
+  checkpoint by its number.
+- **`onedroid restore` without `--at` brings back the session's start or nothing.** When the start was no longer in the kit's list, it took the next
+  checkpoint, a later state. Now it says so, and `--at N` takes one of the others (PRODUCT.md D5).
+- **`onedroid changes` lists what was changed in the guard.** A signed log in the kit's home keeps each changed setting, each own key added or removed
+  (its label), each credential seen (its rule and place, never its text) and each alert's new status. A change that cannot be logged is not made, except `connect`,
+  which is logged after the plane has answered, and taking the hooks out. `onedroid doctor` and `onedroid alerts` say when the home is not as the log says (PRODUCT.md D3).
+- **`onedroid uninstall --purge` asks first.** At a terminal it waits for the word `purge`. **A script needs `--yes` now.** One signed line about the
+  purge stays in the kit's home (PRODUCT.md P3).
+- **Every command that writes into the kit's home closes it to other users first**, as the hooks did. `onedroid doctor` names a home that others can enter
+  or write, or that belongs to another user, and exits 1 (PRODUCT.md D4).
+- **A checkpoint no longer puts a file that holds a credential into the repository's objects.** A changed or untracked file in which the kit's rules
+  find one, or with a name such as `.env` or `id_ed25519`, is kept in `~/.valor/checkpoint-files/`, and `onedroid restore` brings it back from there.
+  **Checkpoints that an older version took are not changed**: INSTALL-CODER.md says how to delete them (PRODUCT.md D5).
+- **`onedroid checkpoints prune --older 30d` deletes the checkpoints of sessions last started longer ago**, in the repositories and in the kit's home. `--dry-run`
+  only says how many. Nothing expires on its own, and the guard refuses the command to an agent (PRODUCT.md D5).
+- **A session says at once when a credential was seen and not refused**, once for each kind, and when hooks of the kit are gone from the settings. You see
+  the message, the agent does not get it (PRODUCT.md D3, D4).
+- **The guard refuses an agent that would replace a registered key**: `onedroid keys add` with a label that has a key, as it refuses `keys remove` (PRODUCT.md D3).
+- **The guard reads a command line much more like the shell does.** It has a reader of its own now. A command that only a person may run is refused to an agent
+  also with quotes or backslashes in it, in a substitution, an `eval` or a `trap`, behind `env`, `sudo`, `xargs` or `find -exec`. On macOS and Windows upper and lower
+  case make no difference. A line that is nested too deep to read is refused. **It stops the direct way, not a hidden one:** a name that only the shell works out
+  (`$x`, an alias), a text piped into a shell and a script that the agent writes are not read (PRODUCT.md D3).
+- **At a terminal, characters that a terminal acts on, and most that nobody sees, are printed as their codes.** A prompt or a reply with U+202E or an escape sequence
+  in it shows what is there: `run <U+202E> txt.exe`. The record, pipes, files and the dashboard keep the text (PRODUCT.md P2).
+
 ## v0.6.41 (30 Dec 2026)
 
 A security release: **update if you use any earlier version.** The hooks follow your own settings, not a repository's, only a person lifts a

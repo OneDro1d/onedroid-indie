@@ -405,6 +405,20 @@ func TestASlowFirstGitCallIsOverBudgetNotOutsideAWorktree(t *testing.T) {
 	}
 }
 
+// The same for a later git call.
+func TestASlowLaterGitCallIsOverBudget(t *testing.T) {
+	d := repo(t)
+	old, least := showToplevel, leastTime
+	showToplevel = func(_ time.Duration, dir string, args ...string) (string, error) {
+		return old(time.Minute, dir, args...)
+	}
+	leastTime = -1
+	t.Cleanup(func() { showToplevel, leastTime = old, least })
+	if _, err := Take(kitHome, d, sess, time.Now(), Limits{MaxFile: Default.MaxFile, MaxTotal: Default.MaxTotal, Budget: time.Nanosecond}); err == nil || !strings.Contains(err.Error(), "longer than") {
+		t.Fatalf("err = %v, want the budget error", err)
+	}
+}
+
 // Outside a worktree it is still ErrNotRepo.
 func TestOutsideAWorktreeIsStillNotARepo(t *testing.T) {
 	d := t.TempDir()

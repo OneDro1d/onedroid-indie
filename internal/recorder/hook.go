@@ -327,10 +327,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 	}
 	if n := g.taggedKeysFell(); n > 0 { // the same for the keys with a current tag, past ownFastBudget
 		msg := LargeTextNotice(n)
-		if *notice != "" {
-			*notice += " "
-		}
-		*notice += msg
+		andNotice(notice, msg)
 		entries = append(entries, record.Entry{Agent: Agent, SessionID: h.SessionID, Kind: record.KindCollectionGap,
 			TSAgent: now.UTC(), Summary: summary(msg)})
 	}
@@ -412,12 +409,16 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 			}
 			alerts = append(alerts, a)
 		}
+		andNotice(notice, seenNotice(s, h.SessionID, alerts))
 		if err := raiseAlerts(s, alerts); err != nil {
 			gap(s, h.SessionID, now, "credential alerts could not be written: "+errClass(err))
 		}
 	}
 	if event == "SessionStart" {
 		FlagOpen(s, now, h.SessionID)
+	}
+	if event == "SessionStart" || event == "ConfigChange" {
+		andNotice(notice, hooksNotice(s))
 	}
 	if event == "Stop" {
 		claimsLine.Sequence = seq
