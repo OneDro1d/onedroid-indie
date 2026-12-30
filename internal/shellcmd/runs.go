@@ -338,11 +338,12 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 	if dirs := folders(name, args); len(dirs) > 0 {
 		r.cmds = append(r.cmds, Cmd{Op: "("})
 		defer func() { r.cmds = append(r.cmds, Cmd{Op: ")"}) }()
+		by := g.by
+		if name == "parallel" { // --wd {//}
+			by = by.and(name, ownOptions(args))
+		}
 		for _, d := range dirs {
-			c := Cmd{Words: []string{"cd", "--", d}, By: g.by}
-			if name == "parallel" { // --wd {//}
-				c.By = g.by.and(name, args)
-			}
+			c := Cmd{Words: []string{"cd", "--", d}, By: by}
 			c.Fed = r.names(g, d)
 			r.cmds = append(r.cmds, c)
 		}

@@ -97,6 +97,16 @@ func namesPlace(w string) bool {
 		slices.ContainsFunc(ownNames, func(own struct{ option, place string }) bool { return shortFor(name, own.option) }))
 }
 
+// ownOptions are the words in front of the program that a starter starts, as far as that is seen: a word behind an option may be its value.
+func ownOptions(args []string) []string {
+	for i, a := range args {
+		if !strings.HasPrefix(a, "-") && (i == 0 || !strings.HasPrefix(args[i-1], "-")) {
+			return args[:i]
+		}
+	}
+	return args
+}
+
 // named takes in an option of parallel that names a place in another way than -I does.
 func (o *Options) named(options []string) {
 	name, value, given := strings.Cut(options[0], "=")
