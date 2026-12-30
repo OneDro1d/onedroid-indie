@@ -35,7 +35,8 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid changes:", err)
 		return 1
 	}
-	if len(cs) == 0 && !*asJSON {
+	lost := recorder.LostChanges(s)
+	if len(cs) == 0 && lost == "" && !*asJSON {
 		fmt.Fprintln(stdout, "No change is logged in this home yet. Changes made with an onedroid older than this log are not in it.")
 		return 0
 	}
@@ -47,6 +48,9 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		problems = append(problems, v.Problems...)
 		ok = err == nil && v.OK()
+	}
+	if lost != "" {
+		ok, problems = false, append(problems, lost)
 	}
 	code := map[bool]int{true: 0, false: 1}[ok]
 	if *asJSON {
@@ -72,7 +76,9 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "The last %d changes; %d earlier (onedroid changes --all).\n", changesShown, earlier)
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "SEQ\tTIME\tFROM\tCHANGE")
+	if len(listed) > 0 {
+		fmt.Fprintln(tw, "SEQ\tTIME\tFROM\tCHANGE")
+	}
 	for _, c := range listed {
 		from := c.From
 		switch {
@@ -92,7 +98,7 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "PROBLEM: "+p)
 	}
 	if ok {
-		fmt.Fprintln(stdout, "Signed: every line, in one chain, by this home's key. The key is a file in this home, so this does not show who made a change; an end that was cut off is not seen.")
+		fmt.Fprintln(stdout, "Signed: every line, in one chain, by this home's key. The key is a file in this home, so this does not show who made a change; an end that was cut off with its signatures and its counter is not seen.")
 	}
 	return code
 }

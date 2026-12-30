@@ -4,6 +4,9 @@ package recorder
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,7 +74,16 @@ func TestEachLooseningSettingIsMarked(t *testing.T) {
 		{"the ask", Config{ClaimsAsk: true}, Config{}, false},
 		{"the witness off", Config{ClaimsRemote: "show"}, Config{ClaimsRemote: "off"}, false},
 		{"the witness's address", Config{}, Config{ClaimsRemoteURL: addr}, true},
-		{"the text mode", Config{}, Config{Text: ModeFull}, false},
+		{"the text, short", Config{Text: ModeFull}, Config{}, false},
+		{"the text, hash", Config{}, Config{Text: ModeHash, HashText: true}, false},
+		{"the witness, show", Config{ClaimsRemote: "fix"}, Config{ClaimsRemote: "show"}, false},
+		{"the witness, releases", Config{ClaimsRemote: "show"}, Config{ClaimsRemote: "releases"}, false},
+		{"fewer kinds", Config{ClaimsRemote: "releases"}, Config{ClaimsRemote: "releases", ClaimsRemoteOnly: []string{"deploy"}}, false},
+		{"other kinds", Config{ClaimsRemote: "releases", ClaimsRemoteOnly: []string{"release", "deploy"}}, Config{ClaimsRemote: "releases", ClaimsRemoteOnly: []string{"deploy"}}, false},
+		{"fewer rounds", Config{ClaimsRemote: "fix"}, Config{ClaimsRemote: "fix", ClaimsRemoteRounds: 1}, false},
+		{"github", Config{ClaimsGitHub: "on"}, Config{}, false},
+		{"a word skipped", Config{}, Config{WorkTools: &WorkTools{Skip: []string{"delete"}}}, false},
+		{"a word not counted", Config{WorkTools: &WorkTools{Count: []string{"send"}}}, Config{}, false},
 	} {
 		s := Store{Dir: t.TempDir()}
 		for _, x := range []Config{c.slack, c.tight, c.slack} {
@@ -80,7 +92,7 @@ func TestEachLooseningSettingIsMarked(t *testing.T) {
 			}
 		}
 		cs := changesOf(t, s)
-		if n := len(cs); n < 2 || cs[n-1].Loosens != (c.name != "the text mode") || cs[n-2].Loosens != c.back {
+		if n := len(cs); n < 2 || !cs[n-1].Loosens || cs[n-2].Loosens != c.back {
 			t.Errorf("%s: %+v", c.name, cs)
 		}
 	}
@@ -101,7 +113,7 @@ func TestKeyChangesAreLoggedByLabel(t *testing.T) {
 	var got []string
 	for _, c := range changesOf(t, s) {
 		got = append(got, c.What)
-		if c.Kind != ChangeKeys || c.Loosens != strings.Contains(c.What, "removed") {
+		if c.Kind != ChangeKeys || c.Loosens == strings.Contains(c.What, "added") {
 			t.Errorf("%+v", c)
 		}
 	}
@@ -259,6 +271,13 @@ func TestDoctorComparesTheHomeWithItsLog(t *testing.T) {
 			now := time.Now().Add(time.Second)
 			return appendAlerts(s, []Alert{{AlertID: a.AlertID, Status: "false_positive", ChangedAt: &now}})
 		}, "note: 1 alert"},
+		{"status of the first line", func(s Store, _ Alert) error {
+			b, err := os.ReadFile(alertsPath(s))
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(alertsPath(s), bytes.Replace(b, []byte(`"status":"open"`), []byte(`"status":"false_positive"`), 1), 0o600)
+		}, "note: 1 alert"},
 		{"a status of its own", func(s Store, a Alert) error {
 			_, err := SetAlertStatus(s, a.AlertID, "acknowledged", time.Now())
 			return err
@@ -318,6 +337,250 @@ func TestDoctorNamesLooseningWithoutATerminal(t *testing.T) {
 				t.Errorf("told: %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func doctorSays(s Store, now time.Time) string {
+	var out []string
+	for _, f := range Doctor(s, filepath.Join(s.Dir, "settings.json"), "", now).Findings {
+		if strings.Contains(f.Text, "onedroid changes") {
+			out = append(out, f.Severity+": "+f.Text)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// What something else wrote into a settings file stays named after the next change through onedroid.
+func TestAnEditOutsideIsNotHidden(t *testing.T) {
+	const one, two = "zq9-demo-own-key-7f3a91c2d8e4b605", "zq9-demo-own-key-0011223344556677"
+	for _, c := range []struct {
+		name string
+		edit func(s Store) error
+		next func(s Store) error
+		want string
+	}{
+		{"a setting", func(s Store) error { return os.WriteFile(configPath(s), []byte(`{"block_all":false}`), 0o600) },
+			func(s Store) error { c := LoadConfig(s); c.Text = ModeFull; return SaveConfig(s, c) }, "config.json was changed by something other than onedroid, or by an older onedroid; it holds: block_all: false; claims_ask: false"},
+		{"a setting, and nothing changed after it", func(s Store) error { return os.WriteFile(configPath(s), []byte(`{"block_all":false}`), 0o600) },
+			func(s Store) error { return SaveConfig(s, LoadConfig(s)) }, "it holds: block_all: false"},
+		{"the settings gone", func(s Store) error { return os.Remove(configPath(s)) },
+			func(s Store) error { return SaveConfig(s, Config{ClaimsAsk: true}) }, "config.json was removed by something other than onedroid"},
+		{"a key", func(s Store) error {
+			kf, err := loadKeys(s)
+			if err != nil {
+				return err
+			}
+			kf.Keys = kf.Keys[:0]
+			b, _ := json.Marshal(kf)
+			return os.WriteFile(keysPath(s), b, 0o600)
+		}, func(s Store) error { return AddKey(s, "other", two, time.Now()) }, "keys.json was changed by something other than onedroid, or by an older onedroid; it holds: no own key"},
+	} {
+		s := Store{Dir: t.TempDir()}
+		if err := errors.Join(SaveConfig(s, Config{BlockAll: true}), AddKey(s, "work", one, time.Now()), c.edit(s)); err != nil {
+			t.Fatal(err)
+		}
+		n := len(changesOf(t, s))
+		if err := c.next(s); err != nil {
+			t.Fatal(err)
+		}
+		cs := changesOf(t, s)
+		if len(cs) != n+2 || !cs[n].Outside || !strings.Contains(cs[n].What, c.want) || cs[n+1].Outside {
+			t.Errorf("%s: %+v", c.name, cs[n:])
+		}
+		if got := doctorSays(s, time.Now()); !strings.Contains(got, "note: 1 time(s) in the last 30 days") || !strings.Contains(got, c.want) || strings.Contains(got, "is not as onedroid last wrote it") {
+			t.Errorf("%s: doctor: %s", c.name, got)
+		}
+		if got := doctorSays(s, time.Now().Add(31*24*time.Hour)); strings.Contains(got, "time(s) in the last 30 days") {
+			t.Errorf("%s: a month later: %s", c.name, got)
+		}
+		signedWhole(t, s)
+	}
+}
+
+// Two commands at the same moment both keep their change, and one that waits for a person takes only its own along.
+func TestTwoCommandsAtOnceKeepBothChanges(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	const n = 12
+	errs := make(chan error, 2*n)
+	for i := range n {
+		go func() { errs <- AddKey(s, fmt.Sprintf("k%d", i), fmt.Sprintf("zq9-demo-own-key-%016d", i), time.Now()) }()
+		go func() {
+			c := LoadConfig(s)
+			switch i % 4 {
+			case 0:
+				c.BlockAll = true
+			case 1:
+				c.ClaimsAsk = true
+			case 2:
+				c.ClaimsRemoteRounds = 5
+			case 3:
+				c.ClaimsGitHub = "on"
+			}
+			errs <- SaveConfig(s, c)
+		}()
+	}
+	for range 2 * n {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	labels, _, err := KeyLabels(s)
+	if c := LoadConfig(s); err != nil || len(labels) != n || !c.BlockAll || !c.ClaimsAsk || c.ClaimsRemoteRounds != 5 || c.ClaimsGitHub != "on" {
+		t.Errorf("%d keys %v, settings %+v", len(labels), err, c)
+	}
+	signedWhole(t, s)
+
+	slow := LoadConfig(s)
+	other := LoadConfig(s)
+	other.BlockAll = false
+	if err := other.SetTextMode(ModeHash); err != nil {
+		t.Fatal(err)
+	}
+	slow.ClaimsRemote, slow.ClaimsGitHub = "show", ""
+	if err := errors.Join(SaveConfig(s, other), SaveConfig(s, slow)); err != nil {
+		t.Fatal(err)
+	}
+	if c := LoadConfig(s); c.BlockAll || c.TextMode() != ModeHash || c.ClaimsRemote != "show" || c.ClaimsGitHub != "" || !c.ClaimsAsk {
+		t.Errorf("%+v", c)
+	}
+	short := LoadConfig(s)
+	if err := errors.Join(short.SetTextMode(ModeShort), SaveConfig(s, short)); err != nil || LoadConfig(s).TextMode() != ModeShort {
+		t.Errorf("the text mode in two fields: %v %+v", err, LoadConfig(s))
+	}
+	if _, err := os.Stat(filepath.Join(s.Dir, "settings.lock")); err == nil {
+		t.Error("the lock was left behind")
+	}
+}
+
+// Lines of the log that are gone are said, as long as one of the files beside it is left.
+func TestLinesOfTheLogThatAreGone(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(log string) error
+		want string
+	}{
+		{"nothing", func(string) error { return nil }, ""},
+		{"deleted", func(log string) error { return os.Remove(log) }, "its lines are gone"},
+		{"emptied", func(log string) error { return os.Truncate(log, 0) }, "its lines are gone"},
+		{"garbage", func(log string) error { return os.WriteFile(log, []byte("garbage\n"), 0o600) }, "its lines are gone"},
+		{"only the counter left", func(log string) error {
+			return errors.Join(os.Remove(log), os.Remove(strings.TrimSuffix(log, ".jsonl")+".sigs"))
+		}, "its lines are gone"},
+		{"the end cut", func(log string) error {
+			for _, p := range []string{log, strings.TrimSuffix(log, ".jsonl") + ".sigs"} {
+				b, err := os.ReadFile(p)
+				if err != nil {
+					return err
+				}
+				lines := bytes.SplitAfter(b, []byte("\n"))
+				if err := os.WriteFile(p, bytes.Join(lines[:len(lines)-2], nil), 0o600); err != nil {
+					return err
+				}
+			}
+			return nil
+		}, "changes.seq says that 1 came after it"},
+		{"all of it", func(log string) error {
+			base := strings.TrimSuffix(log, ".jsonl")
+			return errors.Join(os.Remove(log), os.Remove(base+".sigs"), os.Remove(base+".seq"))
+		}, ""},
+	} {
+		s := Store{Dir: t.TempDir()}
+		if err := errors.Join(SaveConfig(s, Config{BlockAll: true}), SaveConfig(s, Config{BlockAll: true, ClaimsAsk: true}), c.do(s.changesBase()+".jsonl")); err != nil {
+			t.Fatal(err)
+		}
+		if got := LostChanges(s); (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q", c.name, got)
+		}
+		if got := doctorSays(s, time.Now()); strings.Contains(got, "problem: ") != (c.want != "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: doctor: %q", c.name, got)
+		}
+	}
+	if got := LostChanges(Store{Dir: t.TempDir()}); got != "" {
+		t.Errorf("a new home: %q", got)
+	}
+}
+
+// With a damaged signing key a person can still make the guard stricter, and is told that the line is not signed.
+func TestAChangeWhoseLineCannotBeSigned(t *testing.T) {
+	var out strings.Builder
+	SayTo(&out)
+	defer SayTo(nil)
+	s := Store{Dir: t.TempDir()}
+	if err := SaveConfig(s, Config{ClaimsAsk: true}); err != nil || out.String() != "" {
+		t.Fatalf("%v %q", err, out.String())
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, "passlist.key"), []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveConfig(s, Config{ClaimsAsk: true, BlockAll: true}); err != nil || !LoadConfig(s).BlockAll {
+		t.Errorf("the change was not made: %v", err)
+	}
+	if !strings.Contains(out.String(), "its line is not signed") {
+		t.Errorf("said: %q", out.String())
+	}
+	if cs := changesOf(t, s); len(cs) != 2 {
+		t.Errorf("%+v", cs)
+	}
+}
+
+// Doctor shows less after both, so both are in the log.
+func TestTakenOutIsLogged(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	if _, err := InstallClaude(s, settings, "/opt/onedroid", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := UninstallClaude(s, settings); err != nil || len(removed) == 0 {
+		t.Fatal(removed, err)
+	}
+	if cs := changesOf(t, s); len(cs) != 1 || !cs[0].Loosens || cs[0].What != fmt.Sprintf("%d hook(s) taken out of %s", len(ClaudeEvents), settings) {
+		t.Errorf("%+v", cs)
+	}
+}
+
+func TestALossIsLogged(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	if err := gap(s, "lost-1", time.Now(), "one"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.sessions(), "lost-1.seq"), []byte("4\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptLoss(s, "lost-1"); err != nil {
+		t.Fatal(err)
+	}
+	if cs := changesOf(t, s); len(cs) != 1 || !cs[0].Loosens || cs[0].What != "the loss of 3 entries of session lost-1 accepted" {
+		t.Errorf("%+v", cs)
+	}
+}
+
+// A session's own setting is judged against what held for the session before.
+func TestASessionsWeakerWitnessIsMarked(t *testing.T) {
+	const id = "aaaaaaaa-1111-2222-3333-444444444444"
+	for _, c := range []struct {
+		home, own, then string // "" is none
+		want            bool
+	}{
+		{"fix", "", "show", true}, {"fix", "", "releases", true}, {"fix", "", "off", true}, {"show", "", "fix", false},
+		{"fix", "show", "fix", false}, {"", "fix", "", true}, {"fix", "show", "", false}, {"", "", "show", false},
+	} {
+		s := Store{Dir: t.TempDir()}
+		if err := SaveConfig(s, Config{ClaimsRemote: c.home, ClaimsAsk: true}); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range []string{c.own, c.then} {
+			var r *SessionRemote
+			if m != "" {
+				r = &SessionRemote{Mode: m}
+			}
+			if err := SetSessionRemote(s, id, r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cs := changesOf(t, s)
+		if got := cs[len(cs)-1]; got.SessionID != id || got.Loosens != c.want {
+			t.Errorf("home %q, session %q then %q: %+v", c.home, c.own, c.then, got)
+		}
 	}
 }
 

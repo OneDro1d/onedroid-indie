@@ -2884,7 +2884,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:633` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:634` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2926,7 +2926,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:939`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:940`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -3060,9 +3060,9 @@ v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) befo
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
 Source: `redact/redact.go:479` (`Redact`), `:485` (`Settle`), `:545` (`BesideMarkers`), `:532`
 (`keptJoiners`), `:612` (`Cut`), `:67` (`private-key` v4), `:87` (`aws-access-key-id` v2), `:91`
-(`slack-token` v2); `internal/recorder/guard.go:281` (`AddKey`), `:355` (`KeysToAddAgain`), `:557` (`own`),
-`:829` (`withOwn`), `:911` (`redacted`), `:950` (`hide`), `:966` (`rehide`), `:970` (`kept`), `:1296` (`Pause`),
-`:1393` (`refuseReason`), `:1412` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+(`slack-token` v2); `internal/recorder/guard.go:285` (`AddKey`), `:369` (`KeysToAddAgain`), `:571` (`own`),
+`:843` (`withOwn`), `:925` (`redacted`), `:964` (`hide`), `:980` (`rehide`), `:984` (`kept`), `:1310` (`Pause`),
+`:1407` (`refuseReason`), `:1426` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
 `internal/verdict/verdict.go:1287` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
@@ -3208,8 +3208,8 @@ Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
 To see what an alert was about: its event link opens the session's timeline at that event, with the call and
 what it returned. The text itself, with the value, is only in Claude Code's own transcript
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
-Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:815` (`findings`), `:1081` (`appendAlerts`),
-`:1206` (`SetAlertStatus`); patterns in `redact/`.
+Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:829` (`findings`), `:1095` (`appendAlerts`),
+`:1220` (`SetAlertStatus`); patterns in `redact/`.
 Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
 `TestAlertStatusIsAppended`.
 
@@ -3256,7 +3256,7 @@ used, an entry of `keys.json` that could not recognise its key (its hash or leng
 A pause file that is there and cannot be opened is a pause, and `onedroid resume` lifts it. A home without these files is a new
 install and refuses nothing. Not covered: the event could not be written to the record (the call is judged as usual, and stderr
 says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
-Source: `internal/recorder/guard.go:1296` (`Pause`), `:1314` (`Resume`), `:1412` (`pauseReason`);
+Source: `internal/recorder/guard.go:1310` (`Pause`), `:1328` (`Resume`), `:1426` (`pauseReason`);
 `internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
 Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
@@ -3270,21 +3270,30 @@ SEQ  TIME                 FROM                    CHANGE
 1    2026-12-30 09:12:31  command                 block_all: false -> true
 3    2026-12-30 09:20:10  command in Claude Code  alert 86b35234 (aws-access-key-id): open -> false_positive
 Credentials seen: 1 (onedroid alerts, or onedroid changes --all).
-Signed: every line, in one chain, by this home's key. The key is a file in this home, so this does not show who made a change; an end that was cut off is not seen.
+Signed: every line, in one chain, by this home's key. The key is a file in this home, so this does not show who made a change; an end that was cut off with its signatures and its counter is not seen.
 ```
 
 The log is `changes.jsonl` in the home, one line for each change of a setting, each own key added, replaced or removed (its label only), each credential
 seen (the rule and where, in every text mode, never the excerpt), each status given to an alert, a session's own ask or witness setting, a witness's keys
-taken, `connect` and `disconnect`. A line is signed as a session's record is, and says whether the command ran at a terminal and in Claude Code's
-environment. A change that cannot be logged is not made. A pause and a resume stand in their session's record and say `from=command` or `from=page`.
+taken, `connect` and `disconnect`, the hooks taken out by `uninstall --claude`, and a loss accepted with `sessions accept-loss`. A line is signed as a
+session's record is, and says whether the command ran at a terminal and in Claude Code's environment. A change that cannot be logged is not made, with
+two exceptions: `connect` is logged once the plane has answered, and hooks are taken out all the same. When only the signature cannot be written (a damaged
+`passlist.key`, say), the change is made, because a person must be able to make the guard stricter then too, and the command says that its line is not signed.
+Two commands at the same moment both keep their change: the two settings files are read, logged and written under one lock. A pause and a resume stand in their session's record and say `from=command` or `from=page`.
+When something else has written `config.json` or `keys.json`, the next change through onedroid logs that first, with what the file holds, so it does not hide it.
 `onedroid alerts` names the alerts that the log holds and `alerts.jsonl` does not. `onedroid doctor` says when `config.json` or `keys.json` is not as
-onedroid last wrote it, when an alert is gone or got a status that is not in the log, when a change without a terminal made the guard refuse or show less
-in the last 30 days (these are notes), and when the log's signatures fail (a problem).
+onedroid last wrote it, or was found so in the last 30 days, when an alert is gone or got a status that is not in the log, when a change without a terminal
+made the guard refuse or show less in the last 30 days (these are notes), and when the log's signatures fail or its lines are gone (a problem).
+Refusing or showing less is: `block --all off`; an own key removed or replaced; the claims ask, the send-back or the GitHub check off; a claim witness check that is
+weaker (from `fix` to `show`, `releases` or `off`, fewer kinds, fewer rounds), for the home or for a session; another address or other keys of the witness; a tool word that
+no longer counts as work; a text mode that keeps less; a false positive; `disconnect`; hooks taken out; a loss accepted. An alert that you acknowledge
+(`alerts ack`) is normal work and does not count, although `alerts --open` no longer lists it.
 **Limits:** the log stays on this machine; `onedroid sync` does not send it. The words "at a terminal" and "in Claude Code" are what the process saw
-of itself, and a program can arrange both. A program that runs as your own user can delete the whole log. A home from before the log has nothing to
+of itself, and a program can arrange both. A program that runs as your own user can delete the whole log, with `changes.sigs` and `changes.seq`; when one of them is left, `onedroid changes` and doctor say that lines are gone. A home from before the log has nothing to
 compare with until its first change.
-Source: `internal/recorder/changes.go` (`logChanges`, `writeLogged`, `checkChanges`), `internal/cli/changescmd.go`. Tests: `TestSettingsChangesAreLogged`,
-`TestAChangeThatCannotBeLoggedIsNotMade`, `TestAlertsAreInTheSignedLogInEveryMode`, `TestDoctorComparesTheHomeWithItsLog`
+Source: `internal/recorder/changes.go` (`logChanges`, `writeLogged`, `checkChanges`), `internal/recorder/settingslock.go` (`lockSettings`, `loosens`, `editedOutside`, `LostChanges`), `internal/cli/changescmd.go`. Tests: `TestSettingsChangesAreLogged`,
+`TestAChangeThatCannotBeLoggedIsNotMade`, `TestAlertsAreInTheSignedLogInEveryMode`, `TestDoctorComparesTheHomeWithItsLog`,
+`TestAnEditOutsideIsNotHidden`, `TestTwoCommandsAtOnceKeepBothChanges`, `TestLinesOfTheLogThatAreGone`, `TestAChangeWhoseLineCannotBeSigned`
 (`internal/recorder/changes_test.go`), `TestEveryChangingCommandIsInTheLog` (`internal/cli/changescmd_test.go`).
 
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
@@ -3452,7 +3461,7 @@ result is kept as a hash and size. When Claude Code's `settings.json` (in `CLAUD
 a full, unredacted copy of it, secrets included, as `claude-settings.backup-<time>.json` in this folder (`-rw-------`),
 for uninstall to restore from; `onedroid uninstall --purge` (or `--claude --purge`) deletes it.
 The full list of files is in the README, "What stays on your machine".
-Source: `internal/recorder/guard.go:113-133` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
+Source: `internal/recorder/guard.go:115-135` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
 Tests: `TestTextModeFullRedactsAtAnyPosition`, `TestTextModeFullHidesOwnKeyPast200` (`internal/recorder`),
 `internal/cli/textmode_test.go`.
 
@@ -3599,7 +3608,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:495-511` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+Source: `internal/cli/main.go:496-512` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:41` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -3657,7 +3666,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:606-624`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:607-625`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -3686,7 +3695,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:562,582-605`.
+folder), `internal/cli/main.go:563,583-606`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -3953,7 +3962,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:551-558` (`init --uninstall`), `internal/recorder/claude.go:249-341` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:552-559` (`init --uninstall`), `internal/recorder/claude.go:249-346` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

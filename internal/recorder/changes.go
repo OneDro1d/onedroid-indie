@@ -21,7 +21,8 @@ import (
 // own key added or removed, a credential seen, an alert given another status. Each is one line of <home>/changes.jsonl,
 // signed as a session's record is (sign.go, <home>/changes.sigs), in every text mode, and never with a credential, an
 // excerpt or a key's hash. The functions that write config.json, keys.json and an alert's status log here first, so no
-// command can leave it out, and a change that cannot be logged is not made.
+// command can leave it out, and a change that cannot be logged is not made. One whose line cannot be signed is made, and the
+// command says so: with a damaged key a person must still be able to make the guard stricter.
 //
 // The files stand beside sessions/, not in it: no session list, sweep or sync takes them for a session, and nothing here
 // leaves the machine. As with the record, a signature shows that nobody without this home's key changed a line; the key is
@@ -50,6 +51,7 @@ type Change struct {
 	AlertID    string    `json:"alert_id,omitempty"`
 	SessionID  string    `json:"session_id,omitempty"`
 	Blocked    bool      `json:"blocked,omitempty"`
+	Outside    bool      `json:"outside,omitempty"` // seen before a change through onedroid: something else had written File since the log last did
 }
 
 // changesID stands where a session's id does in the signed lines. A session's id never holds a space.
@@ -81,7 +83,7 @@ func (s Store) logChanges(cs ...Change) error {
 		return err
 	}
 	terminal, claude := onTerminal(), os.Getenv("CLAUDECODE") == "1"
-	_, err := s.appendTo(s.changesBase(), fileKey(changesID), len(cs), func(i int, seq int64) ([]byte, error) {
+	_, unsigned, err := s.appendTo(s.changesBase(), fileKey(changesID), len(cs), func(i int, seq int64) ([]byte, error) {
 		c := cs[i]
 		c.Sequence, c.From, c.Terminal, c.ClaudeCode = seq, s.from(), terminal, claude
 		if c.At.IsZero() {
@@ -92,6 +94,9 @@ func (s Store) logChanges(cs ...Change) error {
 	}, nil, false)
 	if err != nil {
 		return fmt.Errorf("nothing was changed, because it could not be written to the log of changes: %w", err)
+	}
+	if unsigned != nil && s.from() == "command" {
+		sayUnsigned(unsigned)
 	}
 	return nil
 }
@@ -145,15 +150,26 @@ func LogChange(s Store, session, what string, loosens bool) error {
 // writeLogged writes a settings file of the home after its change is in the log. c.What "" is no change: the file is
 // written and nothing logged.
 func (s Store) writeLogged(path string, b []byte, c Change) error {
-	if c.What == "" {
+	outside, err := s.editedOutside(path, c.Kind)
+	if err != nil {
+		return err
+	}
+	if c.What == "" && outside == nil {
 		return writeAtomic(path, b)
 	}
 	before := fileSHA(path)
 	c.File, c.SHA256 = filepath.Base(path), shaOf(b)
-	if err := s.logChanges(c); err != nil {
+	var cs []Change
+	if outside != nil {
+		cs = append(cs, *outside)
+		if c.What == "" {
+			c.What = c.File + " written again, no setting changed"
+		}
+	}
+	if err := s.logChanges(append(cs, c)...); err != nil {
 		return err
 	}
-	err := writeAtomic(path, b)
+	err = writeAtomic(path, b)
 	if err != nil {
 		s.logChanges(Change{Kind: c.Kind, What: "not made, " + c.File + " could not be written: " + c.What, File: c.File, SHA256: before})
 	}
@@ -185,11 +201,8 @@ func configChange(s Store, c Config) Change {
 	if redacted, err := Redactor(s); err == nil {
 		what = redacted(what)
 	}
-	return Change{Kind: ChangeSettings, What: what, Loosens: old.BlockAll && !c.BlockAll || !old.ClaimsFixOff && c.ClaimsFixOff ||
-		old.ClaimsAsk && !c.ClaimsAsk || old.ClaimsRemoteURL != c.ClaimsRemoteURL || witnessOn(old) && !witnessOn(c)}
+	return Change{Kind: ChangeSettings, What: what, Loosens: c.loosens(old)}
 }
-
-func witnessOn(c Config) bool { return c.ClaimsRemote != "" && c.ClaimsRemote != "off" }
 
 // settingsOf is each setting as config.json names it, with its value as JSON.
 func settingsOf(c Config) map[string]string {
@@ -211,15 +224,15 @@ func keysChange(s Store, kf keyFile) Change {
 		was[k.Label] = k.MAC
 	}
 	var parts []string
+	loosens := false
 	for _, k := range kf.Keys {
 		is[k.Label] = k.MAC
 		if mac, ok := was[k.Label]; !ok {
 			parts = append(parts, "own key "+k.Label+" added")
 		} else if mac != k.MAC {
-			parts = append(parts, "own key "+k.Label+" replaced")
+			parts, loosens = append(parts, "own key "+k.Label+" replaced"), true // the value it had passes from now on
 		}
 	}
-	loosens := false
 	for _, k := range old.Keys {
 		if _, ok := is[k.Label]; !ok {
 			parts, loosens = append(parts, "own key "+k.Label+" removed"), true
@@ -280,7 +293,8 @@ func missingAlerts(cs []Change, as []Alert) []Change {
 	return slices.DeleteFunc(slices.Clone(cs), func(c Change) bool { return c.Kind != ChangeAlert || have[c.AlertID] })
 }
 
-// unloggedStatus counts the alerts whose status was set since the log began and is not in it.
+// unloggedStatus counts the alerts whose status was set since the log began and is not in it. An alert is written open, so
+// another word in its first line was put there by something else.
 func unloggedStatus(cs []Change, as []Alert) int {
 	logged := map[int64]bool{}
 	for _, c := range cs {
@@ -290,7 +304,8 @@ func unloggedStatus(cs []Change, as []Alert) int {
 	}
 	n := 0
 	for _, a := range as {
-		if a.ChangedAt != nil && a.ChangedAt.After(cs[0].At) && !logged[a.ChangedAt.UnixNano()] {
+		if a.ChangedAt != nil && a.ChangedAt.After(cs[0].At) && !logged[a.ChangedAt.UnixNano()] ||
+			a.ChangedAt == nil && a.Status != "open" && !a.OpenedAt.Before(cs[0].At) {
 			n++
 		}
 	}
@@ -313,6 +328,9 @@ func checkChanges(s Store, now time.Time, add func(sev, session, text string)) {
 	if err != nil {
 		add("problem", "", "the log of changes (changes.jsonl, `onedroid changes`) could not be read: "+errClass(err))
 		return
+	}
+	if lost := LostChanges(s); lost != "" {
+		add("problem", "", "the log of changes is not as onedroid wrote it: "+lost+"."+see)
 	}
 	if len(cs) == 0 {
 		return
@@ -344,11 +362,17 @@ func checkChanges(s Store, now time.Time, add func(sev, session, text string)) {
 			add("note", "", fmt.Sprintf("%d alert(s) got a status that is not in the log: something else wrote it, or an older onedroid did.", n)+see)
 		}
 	}
-	var loose []Change
+	var loose, outside []Change
 	for _, c := range cs {
+		if c.Outside && now.Sub(c.At) < 30*24*time.Hour {
+			outside = append(outside, c)
+		}
 		if c.Loosens && !c.Terminal && now.Sub(c.At) < 30*24*time.Hour {
 			loose = append(loose, c)
 		}
+	}
+	if n := len(outside); n > 0 {
+		add("note", "", fmt.Sprintf("%d time(s) in the last 30 days a settings file had been written by something other than onedroid; the last, found %s: %s.", n, outside[n-1].At.Local().Format("2006-01-02 15:04"), outside[n-1].What)+see)
 	}
 	if len(loose) > 0 {
 		add("note", "", fmt.Sprintf("%d change(s) of the last 30 days that make the guard refuse or show less were made without a terminal; the last: %s.", len(loose), loose[len(loose)-1].What)+see)
