@@ -3290,7 +3290,7 @@ of itself, and a program can arrange both. A program that runs as your own user 
 compare with until its first change.
 Source: `internal/recorder/changes.go` (`logChanges`, `writeLogged`, `checkChanges`), `internal/recorder/settingslock.go` (`lockSettings`, `loosens`, `editedOutside`, `LostChanges`), `internal/cli/changescmd.go`. Tests: `TestSettingsChangesAreLogged`,
 `TestAChangeThatCannotBeLoggedIsNotMade`, `TestAlertsAreInTheSignedLogInEveryMode`, `TestDoctorComparesTheHomeWithItsLog`,
-`TestAnEditOutsideIsNotHidden`, `TestTwoCommandsAtOnceKeepBothChanges`, `TestLinesOfTheLogThatAreGone`, `TestAChangeWhoseLineCannotBeSigned`
+`TestAnEditOutsideIsNotHidden`, `TestTwoCommandsAtOnceKeepBothChanges`, `TestLinesOfTheLogThatAreGone`, `TestAChangeWhoseLineCannotBeSigned`, `TestDoctorBesideAWriterFindsNothing`, `TestTheFirstLineIsNoLoss`
 (`internal/recorder/changes_test.go`), `TestAYesHoldsForTheAddressAskedAbout` (`internal/cli/askedabout_test.go`), `TestEveryChangingCommandIsInTheLog` (`internal/cli/changescmd_test.go`).
 
 ### D4. `onedroid doctor` tells you when recording has silently stopped: a hook removed, the binary moved, tool calls the hooks missed, or a transcript changed after it was recorded.
