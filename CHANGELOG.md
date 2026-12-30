@@ -2,7 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.40 (30 Dec 2026)
+
+A security release: **update if you use any earlier version.** A 🟢 needs the session's signed record now, the dashboard opens only with
+its own link, a session start runs none of a repository's own programs, and the session-start snapshot keeps private files out of the
+repository. **To update:** install the new `onedroid`, run `onedroid ui stop` and `onedroid ui` once, and open the new link.
+Snapshots taken by earlier versions kept the content of changed and untracked private files in the repository's `.git`; docs/INSTALL-CODER.md,
+"Checkpoint and restore", says how to delete them. Known limits: a program that runs as you can read and replace the signing key, and a
+🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
 
 - **`onedroid sessions verify` no longer says that the record was not changed when it found that it was.** The line "What this proves" came
   after a failed check too, below the problems and exit 1. It comes only with OK now, and says that a cut-off end does not show; a failed check ends with
@@ -17,19 +24,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   (PRODUCT.md UI2).
 - **The dashboard's Pause and Resume buttons work in a browser.** They answered `refused: the request came from "null"`: the page told
   the browser to name no sender, and then refused its own form for having none. `onedroid pause` and `onedroid resume` were not affected.
-- **Only a person lifts a pause.** A pause stays in force when its file is deleted, because the record holds it. And a tool call that runs
-  `onedroid resume`, `keys remove`, `block --all off` or `uninstall`, or changes OneDroid's own folder, is refused: do it in a terminal of your own, or after `!` in
-  Claude Code. A script that the agent writes is not seen (PRODUCT.md D3). **After updating,** a session whose pause you lifted by deleting the
-  file is paused again: run `onedroid resume <session>` once.
-- **Running `onedroid init --claude` again puts a missing `"onFailure": "block"` back** on the two hooks that can refuse. `onedroid doctor`
-  names a hook without it, as before.
-- **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and
-  `settings.local.json` to every hook. The hooks no longer take `VALOR_*`, `ONEDROID_*`, `HOME` or `CLAUDE_CONFIG_DIR` from there, and
-  the session's start in the record says what a project tried to set (PRODUCT.md A0). **After updating, run `onedroid init --claude`
-  once:** the hooks' commands then name the folder of your record. A turn whose check you switched off (`VALOR_VERDICT=off`) says so
-  in the record now.
-- **`onedroid doctor` names a session that no hook recorded.** One line in a project's settings (`disableAllHooks`) switches off every
-  hook in Claude Code, yours too, and nothing said so (PRODUCT.md A0).
 - **A session start runs none of a repository's own programs.** The worktree checkpoint used git as the repository had it set up,
   with its hooks and filters. It and `onedroid restore` now run git in a temporary folder of the kit's own, without the
   repository's hooks and settings, except those that say how files are read and which are ignored. A file changed in the instant the index was written is
