@@ -612,7 +612,7 @@ func List(store string) ([]Checkpoint, error) {
 	return out, sc.Err()
 }
 
-// Find returns the session's checkpoint number n, or its first (the session's start) when n < 0.
+// Find returns the session's checkpoint number n, or number 0 (the session's start) when n < 0.
 // session may be the start of an id, as long as it names one session.
 func Find(store, session string, n int) (*Checkpoint, error) {
 	all, err := List(store)
@@ -647,5 +647,5 @@ func Find(store, session string, n int) (*Checkpoint, error) {
 	if best == nil {
 		return nil, fmt.Errorf("session has no checkpoint number %d", n)
 	}
-	return best.usable()
+	return best.start()
 }

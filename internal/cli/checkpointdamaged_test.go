@@ -63,3 +63,31 @@ func TestRestoreRefusesADamagedCheckpoint(t *testing.T) {
 		}
 	}
 }
+
+// Without --at, restore means the session's start, checkpoint 0. When the list lost that line, in whatever way, it refuses:
+// the next one is a later state. So is the first one of a home that is newer than the session's refs in the repository.
+func TestRestoreNeverTakesALaterOneForTheStart(t *testing.T) {
+	line := func(n, commit string) string {
+		return `{"session_id":"11111111-2222-3333-4444-555555555555","n":` + n + commit + `,"worktree":"/no/such/worktree","git_dir":"/no/such/worktree/.git"}`
+	}
+	later := line("1", `,"commit":"`+goodCommit+`"`) + "\n" + line("2", `,"commit":"`+goodCommit+`"`) + "\n"
+	for name, first := range map[string]string{
+		"empty": line("0", `,"commit":""`), "no commit": line("0", ""), "null": line("0", `,"commit":null`), "a number": line("0", `,"commit":7`),
+		"cut in half": line("0", `,"commit":"`+goodCommit+`"`)[:60], "no JSON": "x", "gone": "",
+	} {
+		checkpointStore(t)
+		if err := os.WriteFile(filepath.Join(os.Getenv("VALOR_HOME"), "checkpoints.jsonl"), []byte(first+"\n"+later), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out, errOut bytes.Buffer
+		if rc := restoreCmd([]string{"11111111", "a.txt"}, &out, &errOut); rc != 1 || out.Len() != 0 ||
+			!strings.Contains(errOut.String(), "checkpoint 0 of this session, its start, is not in checkpoints.jsonl") || !strings.Contains(errOut.String(), "--at N") {
+			t.Errorf("%s: exit %d, out %q, err %q", name, rc, out.String(), errOut.String())
+		}
+		// one that is named is taken as before: it fails only later, at the worktree that is not there
+		errOut.Reset()
+		if restoreCmd([]string{"11111111", "a.txt", "--at", "1"}, &out, &errOut); strings.Contains(errOut.String(), "checkpoint 0") || strings.Contains(errOut.String(), "damaged") {
+			t.Errorf("%s: --at 1 was refused: %q", name, errOut.String())
+		}
+	}
+}
