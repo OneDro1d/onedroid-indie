@@ -278,16 +278,24 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
 ```
 
 - If a file is there and differs, it is kept beside the restored one as `<name>.valor-bak-<time>`.
-  A file that is already the same is left alone.
+  A file that is already the same is left alone. A file or folder that not everybody could read comes back
+  that way; the group and access lists of a file are not kept.
 - The snapshot is a git commit in the repository's own object store, under
   `refs/valor/checkpoints/<session>/<n>`. Your index, HEAD, branches and stash are not touched.
-  Unchanged files cost nothing. The cost shown is the file content git did not already hold,
+  Unchanged files cost nothing. The cost shown is the file content that was not kept yet,
   before compression.
+- A changed or untracked file that not everybody can read (mode 0600, say, or in a folder that others cannot enter), and a link in such a
+  folder, is not in that commit: who can enter the repository can read its objects. Its content is in `~/.valor/checkpoint-files/`, which only you can open,
+  not compressed. The same content is kept once, and the caps below count it too, but the
+  folder has no cap of its own, and only `onedroid uninstall --purge` clears it. You may delete it: checkpoints with private
+  files or folders can then no longer be restored. Neither the sync to a plane nor `evidence push` sends it.
 - Not captured: files ignored by `.gitignore`, nested repositories and submodules, a file over 5 MiB,
   and new files once 100 MiB of them were taken. `onedroid checkpoints` lists each one with its
   reason, and `onedroid restore` refuses to put an old version over one of them.
 - A plain `git push` does not push the checkpoint refs, but `git push --mirror` would. Delete them
-  with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`.
+  with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. Their content
+  leaves `.git` once git clears unreachable objects: `git gc --prune=now` does it at once, and removes every other
+  unreachable object of that repository too.
 - `VALOR_CHECKPOINT=off` in your own environment, or in the `env` of your user settings, turns it off. In a project's
   `.claude/settings.json` it does nothing.
 
@@ -341,7 +349,10 @@ onedroid disconnect                          # forget the plane on this machine
   the plane still gets only the first 511 characters of each summary, then "…". Tool names, hosts,
   file paths and short labels are sent as they are in every mode. Usage rows (tokens per message) are sent too. Alerts, claims and verdicts
   are not part of it; `onedroid evidence push <folder>` sends a claims folder you made, and only
-  when you run it. A folder made with `--with-record` holds the session record as it is, so in
+  when you run it, and of it only the files its `manifest.json` names and the format's own files beside it
+  (`signatures.json`, `allowed_signers`, `anchors.json`, `CHECK.json`, `CHECK.txt`). It lists those and what it did not
+  send. The first receipt pins the evidence store's key on this machine; a receipt signed with another
+  key is refused until you run `onedroid connect` again. A folder made with `--with-record` holds the session record as it is, so in
   `full` mode that push sends whole texts.
 - **From when:** only what is recorded after you connect. `onedroid connect --history <url> <code>`
   sends the earlier sessions too. A session already running when you connect starts part way in;
@@ -434,6 +445,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/sessions/<id>.paused` | present while a person has paused that session |
 | `~/.valor/errors.log` | anything that could not be recorded even as a gap |
 | `~/.valor/checkpoints.jsonl` | one line per worktree checkpoint: repository, commit, cost, what was skipped |
+| `~/.valor/checkpoint-files/` | **the content** of the files in those checkpoints that not everybody could read, each named by its sha256, and lists of the names and permission bits of such files and folders |
 | `~/.valor/verdicts/<id>.json` | the verdict saved at a session's last Stop |
 | `~/.valor/egress.jsonl` | one line per connection the kit opened (GitHub, for `post` and `report --pr`; the connected plane) |
 | `~/.valor/alerts.lock` | an empty lock file for `alerts.jsonl` |
