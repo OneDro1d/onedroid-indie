@@ -33,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -51,6 +52,9 @@ type Limits struct {
 	MaxFile  int64         // a changed or untracked file larger than this is skipped
 	MaxTotal int64         // changed and untracked files are taken until their sizes reach this
 	Budget   time.Duration // the whole checkpoint, every git call included
+	// Own says whether text holds a key that the person registered, or whether that could not be found out; nil when there is
+	// none. The recorder knows them.
+	Own func(text string) bool
 }
 
 // Default: 5 MiB a file, 100 MiB in all, 20 s (the SessionStart hook waits for it).
@@ -134,6 +138,7 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 	kitDir, inTop := inside(realPath(top), realPath(filepath.Join(store, PrivateDir)))
 	var take, regular []string
 	size := map[string]int64{}
+	looked := map[string]fs.FileInfo{} // as each file was when it was looked at
 	var total int64
 	for _, p := range uniq(splitNul(out)) {
 		if strings.Contains("/"+p, "/"+filepath.Base(own.Dir)+"/") {
@@ -182,6 +187,7 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 			total += n
 		default:
 			total += fi.Size()
+			looked[p] = fi
 			take = append(take, p)
 			regular = append(regular, p)
 			size[p] = fi.Size()
@@ -194,6 +200,25 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 		if err != nil {
 			return nil, err
 		}
+		lookedAll()
+		var gone []string
+		if take, gone, err = keep.changedSince(take, looked); err != nil {
+			return nil, err
+		}
+		if len(gone) > 0 { // git records one that its index has as gone, and takes no list with a name that it does not know
+			known, err := g(nil, nil, "ls-files", "-z")
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range splitNul(known) {
+				if slices.Contains(gone, p) {
+					take = append(take, p)
+				}
+			}
+		}
+		cp.Skipped = append(cp.Skipped, keep.late...)
+	}
+	if len(take) > 0 {
 		if _, err := g(nil, []byte(strings.Join(take, "\x00")+"\x00"),
 			"add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 			return nil, err
@@ -249,6 +274,9 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 	cp.TookMS = time.Since(start).Milliseconds()
 	return cp, nil
 }
+
+// lookedAll does nothing; a test replaces it to change files after they were looked at.
+var lookedAll = func() {}
 
 // newBytes: the content of the files about to be taken that the object store does not hold yet.
 // The files are hashed without writing (the same filters as git add), then looked up.
