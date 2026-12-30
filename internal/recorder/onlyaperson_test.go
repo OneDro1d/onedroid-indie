@@ -634,6 +634,7 @@ func TestTheGuardRefusesACommandWhoseWordsAreAdded(t *testing.T) {
 		"echo rotate | xargs -0I X onedroid key X --yes":     added,
 		"echo rotate | xargs -tI@ onedroid key @ --yes":      added,
 		"echo rotate | xargs -n1 -J % onedroid key % --yes":  added,
+		"echo rotate | xargs -i% onedroid key % --yes":       added,
 		"echo rotate | xargs -ti% onedroid key % --yes":      added,
 		"echo rotate | xargs --repl=X onedroid key X --yes":  added,
 		"echo k | xargs -I X onedroid keys add X":            added,
