@@ -3,18 +3,21 @@
 package shellcmd
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
 
 // given is where a command stands: the words of the earlier commands of its pipeline, whether it gets their output as arguments
-// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, and its Cmd.Then.
+// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, and its Cmd.Then, By and Grows.
 type given struct {
 	pipe   [][]string
 	fed    bool
 	assign []string
 	depth  int
 	then   bool
+	by     [][]string
+	grows  bool
 }
 
 // starters start the program that their arguments name. The number is how many plain words stand in front of it, as the time
@@ -23,6 +26,9 @@ var starters = map[string]int{"time": 0, "gtime": 0, "timeout": 1, "gtimeout": 1
 	"parallel": 0, "sudo": 0, "doas": 0, "command": 0, "builtin": 0, "exec": 0, "nohup": 0, "stdbuf": 0, "setsid": 0, "chrt": 1, "taskset": 1, "flock": 1,
 	"script": 1, "su": 1, "runuser": 0, "caffeinate": 0, "arch": 0, "chroot": 1, "unshare": 0, "nsenter": 0, "strace": 0, "ltrace": 0, "prlimit": 0,
 	"systemd-run": 0, "unbuffer": 0, "busybox": 0, "toybox": 0, "repeat": 1, "watch": 0, "-": 0}
+
+// reRunsFd is the option of fd that starts a program, also in a group of short ones.
+var reRunsFd = regexp.MustCompile(`^(?:--exec(?:-batch)?|-[A-Za-z]*[xX])$`)
 
 // textStarters take a command for a shell behind -c.
 var textStarters = map[string]bool{"flock": true, "script": true, "su": true, "runuser": true}
@@ -58,7 +64,7 @@ strip:
 		}
 		return
 	}
-	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then}
+	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then, By: g.by, Grows: g.grows}
 	if g.fed {
 		c.Fed = g.pipe
 	}
@@ -71,6 +77,7 @@ strip:
 	plain, shell := guardShells[name]
 	switch {
 	case shell:
+		g.grows = false // its text stays as it is, and the words are $0, $1 ...
 		if text, ok := shellText(args); ok && plain {
 			r.forAnyShell(text, g)
 		} else if ok {
@@ -88,10 +95,11 @@ strip:
 		if len(args) > 1 {
 			r.forShell(args[0], g, true, r.plain)
 		}
-	case name == "find" || name == "gfind":
+	case name == "find" || name == "gfind" || name == "fd" || name == "fdfind":
+		g.by, g.grows = append(slices.Clip(g.by), nil), name[1] == 'd'
 		for i := 0; i < len(args); i++ {
-			switch args[i] {
-			case "-exec", "-execdir", "-ok", "-okdir":
+			switch w := args[i]; {
+			case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir", g.grows && reRunsFd.MatchString(w):
 				from := i + 1
 				for i++; i < len(args) && args[i] != ";" && args[i] != "+"; i++ {
 				}
@@ -122,6 +130,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		}
 	}
 	option := false
+	adds, by := name == "xargs" || name == "gxargs" || name == "parallel", slices.Clip(g.by)
 	for i, w := range args {
 		switch {
 		case r.cut:
@@ -150,7 +159,23 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		case reSets.MatchString(w):
 			continue
 		}
-		if name == "watch" {
+		if adds {
+			g.by, g.grows = append(by, args[:i:i]), true
+		}
+		switch {
+		case name == "parallel" && strings.HasPrefix(w, ":::"): // no command: each of the words behind it is one
+			g.grows = false
+			for _, text := range args[i+1:] {
+				r.forAnyShell(text, g)
+			}
+			return
+		case name == "parallel":
+			to := slices.IndexFunc(args[i:], func(a string) bool { return strings.HasPrefix(a, ":::") })
+			if to < 0 {
+				to = len(args) - i
+			}
+			r.forAnyShell(strings.Join(args[i:i+to], " "), g)
+		case name == "watch":
 			r.forAnyShell(strings.Join(args[i:], " "), g)
 		}
 		r.run(args[i:], g)
@@ -222,7 +247,7 @@ func (r *reader) forShell(text string, g given, own, plain bool) {
 		r.cut = true
 		return
 	}
-	in := &reader{found: r.found, depth: g.depth - 1, plain: plain}
+	in := &reader{found: r.found, depth: g.depth - 1, plain: plain, by: g.by, grows: g.grows}
 	in.again(text, own)
 }
 

@@ -166,6 +166,11 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if name == "rm" && strings.ContainsAny(flags, "rR") {
 				whole = args
 			}
+		case "mkdir", "mkfifo", "mknod": // a folder or a pipe where a file of folder goes keeps that file from being written
+			hit = without(args, optionValues(cmd.Words[1:], 'm', "mode"))
+			if name == "mknod" && len(hit) > 1 {
+				hit = hit[:1] // then come its kind and its numbers
+			}
 		case "mv":
 			hit = args
 			if len(args) > 1 {
@@ -181,6 +186,12 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		case "cp", "ln", "install", "rsync":
 			if len(args) > 1 {
 				hit = args[len(args)-1:]
+			}
+			if name == "install" && slices.ContainsFunc(cmd.Words[1:], makesFolders) {
+				hit = args
+				for short, long := range map[byte]string{'m': "mode", 'o': "owner", 'g': "group"} {
+					hit = without(hit, optionValues(cmd.Words[1:], short, long))
+				}
 			}
 			if to := optionValues(cmd.Words[1:], 't', "target-directory"); len(to) > 0 && name != "rsync" { // rsync -t: times
 				hit = to
@@ -223,7 +234,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		for _, d := range at.may {
 			for _, a := range hit {
-				if in(path(d, a)) {
+				if p := path(d, a); in(p) && (name != "mkdir" || p != folder) { // a folder that is there is not made again
 					return name
 				}
 			}
@@ -380,7 +391,23 @@ func findReaches(args []string, root, folder string, files func() []string) bool
 
 // changesNamed are the programs that change every file they are given.
 var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "truncate": true, "tee": true, "touch": true, "mv": true,
-	"chmod": true, "chown": true, "chgrp": true}
+	"chmod": true, "chown": true, "chgrp": true, "mkdir": true, "mkfifo": true}
+
+// makesFolders: this word of install's has it make a folder of each name (-d).
+func makesFolders(w string) bool {
+	return strings.HasPrefix(w, "--d") || len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.Contains(w, "d")
+}
+
+// without is words less one of each in out.
+func without(words, out []string) []string {
+	left := slices.Clone(words)
+	for _, w := range out {
+		if i := slices.Index(left, w); i >= 0 {
+			left = slices.Delete(left, i, i+1)
+		}
+	}
+	return left
+}
 
 // optionValues are the values given to an option: `-t DIR`, `-vt DIR`, `-tDIR`, `--long DIR` and `--long=DIR`. short is 0
 // for an option without a short form.

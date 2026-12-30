@@ -84,6 +84,58 @@ func TestTextThatNobodySeesIsShown(t *testing.T) {
 	}
 }
 
+// The characters nobody sees that real text needs stay only where real text has them: at most two in a row, behind an emoji
+// or a letter of another script than Latin. Else a sentence can stand in them behind a harmless one.
+func TestUnseenCharactersStayOnlyWhereTextNeedsThem(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		// two in a row is what an emoji needs, a third is not
+		{"\u2764\ufe0f\u200d\U0001f525", "\u2764\ufe0f\u200d\U0001f525"},
+		{"\u2764\ufe0f\u200d\u200d\ufe0e\U0001f525", "\u2764\ufe0f\u200d<U+200D><U+FE0E>\U0001f525"},
+		{"\u0645" + strings.Repeat("\u200c\u200d", 3) + "\u062e\u200c", "\u0645\u200c\u200d<U+200C><U+200D><U+200C><U+200D>\u062e\u200c"},
+		// a character that is shown as its code does not start the count again
+		{"\u2764\ufe0f\u200d\u200b\u200d", "\u2764\ufe0f\u200d<U+200B><U+200D>"},
+		// behind Latin letters, digits, signs, a space, a line's end, and at the start
+		{"ok\u200dgo\u200c \ufe0f\n\ufe0e", "ok<U+200D>go<U+200C> <U+FE0F>\n<U+FE0E>"},
+		{"\u017c\u200c.\u200d1\u200d\u180b", "\u017c<U+200C>.<U+200D>1<U+200D><U+180B>"},
+		{"\u200dx", "<U+200D>x"},
+		{"\xff\u200d", "<0xFF><U+200D>"},
+		// what picks the form of a sign that is on a key, and of a sign or letter in a circle
+		{"1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3 9\ufe0e", "1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3 9\ufe0e"},
+		{"\u00a9\ufe0f \u2139\ufe0f \u24c2\ufe0f \U0001f170\ufe0f", "\u00a9\ufe0f \u2139\ufe0f \u24c2\ufe0f \U0001f170\ufe0f"},
+		{"a\ufe0f +\ufe0f", "a<U+FE0F> +<U+FE0F>"},
+		{"0\ufe0f\u20e3 \u203c\ufe0f \u2049\ufe0f \u3030\ufe0f \u2194\ufe0f", "0\ufe0f\u20e3 \u203c\ufe0f \u2049\ufe0f \u3030\ufe0f \u2194\ufe0f"},
+		{"\u203c\u200d \u2139\u200c", "\u203c<U+200D> \u2139<U+200C>"},
+		// behind what looks like an empty place, a sign or a line that is no emoji, and a Latin letter for mathematics
+		{"\u2800\u200d\u2801\ufe0f", "\u2800<U+200D>\u2801<U+FE0F>"},
+		{"\u2014\u200d \u201cx\u201d\u200c \u2026\ufe0f \u00a0\u200d", "\u2014<U+200D> \u201cx\u201d<U+200C> \u2026<U+FE0F> \u00a0<U+200D>"},
+		{"\u2500\u200d \u20ac\u200c \U0001d400\u200d \u02bc\u200d \U0001d159\u200d", "\u2500<U+200D> \u20ac<U+200C> \U0001d400<U+200D> \u02bc<U+200D> \U0001d159<U+200D>"},
+		// a mark is judged by the letter it stands on, and does not start the count again
+		{"e\u0301\u200d \u0301\ufe0f", "e\u0301<U+200D> \u0301<U+FE0F>"},
+		{"\u0431\u0301\u200d\u200c\u0301\u200d", "\u0431\u0301\u200d\u200c\u0301<U+200D>"},
+		// a character that is shown as its code is not one that is seen
+		{"\u2764\u200b\u200d x\u200b\u200d", "\u2764<U+200B>\u200d x<U+200B><U+200D>"},
+		// digits and the long stroke of Persian and Arabic
+		{"\u06f5\u200c\u0627\u0645 \u0665\u200c \u0647\u0640\u200d", "\u06f5\u200c\u0627\u0645 \u0665\u200c \u0647\u0640\u200d"},
+		// the joiners of Hindi and Persian, a flag and a family
+		{"\u0915\u094d\u200d\u0937 \u0646\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0915\u094d\u200d\u0937 \u0646\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"},
+		{"\U0001f3f3\ufe0f\u200d\U0001f308 \U0001f468\u200d\U0001f469\u200d\U0001f467", "\U0001f3f3\ufe0f\u200d\U0001f308 \U0001f468\u200d\U0001f469\u200d\U0001f467"},
+	} {
+		for _, size := range []int{1, 2, 3, len(c.in)} {
+			var out strings.Builder
+			p := &plainTerm{w: &out}
+			for in := c.in; in != ""; {
+				n := min(size, len(in))
+				p.Write([]byte(in[:n]))
+				in = in[n:]
+			}
+			p.end()
+			if out.String() != c.want {
+				t.Errorf("%q in writes of %d: %q, want %q", c.in, size, out.String(), c.want)
+			}
+		}
+	}
+}
+
 type brokenPipe struct{}
 
 func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }

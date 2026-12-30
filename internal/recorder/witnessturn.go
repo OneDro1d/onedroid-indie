@@ -3,7 +3,7 @@
 package recorder
 
 // witnessturn.go — B12, the turn that made a release, a pull request, a deploy or a document. The PreToolUse hook noted
-// each such call (witnessnote.go). At the turn's end the Stop hook counts the notes of THIS turn (since the last prompt),
+// each such call (witnessnote.go). At the turn's end the Stop hook counts the notes of THIS turn (turn.go),
 // leaving out any call that was refused before it ran, and a turn with one is asked for claims (askneeded.go says when).
 
 import (
@@ -18,15 +18,10 @@ const WitnessAskText = claims.AskText + ". This turn made a release, a pull requ
 	"put its claims and the witness record into what you made (the pull request's body or a comment, the release notes, " +
 	"the document's footer); `onedroid claims footer` prints them as Markdown."
 
-// turnStart is the time of the session's last prompt: the start of this turn. Zero when the record holds none.
+// turnStart is the time of the prompt that started this turn. Zero when the record holds none.
 func turnStart(es []record.Entry) time.Time {
-	var at time.Time
-	for _, e := range es {
-		if e.Kind == record.KindPrompt {
-			at = e.TSAgent
-		}
-	}
-	return at
+	start, _ := TurnPrompt(es)
+	return start.TSAgent
 }
 
 // WitnessTurnNotes are this turn's notes of a release, a pull request, a deploy or a document, oldest first, without a

@@ -294,7 +294,7 @@ func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
 		{`f() { onedroid keys remove work; }; time f`, key},
 		{`VALOR_HOME=~/.va\lor onedroid resume 11111111`, pause},
 		{`VALOR_HOME=/$X onedroid resume 11111111`, pause},
-		{`echo V | xargs -a l onedroid keys add`, "replace a registered key"},
+		{`echo V | xargs -a l onedroid keys add`, "whose own words are not in the line"},
 		{`\rm -rf ~/.valor`, "(rm)"},
 		{`r"m" ~/.va\lor/keys.json`, "(rm)"},
 		{`test -f x || rm ~/.valor/keys.json`, "(rm)"},
@@ -498,9 +498,9 @@ func TestTheGuardKnowsAFileInEverySpelling(t *testing.T) {
 		{"Bash", `ONEDROID keys remove work`, key},
 		{"Bash", `/usr/local/bin/OneDroid keys remove work`, key},
 		{"Bash", `ENV OneDroid keys remove work`, key},
-		{"Bash", `echo V | XARGS onedroid keys add`, "replace a registered key"},
-		{"Bash", `echo V | parallel onedroid keys add`, "replace a registered key"},
-		{"Bash", `echo V | gxargs onedroid keys add`, "replace a registered key"},
+		{"Bash", `echo V | XARGS onedroid keys add`, "whose own words are not in the line"},
+		{"Bash", `echo V | parallel onedroid keys add`, "whose own words are not in the line"},
+		{"Bash", `echo V | gxargs onedroid keys add`, "whose own words are not in the line"},
 		{"Bash", `VALOR_HOME=~/.VALOR onedroid keys remove work`, key},
 		{"Bash", `VALOR_HOME=~/.Valor/x onedroid keys remove work`, key},
 		{"Bash", `RM -rf ~/.valor`, "(rm)"},
@@ -598,6 +598,155 @@ func TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment(t *testing.T) {
 		}
 		if out := init("export VALOR_HOME=" + s.Dir + "; "); out != "" {
 			t.Errorf("VALOR_HOME=%q, and the line names this record: %q", env, out)
+		}
+	}
+}
+
+// xargs and parallel can bring the very word that makes a command one for a person only.
+func TestTheGuardRefusesACommandWhoseWordsAreAdded(t *testing.T) {
+	s := store(t)
+	const added = "whose own words are not in the line"
+	for command, want := range map[string]string{
+		"echo rotate --yes | xargs onedroid key":              added,
+		"echo remove work | xargs onedroid keys":              added,
+		"echo resume 1111 | xargs onedroid":                   added,
+		"xargs -a words onedroid":                             added,
+		"xargs onedroid <<< uninstall":                        added,
+		"echo prune | xargs onedroid checkpoints":             added,
+		"echo off | xargs onedroid block --all":               added,
+		"echo --all off | xargs onedroid block":               added,
+		"echo --claude --uninstall | xargs onedroid init":     added,
+		"echo --uninstall | xargs onedroid init --claude":     added,
+		"echo rotate | xargs -I{} onedroid key {} --yes":      added,
+		"echo rotate | xargs -I X onedroid key X --yes":       added,
+		"echo rotate | xargs -IX onedroid key X --yes":        added,
+		"echo rotate | xargs --replace=X onedroid key X":      added,
+		"echo tate | xargs -I X onedroid key roX --yes":       added,
+		"parallel onedroid key ::: rotate":                    added,
+		"echo rotate | parallel onedroid key {} --yes":        added,
+		"echo rotate | gxargs -r onedroid key":                added,
+		"echo rotate | xargs sudo onedroid key":               added,
+		"ls; echo rotate | xargs /usr/local/bin/onedroid key": added,
+
+		// -I and its value in a group of short options, and -J of macOS
+		"echo rotate | xargs -rI % onedroid key % --yes":       added,
+		"echo rotate | xargs -rI% onedroid key % --yes":        added,
+		"echo rotate | xargs -0I X onedroid key X --yes":       added,
+		"echo rotate | xargs -tI@ onedroid key @ --yes":        added,
+		"echo rotate | xargs -n1 -J % onedroid key % --yes":    added,
+		"echo rotate | xargs -i% onedroid key % --yes":         added,
+		"echo rotate | xargs -ti% onedroid key % --yes":        added,
+		"echo rotate | xargs --repl=X onedroid key X --yes":    added,
+		"echo k | xargs -I X onedroid keys add X":              added,
+		"echo k | xargs onedroid keys add":                     added,
+		"echo --claude | xargs onedroid init --uninstall":      added,
+		"echo rotate | xargs -I % xargs -I @ onedroid key % @": added,
+		// a command as one text for a shell
+		"parallel 'onedroid key {} --yes' ::: rotate":            added,
+		"parallel -j 2 'onedroid key {1} --yes' ::: rotate":      added,
+		"parallel 'onedroid key' ::: rotate":                     added,
+		"parallel 'cd /tmp && onedroid key {}' ::: rotate":       added,
+		"parallel ::: 'onedroid key rotate --yes' ls":            "replace the signing key",
+		"echo rotate | xargs -I{} sh -c 'onedroid key {}'":       added,
+		"echo rotate | xargs -I% bash -c 'ls; onedroid key %'":   added,
+		"echo rotate | xargs -I% bash -c 'x=$(onedroid key %)'":  added,
+		`echo rotate | xargs sh -c 'onedroid key "$1"' sh`:       added,
+		`echo key rotate | xargs bash -c 'onedroid "$@"' x`:      added,
+		`find rotate -exec sh -c 'onedroid key "$0" --yes' {} +`: added,
+		// find and fd
+		"find rotate -exec onedroid key {} --yes ';'":         added,
+		"find . -name rotate -execdir onedroid key {} +":      added,
+		"find rotate -exec sh -c 'onedroid key {} --yes' \\;": added,
+		"fd rotate -x onedroid key":                           added,
+		"fdfind rotate --exec onedroid key {/} --yes":         added,
+
+		"find . -name '*.txt' -exec onedroid audit {} ';'":                  "",
+		"fd rotate -Hx onedroid key":                                        added,
+		"find . -regex '.*rotate' -exec onedroid key {} ';'":                added,
+		"fd . -X onedroid keys":                                             added,
+		"fd rotate --exec-batch onedroid key {}":                            added,
+		"xargs -a diow onedroid show":                                       "", // no mark is in the name of a file
+		"xargs --arg-file=show onedroid show":                               "",
+		"find . -exec onedroid checkpoints ';'":                             "",
+		"fd . -x onedroid show":                                             "",
+		"parallel 'onedroid show {}' ::: a b":                               "",
+		"parallel echo ::: 'onedroid key rotate'":                           "",
+		"parallel ::: 'onedroid key' ls":                                    "",
+		"parallel ::: 'onedroid show' ls":                                   "",
+		"ls | xargs -I% sh -c 'onedroid checkpoints; cat %'":                "",
+		`ls | xargs sh -c 'onedroid show "$1"' sh`:                          "",
+		"ls | xargs sh -c 'onedroid keys'":                                  "",
+		"ls | xargs -rI% cat %; onedroid key":                               "",
+		"ls | xargs -rI % onedroid show %":                                  "",
+		"ls | xargs cat; onedroid checkpoints prune --dry-run":              "",
+		"echo --dry-run=0 | xargs onedroid checkpoints prune --dry-run":     "delete the checkpoints",
+		"echo x | xargs -I% onedroid checkpoints prune --dry-run --older %": "delete the checkpoints",
+
+		"ls | xargs onedroid show":                               "",
+		"echo a | xargs onedroid audit --questions":              "",
+		"onedroid key; ls | xargs cat":                           "",
+		"onedroid checkpoints | xargs -n 1 echo":                 "",
+		"ls | xargs cat; onedroid keys":                          "",
+		"echo x | xargs echo onedroid":                           "",
+		"echo rotate | VALOR_HOME=/tmp/other xargs onedroid key": added,
+		"echo a.txt | xargs -I{} onedroid audit {}":              "",
+	} {
+		if got := guardCommand(s, command); (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+	// each command that the guard refuses is one that added words can make
+	for _, g := range guarded {
+		if got := guardCommand(s, "onedroid "+g+" x"); got == "" && g != "keys add LABEL" { // a new label may be added
+			t.Errorf("onedroid %s is not refused at all", g)
+		}
+	}
+}
+
+// A folder or a pipe where a file of the store goes keeps that file from being written, or a hook waiting for it.
+func TestTheGuardRefusesToMakeAFolderInTheStore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	for command, want := range map[string]string{
+		"mkdir ~/.valor/passlist.key.next":               "(mkdir)",
+		"mkdir -p ~/.valor/sessions/a.lock/x":            "(mkdir)",
+		"mkdir -m 700 ~/.valor/signing-keys.jsonl":       "(mkdir)",
+		"mkdir -pm 700 -- ~/.valor/signing-keys.jsonl":   "(mkdir)",
+		"mkdir /tmp/x $HOME/.valor/keys.json":            "(mkdir)",
+		"cd ~/.valor && mkdir passlist.key.next":         "(mkdir)",
+		"cd ~/.valor && mkdir -m 700 passlist.key.next":  "(mkdir)",
+		"mkdir -p ~/.valor/{a,b}":                        "(mkdir)",
+		"echo ~/.valor/keys.json | xargs mkdir":          "(mkdir)",
+		"mkfifo ~/.valor/signing-keys.jsonl":             "(mkfifo)",
+		"mkfifo -m 600 ~/.valor/signing-keys.jsonl":      "(mkfifo)",
+		"mknod ~/.valor/signing-keys.jsonl p":            "(mknod)",
+		"mknod -m 600 ~/.valor/signing-keys.jsonl c 1 3": "(mknod)",
+		"install -d ~/.valor/signing-keys.jsonl":         "(install)",
+		"install -m 700 -d ~/.valor/keys.json /tmp/x":    "(install)",
+		"install --directory ~/.valor/keys.json /tmp/x":  "(install)",
+		"install -vdm 700 ~/.valor/keys.json /tmp/x":     "(install)",
+
+		"mkdir -p ~/.valor":                              "",
+		"mkdir -p ~/.valor/":                             "",
+		"mkdir ~/.valorous ~/valor":                      "",
+		"mkdir -p build/out; ls ~/.valor":                "",
+		"cd ~/.valor && mkdir -m 700 /tmp/x":             "",
+		"cd ~/.valor && mkdir --mode 700 /tmp/x":         "",
+		"cd ~/.valor && mknod /tmp/x p":                  "",
+		"cd ~/.valor && install -d -m 700 -o me /tmp/x":  "",
+		"install -m 600 ~/.valor/config.json /tmp/x":     "",
+		"echo ~/.valor/keys.json | xargs dirname":        "",
+		"mkdir -p out && cp ~/.valor/config.json out/":   "",
+		"cat ~/.valor/config.json | xargs mkdir -p /tmp": "",
+	} {
+		in, _ := json.Marshal(map[string]string{"command": command})
+		if got := onlyAPerson(s, "Bash", home, in); (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", command, got, want)
 		}
 	}
 }

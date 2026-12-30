@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 // The time grows with the length, however many folders the shell may stand in.
@@ -22,6 +24,15 @@ func TestChangesInIsFast(t *testing.T) {
 		}
 		return b.String()
 	}
+	was := shellcmd.NamesHaveNoCase
+	t.Cleanup(func() { shellcmd.NamesHaveNoCase = was })
+	for _, noCase := range []bool{false, true} {
+		shellcmd.NamesHaveNoCase = noCase // macOS compares file names so, and it has to be as fast there
+		t.Run(fmt.Sprintf("no case %v", noCase), func(t *testing.T) { changesInIsFast(t, many) })
+	}
+}
+
+func changesInIsFast(t *testing.T, many func(string) string) {
 	for _, line := range []string{many("cd aN; "), many("cd aN; rm x; "), many("cd /aN && rm x; "), many("cd aN; echo > bN; "), many("cd /h/.kit/aN; "), many("(cd aN); "), many("cd -; "),
 		many("echo a | xargs rm; "), "echo a" + many(" | xargs rm"), "cd a; cd b; cd c; rm" + many(" xN"), many("find /h -name xN -delete; ")} {
 		start := time.Now()

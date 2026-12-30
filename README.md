@@ -168,7 +168,7 @@ The full guide, with credentials, pause, checkpoints and the plane:
     still redacted, wherever they sit in the text; a single text past 262,144 characters is cut).
     `hash`: only the SHA-256 of that text. It always keeps tool names, hosts named in tool inputs (in URLs, and the bare hosts and
     IPs a command points curl, wget, ssh, nc, nmap or dig at), settings file paths
-    and Claude Code's short labels (start source, end reason, sub-agent type and id). A tool result
+    and Claude Code's short labels (start source, end reason, sub-agent type and id, the id of a prompt's turn). A tool result
     is kept as a hash and size.
   - Beside each `sessions/<session>.jsonl`, no text of its own: `<session>.manifests.jsonl` (one
     hash-only line per prompt, tool input or result: kind, size and SHA-256), `<session>.sigs` (one

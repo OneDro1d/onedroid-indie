@@ -560,6 +560,12 @@ view: a row left out of the next claims is shown ⚪ withdrawn, and with no clai
 still open; a sentence of the reply left out of the next reply is shown ⚪ "sent back as 🔴 (…), then left out of
 the new reply".
 
+**A turn goes on when a message arrives in it.** A background command that ended, or a message sent while the agent works,
+also reaches Indie as a prompt. It starts no new turn: the claims already handed over still count at the turn's end, so does
+what the turn changed before it, and it gives no further send-backs. Indie knows such a message by the id Claude Code gives
+all prompts of one turn (`prompt_id`), kept with each prompt in the record (`internal/recorder/turn.go`). **Limit:** a Claude
+Code that gives no such id has each prompt start a turn, as before.
+
 One kind of 🟠 is shown to the person and not sent back: a sentence of the reply, when every submitted claim is clean (🟢 or
 ⚪) and at least one of them is 🟢. Such a sentence is most often true and only worded in a form the check does not read, and
 sending it back costs a second closing message. The turn still goes back, with every 🔴 and 🟠 claim in the list, when any
@@ -778,7 +784,7 @@ and tests are under each point.
   `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
   (`internal/verdict/gochdir_stage_test.go`).
 - **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:87`;
-  `internal/shellcmd/shellcmd.go:1069`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
+  `internal/shellcmd/shellcmd.go:1071`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
   Tests: `TestFindLooseSeesThroughGoChdir` (`internal/shellcmd/loose_test.go`), `TestFindSeesThroughGoChdir`
   (`internal/shellcmd/shellcmd_test.go`).
 - **Which flags mean "fewer tests than all" depends on the runner.** The lists are per runner (go, pytest, unittest,
@@ -917,7 +923,7 @@ and tests are under each point.
   (`internal/verdict/round13_hooksentence_test.go`).
 - **A placeholder in a cited command stands for one word (round 13).** In `npm --prefix <dir> test` the `<dir>` is a
   word the writer did not spell out, not a shell redirection. Each `<name>` word of a cited command is replaced on its
-  own (`internal/shellcmd/shellcmd.go:1028`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
+  own (`internal/shellcmd/shellcmd.go:1030`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
   that is not a flag (`internal/shellcmd/loose.go:101`); `<a> <b>` side by side need two words. A time clause before
   the subject ("After lunch, …") no longer reaches into a cited command (`internal/verdict/narrative.go:20`). Tests:
   `TestAPlaceholderInACitedCommandStandsForOneWord`, `TestAdjacentPlaceholdersEachNeedAWord`,
@@ -2338,7 +2344,7 @@ is.
 **What happens at that turn's end.**
 1. The turn is asked for claims, also in a home that never chose the ask, so there is something to witness; a person who
    turned the ask off is asked only if the witness will check the turn (B3) (`notesAtStop`,
-   `internal/recorder/witnessturn.go:62`, used by `askNeeded`). A claims block it already submitted or wrote is used
+   `internal/recorder/witnessturn.go:57`, used by `askNeeded`). A claims block it already submitted or wrote is used
    as it is. A call Claude Code refused before it ran (a deny rule, a "No" in the permission dialog, another hook's block;
    Indie reads these from the transcript at the turn's end) does not make the turn count, and neither does a call of an
    earlier prompt. The ask also tells the agent, once, to put the claims and the witness record into what it made.
@@ -2406,7 +2412,7 @@ every install that runs `onedroid init --claude`; see B3.
 
 Source: `witnessActive` (`internal/cli/witnessturn.go:96`), `witnessTurnLines` (`internal/cli/remotesession.go:139`),
 `witnessedLine` (`internal/cli/witnessturn.go:116`), `releasesConsentText` (`internal/cli/witnessturn.go:24`),
-`footerText` (`internal/cli/witnessfooter.go:110`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:35`).
+`footerText` (`internal/cli/witnessfooter.go:110`), `WitnessTurnNotes` (`internal/recorder/witnessturn.go:30`).
 Tests: `internal/recorder/witnessask_test.go` (the forced ask, refused calls, earlier prompts) and
 `internal/cli/witnessturn_test.go`: `TestWitnessedLineAtAReleaseTurnInReleasesMode`,
 `TestWitnessedLineCountsOneCreditSingular`, `TestNotWitnessedWithoutKeyOrConsent`,
@@ -3243,16 +3249,17 @@ Claude Code.
 | `onedroid uninstall`, `onedroid init --claude --uninstall`; `onedroid init --claude --binary`, which has the hooks run another program | |
 | `onedroid init --claude` that would have the hooks keep another record (`VALOR_HOME`, `HOME`, or the session's own environment) | `CLAUDE_CONFIG_DIR=` directly in front, not behind `env`, names the settings of another Claude Code |
 | `onedroid resume`, `key rotate`, `keys remove`, `keys add` with a label that has a key, `block --all off` | `VALOR_HOME=` directly in front names another record |
-| a command that deletes, moves, writes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `chmod`, `sed -i`, `find -delete` or a redirection | |
+| a command of `onedroid` into which `xargs`, `parallel`, `find -exec` or `fd -x` puts words, also in the text of a `sh -c`, when these could make it one of the above, for example `… \| xargs onedroid key` | |
+| a command that deletes, moves, writes, makes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `mkdir`, `install -d`, `mkfifo`, `chmod`, `sed -i`, `find -delete` or a redirection | `mkdir -p` of the folder itself |
 
-A word counts as the shell hands it to the program: `\rm`, `r"m"`, `{rm,file}` and a line that a backslash carries on are read. So is every place of the line in which a command can run: a part after `||`, a function, `$(…)` also in a here-document, `<(…)`, the text of `bash -c`, `eval` and `trap`, and a program behind `env`, `sudo`, `timeout`, `xargs`, `find -exec` and the like. A redirection counts for any descriptor. For `xargs rm`, the files that the line itself names in front of the `|` count. Where a `cd` leads is taken as known only for what `&&` joins to it. Anywhere else it may have failed, so each folder until there counts. A `find` that deletes and begins above OneDroid's folder is refused when nothing in it keeps it from the files there. A line that is nested more than 50 deep, or is too long to read to its end, is refused. On macOS and Windows a file has one name in every spelling, so there `RM` counts as `rm`, and `~/.VALOR` as `~/.valor`.
+A word counts as the shell hands it to the program: `\rm`, `r"m"`, `{rm,file}` and a line that a backslash carries on are read. So is every place of the line in which a command can run: a part after `||`, a function, `$(…)` also in a here-document, `<(…)`, the text of `bash -c`, `eval` and `trap`, the commands of `parallel`, and a program behind `env`, `sudo`, `timeout`, `xargs`, `find -exec` and the like. A redirection counts for any descriptor. For `xargs rm`, the files that the line itself names in front of the `|` count. Where a `cd` leads is taken as known only for what `&&` joins to it. Anywhere else it may have failed, so each folder until there counts. A `find` that deletes and begins above OneDroid's folder is refused when nothing in it keeps it from the files there. A line that is nested more than 50 deep, or is too long to read to its end, is refused. On macOS and Windows a file has one name in every spelling, so there `RM` counts as `rm`, and `~/.VALOR` as `~/.valor`.
 Edit, Write and NotebookEdit are refused in OneDroid's own folder too. Reading there is allowed, also `find` with an `-exec` that only reads.
 
-**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. A name that only the shell works out (`$x`, `{a..c}`, an alias, a pattern for the program's own name) is not read, and neither is a text that a shell gets on its input (`bash <<E`, `… | bash`) or a file name that `xargs` gets from a program or a file. A script or a program that the agent writes runs as your own user, and can delete the pause file and
+**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. On native Windows, outside WSL, a command that changes something in OneDroid's own folder is not refused. A name that only the shell works out (`$x`, `{a..c}`, an alias, a pattern for the program's own name) is not read, and neither is where a `cd` leads after the line sets `HOME`, `CDPATH` or `OLDPWD`, a text that a shell or `parallel` gets on its input (`bash <<E`, `… | bash`) or a file name that `xargs` gets from a program or a file. A script or a program that the agent writes runs as your own user, and can delete the pause file and
 the record, or write a `resume` entry. Changes to Claude Code's settings files are not refused; `onedroid doctor` tells of a hook that is gone (D4).
 When the session's record is there and cannot be read, its calls are refused, since it is not known whether it is paused.
 Source: `internal/recorder/onlyaperson.go` (`heldInRecord`, `onlyAPerson`), `internal/verdict/underfolder.go` (`ChangesIn`). Tests: `TestAPauseOutlivesItsFile`,
-`TestOnlyAPersonLiftsTheGuard`, `TestTheGuardReadsWordsAsTheShellDoes`, `TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment`, `TestARecordThatCannotBeReadIsNoResume` (`internal/recorder/onlyaperson_test.go`).
+`TestOnlyAPersonLiftsTheGuard`, `TestTheGuardReadsWordsAsTheShellDoes`, `TestTheGuardRefusesACommandWhoseWordsAreAdded`, `TestTheGuardRefusesToMakeAFolderInTheStore`, `TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment`, `TestARecordThatCannotBeReadIsNoResume` (`internal/recorder/onlyaperson_test.go`).
 
 The prompt hook and the tool-call hook also refuse when they cannot do their check, because Claude Code takes a hook that
 prints nothing as a yes: input that cannot be read or is over 64 MiB, a `keys.json` or `config.json` that is there and cannot be
@@ -3485,11 +3492,14 @@ in it make a terminal act (an escape sequence, a carriage return) or show the te
 terminal, each such character is printed as its code: `run <U+202E> txt.exe`. So is a character that nobody sees, by Unicode's own tables: a whole sentence in
 tag characters (U+E0020 to U+E007F) can stand unseen behind a prompt, and the agent reads it. So the flags of England, Scotland and Wales, which are built with
 tags, show codes too. What still passes unseen is what real text needs: the two joiners (U+200C, U+200D), and what picks the form of an emoji or of a
-Mongolian letter (U+FE0E, U+FE0F, U+180B to U+180D, U+180F). It holds for every command but `demo` and `audit`, which hand the terminal to another program, and
+Mongolian letter (U+FE0E, U+FE0F, U+180B to U+180D, U+180F). They pass only where real text has them, at most two in a row: behind an emoji or an arrow or
+sign from the same blocks of Unicode, and behind a letter or a digit of another script than Latin, with the marks on it. The emoji form alone also passes
+behind a digit, `#`, `*`, `‼`, `⁉`, `〰` and `ℹ`. Else they show codes too, since a sentence can be written in them as well. The limit: behind each of these
+characters, up to two of them still pass unseen. It holds for every command but `demo` and `audit`, which hand the terminal to another program, and
 `hook`, whose answer Claude Code reads, and for records of older versions too. The record keeps the text as it is, and so does everything you send into a
 pipe or a file, JSON too. JSON that is printed to a terminal has the codes. The dashboard is not changed: an escape sequence does nothing there, but a direction
 mark still turns the text of its own cell around, and a character that nobody sees stays unseen.
-Source: `internal/cli/plainterm.go`. Tests: `TestPlainTermShowsWhatATerminalActsOn` and `TestTextThatNobodySeesIsShown` (`internal/cli/plainterm_test.go`), `TestShowAtATerminalIsPlain`
+Source: `internal/cli/plainterm.go`. Tests: `TestPlainTermShowsWhatATerminalActsOn`, `TestTextThatNobodySeesIsShown` and `TestUnseenCharactersStayOnlyWhereTextNeedsThem` (`internal/cli/plainterm_test.go`), `TestShowAtATerminalIsPlain`
 (`internal/cli/plainterm_linux_test.go`).
 
 ### P3. `onedroid uninstall --claude` removes exactly the hooks `init --claude` added; `--purge` also deletes the record.
@@ -3900,7 +3910,7 @@ The first is what the developer sees (🟢 proven, ⚪ not checkable: B0's table
 agent, which fixes the claims by itself, at most twice per prompt. A developer who set `claims fix off` (T5) sees the
 marks and nothing is sent back.
 
-Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:103` (the `systemMessage`), `internal/cli/audit.go:122` (`auditTurn`).
+Source: `internal/cli/auditstop.go:22` (`stopAudit`), `:100` (the `systemMessage`), `internal/cli/audit.go:122` (`auditTurn`).
 Tests: as B0 (`TestStopAuditMarksAndSendsBack`, `internal/cli/audit_test.go:128`).
 
 ### T8. Each commit carries its own author's `Valor:` line, and `onedroid report` on the shared repository totals everyone's commits per ticket and per model, with the author in `--csv` and `--json`.
