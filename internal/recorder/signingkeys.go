@@ -544,7 +544,7 @@ func (s Store) appendsOver(end time.Time) error {
 		}
 		if !slices.ContainsFunc(append(locks, s.changesBase()+".lock"), func(p string) bool {
 			fi, err := os.Lstat(p)
-			return err == nil && time.Since(fi.ModTime()) <= 5*time.Second
+			return err == nil && !over(fi.ModTime(), 5*time.Second)
 		}) {
 			return nil
 		}

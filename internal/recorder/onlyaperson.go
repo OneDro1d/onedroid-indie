@@ -158,12 +158,18 @@ var reKit = regexp.MustCompile(`^(?:onedroid|valor)(?:[-_]?v?[0-9][0-9A-Za-z._-]
 // guardCommand is what a kit command in the line takes from the guard of this store.
 func guardCommand(s Store, command string) string {
 	cmds, _ := shellcmd.Given(command)
-	xargs := slices.ContainsFunc(cmds, func(c shellcmd.Cmd) bool { // it adds words that the line may not show
-		return len(c.Words) > 0 && slices.Contains([]string{"xargs", "gxargs", "parallel"}, filepath.Base(c.Words[0]))
-	})
+	xargs := slices.ContainsFunc(cmds, addsWords)
 	for _, cmd := range cmds {
 		words := cmd.Words
-		if len(words) < 2 || !reKit.MatchString(filepath.Base(words[0])) {
+		if len(words) == 0 || !reKit.MatchString(filepath.Base(words[0])) {
+			continue
+		}
+		if xargs { // whatever record the command names: the word may be uninstall
+			if what := addedCommand(cmds, words); what != "" {
+				return "run a command of OneDroid whose own words are not in the line (`onedroid " + what + "` may be one)"
+			}
+		}
+		if len(words) < 2 {
 			continue
 		}
 		if len(words) > 2 && (words[2] == "-h" || words[2] == "--help") {
@@ -193,6 +199,49 @@ func guardCommand(s Store, command string) string {
 			return "replace a registered key (`onedroid keys add` with a label that is taken)"
 		case strings.HasPrefix(args, "block --all off"):
 			return "let credentials through (`onedroid block --all off`)"
+		}
+	}
+	return ""
+}
+
+// addsWords: the command starts another one with words that the line may not show.
+func addsWords(c shellcmd.Cmd) bool {
+	return len(c.Words) > 0 && slices.Contains([]string{"xargs", "gxargs", "parallel"}, filepath.Base(c.Words[0]))
+}
+
+// guarded are the commands that guardCommand refuses, by their first words.
+var guarded = []string{"uninstall", "resume", "checkpoints prune", "key rotate", "keys remove", "keys add", "block --all off", "init --claude --uninstall", "init --claude --binary"}
+
+// addedCommand is a guarded command that xargs or parallel can make of these words of the kit's, which are the end of its own:
+// they stop before the command is whole, or a word that is put in stands before that. "" when they can make none.
+func addedCommand(cmds []shellcmd.Cmd, words []string) string {
+	for _, c := range cmds {
+		if !addsWords(c) || len(c.Words) <= len(words) || !slices.Equal(c.Words[len(c.Words)-len(words):], words) {
+			continue
+		}
+		marks := []string{"{"} // of parallel, and what people give to -I
+		for i, w := range c.Words[:len(c.Words)-len(words)] {
+			switch {
+			case w == "-I" || w == "--replace":
+				marks = append(marks, c.Words[i+1])
+			case strings.HasPrefix(w, "-I"):
+				marks = append(marks, w[2:])
+			case strings.HasPrefix(w, "--replace="):
+				marks = append(marks, strings.TrimPrefix(w, "--replace="))
+			case strings.HasPrefix(w, "-i") && len(w) > 2:
+				marks = append(marks, w[2:])
+			}
+		}
+		known := words[1:]
+		if at := slices.IndexFunc(known, func(w string) bool {
+			return strings.HasPrefix(w, ":::") || slices.ContainsFunc(marks, func(m string) bool { return m != "" && strings.Contains(w, m) })
+		}); at >= 0 {
+			known = known[:at]
+		}
+		for _, g := range guarded {
+			if parts := strings.Fields(g); len(known) < len(parts) && slices.Equal(parts[:len(known)], known) {
+				return g
+			}
 		}
 	}
 	return ""
