@@ -189,9 +189,11 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("onedroid init --claude"), ""},
 		{bash("onedroid init --claude --claims-ask; echo $VALOR_HOME"), ""},
 		{bash("VALOR_HOME=~/.valor onedroid init --claude"), ""},
+		{bash("export VALOR_HOME=/tmp/x; VALOR_HOME=~/.valor onedroid init --claude"), ""}, // the one in front counts
+		{bash("VALOR_HOME=/tmp/x onedroid init claude"), ""},                               // not the flag
 		{bash("export VALOR_HOME=\"$HOME/.valor\"; onedroid init --claude"), ""},
 		{bash("CLAUDE_CONFIG_DIR=/tmp/c VALOR_HOME=/tmp/x onedroid init --claude"), ""},
-		{bash("onedroid init --claude=false"), ""},
+		{bash("VALOR_HOME=/tmp/x onedroid init --claude=false"), ""},
 		{bash("VALOR_HOME=/tmp/x onedroid init"), ""},
 		{bash("onedroid uninstall --help"), ""},
 		{bash("onedroid-notes uninstall"), ""},
@@ -268,13 +270,18 @@ func TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	defer func() { sessionStore, projectTook = "", projectSaid{} }()
 	s := Store{Dir: filepath.Join(home, "record")}
-	call := map[string]any{"cwd": home, "tool_name": "Bash", "tool_input": map[string]any{"command": "onedroid init --claude"}}
+	init := func(before string) string {
+		return string(answer(t, s, "PreToolUse", map[string]any{"cwd": home, "tool_name": "Bash", "tool_input": map[string]any{"command": before + "onedroid init --claude"}}))
+	}
 	for env, refused := range map[string]bool{"": true, filepath.Join(home, "other"): true, s.Dir: false} {
 		t.Setenv("VALOR_HOME", env)
 		HookSetup(s.Dir, home, "PreToolUse", nil)
-		out := string(answer(t, s, "PreToolUse", call))
+		out := init("")
 		if got := strings.Contains(out, "move OneDroid's hooks to another record"); got != refused {
 			t.Errorf("VALOR_HOME=%q: %q", env, out)
+		}
+		if out := init("export VALOR_HOME=" + s.Dir + "; "); out != "" {
+			t.Errorf("VALOR_HOME=%q, and the line names this record: %q", env, out)
 		}
 	}
 }
