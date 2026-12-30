@@ -113,6 +113,10 @@ Snapshots taken by earlier versions kept the content of changed and untracked pr
   record, and writes that into the note of a decision that rests on it. `onedroid claims bundle` and `snapshot` warn when the record
   they hash is not covered by its signatures (PRODUCT.md B4).
 - **"`make build` succeeded on main and exits 1 here" is no longer 🔴.** It says itself that the command fails here, as "fails here" does.
+- **"I ran `make build`. It succeeded." is read as a claim about that run.** The second sentence names no command, so nothing was read
+  in it, and a build that failed went unnoticed. It is 🔴 after a failed run now (PRODUCT.md B1).
+- **A sentence that cites hundreds of commands no longer holds up the end of a turn.** The time to read it grew with the square of
+  their number.
 - **The replayed demo cannot write into your real record.** When the `onedroid` it finds is a wrapper that sets `VALOR_HOME` or
   `CLAUDE_CONFIG_DIR` itself, it stops before it installs anything, and names the folder.
 - **The audit plugin starts only the program its own source gives.** It packs its Python files into one file in its data folder. A

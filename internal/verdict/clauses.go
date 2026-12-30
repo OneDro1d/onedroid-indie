@@ -31,7 +31,7 @@ var (
 
 // opposite: the two clauses are exact counts that say opposite things ("57 of 58 tests pass", "one fails"): two statements,
 // each read against the counts of the run. Any other pass beside a failure is set aside whole (shapes.go).
-func opposite(left, right string) bool { return countSide(left) && countSide(right) }
+func opposite(left, right string) bool { return countSide(right) && countSide(left) }
 
 // maskQuotes returns s with every character inside backticks or double quotes replaced by 'x' (same byte length), so a
 // separator inside a quoted span is not found.
