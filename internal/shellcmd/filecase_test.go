@@ -4,6 +4,7 @@ package shellcmd
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -23,6 +24,18 @@ func TestFileNameTakesAllSpellingsForOne(t *testing.T) {
 	setNoCase(t, false)
 	if got := FileName("/Users/Me"); got != "/Users/Me" {
 		t.Errorf("a system whose names have a case: %q", got)
+	}
+}
+
+// The short way for plain names gives what the way for all names gives: a letter alone goes the short way, beside a letter
+// that is not ASCII the other one.
+func TestFileNameIsTheSameTheShortWay(t *testing.T) {
+	setNoCase(t, true)
+	for c := range 128 {
+		one := string(rune(c))
+		if short, long := FileName(one), strings.TrimSuffix(FileName(one+"\u00e9"), "\u00e9"); short != long {
+			t.Errorf("%q: %q the short way, %q the other", one, short, long)
+		}
 	}
 }
 

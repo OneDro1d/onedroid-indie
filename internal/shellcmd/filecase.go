@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // NamesHaveNoCase: on macOS and Windows RM starts rm, and ~/.VALOR is ~/.valor. A volume can be set up otherwise; there the
@@ -19,6 +20,9 @@ func FileName(name string) string {
 	if !NamesHaveNoCase {
 		return name
 	}
+	if isASCII(name) { // nearly every name, and a long command has very many: the letters below then come to this
+		return strings.ToLower(name)
+	}
 	return strings.Map(func(r rune) rune {
 		first := r // of all letters that count as this one: k, K and the Kelvin sign
 		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
@@ -26,6 +30,15 @@ func FileName(name string) string {
 		}
 		return unicode.ToLower(first)
 	}, name)
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // program is a command's words with its program in that spelling. For zsh `=rm` is the rm it finds. The shell looks for its own commands first, and those
