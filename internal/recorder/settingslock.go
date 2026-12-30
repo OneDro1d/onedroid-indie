@@ -180,6 +180,14 @@ func (s Store) holds(kind string) string {
 
 // LostChanges says what shows that lines of the log are gone, "" when nothing does: the files beside it hold more than it does.
 func LostChanges(s Store) string {
+	lost := s.lostChanges()
+	if lost != "" { // or the first line of a new log is being written
+		s.whileNobodyLogs(func() { lost = s.lostChanges() })
+	}
+	return lost
+}
+
+func (s Store) lostChanges() string {
 	next, serr := readSeq(s.changesBase() + ".seq") // first: a change made meanwhile must not look like a loss
 	cs, err := Changes(s)
 	if err != nil {
