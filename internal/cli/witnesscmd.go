@@ -83,16 +83,24 @@ func witnessCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid witness: the block holds no claim with an id")
 		return 1
 	}
-	entries, _ := recorder.SessionEntries(s, session)
+	entries, unsigned, recordWhy := recorder.SplitEntries(s, session)
+	for _, e := range unsigned {
+		if e.Kind == record.KindToolFailure { // against the call, never for it
+			entries = append(entries, e)
+		}
+	}
 	fmt.Fprintf(stdout, "Session %s, turn end #%d: %d claim(s); the auditor's part is sha256 %s.\n", session, line.Sequence, len(cs), line.SHA256)
 	// what the format check found in the auditor's part, before anyone decides
 	fmt.Fprintf(stdout, "The block as written: %d row(s), %d valid.\n", line.Rows, line.Valid)
 	for _, p := range line.Problems {
 		fmt.Fprintln(stdout, "  problem: "+p)
 	}
+	if recordWhy != "" {
+		fmt.Fprintf(stdout, "Warning: %s. %d entries are not covered by a signature that verifies and are not taken as evidence. Others may be missing.\n", recordWhy, len(unsigned))
+	}
 	if *name == "" {
 		for _, c := range cs {
-			showClaim(stdout, c, *dir, entries, line.Sequence)
+			showClaim(stdout, c, *dir, entries, unsigned, line.Sequence)
 		}
 		fmt.Fprintln(stdout, "\nDecide with: onedroid witness --seq", line.Sequence, "--name <you> [--key ~/.ssh/id_ed25519 --identity <you@example.com>]")
 		return 0
@@ -102,7 +110,7 @@ func witnessCmd(args []string, stdout, stderr io.Writer) int {
 	if *decisions != "" {
 		rows, err = readDecisions(*decisions)
 	} else {
-		rows, err = askDecisions(cs, *dir, entries, stdout, line.Sequence)
+		rows, err = askDecisions(cs, *dir, entries, unsigned, stdout, line.Sequence)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid witness:", err)
@@ -120,6 +128,7 @@ func witnessCmd(args []string, stdout, stderr io.Writer) int {
 	for _, c := range caveated {
 		fmt.Fprintf(stdout, "\nWarning: the decision for %s rests on a command the record does not prove ran as claimed; the witness note says so.\n", c)
 	}
+	noteRecordState(rows, cs, recordWhy)
 	if *method == "" {
 		if len(viaTranscript) == 0 {
 			*method = "the kit showed each claim with its evidence pointers (file lines from the folder given with --dir, the session record's rows, and for a command pointer the tool calls it matched in the record, saying where it found none); the witness decided"
@@ -306,6 +315,36 @@ func noteUnmatchedCommands(rows []witness.Row, cs []claims.Claim, entries []reco
 	return marked
 }
 
+// noteRecordState adds what is wrong with the record as a whole to the note of every EVIDENCED or CONTRADICTED decision
+// that rests on a pointer into it (a command, a test or a record row): the witness file is signed and read without the
+// warning the witness saw.
+func noteRecordState(rows []witness.Row, cs []claims.Claim, why string) {
+	if why == "" {
+		return
+	}
+	byID := map[string]claims.Claim{}
+	for _, c := range cs {
+		byID[c.ID] = c
+	}
+	for i := range rows {
+		c, ok := byID[rows[i].ID]
+		if !ok || rows[i].On == nil {
+			continue
+		}
+		for _, ix := range decidingPointers(rows[i]) {
+			if ix < 0 || ix >= len(c.Evidence) {
+				continue
+			}
+			var p pointer
+			json.Unmarshal(c.Evidence[ix], &p)
+			if p.File == "" && (p.Command != "" || p.Test != "" || p.Record != "") {
+				rows[i].Note = strings.TrimSpace(rows[i].Note + " [the session's record: " + why + "]")
+				break
+			}
+		}
+	}
+}
+
 // noteCaveatCommands adds a statement to the note of every EVIDENCED or CONTRADICTED decision that rests on a command pointer whose best
 // match in the record is a caveat (it may not have run, or not as cited): the record does not prove it ran as claimed,
 // and the signed note says so, naming the caveat. It returns the ids of the claims it marked, with the pointer numbers
@@ -411,8 +450,9 @@ func findBlock(s recorder.Store, rest []string, seq int64, notes io.Writer) (str
 
 var reCount = regexp.MustCompile(`^\s*$`)
 
-// showClaim prints a claim and what each evidence pointer leads to on this machine.
-func showClaim(w io.Writer, c claims.Claim, dir string, entries []recordEntry, upTo int64) {
+// showClaim prints a claim and what each evidence pointer leads to on this machine. unsigned are the record's entries that
+// no signature covers: named, never shown as evidence.
+func showClaim(w io.Writer, c claims.Claim, dir string, entries, unsigned []recordEntry, upTo int64) {
 	fmt.Fprintf(w, "\n%s [%s] %s\n", c.ID, c.Kind, c.Text)
 	for i, e := range c.Evidence {
 		fmt.Fprintf(w, "  evidence %d: %s\n", i+1, string(e))
@@ -428,9 +468,14 @@ func showClaim(w io.Writer, c claims.Claim, dir string, entries []recordEntry, u
 		case p.File != "":
 			fmt.Fprintf(w, "    %s\n", fileLine(dir, p.File, p.Line))
 		case p.Record != "":
-			fmt.Fprintf(w, "    %s\n", recordRow(entries, p.Record))
+			fmt.Fprintf(w, "    %s\n", recordRow(entries, unsigned, p.Record))
 		case p.Command != "" || p.Test != "":
 			showCommandEvidence(w, entries, p.Command, p.Test, upTo)
+			for _, e := range unsigned {
+				if e.Kind == record.KindToolCall && namesPointer(e, p.Command, p.Test) {
+					fmt.Fprintf(w, "    record #%d has it, but no signature that verifies covers that entry: it is no evidence\n", e.Sequence)
+				}
+			}
 		}
 	}
 }
@@ -497,11 +542,25 @@ func fileLine(dir, p string, n int) string {
 	return fmt.Sprintf("%s:%d: %s", path, n, lines[n-1])
 }
 
-func recordRow(entries []recordEntry, ref string) string {
+// namesPointer says whether a tool call is one that a command or test pointer means.
+func namesPointer(e recordEntry, command, test string) bool {
+	if command != "" {
+		return matchCommandDetail(e.Summary, command, false).Found
+	}
+	found, _ := namesCommand(e.Summary, test)
+	return found
+}
+
+func recordRow(entries, unsigned []recordEntry, ref string) string {
 	i := strings.LastIndex(ref, "#")
 	n, err := strconv.ParseInt(ref[i+1:], 10, 64)
-	if err != nil {
+	if i < 0 || err != nil {
 		return "not a <session>#<sequence> pointer"
+	}
+	for _, e := range unsigned {
+		if e.Sequence == n && strings.HasPrefix(e.SessionID, ref[:i]) {
+			return fmt.Sprintf("record #%d: no signature that verifies covers it: it is no evidence (onedroid sessions verify)", e.Sequence)
+		}
 	}
 	for _, e := range entries {
 		if e.Sequence == n && strings.HasPrefix(e.SessionID, ref[:i]) {
@@ -547,7 +606,7 @@ func readDecisions(path string) ([]witness.Row, error) {
 }
 
 // askDecisions asks a person claim by claim on stdin.
-func askDecisions(cs []claims.Claim, dir string, entries []recordEntry, w io.Writer, upTo int64) ([]witness.Row, error) {
+func askDecisions(cs []claims.Claim, dir string, entries, unsigned []recordEntry, w io.Writer, upTo int64) ([]witness.Row, error) {
 	in := bufio.NewScanner(witnessIn)
 	ask := func(q string) (string, error) {
 		fmt.Fprint(w, q)
@@ -560,7 +619,7 @@ func askDecisions(cs []claims.Claim, dir string, entries []recordEntry, w io.Wri
 		"w": witness.Withdrawn}
 	var rows []witness.Row
 	for _, c := range cs {
-		showClaim(w, c, dir, entries, upTo)
+		showClaim(w, c, dir, entries, unsigned, upTo)
 		var v string
 		for v == "" {
 			a, err := ask("  verdict? [e]videnced [c]ontradicted [n]o evidence [r] on request [w]ithdrawn: ")
