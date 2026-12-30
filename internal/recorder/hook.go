@@ -438,7 +438,9 @@ func takeCheckpoint(s Store, h payload, now time.Time) string {
 	case h.Cwd == "":
 		return " checkpoint=none (no folder in the hook payload)"
 	}
-	cp, err := checkpoint.Take(s.Dir, h.Cwd, h.SessionID, now, checkpoint.Default)
+	lim := checkpoint.Default
+	lim.Own = ownKeyIn(s)
+	cp, err := checkpoint.Take(s.Dir, h.Cwd, h.SessionID, now, lim)
 	switch {
 	case errors.Is(err, checkpoint.ErrNotRepo):
 		return " checkpoint=none (not a git worktree)"
@@ -453,6 +455,18 @@ func takeCheckpoint(s Store, h payload, now time.Time) string {
 		out += fmt.Sprintf(" skipped=%d", len(cp.Skipped))
 	}
 	return out
+}
+
+// ownKeyIn says whether a text holds one of the developer's own keys, for a checkpoint. Where the search gave up on its
+// budget, or the keys cannot be read, that is not known, and the answer is yes. nil when no key is registered.
+func ownKeyIn(s Store) func(string) bool {
+	g := loadGuard(s) // its own: what the search costs here is not the hook's
+	if g.keysErr == nil && len(g.keys) == 0 {
+		return nil
+	}
+	return func(text string) bool {
+		return g.keysErr != nil || len(g.own(text)) > 0 || g.olderKeysFell() > 0 || g.taggedKeysFell() > 0
+	}
 }
 
 // gap records that something could not be recorded; the error is returned only when not even
