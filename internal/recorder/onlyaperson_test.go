@@ -129,6 +129,12 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("onedroid uninstall --claude"), "take OneDroid's hooks out"},
 		{bash("onedroid uninstall"), "take OneDroid's hooks out"},
 		{bash("onedroid checkpoints prune --older 1d"), "delete the checkpoints"},
+		// xargs adds its words behind those of the line, and one of them may switch the dry run off
+		{bash("echo --dry-run=0 | xargs onedroid checkpoints prune --older 30d --dry-run"), "delete the checkpoints"},
+		{bash("xargs -a words onedroid checkpoints prune --older 30d --dry-run"), "delete the checkpoints"},
+		{bash("xargs onedroid checkpoints prune --older 30d --dry-run <<< --dry-run=false"), "delete the checkpoints"},
+		{bash("echo --dry-run=0 | parallel onedroid checkpoints prune --older 30d --dry-run"), "delete the checkpoints"},
+		{bash("find . -name '--dry*' -exec onedroid checkpoints prune --older 30d --dry-run {} +"), "delete the checkpoints"},
 		{bash("onedroid checkpoints prune --older 1d --dry-run=false"), "delete the checkpoints"},
 		{bash("onedroid checkpoints prune --older 1d --dry-run=0"), "delete the checkpoints"},
 		{bash("onedroid checkpoints prune --older 1d --dry-run=F"), "delete the checkpoints"},

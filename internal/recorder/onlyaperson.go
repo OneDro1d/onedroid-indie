@@ -183,7 +183,7 @@ func guardCommand(s Store, command string) string {
 			continue
 		case words[1] == "resume":
 			return "lift a pause (`onedroid resume`)"
-		case strings.HasPrefix(args, "checkpoints prune") && !dryRun(words[3:]):
+		case strings.HasPrefix(args, "checkpoints prune") && (!dryRun(words[3:]) || xargs):
 			return "delete the checkpoints of sessions (`onedroid checkpoints prune`)"
 		case strings.HasPrefix(args, "keys remove"):
 			return "remove a registered key (`onedroid keys remove`)"
