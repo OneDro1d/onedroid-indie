@@ -71,8 +71,8 @@ func allCount(c Claim, clause string, v Verdict) Claim {
 	seen := map[string]bool{}
 	for i := len(v.Tests) - 1; i >= 0; i-- {
 		run := v.Tests[i]
-		if !run.OK() || runFailed(run) || run.TestStale != "" {
-			continue // a failed run, or one the code outran, shows nothing about how many pass now
+		if !run.OK() || runFailed(run) || run.TestStale != "" || run.TestNarrowed != "" {
+			continue // a failed run, or one the code outran or a setting narrowed, shows nothing about how many pass now
 		}
 		counts := passCounts(run)
 		for _, k := range counts {
