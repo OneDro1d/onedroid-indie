@@ -4,8 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## v0.6.42 (30 Dec 2026)
 
-A security release: **update if you use any earlier version.** The guard reads a command line as the shell does, a checkpoint keeps files with
-credentials out of the repository, a session says at once when a credential was seen, and `onedroid changes` lists what was changed in the guard.
+A security release: **update if you use any earlier version.** The guard sees through more spellings of a command, a checkpoint keeps files in
+which it finds a credential out of the repository, a session says at once when a credential was seen, and `onedroid changes` lists what was changed in the guard.
 **To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
 v0.6.41** also run `onedroid init --claude` once. **A script that runs `onedroid uninstall --purge` needs `--yes` now.** Known limits: a program
 that runs as you can read and replace the signing key and can lift a pause, and a 🔴 on a sentence of the reply can still be a false alarm
@@ -22,8 +22,8 @@ that runs as you can read and replace the signing key and can lift a pause, and 
 - **`onedroid restore` without `--at` brings back the session's start or nothing.** When the start was no longer in the kit's list, it took the next
   checkpoint, a later state. Now it says so, and `--at N` takes one of the others (PRODUCT.md D5).
 - **`onedroid changes` lists what was changed in the guard.** A signed log in the kit's home keeps each changed setting, each own key added or removed
-  (its label), each credential seen (its rule and place, never its text) and each alert's new status. A change that cannot be logged is not made.
-  `onedroid doctor` and `onedroid alerts` say when the home is not as the log says (PRODUCT.md D3).
+  (its label), each credential seen (its rule and place, never its text) and each alert's new status. A change that cannot be logged is not made, except `connect`,
+  which is logged after the plane has answered, and taking the hooks out. `onedroid doctor` and `onedroid alerts` say when the home is not as the log says (PRODUCT.md D3).
 - **`onedroid uninstall --purge` asks first.** At a terminal it waits for the word `purge`. **A script needs `--yes` now.** One signed line about the
   purge stays in the kit's home (PRODUCT.md P3).
 - **Every command that writes into the kit's home closes it to other users first**, as the hooks did. `onedroid doctor` names a home that others can enter
@@ -35,12 +35,13 @@ that runs as you can read and replace the signing key and can lift a pause, and 
   only says how many. Nothing expires on its own, and the guard refuses the command to an agent (PRODUCT.md D5).
 - **A session says at once when a credential was seen and not refused**, once for each kind, and when hooks of the kit are gone from the settings. You see
   the message, the agent does not get it (PRODUCT.md D3, D4).
-- **An agent can no longer replace a registered key**: `onedroid keys add` with a label that has a key is refused to it, as `keys remove` is (PRODUCT.md D3).
-- **The guard reads a command line as the shell does.** It has a reader of its own now. A command that only a person may run is refused to an agent wherever in
-  the line it can run, and however it is spelled: with quotes or backslashes, in a substitution, a here-document, an `eval` or a `trap`, behind `env`, `sudo`, `xargs` or
-  `find -exec`. On macOS and Windows upper and lower case make no difference. A line that is nested too deep to read is refused (PRODUCT.md D3).
-- **At a terminal, characters that a terminal acts on, and ones that nobody sees, are printed as their codes.** A prompt or a reply with U+202E or an escape sequence in it can no
-  longer look different from what it is: `run <U+202E> txt.exe`. The record, pipes and files keep the text (PRODUCT.md P2).
+- **The guard refuses an agent that would replace a registered key**: `onedroid keys add` with a label that has a key, as it refuses `keys remove` (PRODUCT.md D3).
+- **The guard reads a command line much more like the shell does.** It has a reader of its own now. A command that only a person may run is refused to an agent
+  also with quotes or backslashes in it, in a substitution, an `eval` or a `trap`, behind `env`, `sudo`, `xargs` or `find -exec`. On macOS and Windows upper and lower
+  case make no difference. A line that is nested too deep to read is refused. **It stops the direct way, not a hidden one:** a name that only the shell works out
+  (`$x`, an alias), a text piped into a shell and a script that the agent writes are not read (PRODUCT.md D3).
+- **At a terminal, characters that a terminal acts on, and most that nobody sees, are printed as their codes.** A prompt or a reply with U+202E or an escape sequence
+  in it shows what is there: `run <U+202E> txt.exe`. The record, pipes, files and the dashboard keep the text (PRODUCT.md P2).
 
 ## v0.6.41 (30 Dec 2026)
 
