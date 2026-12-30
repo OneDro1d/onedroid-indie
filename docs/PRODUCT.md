@@ -2884,7 +2884,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:630` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:631` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2926,7 +2926,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:936`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:937`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -3324,16 +3324,18 @@ in, does not go into the repository, whose objects are readable by everybody who
 `~/.valor/checkpoint-files/` (folders 0700, files 0600), with the bits of every file and folder of the worktree that was not open to all
 (`internal/checkpoint/private.go`). The same holds for a changed or untracked file that holds a credential, whoever may read it, because a copy in the repository stays there when the file is deleted, and `git push --mirror` or a backup takes it along: a file in which the rules of `redact/` find one, or with a name such as `.env`, `id_ed25519` or `*.pem` (`internal/checkpoint/credential.go`). The search may take a tenth of the checkpoint's 20 seconds; the files it did not get to go to the home too. A credential that no rule and no name knows still goes into the repository, and so does what a checkpoint of an older version took. The same holds for where a link in such a folder leads, and for a linked worktree below a closed folder that
 does not hold its repository. What you committed or staged yourself is in the repository already.
+Checkpoints do not expire on their own. `onedroid checkpoints prune --older 30d` deletes all checkpoints of each session that was last started before that (`internal/checkpoint/prune.go`): the ref, by its lock files and without git, which would run the repository's hooks (`internal/gitx/dropref.go`), and the private files that no other checkpoint needs. `--dry-run` only says how many. The number of a deleted checkpoint is not used again, so a session that goes on later has no checkpoint 0, and `onedroid restore` does not take a later state for its start. What cannot be deleted stays in the list, is named, and the command exits 1. A repository that keeps its refs as a reftable is such a case. The guard refuses the command to an agent.
 A restored file is readable by no more people than the one taken, or the one it replaces: it gets its bits again, a missing folder too, and
 where a folder is more open now than it was, the file is not. If that list cannot be read, restore writes nothing.
 **Limits:** the group a file belonged to and access lists are not kept, so a file of another group that the group could read comes back
 readable by your own group. Of the folders above the worktree no bits are kept: when one was closed at the snapshot and is open at the restore, a file gets its own bits back, and more people can read it than before. The file that was there is moved aside by its path, and a symbolic link is made by its path; only the
 files and folders that restore writes are bound to the worktree while another program changes folders.
-Source: `internal/checkpoint/checkpoint.go:618` (`Find`), `internal/checkpoint/commitid.go`; `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+Source: `internal/checkpoint/checkpoint.go:617` (`Find`), `internal/checkpoint/commitid.go`; `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`, `TestADamagedCheckpointLineIsListed`, `TestRestoreRefusesADamagedCheckpoint`, `TestRestoreNeverTakesALaterOneForTheStart` (`internal/cli/checkpointdamaged_test.go`), `TestThePageSaysThatACheckpointIsDamaged` (`internal/ui/checkpointdamaged_test.go`), `TestAPrivateFilesContentStaysOutOfTheRepository`,
 `TestAFileWithACredentialStaysOutOfTheRepository`, `TestWhatWasNotLookedAtStaysOutOfTheRepository` (`internal/checkpoint/credential_test.go`),
+`TestPruneDeletesOldSessionsAndNothingElse`, `TestAPrunedSessionThatGoesOnHasNoStart`, `TestPruneLeavesAStartingSessionsFiles` (`internal/checkpoint/prune_test.go`), `TestDropRef` (`internal/gitx/dropref_test.go`), `TestCheckpointsPrune` (`internal/cli/checkpointsprune_test.go`),
 `TestAClosedFolderAboveALinkedWorktree`, `TestALinkInAClosedFolderStaysOutOfTheRepository`,
 `TestARestoredFileIsNoMoreReadable`, `TestAFileOfAClosedFolderIsNoMoreReadable`,
 `TestRestoreDoesNotWriteThroughALinkPutThereMeanwhile` (`internal/checkpoint/private_test.go`).
@@ -3568,7 +3570,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:492-508` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
+Source: `internal/cli/main.go:493-509` (the `--claude` branch), `internal/cli/blackbox.go:90-126` (`claudeInstall`),
 `:45-88` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:40` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -3626,7 +3628,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:603-621`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:604-622`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -3655,7 +3657,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:559,579-602`.
+folder), `internal/cli/main.go:560,580-603`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -3922,7 +3924,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:128-161` (`claudeUninstall`), `:163-176` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:548-555` (`init --uninstall`), `internal/recorder/claude.go:249-341` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:549-556` (`init --uninstall`), `internal/recorder/claude.go:249-341` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

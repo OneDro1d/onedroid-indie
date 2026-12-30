@@ -275,6 +275,7 @@ onedroid checkpoints                      # every checkpoint, what it cost, what
 onedroid restore <session> <file>         # the file as it was when the session started
 onedroid restore <session> <folder>       # every file under it
 onedroid restore <session> <file> --at 1  # from the checkpoint taken when the session was resumed
+onedroid checkpoints prune --older 30d    # delete those of sessions last started more than 30 days ago
 ```
 
 - If a file is there and differs, it is kept beside the restored one as `<name>.valor-bak-<time>`.
@@ -288,13 +289,16 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   folder, is not in that commit: who can enter the repository can read its objects. Neither is a changed or untracked file that holds a
   credential, by the kit's rules or by its name (`.env`, `id_ed25519`, `*.pem`), nor one the search had no time for. Their content is in `~/.valor/checkpoint-files/`, which only you can open,
   not compressed. The same content is kept once, and the caps below count it too, but the
-  folder has no cap of its own, and only `onedroid uninstall --purge` clears it. You may delete it: checkpoints with private
+  folder has no cap of its own; `onedroid checkpoints prune` clears what only deleted checkpoints needed, and `onedroid uninstall --purge` all of it. You may delete it: checkpoints with private
   files or folders can then no longer be restored. Neither the sync to a plane nor `evidence push` sends it.
 - Not captured: files ignored by `.gitignore`, nested repositories and submodules, a file over 5 MiB,
   and new files once 100 MiB of them were taken. `onedroid checkpoints` lists each one with its
   reason, and `onedroid restore` refuses to put an old version over one of them.
-- A plain `git push` does not push the checkpoint refs, but `git push --mirror` would. Delete them
-  with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. Their content
+- Checkpoints do not expire on their own. `onedroid checkpoints prune --older 30d` deletes all checkpoints of each session that was last
+  started before that: the ref in its repository, and what `~/.valor/checkpoint-files/` kept for them alone. `--dry-run` only says how many. The guard
+  refuses the command to an agent. A repository that is not there any more, or not mounted, counts as deleted.
+- A plain `git push` does not push the checkpoint refs, but `git push --mirror` would. To delete all of one repository:
+  `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. The content of deleted ones
   leaves `.git` once git clears unreachable objects: `git gc --prune=now` does it at once, and removes every other
   unreachable object of that repository too.
 - `VALOR_CHECKPOINT=off` in the `env` of your user settings turns it off, everywhere. In your shell it does so too, but not in

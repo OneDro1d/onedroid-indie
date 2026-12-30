@@ -194,6 +194,7 @@ A test run as a claim record (the test-run profile; offline):
 
 The worktree checkpoint (taken when a session starts in a git worktree; VALOR_CHECKPOINT=off turns it off):
   onedroid checkpoints [session]              the checkpoints, what each cost, and what they could not capture
+  onedroid checkpoints prune --older 30d      delete those of sessions last started longer ago (--dry-run only says which)
   onedroid restore <session> <path> [--at N]  bring a file or folder back to how it was when the session started
                                            (a file that is there and differs is kept as <name>.valor-bak-<time>)
 

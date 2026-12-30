@@ -6,7 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,8 +20,11 @@ import (
 
 // checkpointsCmd lists the worktree checkpoints taken at session starts, with what each cost.
 func checkpointsCmd(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "prune" {
+		return pruneCmd(args[1:], stdout, stderr)
+	}
 	if len(args) > 1 {
-		fmt.Fprintln(stderr, "usage: onedroid checkpoints [session id, or the start of it]")
+		fmt.Fprintln(stderr, "usage: onedroid checkpoints [session id, or the start of it]\n       "+pruneUsage)
 		return 2
 	}
 	list, err := checkpoint.List(recorder.Home())
@@ -50,6 +56,55 @@ func checkpointsCmd(args []string, stdout, stderr io.Writer) int {
 		for _, s := range c.Skipped {
 			fmt.Fprintf(stdout, "Not captured in %s/%d: %s (%s)\n", c.SessionID[:min(8, len(c.SessionID))], c.N, s.Path, s.Reason)
 		}
+	}
+	return 0
+}
+
+const pruneUsage = "onedroid checkpoints prune --older DAYSd [--dry-run]"
+
+// pruneCmd deletes the checkpoints of sessions that were last started before an age.
+func pruneCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("checkpoints prune", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	older := fs.String("older", "", "delete the checkpoints of sessions last started more than this many days ago, such as 30d")
+	dry := fs.Bool("dry-run", false, "only say what would be deleted")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	days, err := strconv.Atoi(strings.TrimSuffix(*older, "d"))
+	if fs.NArg() > 0 || err != nil || !strings.HasSuffix(*older, "d") || days < 1 || days > 36500 {
+		fmt.Fprintln(stderr, "usage: "+pruneUsage)
+		return 2
+	}
+	now := time.Now()
+	before := now.AddDate(0, 0, -days)
+	p, err := checkpoint.Prune(recorder.Home(), before, now, *dry)
+	if p != nil {
+		did, word := "Deleted", "were"
+		if *dry {
+			did, word = "Would delete", "are"
+		}
+		sessions, repos := map[string]bool{}, map[string]bool{}
+		for _, c := range p.Gone {
+			sessions[c.SessionID], repos[c.GitDir] = true, true
+		}
+		fmt.Fprintf(stdout, "%s %d checkpoint(s) of %d session(s) last started before %s, and %d file(s) (%s) that %s kept for them in %s.\n", did, len(p.Gone),
+			len(sessions), before.Local().Format("2006-01-02 15:04"), p.Files, checkpoint.Human(p.Bytes), word, filepath.Join(recorder.Home(), checkpoint.PrivateDir))
+		if len(p.Gone) > 0 && !*dry {
+			fmt.Fprintln(stdout, "What they held in a repository goes when git clears it, after about two weeks. `git gc --prune=now` there does it at once, and removes every other unreachable object too:")
+			for _, d := range slices.Sorted(maps.Keys(repos)) {
+				fmt.Fprintln(stdout, "  "+d)
+			}
+		}
+		for _, l := range p.Left {
+			fmt.Fprintf(stderr, "not deleted: checkpoint %d of session %s (%s): %v\n", l.N, l.SessionID, l.GitDir, l.Err)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "onedroid checkpoints prune:", err)
+	}
+	if err != nil || len(p.Left) > 0 {
+		return 1
 	}
 	return 0
 }

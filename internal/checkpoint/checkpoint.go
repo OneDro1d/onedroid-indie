@@ -227,7 +227,7 @@ func Take(store, dir, session string, now time.Time, lim Limits) (*Checkpoint, e
 	if err != nil {
 		return nil, err
 	}
-	cp.N = len(gitx.Lines(existing))
+	cp.N = nextN(store, session, own.Common, len(gitx.Lines(existing)))
 	cp.Ref = fmt.Sprintf("refs/valor/checkpoints/%s/%d", key, cp.N)
 
 	date := now.UTC().Format(time.RFC3339)
@@ -576,41 +576,40 @@ func Append(store string, cp *Checkpoint) error {
 	if err := os.MkdirAll(store, 0o700); err != nil {
 		return err
 	}
-	line, err := json.Marshal(cp)
-	if err != nil {
-		return err
-	}
-	f, err := os.OpenFile(filepath.Join(store, storeFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	_, werr := f.Write(append(line, '\n'))
-	if cerr := f.Close(); werr == nil {
-		werr = cerr
-	}
-	return werr
+	return appendLine(store, cp)
 }
 
-// List returns every checkpoint in the store, oldest first. A line that cannot be read is skipped.
+// List returns every checkpoint in the store that was not deleted, oldest first. A line that cannot be read is skipped.
 func List(store string) ([]Checkpoint, error) {
+	all, closed, err := lines(store)
+	return open(all, closed), err
+}
+
+// lines is every checkpoint that was ever listed, and which of them a closing line ends (prune.go).
+func lines(store string) (all []Checkpoint, closed map[string]bool, err error) {
+	closed = map[string]bool{}
 	f, err := os.Open(filepath.Join(store, storeFile))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, closed, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, closed, err
 	}
 	defer f.Close()
-	var out []Checkpoint
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
 		var c Checkpoint
 		if json.Unmarshal(sc.Bytes(), &c) == nil && c.Commit != "" {
-			out = append(out, c)
+			all = append(all, c)
+			continue
+		}
+		var e closing
+		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Pruned != "" {
+			closed[key(e.GitDir, e.Ref, e.Pruned)] = true
 		}
 	}
-	return out, sc.Err()
+	return all, closed, sc.Err()
 }
 
 // Find returns the session's checkpoint number n, or number 0 (the session's start) when n < 0.

@@ -216,6 +216,8 @@ func put(store string, b []byte) (sum string, fresh bool, err error) {
 	dir := filepath.Join(store, PrivateDir, sum[:2])
 	p := filepath.Join(dir, sum)
 	if had, err := get(store, sum); err == nil && len(had) == len(b) {
+		now := time.Now()
+		os.Chtimes(p, now, now) // in use again: Prune leaves it alone until this checkpoint is listed
 		return sum, false, nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
