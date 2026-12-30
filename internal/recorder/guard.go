@@ -36,6 +36,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/record"
 	"github.com/OneDro1d/onedroid-indie/redact"
 )
@@ -146,7 +147,7 @@ func LoadConfig(s Store) Config {
 
 // SaveConfig writes config.json.
 func SaveConfig(s Store, c Config) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
@@ -257,7 +258,7 @@ func (kf keyFile) usable() (salt []byte, keys []ownKey, err error) {
 }
 
 func saveKeys(s Store, kf keyFile) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(kf, "", "  ")
@@ -1082,7 +1083,7 @@ func appendAlerts(s Store, as []Alert) error {
 	if len(as) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return err
 	}
 	unlock, err := lock(filepath.Join(s.Dir, "alerts.lock"), lockWait, 5*time.Second)

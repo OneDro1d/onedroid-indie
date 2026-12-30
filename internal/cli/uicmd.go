@@ -123,7 +123,7 @@ func uiBackground(s recorder.Store, host string, port int, repos []string, stdou
 		fmt.Fprintf(stderr, "onedroid ui: %v: %q\n", ui.ErrNotLoopback, host)
 		return 2
 	}
-	os.MkdirAll(s.Dir, 0o700)
+	safefile.Home(s.Dir)
 	// One start at a time: a second `onedroid ui` waits, then finds the first one's dashboard.
 	var start *os.File
 	for i := 0; ; i++ {
@@ -201,6 +201,7 @@ func uiBackground(s recorder.Store, host string, port int, repos []string, stdou
 
 // uiStop stops the background dashboard of this home.
 func uiStop(s recorder.Store, stdout, stderr io.Writer) int {
+	safefile.CloseHome(s.Dir)
 	st, _ := readUIState(s)
 	if runningUI(s) == "" {
 		if uiServing(s) {
@@ -237,7 +238,7 @@ func uiStop(s recorder.Store, stdout, stderr io.Writer) int {
 func uiServe(s recorder.Store, host string, port int, repos []string, named bool, stdout, stderr io.Writer) int {
 	if named {
 		// one named dashboard per home: it holds ui.lock while it serves, so a ui.json is trusted only with it
-		os.MkdirAll(s.Dir, 0o700)
+		safefile.Home(s.Dir)
 		lock, err := tryLock(uiLockPath(s))
 		if err != nil {
 			fmt.Fprintln(stderr, "onedroid ui: another dashboard is already serving this home:", err)
@@ -276,7 +277,7 @@ func uiServe(s recorder.Store, host string, port int, repos []string, named bool
 	if named {
 		link = base // this goes to ui.log; the key is in ui.json alone
 		b, _ := json.Marshal(uiState{URL: base, PID: os.Getpid(), Key: sv.Key()})
-		os.MkdirAll(s.Dir, 0o700)
+		safefile.Home(s.Dir)
 		if err := safefile.WriteAtomic(uiStatePath(s), b, 0o600); err != nil { // a new file: never one others can read
 			fmt.Fprintln(stderr, "onedroid ui:", err)
 		}

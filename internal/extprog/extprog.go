@@ -11,11 +11,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 // MinCosign is the first Cosign version tested to accept both --use-signing-config=false and --tlog-upload=false.
@@ -165,4 +166,4 @@ func parts(v string) []int {
 }
 
 // Home creates dir (0700), for the files Indie keeps for the programs.
-func Home(dir string) error { return os.MkdirAll(dir, 0o700) }
+func Home(dir string) error { return safefile.Home(dir) }

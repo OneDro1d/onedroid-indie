@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 // SessionRemote is one session's own setting.
@@ -26,6 +28,11 @@ type SessionRemote struct {
 // folders are made; without, a missing one is os.ErrNotExist.
 func remoteSessionDir(s Store, create bool) (string, error) {
 	d := s.Dir
+	if create {
+		if err := safefile.Home(d); err != nil {
+			return "", err
+		}
+	}
 	for _, part := range []string{"claims-remote", "sessions"} {
 		d = filepath.Join(d, part)
 		fi, err := os.Lstat(d)
@@ -54,6 +61,7 @@ func SetSessionRemote(s Store, id string, r *SessionRemote) error {
 	if !ValidSessionID(id) {
 		return ErrBadSessionID
 	}
+	safefile.CloseHome(s.Dir)
 	d, err := remoteSessionDir(s, r != nil)
 	if r == nil && errors.Is(err, os.ErrNotExist) {
 		return nil

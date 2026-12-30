@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/internal/witnesson"
 )
 
@@ -107,7 +108,7 @@ func SaveWitnessOn(s Store, e witnesson.Extra) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return err
 	}
 	return writeAtomic(witnessListPath(s), append(b, '\n'))

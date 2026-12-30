@@ -339,6 +339,7 @@ func remoteKeyCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		return 2
 	}
 	p := remoteKeyPath(s)
+	safefile.CloseHome(s.Dir)
 	if *remove {
 		switch err := os.Remove(p); {
 		case err == nil:
@@ -368,7 +369,7 @@ func remoteKeyCmd(s recorder.Store, args []string, stdin io.Reader, stdout, stde
 		fmt.Fprintln(stderr, "onedroid claims remote key: a key starts with odk_ (OneDroid's witness), or is a private Evidence instance's key (43 letters, digits, - and _); no spaces; write it on one line of standard input (nothing was stored)")
 		return 1
 	}
-	if err := os.MkdirAll(remoteDir(s), 0o700); err != nil {
+	if err := errors.Join(safefile.Home(s.Dir), os.MkdirAll(remoteDir(s), 0o700)); err != nil {
 		fmt.Fprintln(stderr, "onedroid claims remote key:", err)
 		return 1
 	}
