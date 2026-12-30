@@ -1,0 +1,35 @@
+{
+ "record_id": "cf22d2a2c8f2549c0a121394fce6917544e2eb3cbc93cf46290e7e28fe07fedd",
+ "envelope": {
+  "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYm9keV9jb21taXRtZW50IjoiNTJjMjdhNGFkYmUxMjdlNzk4M2QyYmZkZGI4OGVjNWE0NjRjNmFjZTc3MzIyMzVhMzhkNDEyNmFiZDVlZjZhNiIsImV2aWRlbmNlIjpbeyJraW5kIjoidXJsIiwib2JzZXJ2YXRpb25zIjpbIm9icy04YzU1ZDcyYmIzYTIiXSwic2xvdCI6InBhZ2UiLCJ1cmwiOiJodHRwczovL2V4YW1wbGUuY29tL2NoYW5nZWxvZyJ9XSwiZmluZGluZyI6ImxpdmUiLCJtYWRlX3VwX2lkIjoiNDJkMWZhOTUzNzQ0OTNlZDExZTI2NjgyMjM3YTRhYTg5MGVjYWNmYTRiNWViZDRiMjRhMDQwMzNkMWViYTZjOSIsIm91dGNvbWUiOiJTVVBQT1JURUQiLCJyZWFzb24iOiIiLCJ2aXNpYmlsaXR5IjoicHJpdmF0ZSIsIndpdG5lc3MiOnsiaWQiOiJ3aXRuZXNzOnRlc3QiLCJrZXlfaWQiOiJ3aXRuZXNzOnRlc3Q6MSIsImtleV9saXN0X3NlcSI6MX0sIndpdG5lc3NlZF9hdCI6IjIwMjYtMTItMjVUMDA6MDA6MDBaIn0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL29uZWRyb2lkLmFpL3dpdG5lc3MvY2xhaW0vdjEiLCJzdWJqZWN0IjpbeyJkaWdlc3QiOnsic2hhMjU2IjoiOTAwNWViZDM1MjM0NDU0ZmMyZTg2MDVmOGIzYmZmNjZjMGYwODVlYTgwYTY0ODRjMTU0Zjg1YTVhOGI2MjQ2NCJ9LCJuYW1lIjoiY2xhaW0ifV19",
+  "payloadType": "application/vnd.in-toto+json",
+  "signatures": [
+   {
+    "keyid": "witness:test:1",
+    "sig": "Jzl8EYx0RKBcPiZsrbCweFbW8Vn4zFgLKuXorvgiI9sNzjTGXs/ZBsU+4HG0RNVfdC9aGVng+FSw5YyqEn/qBQ=="
+   }
+  ]
+ },
+ "disclosure": {
+  "body": {
+   "claim": {
+    "assertion": true,
+    "method": "page.live",
+    "method_major": 1,
+    "params": {
+     "url": "https://example.com/changelog"
+    },
+    "statement": null
+   },
+   "evidence": [
+    {
+     "kind": "url",
+     "slot": "page",
+     "url": "https://example.com/changelog"
+    }
+   ],
+   "statement": "the page was live when observed"
+  },
+  "salt": "c2FsdA"
+ }
+}

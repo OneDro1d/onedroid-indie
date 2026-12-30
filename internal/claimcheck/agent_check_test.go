@@ -87,7 +87,7 @@ func TestCheckSignsEachClaimWithTheAgentKey(t *testing.T) {
 	defer srv.Close()
 	sg := newTestSigner()
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
-	c, err := New(Options{URL: srv.URL + "/mcp", Key: testKey, Home: t.TempDir(), Version: "test", HTTP: srv.Client(),
+	c, err := New(Options{URL: srv.URL + "/mcp", Keys: testKeys(t), Key: testKey, Home: t.TempDir(), Version: "test", HTTP: srv.Client(),
 		Now: func() time.Time { return now }, Agent: &Agent{KeyID: "ak_new", WitnessID: "witness:onedroid-dev", Signer: sg}})
 	if err != nil {
 		t.Fatal(err)

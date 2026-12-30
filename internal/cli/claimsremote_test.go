@@ -18,6 +18,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck/claimtest"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
 
 // The remote claims check (product decision, 26 Nov 2026: at the end of the turn Indie calls the claim witness and gets SUPPORTED,
@@ -75,9 +78,27 @@ type rcFake struct {
 
 	agentKeys func() rcReply // claim_agent_keys; nil: the tool is unknown (as on a witness without it)
 	keyLists  int            // claim_agent_keys calls
+	signs     int            // the key it signs with, 1 when 0
+	list      func() []byte  // not nil: the key list it publishes, nil for none now
+	listGets  int            // how often it was asked for
+	unsigned  bool           // send the answer as reply made it, not signed for the claim
 }
 
 func (f *rcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api/witness/keys" && f.list != nil {
+		f.mu.Lock()
+		f.listGets++
+		l := f.list()
+		f.mu.Unlock()
+		if r.Header.Get("Authorization") != "" {
+			f.t.Error("the user's key went with the request for the key list")
+		}
+		if l == nil {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		w.Write(l)
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer "+rcKey {
 		f.mu.Lock()
 		f.badAuth = true
@@ -178,6 +199,9 @@ func (f *rcFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		result = rep.Result
+		if m, ok := result.(map[string]any); ok && !f.unsigned {
+			claimtest.SignAs(max(1, f.signs), m, a)
+		}
 	default:
 		http.Error(w, "method", 400)
 		return
@@ -254,6 +278,7 @@ func rcStart(t *testing.T, f *rcFake, calls []auditCall, mode string, extra ...s
 	if code := run([]string{"claims", "remote", "key"}, strings.NewReader(rcKey+"\n"), &o, &e); code != 0 {
 		t.Fatalf("claims remote key: %d %s %s", code, o.String(), e.String())
 	}
+	knownWitness(t, srv.URL)
 	if mode != "" {
 		o.Reset()
 		e.Reset()
@@ -263,6 +288,34 @@ func rcStart(t *testing.T, f *rcFake, calls []auditCall, mode string, extra ...s
 		}
 	}
 	return dir, tp, srv
+}
+
+// knownWitness is a person's earlier yes to the stand-in's keys (`claims remote url` in a terminal).
+func knownWitness(t *testing.T, url string) {
+	t.Helper()
+	if err := saveWitnessKeys(recorder.Store{Dir: recorder.Home()}, url, claimtest.List()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rcRecord is the id of the kept record of the stand-in's answer about statement (claimtest.Sign keeps the id it was made up with).
+func rcRecord(t *testing.T, statement string) string {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(recorder.Home(), "claims-remote", "records", "*.json"))
+	for _, f := range files {
+		var k struct {
+			RecordID string `json:"record_id"`
+			Envelope struct {
+				Payload []byte `json:"payload"`
+			} `json:"envelope"`
+		}
+		b, err := os.ReadFile(f)
+		if err == nil && json.Unmarshal(b, &k) == nil && strings.Contains(string(k.Envelope.Payload), sha(statement)) {
+			return k.RecordID
+		}
+	}
+	t.Fatalf("no kept record about %q among %v", statement, files)
+	return ""
 }
 
 func rcRun(t *testing.T, stdin string, args ...string) (int, string, string) {
@@ -399,6 +452,7 @@ func TestRemoteShowAndFixNeedAKeyAndConsent(t *testing.T) {
 	}
 	// consent given: on, with the time recorded
 	before := time.Now().UTC().Add(-time.Second)
+	knownWitness(t, "http://127.0.0.1:1/mcp")
 	if code, out, errs := rcRun(t, "", "fix", "--yes", "--rounds", "4", "--url", "http://127.0.0.1:1/mcp"); code != 0 {
 		t.Fatalf("fix --yes: %d %s %s", code, out, errs)
 	}
@@ -917,7 +971,8 @@ func TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey(t *testing.T) {
 		t.Fatalf("the hook's output holds the key: %s", out)
 	}
 	home := os.Getenv("VALOR_HOME")
-	rec := filepath.Join(home, "claims-remote", "records", sha("Reverse is defined")+".json")
+	id := rcRecord(t, "Reverse is defined")
+	rec := filepath.Join(home, "claims-remote", "records", id+".json")
 	b, err := os.ReadFile(rec)
 	if err != nil {
 		t.Fatalf("the signed record was not kept: %v", err)
@@ -927,7 +982,7 @@ func TestRemoteKeepsRecordsLogsEgressAndNeverStoresTheKey(t *testing.T) {
 		Envelope   json.RawMessage `json:"envelope"`
 		Disclosure json.RawMessage `json:"disclosure"`
 	}
-	if json.Unmarshal(b, &kept) != nil || kept.RecordID != sha("Reverse is defined") || !strings.Contains(string(kept.Envelope), "payload") || !strings.Contains(string(kept.Disclosure), "salt") {
+	if json.Unmarshal(b, &kept) != nil || kept.RecordID != id || !strings.Contains(string(kept.Envelope), "payload") || !strings.Contains(string(kept.Disclosure), "salt") {
 		t.Errorf("record file: %s", b)
 	}
 	if runtime.GOOS != "windows" {

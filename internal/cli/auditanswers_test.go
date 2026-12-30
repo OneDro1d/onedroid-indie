@@ -216,16 +216,21 @@ func (e *awEnv) edit(t *testing.T, f func(l *witnessLine)) {
 	}
 }
 
-// An answer about other words is no answer to these; a line that records no words is taken by its assertion, and a fragment
-// the claim does not have any more stays as an earlier answer.
+// An answer about other words is no answer to these, whatever the line says they were: the signed record says it. A
+// fragment the claim does not have any more stays as an earlier answer.
 func TestAuditWitnessAnAnswerAboutOtherWordsIsAnEarlierOne(t *testing.T) {
 	f := &awFake{}
 	e := awStart(t, f, true, true)
 	e.step(t)
 	judge, _ := e.judge(t)
+	claims := readFile(t, filepath.Join(e.run, "claims.jsonl"))
+	if !strings.Contains(claims, "There is no free trial.") {
+		t.Fatal(claims)
+	}
+	e.write(t, "claims.jsonl", strings.ReplaceAll(claims, "There is no free trial.", "There was no free trial."))
 	e.edit(t, func(l *witnessLine) {
 		switch {
-		case l.ClaimID == "C-003" && l.Text != "":
+		case l.ClaimID == "C-003": // as if it had been asked with the new words
 			l.Text = "There was no free trial."
 		case l.ClaimID == "C-001":
 			l.Text = ""
@@ -239,7 +244,7 @@ func TestAuditWitnessAnAnswerAboutOtherWordsIsAnEarlierOne(t *testing.T) {
 		t.Fatalf("%d checks sent again, want 3: C-003's quote and judge, C-002's second fragment", n)
 	}
 	now, earlier := e.judge(t)
-	if now.Text != "There is no free trial." || len(earlier) != 1 || earlier[0].RecordID != judge.RecordID || earlier[0].Superseded != "answered for other words" {
+	if now.Text != "There was no free trial." || len(earlier) != 1 || earlier[0].RecordID != judge.RecordID || earlier[0].Superseded != "answered for other words" {
 		t.Fatalf("current %+v, earlier %+v", now, earlier)
 	}
 	if l := lineFor(e.lines(t), "C-002", "quote.in-source", 3); l == nil || l.Superseded != "answered for other words" {
@@ -544,7 +549,7 @@ func TestAuditReportAloneCountsNoAnswerThatIsNobodys(t *testing.T) {
 		t.Fatal(err)
 	}
 	c3, totals := e.reportOnly(t)
-	if !strings.Contains(totals, "earlier answers: 2 (") || !strings.Contains(c3, "| quote.in-source | earlier answer | answered for other words: SUPPORTED") {
+	if !strings.Contains(totals, "earlier answers: 2 (") || !strings.Contains(c3, "| quote.in-source | earlier answer | answered for other words: NOT COUNTED, the run has no copy of its signed record") {
 		t.Fatalf("%s\n%s", c3, totals)
 	}
 	for _, l := range strings.Split(before, "\n") {

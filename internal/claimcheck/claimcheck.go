@@ -10,7 +10,8 @@
 // never the key, a header or a body. A redirect is never followed.
 //
 // The outcome is read from the signed record itself (the DSSE envelope's payload, an in-toto Statement whose
-// predicate holds outcome, finding and reason), never from text beside it.
+// predicate holds outcome, finding and reason), never from text beside it, and only after its signature was checked with
+// the witness's own key and the record was found to be about the claim that was sent (verify.go).
 package claimcheck
 
 import (
@@ -27,6 +28,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/egress"
@@ -63,7 +65,9 @@ type Options struct {
 	Version string // the kit's version, for the User-Agent
 	HTTP    *http.Client
 	Now     func() time.Time
-	Agent   *Agent // when set, each claim_check is signed with the agent's own key (agent.go); nil: unsigned, as before
+	Keys    *KeyList         // the witness's keys; nil: the kit's own for the address (BuiltinKeys)
+	NewKeys func(raw []byte) // called with a newer key list a trusted key signed, to be kept
+	Agent   *Agent           // when set, each claim_check is signed with the agent's own key (agent.go); nil: unsigned, as before
 }
 
 // Client talks to one claim witness.
@@ -72,6 +76,8 @@ type Client struct {
 	base *url.URL
 	poll time.Duration                              // how long to wait between claim_job calls for a pending check
 	wait func(context.Context, time.Duration) error // the wait after a rate limit (ratelimit.go); nil = a real wait
+
+	keysMu sync.Mutex // guards o.Keys (verify.go)
 }
 
 // The kinds of an Evidence item. The zero Kind is an object.
@@ -179,6 +185,9 @@ func New(o Options) (*Client, error) {
 	if strings.TrimSpace(o.Key) == "" || strings.ContainsAny(o.Key, " \t\r\n") {
 		return nil, errors.New("no claim witness key (or a key with spaces in it)")
 	}
+	if o.Keys == nil {
+		o.Keys = BuiltinKeys(o.URL)
+	}
 	return &Client{o: o, base: u, poll: 2 * time.Second}, nil
 }
 
@@ -209,6 +218,9 @@ func (c *Client) now() time.Time {
 
 // Check sends one claim and returns the signed record's outcome. ctx bounds the whole exchange.
 func (c *Client) Check(ctx context.Context, cl Claim) (Result, error) {
+	if c.o.Keys == nil {
+		return Result{}, ErrNoKeys // before anything is sent
+	}
 	args, err := c.arguments(cl)
 	if err != nil {
 		return Result{}, err
@@ -267,12 +279,12 @@ func (c *Client) Check(ctx context.Context, cl Claim) (Result, error) {
 		}
 		switch j.State {
 		case "done":
-			return decodeAnswer(j.Answer)
+			return c.verified(ctx, j.Answer, cl)
 		case "failed":
 			return Result{}, &ServiceError{Status: http.StatusBadGateway, Code: "job-failed", Message: str(j.Error)}
 		}
 	}
-	return decodeAnswer(payload)
+	return c.verified(ctx, payload, cl)
 }
 
 // pendingJob is the job id of a "still running" answer ({job_id, pending: true, state}), else "".
@@ -418,7 +430,14 @@ func (c *Client) rpc(ctx context.Context, sid string, id int, method string, par
 }
 
 // post sends one JSON-RPC message and records it in the egress log. A redirect is the answer, never followed.
+// Every request that carries the user's key goes through here, and none goes to a witness whose signing key is not known.
 func (c *Client) post(ctx context.Context, sid string, msg any) (int, http.Header, []byte, error) {
+	c.keysMu.Lock()
+	known := c.o.Keys != nil
+	c.keysMu.Unlock()
+	if !known {
+		return 0, nil, nil, ErrNoKeys
+	}
 	reqBody, err := json.Marshal(msg)
 	if err != nil {
 		return 0, nil, nil, err
@@ -502,15 +521,6 @@ func rpcResult(body []byte) (json.RawMessage, error) {
 	return nil, errors.New("the claim witness's answer holds no JSON-RPC result")
 }
 
-// readResult reads a claim_check tool result: a refusal (isError), a pending job (ErrPending) or the witness's answer.
-func readResult(raw json.RawMessage) (Result, error) {
-	payload, err := toolPayload(raw)
-	if err != nil {
-		return Result{}, err
-	}
-	return decodeAnswer(payload)
-}
-
 // toolPayload takes a tool result's JSON (structuredContent, else the first JSON text item). A refusal (isError) is a
 // ServiceError.
 func toolPayload(raw json.RawMessage) (json.RawMessage, error) {
@@ -555,19 +565,21 @@ func toolPayload(raw json.RawMessage) (json.RawMessage, error) {
 	return payload, nil
 }
 
-// decodeAnswer reads the witness's answer (record_id, envelope, seal, price, disclosure): the outcome from the signed
-// payload, the statement and the models' quotes from the disclosure body.
 // RecordMethodVersion is the method version a kept record copy ({record_id, envelope, disclosure}, the shape of an answer)
 // names in its signed payload (predicate.method.version); "" when the copy is not readable or names none.
 func RecordMethodVersion(kept []byte) string {
-	r, err := decodeAnswer(kept)
+	r, err := decodeAnswer(kept, nil)
 	if err != nil {
 		return ""
 	}
 	return r.MethodVersion
 }
 
-func decodeAnswer(payload json.RawMessage) (Result, error) {
+// decodeAnswer reads the witness's answer (record_id, envelope, seal, price, disclosure): the outcome from the signed payload;
+// the statement, the models' quotes and the observations from view, what the signature was checked for (signedView). The
+// disclosure itself is not read again: a name that stands twice in it reads differently the second time. Without a view the
+// result says nothing of these.
+func decodeAnswer(payload json.RawMessage, view map[string]any) (Result, error) {
 	var a struct {
 		RecordID   string          `json:"record_id"`
 		Envelope   json.RawMessage `json:"envelope"`
@@ -599,13 +611,15 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 	}
 	var stmt struct {
 		Predicate struct {
-			Evidence []recordEvidence `json:"evidence"`
-			ReliedOn []recordEvidence `json:"relied_on"`
-			Outcome  string           `json:"outcome"`
-			Finding  any              `json:"finding"`
-			Reason   any              `json:"reason"`
-			Method   any              `json:"method"` // {id, version}
-			Detail   struct {
+			Evidence   []recordEvidence `json:"evidence"`
+			ReliedOn   []recordEvidence `json:"relied_on"`
+			Visibility string           `json:"visibility"`
+
+			Outcome string `json:"outcome"`
+			Finding any    `json:"finding"`
+			Reason  any    `json:"reason"`
+			Method  any    `json:"method"` // {id, version}
+			Detail  struct {
 				RelianceRequests any `json:"reliance_requests"`
 			} `json:"detail"`
 		} `json:"predicate"`
@@ -633,24 +647,32 @@ func decodeAnswer(payload json.RawMessage) (Result, error) {
 			r.FailingTests = append(r.FailingTests, s)
 		}
 	}
-	if len(a.Disclosure) > 0 {
-		var d struct {
-			Body struct {
-				Statement string           `json:"statement"`
-				Judgment  json.RawMessage  `json:"judgment"`
-				Evidence  []recordEvidence `json:"evidence"`
-				ReliedOn  []recordEvidence `json:"relied_on"`
-			} `json:"body"`
-		}
-		if json.Unmarshal(a.Disclosure, &d) == nil {
-			r.Observations = observationIDs(r.Observations, d.Body.Evidence, d.Body.ReliedOn)
-			r.Statement = d.Body.Statement
-			if len(d.Body.Judgment) > 0 && string(d.Body.Judgment) != "null" {
-				r.Judgment = d.Body.Judgment
-			}
-		}
+	if stmt.Predicate.Visibility == "public" {
+		r.Disclosure = nil // whatever stands beside a public record is not signed: it is not kept
 	}
+	r.Statement = text(view, "statement")
+	if j := view["judgment"]; j != nil {
+		r.Judgment, _ = json.Marshal(j)
+	}
+	r.Observations = observationIDs(r.Observations, viewEvidence(view["evidence"]), viewEvidence(view["relied_on"]))
 	return r, nil
+}
+
+// viewEvidence is an evidence list or a relied_on list of a checked view.
+func viewEvidence(v any) []recordEvidence {
+	list, _ := v.([]any)
+	out := make([]recordEvidence, 0, len(list))
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		e := recordEvidence{Kind: text(m, "kind"), ID: text(m, "id")}
+		ids, _ := m["observations"].([]any)
+		for _, id := range ids {
+			s, _ := id.(string)
+			e.Observations = append(e.Observations, s)
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // recordEvidence is one entry of a record's evidence list or relied_on list: {slot, kind: url, url, capture,

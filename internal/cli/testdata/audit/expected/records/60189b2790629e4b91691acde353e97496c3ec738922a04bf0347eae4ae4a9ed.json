@@ -1,0 +1,35 @@
+{
+ "record_id": "60189b2790629e4b91691acde353e97496c3ec738922a04bf0347eae4ae4a9ed",
+ "envelope": {
+  "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYm9keV9jb21taXRtZW50IjoiMzAxNTkzNDgxOTY1YTJmN2E2NmM5Mjg4NDk0MGJmNWExMjQ4NmIxNDk3YTRkN2JmNGM5YTkzMmNlYzY2MzAzOSIsImV2aWRlbmNlIjpudWxsLCJmaW5kaW5nIjoicXVvdGUtYWJzZW50IiwibWFkZV91cF9pZCI6IjRkYTNhMjMzNzY2NDc5NzdlYWQwYzYyZjExYmY4NDY1YzU0NGNmZGNhMzJjOWY2YzFjZWQ5M2M2ZWE3MDEzMmYiLCJvdXRjb21lIjoiTk9UX1NVUFBPUlRFRCIsInJlYXNvbiI6IiIsInZpc2liaWxpdHkiOiJwcml2YXRlIiwid2l0bmVzcyI6eyJpZCI6IndpdG5lc3M6dGVzdCIsImtleV9pZCI6IndpdG5lc3M6dGVzdDoxIiwia2V5X2xpc3Rfc2VxIjoxfSwid2l0bmVzc2VkX2F0IjoiMjAyNi0xMi0yNVQwMDowMDowMFoifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb25lZHJvaWQuYWkvd2l0bmVzcy9jbGFpbS92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJzaGEyNTYiOiI2ZTQyNzk0MjAyZjc4M2Y2NzQyYTRkNzAxM2NjNTM3YTQ5MDBjN2RhNDMxYTdmMmFiMDQzNzEyNTQyY2EyNWE3In0sIm5hbWUiOiJjbGFpbSJ9XX0=",
+  "payloadType": "application/vnd.in-toto+json",
+  "signatures": [
+   {
+    "keyid": "witness:test:1",
+    "sig": "ZwcZU7RUb4CGBmYrTPuAhbj1vgm0sYLHuJIeQ4R5YnwMOZRYy9NzndVpGmiefe3TgdgHSmgQvBJcmwvlu3+rBg=="
+   }
+  ]
+ },
+ "disclosure": {
+  "body": {
+   "claim": {
+    "assertion": true,
+    "method": "quote.in-source",
+    "method_major": 1,
+    "params": {
+     "quote": "There is no free trial."
+    },
+    "statement": null
+   },
+   "evidence": [
+    {
+     "kind": "object",
+     "sha256": "27f3559e6f4f14e19d118845aeeb1d1a5ffe6c06103aa1cc168b8d1993ac5956",
+     "slot": "source"
+    }
+   ],
+   "statement": "the quote is not in the source"
+  },
+  "salt": "c2FsdA"
+ }
+}

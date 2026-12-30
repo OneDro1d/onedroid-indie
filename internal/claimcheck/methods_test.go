@@ -75,7 +75,7 @@ func TestMethodVersionIsNotOKWhenTheListCannotBeRead(t *testing.T) {
 func TestDecodeAnswerReadsTheAnsweringMethodVersion(t *testing.T) {
 	a := answerWith(map[string]any{"method": map[string]any{"id": "judge.supports", "version": "1.14.0"}}, nil)
 	raw, _ := json.Marshal(a)
-	r, err := decodeAnswer(raw)
+	r, err := decodeAnswer(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestDecodeAnswerReadsTheAnsweringMethodVersion(t *testing.T) {
 	}
 	a = answerWith(map[string]any{"method": "judge.supports"}, nil) // no {id, version} object: no version
 	raw, _ = json.Marshal(a)
-	if r, err = decodeAnswer(raw); err != nil || r.MethodVersion != "" {
+	if r, err = decodeAnswer(raw, nil); err != nil || r.MethodVersion != "" {
 		t.Fatalf("got %q %v", r.MethodVersion, err)
 	}
 }
