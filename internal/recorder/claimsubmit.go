@@ -88,7 +88,7 @@ var errClaimsNotFolder = errors.New("the claims folder is not a folder of the st
 // errClaimsNotFolder.
 func openClaims(s Store, create bool) (*os.Root, error) {
 	if create {
-		if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		if err := safefile.Home(s.Dir); err != nil {
 			return nil, err
 		}
 	}

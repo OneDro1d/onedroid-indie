@@ -6,6 +6,7 @@
 // only, a leaf package, so every writer can use it without an import cycle.
 //
 //   - PrivateDir makes a folder, or closes the one that is there, for this user only.
+//   - Home does so for the kit's own home, which may be a link, and HomeOpen says when it is still open to others.
 //   - WriteAtomic replaces a file through a randomly named, exclusively created temp file beside it.
 //   - OpenAppend / Append / AppendSync append to a file that is regular and still the same file once opened,
 //     and create a new one exclusively.
@@ -46,6 +47,36 @@ func PrivateDir(dir string) error {
 		}
 	}
 	return nil
+}
+
+// Home makes the kit's home (and its parents) when it is not there, and closes one that others may enter or write. Unlike
+// PrivateDir it follows a link, because a person may keep the home elsewhere, and a home that cannot be closed (a volume
+// of another user in a container) is no error: the record is still written, and HomeOpen has doctor say so.
+func Home(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if fi, err := os.Stat(dir); err == nil && runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(dir, 0o700)
+	}
+	return nil
+}
+
+// HomeOpen says how others can reach into the home, "" when they cannot or when there is no home yet. It changes nothing.
+// On Windows it says nothing: the mode bits there do not hold the folder's access list.
+func HomeOpen(dir string) string {
+	fi, err := os.Stat(dir)
+	switch {
+	case err != nil || runtime.GOOS == "windows":
+		return ""
+	case foreign(fi):
+		return "belongs to another user, who can read and change what is in it"
+	case fi.Mode().Perm()&0o022 != 0:
+		return fmt.Sprintf("can be written by other users (mode %04o)", fi.Mode().Perm())
+	case fi.Mode().Perm()&0o077 != 0:
+		return fmt.Sprintf("can be entered by other users (mode %04o)", fi.Mode().Perm())
+	}
+	return ""
 }
 
 // OpenAppend opens path for appending without following a symlink at path: an existing file must be regular and
