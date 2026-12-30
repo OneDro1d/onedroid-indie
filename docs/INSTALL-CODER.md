@@ -385,7 +385,7 @@ onedroid disconnect                          # forget the plane on this machine
 
 ```sh
 onedroid uninstall            # everything onedroid installed: recording hooks, the skills, global and this clone's git hooks
-onedroid uninstall --purge    # the same, and the record
+onedroid uninstall --purge    # the same, and the record (it asks; --yes in a script of your own)
 onedroid uninstall --claude   # only Claude Code's side: the recording hooks and the skills
 ```
 
@@ -399,7 +399,7 @@ is unchanged since. A skill you edited, or one that is now a symlink, stays and 
 "Kept". A skill of the same name that was yours before `init` was never installed over (`init` named
 it then), and `uninstall` leaves it alone.
 
-Without `--purge` the record stays in `~/.valor`. `--purge` first does everything plain
+Without `--purge` the record stays in `~/.valor`. `--purge` asks you to type `purge` at a terminal (or takes `--yes`), then does everything plain
 `uninstall` does, then deletes the files onedroid writes there. While the record's dashboard runs it changes
 nothing and says so: stop the dashboard first with `onedroid ui stop`. A dashboard started with
 `onedroid ui --foreground` leaves no mark the purge can see: stop it with Ctrl-C before you purge. The files it
@@ -417,6 +417,7 @@ names the sessions still open; end them and purge again.
 
 Left behind on purpose, whatever you run:
 
+- `~/.valor/purges.jsonl`: one signed line per purge (when, how many sessions, from where), nothing of a session; delete it if you like;
 - the binary: never deleted; the command prints its path, delete it yourself;
 - a repository's `.git/valor/` and `refs/valor/checkpoints` (the worktree checkpoints): they belong
   to the repository, not to `~/.valor`;

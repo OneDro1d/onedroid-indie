@@ -3499,6 +3499,14 @@ The record already written stays in <scratch>/valor: onedroid uninstall --claude
 When `init --claude` saved a backup of an existing settings file (`claude-settings.backup-<time>.json`, P2), the
 last line instead says the backup stays there too and that `onedroid uninstall --claude --purge` deletes both.
 `--purge` was not run on this page. Tests: `internal/cli/uninstallcmd_test.go`, `internal/cli/uninstall_kitfiles_test.go`, `internal/install`.
+**A purge asks a person.** It says what goes and waits for the word `purge`, typed at a terminal. Without a terminal it refuses and changes
+nothing, hooks included; `--yes` is for a script of your own. An agent's own call of `onedroid uninstall` is refused (D3). Before anything is
+deleted, one signed line is written to `purges.jsonl`, and it stays: when, how many sessions, whether the command ran at a terminal and in Claude
+Code's environment. It holds nothing of a session. It is signed with the key that the purge deletes, so somebody with a copy of the record, or a
+plane that knows the key, can tell that it was this home. `onedroid changes` shows it. When the line cannot be written, the record stays. You may
+delete the file. Nothing in the home ever expires on its own.
+Source: `internal/cli/purgeasks.go`, `internal/recorder/purges.go`. Tests: `TestPurgeAsksAPerson`, `TestPurgeLeavesOneSignedLine`,
+`TestPurgeThatCannotBeLoggedKeepsTheRecord` (`internal/cli/purgeasks_test.go`).
 Left behind on purpose: the binary, a repository's `.git/valor/` and `refs/valor/checkpoints`, committed
 `.github/valor.yml` and the `Valor:` lines ([INSTALL-CODER.md](INSTALL-CODER.md), "Uninstall").
 
@@ -3977,7 +3985,7 @@ history. Order matters: with the hooks installed and the binary gone, Claude Cod
 P3), while the git hooks never block a commit. `.github/valor.yml` is the team's file: delete it, or set `enabled: false`,
 and commit that, to stop the lines for everyone.
 
-Source: `internal/cli/blackbox.go:129-163` (`claudeUninstall`), `:165-178` (`uninstallCmd`: `--claude` leaves git hooks),
+Source: `internal/cli/blackbox.go:129-163` (`claudeUninstall`), `:165-179` (`uninstallCmd`: `--claude` leaves git hooks),
 `internal/cli/main.go:553-560` (`init --uninstall`), `internal/recorder/claude.go:249-346` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 

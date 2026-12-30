@@ -82,7 +82,7 @@ func TestPurgeRemovesWhatTheKitWrote(t *testing.T) {
 		os.WriteFile(filepath.Join(vhome, f), []byte("x"), 0o600)
 	}
 	os.WriteFile(filepath.Join(vhome, "notes.txt"), []byte("mine"), 0o600)
-	code, out, errs := initRun(t, "uninstall", "--purge")
+	code, out, errs := initRun(t, "uninstall", "--purge", "--yes")
 	if code != 0 {
 		t.Fatalf("uninstall --purge: %d %s", code, errs)
 	}

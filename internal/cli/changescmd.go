@@ -35,7 +35,14 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid changes:", err)
 		return 1
 	}
+	_, bad, perr := recorder.Purges(s)
+	if !*asJSON {
+		sayPurges(s, stdout)
+	}
 	lost := recorder.LostChanges(s)
+	if len(cs) == 0 && lost == "" && !*asJSON && (bad > 0 || perr != nil) {
+		return 1
+	}
 	if len(cs) == 0 && lost == "" && !*asJSON {
 		fmt.Fprintln(stdout, "No change is logged in this home yet. Changes made with an onedroid older than this log are not in it.")
 		return 0
@@ -48,6 +55,9 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		problems = append(problems, v.Problems...)
 		ok = err == nil && v.OK()
+	}
+	if bad > 0 || perr != nil {
+		ok, problems = false, append(problems, recorder.PurgesName+" is not as onedroid wrote it")
 	}
 	if lost != "" {
 		ok, problems = false, append(problems, lost)

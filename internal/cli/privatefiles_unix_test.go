@@ -48,7 +48,7 @@ func TestAPrivateFileFromTheHookToThePurge(t *testing.T) {
 	if _, err := os.Stat(kept); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errs := cliRun(t, "uninstall", "--claude", "--purge"); code != 0 {
+	if code, out, errs := cliRun(t, "uninstall", "--claude", "--purge", "--yes"); code != 0 {
 		t.Fatalf("purge: %d %s%s", code, out, errs)
 	}
 	if _, err := os.Stat(kept); !errors.Is(err, fs.ErrNotExist) {
