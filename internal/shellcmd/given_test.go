@@ -185,8 +185,11 @@ func TestPlacesOfParallel(t *testing.T) {
 		{[]string{"-iX"}, append(always, "X"), append(never, plain...)},
 		{[]string{"--replace=X"}, append(always, "X"), append(never, plain...)},
 		{[]string{"-i"}, append(always, plain...), never},
+		{[]string{"-I", "{}"}, append(always, plain...), never},
+		{[]string{"--replace", "-k"}, append(always, plain...), never},
+		{[]string{"--replace", "X"}, append(always, "X"), append(never, plain...)},
 	} {
-		o := (*Options)(nil).and(c.options)
+		o := (*Options)(nil).and("parallel", c.options)
 		for _, w := range c.take {
 			if !o.takes("ls " + w + "; rm") {
 				t.Errorf("%q: %s is no place", c.options, w)
@@ -202,8 +205,48 @@ func TestPlacesOfParallel(t *testing.T) {
 	for i := range many {
 		many[i] += strings.Repeat("x", i+1)
 	}
-	if o := (*Options)(nil).and(many); o.takes("ls {}") || o.takes("ls x") {
+	if o := (*Options)(nil).and("parallel", many); o.takes("ls {}") || o.takes("ls x") {
 		t.Error("with too many places to tell nothing comes at the end")
+	}
+	if at := (Cmd{Words: []string{"rm", "zz"}, By: (*Options)(nil).and("parallel", many)}).PutIn(); at != 0 {
+		t.Errorf("with too many places to tell each word counts as one: %d", at)
+	}
+}
+
+// xargs has no place but the one that its options name.
+func TestPlacesOfXargs(t *testing.T) {
+	for options, want := range map[string]string{
+		"": "", "-n 1": "", "-I X": "X", "-IX": "X", "-rI X": "X", "-0IX": "X", "-iX": "X", "--replace=X": "X", "--repl=X": "X", "-n1 -J X": "X",
+		"-i": "{}", "-ri": "{}", "--replace": "{}", "-di": "", "-dI": "", "-I {}": "{}", "-i sudo": "{}", "--replace sudo": "{}",
+	} {
+		o := (*Options)(nil).and("xargs", strings.Fields(options))
+		for _, w := range []string{"X", "{}", "{1}", "{/}", "{//}", "{= a =}", "a{2}b"} {
+			if got := o.takes(w); got != (w == want) {
+				t.Errorf("xargs %s: %s is a place: %v", options, w, got)
+			}
+		}
+	}
+	// the last of two counts, for that one adds its names
+	if o := (*Options)(nil).and("parallel", nil).and("xargs", nil); o.takes("{}") {
+		t.Error("xargs in a text of parallel has {}")
+	}
+}
+
+// What a word with a name in it comes to.
+func TestPlacesWithAName(t *testing.T) {
+	p := Cmd{By: (*Options)(nil).and("xargs", []string{"-I", "QQ"})}.Places()
+	for w, want := range map[string]string{
+		"{}": "/a/b.c", "{1}": "/a/b.c", "{//}": "/a", "{1//}": "/a", "{/}": "b.c", "x/{/}": "x/b.c", "QQ": "/a/b.c", "QQ/..": "/a/b.c/..", "$1": "/a/b.c", "${1}/x": "/a/b.c/x",
+		"$@": "/a/b.c", "${1%/*}": "/a", "${1##*/}": "b.c", "$(dirname $1)": "/a", `$(dirname -- "$1")/x`: "/a/x", "`dirname QQ`": "/a", "$HOME/x": "$HOME/x", "$(dirname {})": "/a", "x": "x",
+	} {
+		if got := p.With(w, "/a/b.c"); got != want {
+			t.Errorf("%s: %s, want %s", w, got, want)
+		}
+	}
+	for name, want := range map[string]string{"a": ".", "/a": "/", "/": "/", "a/b": "a", "a/b/": "a", "$HOME/a": "$HOME"} {
+		if got := p.With("{//}", name); got != want {
+			t.Errorf("the folder of %s: %s, want %s", name, got, want)
+		}
 	}
 }
 

@@ -36,6 +36,7 @@ func changesInIsFast(t *testing.T, many func(string) string) {
 	for _, line := range []string{many("cd aN; "), many("cd aN; rm x; "), many("cd /aN && rm x; "), many("cd aN; echo > bN; "), many("cd /h/.kit/aN; "), many("(cd aN); "), many("cd -; "),
 		many("echo a | xargs rm; "), "echo a" + many(" | xargs rm"), "echo a | xargs " + many("-I b ") + "sh -c '" + many("rm c; ") + "'",
 		"parallel '" + many("true | xargs rm {}; ") + "' ::: " + many("nN "), "parallel '" + many("rm {}; ") + "' ::: " + many("nN "), "parallel '" + many("(echo {}) | xargs rm; ") + "' ::: " + many("nN "),
+		"parallel '" + many("cd {//}; ") + "' ::: " + many("nN "), "parallel 'cd {//}; rm {/}' ::: " + many("nN "),
 		"(" + many("echo aN; ") + ") | xargs rm", many("(echo aN | ") + "cat" + many(")"), many("{ echo aN | ") + "cat;" + many(" }; "), many("find / / / -name xN; "), "find" + many(" /") + many(" -name xN") + " -delete", "cd a; cd b; cd c; rm" + many(" xN"), many("find /h -name xN -delete; ")} {
 		start := time.Now()
 		if by := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return []string{"keys.json"} }); by != "" {
@@ -60,7 +61,17 @@ func TestChangesInReadsNotTooManyNames(t *testing.T) {
 		text += fmt.Sprintf("cd a%d; rm {}; ", i)
 		names += fmt.Sprintf("../n%d ../m%d ", i, i)
 	}
-	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames, "parallel 'rm {}' ::: " + names: "",
+	cds, few := "", ""
+	for i := range 4000 {
+		cds += fmt.Sprintf("cd {//}/%d; ", i)
+		if i < 16 {
+			few += fmt.Sprintf("cd a%d; ", i)
+		}
+	}
+	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames,
+		"parallel '" + cds + "' ::: " + names:                                                              TooManyNames, // each cd leads elsewhere
+		few + "echo " + strings.Repeat(names, 20) + " | xargs rm":                                          TooManyNames, // in one command, which is read once
+		"parallel 'rm {}' ::: " + names:                                                                    "",
 		"parallel '" + text + "' ::: " + strings.ReplaceAll(names, "../", ""):                              "", // from these folders such names lead nowhere near
 		"parallel '" + strings.Repeat("true | xargs rm {}; ", 1000) + "rm /h/.kit/keys.json' ::: " + names: "rm"} {
 		start := time.Now()
