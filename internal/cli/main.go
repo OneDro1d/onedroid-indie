@@ -69,7 +69,7 @@ Usage:
   onedroid hook <name> [args]                 called by git; always exits 0
 
 The black box for Claude Code (records every session on this machine; nothing leaves it):
-  onedroid init --claude                      add the recording hooks to Claude Code's settings
+  onedroid init --claude [--details]          add the recording hooks to Claude Code's settings (--details: say all about it)
   onedroid uninstall --claude [--purge]       remove exactly those hooks again; --purge also deletes the record
                                            (it asks; --yes in a script; git hooks stay)
   onedroid uninstall [--purge]                remove everything onedroid installed (recording hooks, global and
@@ -492,6 +492,7 @@ func initCmd(args []string, stdout, stderr io.Writer) int {
 	claude := fs.Bool("claude", false, "add the black box's recording hooks to Claude Code's settings (not the git hooks)")
 	noAsk := fs.Bool("no-claims-ask", false, "with --claude: install without asking the agent for a claims block; kept on a later plain init (onedroid claims ask on|off changes it)")
 	yesAsk := fs.Bool("claims-ask", false, "with --claude: ask the agent for a claims block in every session (the default, unless you turned it off before: this flag turns it on again); kept on a later plain init")
+	details := fs.Bool("details", false, "with --claude: say everything about what is installed, recorded and kept, and print this machine's public key")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -510,7 +511,11 @@ func initCmd(args []string, stdout, stderr io.Writer) int {
 			ask = new(bool)
 			*ask = true
 		}
-		return claudeInstall(*binary, ask, stdout, stderr)
+		return claudeInstall(*binary, ask, *details, stdout, stderr)
+	}
+	if *details {
+		fmt.Fprintln(stderr, "onedroid init: --details belongs to --claude: onedroid init --claude --details")
+		return 2
 	}
 	o := install.Options{Binary: *binary}
 	if *global {

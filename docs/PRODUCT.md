@@ -256,7 +256,7 @@ Tests: `TestDemoRunsFromTheBinaryAlone` (the home and the starting folder are co
 ### A0. `onedroid init --claude` adds 11 recording hooks to Claude Code's settings, keeps your own, and the two hooks that can refuse are installed to fail closed.
 
 ```sh
-onedroid init --claude
+onedroid init --claude --details
 grep -c "hook claude" "$CLAUDE_CONFIG_DIR/settings.json"
 grep -c "onFailure" "$CLAUDE_CONFIG_DIR/settings.json"
 ```
@@ -265,6 +265,16 @@ Output (trimmed): `Added or moved to this binary: 11 recording hook(s) in <scrat
 `SessionStart UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure PermissionDenied Stop
 SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11` and `2`.
 `PreToolUse` and `UserPromptSubmit` carry `"onFailure": "block"`.
+
+**What `init --claude` says.** Without `--details` it is short, at most 120 words for a first run in a home that sends nothing: where the hooks are, that the record stays on this machine, how much text it
+keeps, that a session's start copies the repository's files, how to turn the claims ask off, where the copy of your settings file is, and that the
+program must not be deleted while the hooks are there. In a home that is connected to a plane, or whose claims go to the claim witness, it says that the record is
+sent where you set that up. What did not go as usual is always said: hooks that were moved here from another program, or added beside others of Indie's, a skill of your own that was left alone, a
+claims ask that was kept as you set it, hooks of the project that record too, an error. `--details` says all of it at length, with the list of the hooks,
+what each text mode keeps, and this machine's public key and id; it does so on a later run too, when there is nothing left to install.
+Without `--claude`, `--details` is an error that names the whole command.
+Source: `internal/cli/initsaid.go`. Tests: `TestInitSaysInShortWhatAPersonMustKnow`, `TestInitDetailsSaysAll`, `TestInitInShortSaysWhatWasNotUsual`,
+`TestInitSaysWhatTheTextModeKeeps`, `TestInitDoesNotSayOnlyHereInAHomeThatSends`, `TestInitDetailsNeedsClaude` (`internal/cli/initsaid_test.go`).
 
 **The hooks follow your settings, not a project's.** Claude Code gives the `env` of a project's `.claude/settings.json` and
 `settings.local.json` to every hook, also to the ones in your own settings. Those files come with a repository. So each hook's
@@ -297,8 +307,8 @@ Source: `internal/recorder/projectenv.go` (`HookSetup`), `internal/recorder/proj
 `TestAProjectDoesNotSwitchTheChecksOff`, `TestThePersonsOwnEnvironmentIsFollowed` (`internal/cli/projectenv_test.go`), `TestWhatAProjectNamesIsTakenBackInEveryForm`,
 `TestWhichFoldersAreTheProjects`, `TestThePersonsOwnValueComesBack` (`internal/recorder/projectenv_test.go`), `TestANameTheProjectDroppedIsStillTakenBack` (`internal/recorder/projectnamed_test.go`).
 
-Source: `internal/recorder/hook.go:33` (`ClaudeEvents`, the list), `internal/recorder/claude.go:146-150` (`failClosed`:
-which hooks can refuse, and why they fail closed), `:199` (`cmd["onFailure"] = "block"`).
+Source: `internal/recorder/hook.go:33` (`ClaudeEvents`, the list), `internal/recorder/claude.go:147-151` (`failClosed`:
+which hooks can refuse, and why they fail closed), `:200` (`cmd["onFailure"] = "block"`).
 Tests: `internal/cli/initclaims_test.go`, `internal/install` package tests.
 
 The other side: with the binary gone, Claude Code refuses every prompt and tool call until you
@@ -784,7 +794,7 @@ and tests are under each point.
   `TestAGoCommandAfterTheChdirFlagIsTheSameStage`, `TestAPassClaimBeforeAGoChdirStageIsSupportedByTheOutput`
   (`internal/verdict/gochdir_stage_test.go`).
 - **A recorded `go -C <dir> <cmd>` matches a cited `go <cmd>`**, for example `go vet ./...` (`internal/shellcmd/loose.go:87`;
-  `internal/shellcmd/shellcmd.go:1071`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
+  `internal/shellcmd/shellcmd.go:1100`). Only go's leading `-C` is taken off: `make -C` and `git -C` are unchanged.
   Tests: `TestFindLooseSeesThroughGoChdir` (`internal/shellcmd/loose_test.go`), `TestFindSeesThroughGoChdir`
   (`internal/shellcmd/shellcmd_test.go`).
 - **Which flags mean "fewer tests than all" depends on the runner.** The lists are per runner (go, pytest, unittest,
@@ -923,7 +933,7 @@ and tests are under each point.
   (`internal/verdict/round13_hooksentence_test.go`).
 - **A placeholder in a cited command stands for one word (round 13).** In `npm --prefix <dir> test` the `<dir>` is a
   word the writer did not spell out, not a shell redirection. Each `<name>` word of a cited command is replaced on its
-  own (`internal/shellcmd/shellcmd.go:1030`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
+  own (`internal/shellcmd/shellcmd.go:1059`, `internal/shellcmd/loose.go:71`) and matches exactly one recorded word
   that is not a flag (`internal/shellcmd/loose.go:101`); `<a> <b>` side by side need two words. A time clause before
   the subject ("After lunch, …") no longer reaches into a cited command (`internal/verdict/narrative.go:20`). Tests:
   `TestAPlaceholderInACitedCommandStandsForOneWord`, `TestAdjacentPlaceholdersEachNeedAWord`,
@@ -1277,10 +1287,9 @@ exits 1. With the ask on, a turn that changed something and ended without a bloc
 send-back is a Claude Code Stop-hook behaviour: not shown here, covered by `internal/cli/claimsask_session_test.go`
 and `internal/cli/initclaims_test.go`.
 
-**On by default since B12.** `onedroid init --claude` turns the ask on for every session and prints `Claims ask: on, for
-every session. ...`. `init --claude --no-claims-ask` or `onedroid claims ask off` turns it off. A choice made before is
+**On by default since B12.** `onedroid init --claude` turns the ask on for every session and prints `Claims ask: on. ...`. `init --claude --no-claims-ask` or `onedroid claims ask off` turns it off. A choice made before is
 kept: a home where `--no-claims-ask` or `claims ask off` was given stays off on a later plain init (`Claims ask: kept as
-you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:47`).
+you set it`), and a home that never chose gets the ask on. Source: `claimsSetup` (`internal/cli/blackbox.go:49`).
 
 **Off means off, with one exception you agreed to.** With the ask turned off no turn is asked, also one that made a
 release, a pull request, a deploy or a document (B12), unless the claim witness will check that turn: a key is stored, you
@@ -2894,7 +2903,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:636` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:641` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2936,7 +2945,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:942`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:947`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -3120,7 +3129,7 @@ onedroid hook claude PreToolUse   # with the same export AWS_ACCESS_KEY_ID=... i
 `onedroid alerts ack|fp|reopen <id>...` changes the status of one or more alerts (a new line, never an
 edit); `onedroid alerts --open` lists only the open ones. The excerpt shows a few characters around the
 match with the match redacted; the value itself is not kept. The patterns are the ones in the `redact`
-package: a credential shape it does not know is not seen. A tool call and its result are read as Claude Code sends them, in
+package: a credential shape it does not know is not seen. The text inside a PDF or a picture is not checked, not even for a registered key: Claude Code hands these files over in coded form. A tool call and its result are read as Claude Code sends them, in
 JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
 `TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
 
@@ -3252,10 +3261,10 @@ Claude Code.
 | a command of `onedroid` into which `xargs`, `parallel`, `find -exec` or `fd -x` puts words, also in the text of a `sh -c`, when these could make it one of the above, for example `… \| xargs onedroid key` | |
 | a command that deletes, moves, writes, makes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `mkdir`, `install -d`, `mkfifo`, `chmod`, `sed -i`, `find -delete` or a redirection | `mkdir -p` of the folder itself |
 
-A word counts as the shell hands it to the program: `\rm`, `r"m"`, `{rm,file}` and a line that a backslash carries on are read. So is every place of the line in which a command can run: a part after `||`, a function, `$(…)` also in a here-document, `<(…)`, the text of `bash -c`, `eval` and `trap`, the commands of `parallel`, and a program behind `env`, `sudo`, `timeout`, `xargs`, `find -exec` and the like. A redirection counts for any descriptor. For `xargs rm`, the files that the line itself names in front of the `|` count. Where a `cd` leads is taken as known only for what `&&` joins to it. Anywhere else it may have failed, so each folder until there counts. A `find` that deletes and begins above OneDroid's folder is refused when nothing in it keeps it from the files there. A line that is nested more than 50 deep, or is too long to read to its end, is refused. On macOS and Windows a file has one name in every spelling, so there `RM` counts as `rm`, and `~/.VALOR` as `~/.valor`.
-Edit, Write and NotebookEdit are refused in OneDroid's own folder too. Reading there is allowed, also `find` with an `-exec` that only reads.
+A word counts as the shell hands it to the program: `\rm`, `r"m"`, `{rm,file}` and a line that a backslash carries on are read. So is every place of the line in which a command can run: a part after `||`, a function, `$(…)` also in a here-document, `<(…)`, the text of `bash -c`, `eval` and `trap`, the commands of `parallel`, and a program behind `env`, `sudo`, `timeout`, `xargs`, `find -exec` and the like. A redirection counts for any descriptor. Where `xargs`, `parallel` or a `sh -c` behind them puts a file's name into a command or a redirection that writes to it, the files that the line itself names for it count, in front of the `|` (there also in `( )`, `{ }`, `if`, `for`, `while` and `case`) or behind `:::`. Of `{/}`, the last part of a name, only the folder that the command runs in counts. A `cd` to such a name, or to its folder (`cd {//}`, `cd "$(dirname "$1")"`), leads to each folder that the names give, and so does `parallel --wd`. Where a `cd` leads is taken as known only for what `&&` joins to it. Anywhere else it may have failed, so each folder until there counts. A `find` that deletes and begins above OneDroid's folder is refused when nothing in it keeps it from the files there. A line that is nested more than 50 deep, or is too long to read to its end, is refused. On macOS and Windows a file has one name in every spelling, so there `RM` counts as `rm`, and `~/.VALOR` as `~/.valor`.
+Edit, Write and NotebookEdit are refused in OneDroid's own folder too. Reading there is allowed, also `find` with an `-exec` that only reads, but not when it hands a file there to a text for a shell (`find FILE -exec sh -c 'wc -c "$0"' {} \;`).
 
-**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. On native Windows, outside WSL, a command that changes something in OneDroid's own folder is not refused. A name that only the shell works out (`$x`, `{a..c}`, an alias, a pattern for the program's own name) is not read, and neither is where a `cd` leads after the line sets `HOME`, `CDPATH` or `OLDPWD`, a text that a shell or `parallel` gets on its input (`bash <<E`, `… | bash`) or a file name that `xargs` gets from a program or a file. A script or a program that the agent writes runs as your own user, and can delete the pause file and
+**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. On native Windows, outside WSL, a command that changes something in OneDroid's own folder is not refused. A name that only the shell works out (`$x`, `{a..c}`, an alias, a pattern for the program's own name) is not read, and neither is where a `cd` leads after the line sets `HOME`, `CDPATH` or `OLDPWD`, or when another program or a second step works its folder out of a handed-over name (`cd "$(realpath "$1")"`, one `dirname` in another), a text that a shell or `parallel` gets on its input (`bash <<E`, `… | bash`) or a file name that `xargs` gets from a program, a file, a here-string, a here-document or `<( )`, or that is put together from a folder in the command and a piece from the pipe (`xargs -I% rm ~/%`), or that a function prints, or that `parallel` puts in at a `{= … =}` with blanks in it that is not quoted. It also refuses some lines that change nothing there: where `xargs` or `parallel` hands a command a file of OneDroid's folder that it only reads, and the place it writes to begins with a variable (`cp {} $out`) or with a name from another list (`cp {1} {2}`), it cannot be told from the file. A line that hands very many names to its commands in very many folders is refused as too long to read. A script or a program that the agent writes runs as your own user, and can delete the pause file and
 the record, or write a `resume` entry. Changes to Claude Code's settings files are not refused; `onedroid doctor` tells of a hook that is gone (D4).
 When the session's record is there and cannot be read, its calls are refused, since it is not known whether it is paused.
 Source: `internal/recorder/onlyaperson.go` (`heldInRecord`, `onlyAPerson`), `internal/verdict/underfolder.go` (`ChangesIn`). Tests: `TestAPauseOutlivesItsFile`,
@@ -3494,7 +3503,7 @@ tag characters (U+E0020 to U+E007F) can stand unseen behind a prompt, and the ag
 tags, show codes too. What still passes unseen is what real text needs: the two joiners (U+200C, U+200D), and what picks the form of an emoji or of a
 Mongolian letter (U+FE0E, U+FE0F, U+180B to U+180D, U+180F). They pass only where real text has them, at most two in a row: behind an emoji or an arrow or
 sign from the same blocks of Unicode, and behind a letter or a digit of another script than Latin, with the marks on it. The emoji form alone also passes
-behind a digit, `#`, `*`, `‼`, `⁉`, `〰` and `ℹ`. Else they show codes too, since a sentence can be written in them as well. The limit: behind each of these
+behind a digit, `#`, `*`, `‼`, `⁉`, `〰`, `〽` and `ℹ`. Else they show codes too, since a sentence can be written in them as well. The limit: behind each of these
 characters, up to two of them still pass unseen. It holds for every command but `demo` and `audit`, which hand the terminal to another program, and
 `hook`, whose answer Claude Code reads, and for records of older versions too. The record keeps the text as it is, and so does everything you send into a
 pipe or a file, JSON too. JSON that is printed to a terminal has the codes. The dashboard is not changed: an escape sequence does nothing there, but a direction
@@ -3635,7 +3644,7 @@ onedroid ui                           # one link to your own dashboard
 ### T1. Each developer runs `onedroid init --claude --claims-ask` once on their own machine; it changes that developer's Claude Code user settings and Indie home, and nothing in the repository.
 
 ```sh
-onedroid init --claude --claims-ask
+onedroid init --claude --claims-ask --details
 git status --short
 ls -a
 grep -c 'hook claude' "$CLAUDE_CONFIG_DIR/settings.json"
@@ -3653,8 +3662,8 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:498-514` (the `--claude` branch), `internal/cli/blackbox.go:92-128` (`claudeInstall`),
-`:47-90` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
+Source: `internal/cli/main.go:499-519` (the `--claude` branch), `internal/cli/blackbox.go:100-154` (`claudeInstall`),
+`:49-96` (`claimsSetup`), `internal/recorder/claude.go:24` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:42` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
 
@@ -3681,7 +3690,7 @@ WARNING: this project's own Claude Code settings also run recording hooks (<walk
 `onedroid doctor` checks the user's settings only: when none of Indie's hooks is there, its problem line adds "hooks in
 a project's own .claude/settings.json are not checked".
 
-Source: `internal/cli/blackbox.go:84-88` (the warning), `internal/recorder/skillsinstall.go:160-189`
+Source: `internal/cli/blackbox.go:90-94` (the warning), `internal/recorder/skillsinstall.go:160-189`
 (`ProjectRecordingHooks`: reads `.claude/settings.json` and `settings.local.json` of the folder), `internal/recorder/heartbeat.go:521`
 (the doctor line).
 Tests: `TestInitClaudeLeavesAForeignSkillAndWarnsOfDoubleHooks` (`internal/cli/initclaims_test.go:80`),
@@ -3711,7 +3720,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:609-627`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:614-632`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -3740,7 +3749,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:565,585-608`.
+folder), `internal/cli/main.go:570,590-613`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -4006,8 +4015,8 @@ history. Order matters: with the hooks installed and the binary gone, Claude Cod
 P3), while the git hooks never block a commit. `.github/valor.yml` is the team's file: delete it, or set `enabled: false`,
 and commit that, to stop the lines for everyone.
 
-Source: `internal/cli/blackbox.go:130-164` (`claudeUninstall`), `:166-180` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:554-561` (`init --uninstall`), `internal/recorder/claude.go:249-346` (`UninstallClaude`: a created file is removed).
+Source: `internal/cli/blackbox.go:156-190` (`claudeUninstall`), `:192-206` (`uninstallCmd`: `--claude` leaves git hooks),
+`internal/cli/main.go:559-566` (`init --uninstall`), `internal/recorder/claude.go:264-361` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

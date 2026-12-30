@@ -14,7 +14,7 @@ const keptOnMachine = "Kept on this machine: event, time, tool, a hash and size 
 	"How much of the text the summary keeps is your choice (`onedroid text`): short, the default, keeps the first 200 characters of prompts, tool inputs, messages, errors and denial reasons; " +
 	"full keeps all of that text, so whole prompts, which can hold anything you typed, sit on disk in this home (secrets are still redacted); " +
 	"hash keeps only a fingerprint (sha256) of it. " +
-	"Credential alerts, claims and verdicts keep some text too; each session start snapshots the repository's working tree, untracked files included, into its .git."
+	"Credential alerts, claims and verdicts keep some text too; each session start snapshots the repository's working tree, untracked files included and ignored ones not, into its .git; changed or new files that hold a credential, or that not everybody can read, go into this home instead. Changed or new files over 5 MiB (100 MiB in all) and nested repositories are not copied. `onedroid restore` brings a file back. A plain `git push` leaves the snapshots here; `git push --mirror` sends them along."
 
 // textModeText says what each mode keeps.
 func textModeText(mode string) string {

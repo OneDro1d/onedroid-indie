@@ -133,6 +133,123 @@ func TestGivenSaysWhatItCannotRead(t *testing.T) {
 	}
 }
 
+// The names that a pipe or a list brings go to what xargs or parallel starts, and to a command with a place for them.
+func TestGivenSaysWhichNamesACommandGets(t *testing.T) {
+	for line, want := range map[string]string{
+		"echo a | rm":                           "",
+		"echo a | xargs rm":                     "echo a",
+		"echo a | xargs find . -exec rm ;":      "", // they come behind the ;
+		"echo a | xargs find . -exec rm {} ;":   "echo a",
+		"parallel 'rm {}' ::: a":                "echo a",
+		"parallel 'rm b; ls' ::: a":             "",
+		"parallel 'ls; rm b' ::: a":             "echo a", // behind the last word of the text
+		"parallel 'echo a | xargs rm {}' ::: b": "echo b, echo a",
+		"parallel 'echo a | rm {}' ::: b":       "echo b",
+		"parallel 'ls {}; rm b' ::: a":          "",
+		"parallel '{ ls; }; rm b' ::: a":        "echo a", // a brace that is no place of parallel
+	} {
+		cmds, _ := Given(strings.ReplaceAll(line, " ;", " ';'"))
+		seen := false
+		for _, c := range cmds {
+			if len(c.Words) == 0 || c.Words[0] != "rm" {
+				continue
+			}
+			var got []string
+			for _, words := range c.Fed {
+				got = append(got, strings.Join(words, " "))
+			}
+			if seen = true; strings.Join(got, ", ") != want {
+				t.Errorf("%s: %q gets %q, want %q", line, c.Words, got, want)
+			}
+		}
+		if !seen {
+			t.Errorf("%s: no rm", line)
+		}
+	}
+}
+
+// Which texts keep the name from coming at their end, as GNU parallel 20240222 answers with --dry-run.
+func TestPlacesOfParallel(t *testing.T) {
+	always := []string{"{.}", "{/}", "{//}", "{/.}", "{#}", "{%}", "{1.}", "{1/}", "{1//}", "{1/.}", "{-1/.}", "{= $_=1 =}", "{=1 $_=1 =}", "{1#}", "{1%}", "{==}", "{=\n=}"}
+	plain := []string{"{}", "{1}", "{-1}", "{01}", "{2}", "{0}", "{}{", "'{}'"}
+	never := []string{"{+1}", "{ 1}", "{ true; }", "{a,b}", "${x}", "{x}", "{=}", "{= }", "{=x", `\{\}`, "{-}", "{+}", "{//.}", "{..1}", "", "x"}
+	for _, c := range []struct {
+		options    []string
+		take, none []string
+	}{
+		{nil, append(always, plain...), never},
+		{[]string{"-j", "2", "--retries", "3", "--results", "x"}, plain, append(never, "3")},
+		{[]string{"-I", "X"}, append(always, "aXb"), append(never, plain...)},
+		{[]string{"-kI", "X"}, append(always, "X"), append(never, plain...)},
+		{[]string{"-IX"}, append(always, "X"), append(never, plain...)},
+		{[]string{"-iX"}, append(always, "X"), append(never, plain...)},
+		{[]string{"--replace=X"}, append(always, "X"), append(never, plain...)},
+		{[]string{"-i"}, append(always, plain...), never},
+		{[]string{"-I", "{}"}, append(always, plain...), never},
+		{[]string{"--replace", "-k"}, append(always, plain...), never},
+		{[]string{"--replace", "X"}, append(always, "X"), append(never, plain...)},
+	} {
+		o := (*Options)(nil).and("parallel", c.options)
+		for _, w := range c.take {
+			if !o.takes("ls " + w + "; rm") {
+				t.Errorf("%q: %s is no place", c.options, w)
+			}
+		}
+		for _, w := range c.none {
+			if o.takes("ls " + w + "; rm") {
+				t.Errorf("%q: %s is a place", c.options, w)
+			}
+		}
+	}
+	many := strings.Fields(strings.Repeat("-I ", maxMarks+2))
+	for i := range many {
+		many[i] += strings.Repeat("x", i+1)
+	}
+	if o := (*Options)(nil).and("parallel", many); o.takes("ls {}") || o.takes("ls x") {
+		t.Error("with too many places to tell nothing comes at the end")
+	}
+	if at := (Cmd{Words: []string{"rm", "zz"}, By: (*Options)(nil).and("parallel", many)}).PutIn(); at != 0 {
+		t.Errorf("with too many places to tell each word counts as one: %d", at)
+	}
+}
+
+// xargs has no place but the one that its options name.
+func TestPlacesOfXargs(t *testing.T) {
+	for options, want := range map[string]string{
+		"": "", "-n 1": "", "-I X": "X", "-IX": "X", "-rI X": "X", "-0IX": "X", "-iX": "X", "--replace=X": "X", "--repl=X": "X", "-n1 -J X": "X",
+		"-i": "{}", "-ri": "{}", "--replace": "{}", "-di": "", "-dI": "", "-I {}": "{}", "-i sudo": "{}", "--replace sudo": "{}",
+	} {
+		o := (*Options)(nil).and("xargs", strings.Fields(options))
+		for _, w := range []string{"X", "{}", "{1}", "{/}", "{//}", "{= a =}", "a{2}b"} {
+			if got := o.takes(w); got != (w == want) {
+				t.Errorf("xargs %s: %s is a place: %v", options, w, got)
+			}
+		}
+	}
+	// the last of two counts, for that one adds its names
+	if o := (*Options)(nil).and("parallel", nil).and("xargs", nil); o.takes("{}") {
+		t.Error("xargs in a text of parallel has {}")
+	}
+}
+
+// What a word with a name in it comes to.
+func TestPlacesWithAName(t *testing.T) {
+	p := Cmd{By: (*Options)(nil).and("xargs", []string{"-I", "QQ"})}.Places()
+	for w, want := range map[string]string{
+		"{}": "/a/b.c", "{1}": "/a/b.c", "{//}": "/a", "{1//}": "/a", "{/}": "b.c", "x/{/}": "x/b.c", "QQ": "/a/b.c", "QQ/..": "/a/b.c/..", "$1": "/a/b.c", "${1}/x": "/a/b.c/x",
+		"$@": "/a/b.c", "${1%/*}": "/a", "${1##*/}": "b.c", "$(dirname $1)": "/a", `$(dirname -- "$1")/x`: "/a/x", "`dirname QQ`": "/a", "$HOME/x": "$HOME/x", "$(dirname {})": "/a", "x": "x",
+	} {
+		if got := p.With(w, "/a/b.c"); got != want {
+			t.Errorf("%s: %s, want %s", w, got, want)
+		}
+	}
+	for name, want := range map[string]string{"a": ".", "/a": "/", "/": "/", "a/b": "a", "a/b/": "a", "$HOME/a": "$HOME"} {
+		if got := p.With("{//}", name); got != want {
+			t.Errorf("the folder of %s: %s, want %s", name, got, want)
+		}
+	}
+}
+
 // The time grows with the length, whatever the line is made of.
 func TestGivenIsFast(t *testing.T) {
 	for _, part := range []string{"a|", "a;", "((;", "((", "$(", "{", "{,", "<<a\n", "<<a", "! ", "`", "'", "\"$(", "a <<E\nb\\\n", "x|xargs rm ", "[[ ", "case a in ", "${", "sudo -a ", "\\\n", "<(", "a=("} {

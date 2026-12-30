@@ -1,6 +1,6 @@
 # OneDroid Indie: a live walkthrough
 
-For release v0.6.43. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
+For release v0.6.44. Linux or macOS (on Windows: a WSL Ubuntu shell). About 20 minutes to show, 15 minutes to
 prepare.
 
 Five scenes, each with the exact commands and prompts, for a demo to an audience or for trying Indie yourself in a
@@ -43,7 +43,7 @@ brew install --cask OneDro1d/tap/onedroid
 Or, with Go 1.24+ (Linux or macOS):
 
 ```sh
-go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.43
+go install github.com/OneDro1d/onedroid-indie/cmd/onedroid@v0.6.44
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
@@ -54,7 +54,7 @@ A00, or [docs.onedroid.ai/indie](https://docs.onedroid.ai/indie), "Install". The
 onedroid version
 ```
 
-Expected: one line starting `onedroid 0.6.43`.
+Expected: one line starting `onedroid 0.6.44`.
 
 ### 0.2 Make the sandbox and install the recording hooks
 
@@ -66,8 +66,8 @@ export CLAUDE_CONFIG_DIR=~/indie-demo/claude VALOR_HOME=~/indie-demo/valor
 onedroid init --claude --claims-ask
 ```
 
-Expected: `Added or moved to this binary: 11 recording hook(s) in …/indie-demo/claude/settings.json`, listing
-SessionStart … SessionEnd. `--claims-ask` tells the agent to hand over its claims at the end of each turn that
+Expected: `Recording is on: 11 hooks added to …/indie-demo/claude/settings.json.`, then in a few
+lines what is kept and how to turn things off. `--claims-ask` tells the agent to hand over its claims at the end of each turn that
 changed something.
 
 Make the demo repository and opt it in to cost lines (scene 3):
@@ -107,7 +107,7 @@ scene 1 uses too:
 ```sh
 git clone https://github.com/OneDro1d/onedroid-indie ~/indie-demo/src
 cd ~/indie-demo/src
-git checkout v0.6.43
+git checkout v0.6.44
 sh demo/run-all.sh
 ```
 

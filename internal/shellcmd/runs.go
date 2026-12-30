@@ -9,15 +9,17 @@ import (
 )
 
 // given is where a command stands: the words of the earlier commands of its pipeline, whether it gets their output as arguments
-// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, and its Cmd.Then, By and Grows.
+// (behind xargs), the assignments in front of the command that starts it, how deep it is nested, its Cmd.Then, By and Grows, and
+// whether the words that come at the end of the text come to it.
 type given struct {
 	pipe   [][]string
 	fed    bool
 	assign []string
 	depth  int
 	then   bool
-	by     [][]string
+	by     *Options
 	grows  bool
+	last   bool
 }
 
 // starters start the program that their arguments name. The number is how many plain words stand in front of it, as the time
@@ -65,8 +67,8 @@ strip:
 		return
 	}
 	c := Cmd{Words: program(words), Assign: g.assign, Then: g.then, By: g.by, Grows: g.grows}
-	if g.fed {
-		c.Fed = g.pipe
+	if len(words) > 0 && (g.grows || c.PutIn() >= 0) { // in a text for a shell only a command with a place gets the names
+		c.Fed = r.names(g, words...)
 	}
 	r.cmds = append(r.cmds, c)
 	if len(words) < 2 {
@@ -96,7 +98,7 @@ strip:
 			r.forShell(args[0], g, true, r.plain)
 		}
 	case name == "find" || name == "gfind" || name == "fd" || name == "fdfind":
-		g.by, g.grows = append(slices.Clip(g.by), nil), name[1] == 'd'
+		g.by, g.grows = g.by.and(name, nil), name[1] == 'd'
 		for i := 0; i < len(args); i++ {
 			switch w := args[i]; {
 			case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir", g.grows && reRunsFd.MatchString(w):
@@ -113,6 +115,217 @@ strip:
 	}
 }
 
+// names are the commands that print the names put into these words: those in front of it in its own pipe, when xargs or parallel
+// starts it, and those that name something for the whole text it stands in, when the words have a place of that text.
+func (r *reader) names(g given, words ...string) [][]string {
+	own := g.fed && len(g.pipe) > 0
+	if len(r.fed) == 0 || !(g.last && g.grows) && !placed(words, r.by) {
+		if own {
+			return g.pipe
+		}
+		return nil
+	}
+	if !own {
+		return r.fed
+	}
+	r.words += len(r.fed) + len(g.pipe)
+	return slices.Concat(r.fed, g.pipe)
+}
+
+// placed: a name can be put into one of these words by one of the programs whose options these are, or by a shell.
+func placed(words []string, by *Options) bool {
+	places := append(by.marks(), "$")
+	return slices.ContainsFunc(words, func(w string) bool { return containsAny(w, places) })
+}
+
+// PutIn is which argument of the command is the first with a place where xargs, parallel, find or a shell puts a word in, -1
+// for none. Only what Given lists as started by one of them has such places.
+func (c Cmd) PutIn() int {
+	if c.By == nil {
+		return -1
+	}
+	places := append(c.By.marks(), "$") // the $1 of a text for a shell
+	return slices.IndexFunc(c.Words[1:], func(w string) bool { return containsAny(w, places) })
+}
+
+// reTaken are places that parallel always has, and fd too, and rePlainPlace those that another -I takes back. Any other brace is a
+// letter to them: { true; }, {a,b}, ${x}. xargs has only the place that its options name.
+var (
+	reTaken      = regexp.MustCompile(`(?s)\{(?:(?:-?\d+)?(?:\.|//?|/\.)|\d*[#%]|=.*=)\}`)
+	rePlainPlace = regexp.MustCompile(`\{(?:-?\d+)?\}`)
+	reOwnPlace   = regexp.MustCompile(`(?s)^-[0krtpxoqmuvX]*([IJi])(.*)$`)
+)
+
+// reNoValue are options of xargs and parallel that take no value, so the word behind them is not one.
+var reNoValue = regexp.MustCompile(`^-(?:[0krtqmXp]+|[jnPL]\d+|-will-cite|-keep-order|-bar|-null|-no-run-if-empty|-verbose)$`)
+
+// reCount is the value of an option like -j and -n.
+var reCount = regexp.MustCompile(`^\d+%?$`)
+
+// takes: the starter that comes last is sure to put a name into w, so it adds none at the end.
+func (o *Options) takes(w string) bool {
+	if len(o.sure) > maxMarks { // too many to tell
+		return false
+	}
+	return containsAny(w, o.sure) || !o.xargs && (reTaken.MatchString(w) || !slices.ContainsFunc(o.sure, func(p string) bool { return p != "{}" }) && rePlainPlace.MatchString(w))
+}
+
+// AtEnd: the names in Fed come behind the words of the command.
+func (c Cmd) AtEnd() bool {
+	return c.Grows && len(c.Fed) > 0 && !slices.ContainsFunc(c.Words[1:], c.By.takes)
+}
+
+// reOwnValue is a variable whose value the shell has of its own: no name was put into it.
+var reOwnValue = regexp.MustCompile(`^\$\{?(?:HOME|PWD|TMPDIR)\b`)
+
+// reLastPart are the places in which parallel puts the last part of a name, without its folder: {/}, {/.} and {2/}.
+var reLastPart = regexp.MustCompile(`\{-?\d*/\.?\}`)
+
+// Places are the places of a command for the names in Fed; own are those that -I and the like name.
+type Places struct{ own []string }
+
+// Places are where the names in Fed are put into the words of the command.
+func (c Cmd) Places() Places { return Places{c.By.marks()[1:]} }
+
+// what stands for a name in a word: a place of -I (as a zero byte), one of parallel and fd, and a variable of a shell
+var reStandsFor = regexp.MustCompile("\x00|\\{-?\\d*(?://?|/?\\.)?\\}|\\$(?:\\{[^{}]*\\}|\\w+|[@*])")
+
+// reDirname is the folder of a name, as a shell works it out.
+var reDirname = regexp.MustCompile("(?:\\$\\(|`)\\s*dirname\\s+(?:--\\s+)?([^)`]*?)\\s*[)`]")
+
+// With is w with the name put in, for the folder that a cd to w leads to.
+func (p Places) With(w, name string) string {
+	for _, m := range p.own {
+		if m != "" {
+			w = strings.ReplaceAll(w, m, "\x00")
+		}
+	}
+	w = reStandsFor.ReplaceAllStringFunc(w, func(m string) string {
+		switch {
+		case reOwnValue.MatchString(m):
+			return m
+		case strings.HasSuffix(m, "//}"), strings.HasSuffix(m, "%/*}"): // {//}, ${1%/*}
+			return dirname(name)
+		case strings.HasSuffix(m, "/}"), strings.HasSuffix(m, "##*/}"):
+			return name[strings.LastIndexByte(name, '/')+1:]
+		}
+		return name
+	})
+	return reDirname.ReplaceAllStringFunc(w, func(m string) string {
+		return dirname(strings.Trim(reDirname.FindStringSubmatch(m)[1], `"'`))
+	})
+}
+
+func dirname(name string) string {
+	name = strings.TrimRight(name, "/")
+	switch at := strings.LastIndexByte(name, '/'); {
+	case at > 0:
+		return name[:at]
+	case at == 0 || name == "":
+		return "/"
+	}
+	return "."
+}
+
+// Begins: w begins with a place, so one of the names may be the file that it names.
+func (p Places) Begins(w string) bool {
+	begins := func(m string) bool { return strings.HasPrefix(w, m) }
+	if slices.ContainsFunc(p.own, begins) {
+		return true
+	}
+	if at := reLastPart.FindStringIndex(w); at != nil && at[0] == 0 || reOwnValue.MatchString(w) {
+		return false
+	}
+	return begins("{") || begins("$")
+}
+
+// In: a name is put into w with its folder.
+func (p Places) In(w string) bool {
+	return containsAny(w, p.own) || strings.ContainsAny(reLastPart.ReplaceAllString(w, ""), "{$")
+}
+
+func containsAny(w string, parts []string) bool {
+	return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(w, p) })
+}
+
+// Options are what the options of the xargs, parallel and find around a command say of the places where a name is put in. They
+// are read once, for a line may have thousands of them and of commands.
+type Options struct {
+	own   []string // the places that -I and the like may name; only "" when they are too many to tell
+	sure  []string // those that the last of these programs is sure to have through its options
+	xargs bool     // which is xargs
+}
+
+// maxMarks is how many different places a line may name. With more of them every word counts as one.
+const maxMarks = 16
+
+// and are these options and those of one more starter, with its name.
+func (o *Options) and(name string, options []string) *Options {
+	out := &Options{xargs: strings.HasSuffix(name, "xargs")}
+	if o != nil {
+		out.own = slices.Clip(o.own)
+	}
+	for i, w := range options {
+		if sure := surePlace(options[i:], out.xargs); sure != "" && len(out.sure) <= maxMarks && !slices.Contains(out.sure, sure) {
+			out.sure = append(out.sure, sure)
+		}
+		mark, long := "", strings.HasPrefix(w, "--")
+		at := strings.IndexAny(w, "IJi") // in a group of short options too: -rI X, -0IX. -J is of BSD and macOS
+		switch name, value, given := strings.Cut(w, "="); {
+		case long && (len(name) < 3 || !strings.HasPrefix("--replace", name)), !long && (at < 1 || w[0] != '-'):
+		case long && given: // --replace=X
+			mark = value
+		case !long && at < len(w)-1:
+			mark = w[at+1:]
+		case i+1 < len(options):
+			mark = options[i+1]
+		}
+		if mark != "" && !slices.Contains(out.own, mark) && !slices.Contains(out.own, "") {
+			if out.own = append(out.own, mark); len(out.own) >= maxMarks {
+				out.own = []string{""}
+			}
+		}
+	}
+	return out
+}
+
+// surePlace is the place that the first of these options names, "" for none. -i and --replace alone name {} for xargs, and for parallel
+// the word behind them.
+func surePlace(options []string, xargs bool) string {
+	alone := func() string {
+		if xargs || len(options) < 2 || strings.HasPrefix(options[1], "-") {
+			return "{}"
+		}
+		return options[1]
+	}
+	if name, value, given := strings.Cut(options[0], "="); len(name) > 2 && strings.HasPrefix("--replace", name) {
+		if given {
+			return value
+		}
+		return alone()
+	}
+	m := reOwnPlace.FindStringSubmatch(options[0])
+	switch {
+	case m == nil:
+		return ""
+	case m[2] != "":
+		return m[2]
+	case m[1] == "i":
+		return alone()
+	case len(options) > 1:
+		return options[1]
+	}
+	return ""
+}
+
+// marks are the places of parallel and find, and those that the options name.
+func (o *Options) marks() []string {
+	if o == nil {
+		return []string{"{"}
+	}
+	return append([]string{"{"}, o.own...)
+}
+
 // started lists what a starter starts. Which options take a value is not known here: the word behind an option may be its
 // value or the program, so both readings are listed.
 func (r *reader) started(name string, args []string, plain int, g given) {
@@ -122,15 +335,22 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 	g.fed = g.fed || name == "xargs" || name == "gxargs" || name == "parallel"
 	g.then = g.then && (name == "time" || name == "command" || name == "builtin") // for a cd: the others start a process
 	g.assign = handedOn(name, args, g.assign)
+	if to := slices.IndexFunc(args, func(a string) bool { return strings.HasPrefix(a, ":::") }); name == "parallel" && to >= 0 {
+		g.pipe = append(slices.Clip(g.pipe), append([]string{"echo"}, args[to+1:]...)) // its list, as if a pipe brought it
+	}
 	if dirs := folders(name, args); len(dirs) > 0 {
 		r.cmds = append(r.cmds, Cmd{Op: "("})
 		defer func() { r.cmds = append(r.cmds, Cmd{Op: ")"}) }()
 		for _, d := range dirs {
-			r.cmds = append(r.cmds, Cmd{Words: []string{"cd", "--", d}})
+			c := Cmd{Words: []string{"cd", "--", d}}
+			if name == "parallel" { // --wd {//}
+				c.Fed = r.names(g, d)
+			}
+			r.cmds = append(r.cmds, c)
 		}
 	}
 	option := false
-	adds, by := name == "xargs" || name == "gxargs" || name == "parallel", slices.Clip(g.by)
+	adds, by := name == "xargs" || name == "gxargs" || name == "parallel", g.by
 	for i, w := range args {
 		switch {
 		case r.cut:
@@ -156,11 +376,15 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 				}
 			}
 			continue
-		case reSets.MatchString(w):
+		case reSets.MatchString(w) && name != "parallel" && name != "watch": // these two give their words to a shell
+			continue
+		case adds && option && (reCount.MatchString(w) || args[i-1] == "-I" && (i == 1 || !strings.HasPrefix(args[i-2], "-") || reNoValue.MatchString(args[i-2]))):
+			option = false // the value of -I or -j, never the program
 			continue
 		}
 		if adds {
-			g.by, g.grows = append(by, args[:i:i]), true
+			r.words += i
+			g.by, g.grows = by.and(name, args[:i]), true
 		}
 		switch {
 		case name == "parallel" && strings.HasPrefix(w, ":::"): // no command: each of the words behind it is one
@@ -174,7 +398,9 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			if to < 0 {
 				to = len(args) - i
 			}
-			r.forAnyShell(strings.Join(args[i:i+to], " "), g)
+			text, in := strings.Join(args[i:i+to], " "), g
+			in.grows = !g.by.takes(text)
+			r.forAnyShell(text, in)
 		case name == "watch":
 			r.forAnyShell(strings.Join(args[i:], " "), g)
 		}
@@ -209,8 +435,23 @@ func handedOn(name string, args, assign []string) []string {
 	return assign
 }
 
-// folders are the folders that `env -C` and `sudo -D` start their program in.
+// folders are the folders that `env -C`, `sudo -D` and `parallel --wd` start their program in.
 func folders(name string, args []string) []string {
+	if name == "parallel" {
+		var out []string
+		for i, a := range args {
+			switch option, dir, given := strings.Cut(a, "="); {
+			case strings.HasPrefix(a, ":::"):
+				return out
+			case option != "--wd" && option != "--workdir":
+			case given:
+				out = append(out, dir)
+			case i+1 < len(args):
+				out = append(out, args[i+1])
+			}
+		}
+		return out
+	}
 	letter := map[string]byte{"env": 'C', "genv": 'C', "sudo": 'D'}[name]
 	if letter == 0 {
 		return nil
@@ -248,6 +489,7 @@ func (r *reader) forShell(text string, g given, own, plain bool) {
 		return
 	}
 	in := &reader{found: r.found, depth: g.depth - 1, plain: plain, by: g.by, grows: g.grows}
+	in.fed = r.names(g, text)
 	in.again(text, own)
 }
 

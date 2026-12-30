@@ -4,6 +4,7 @@ package shellcmd
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -28,7 +29,7 @@ const maxSteps = 4 << 20
 // deep, or is too long, to be read to its end.
 func Given(line string) (cmds []Cmd, whole bool) {
 	f := &found{}
-	(&reader{s: strings.ReplaceAll(line, "\r\n", "\n"), found: f}).list(false)
+	(&reader{s: strings.ReplaceAll(line, "\r\n", "\n"), found: f}).list(false, nil)
 	return f.cmds, !f.cut
 }
 
@@ -46,9 +47,11 @@ type reader struct {
 	s     string
 	i     int
 	depth int
-	plain bool       // for a shell without [[ ]], (( )) and $'...', as sh is on some systems
-	by    [][]string // Cmd.By and Cmd.Grows of the commands in this text
+	plain bool     // for a shell without [[ ]], (( )) and $'...', as sh is on some systems
+	by    *Options // Cmd.By and Cmd.Grows of the commands in this text
 	grows bool
+	fed   [][]string     // the names that xargs or parallel puts into this text
+	ran   [][]string     // the words of every command read in this text so far
 	docs  []heredoc      // named on this line; their bodies come after its end
 	lines map[string]int // where each line of s ends last, for heredocs without an end
 }
@@ -98,13 +101,13 @@ func (r *reader) inside(read func()) {
 
 // again reads a text that a shell reads once more. own: a shell of its own does.
 func (r *reader) again(text string, own bool) {
-	in := &reader{s: text, found: r.found, depth: r.depth, plain: r.plain, by: r.by, grows: r.grows}
+	in := &reader{s: text, found: r.found, depth: r.depth, plain: r.plain, by: r.by, grows: r.grows, fed: r.fed}
 	if own {
-		in.inside(func() { in.list(false) })
+		in.inside(func() { in.list(false, nil) })
 	} else if in.depth++; in.depth > maxNested {
 		r.cut = true
 	} else {
-		in.list(false)
+		in.list(false, nil)
 	}
 }
 
@@ -117,32 +120,77 @@ func (r *reader) ends() {
 
 const and, or byte = '+', '-' // && and ||, for flush
 
-// list reads commands to the end of the text or, when closed, to the ")" that ends them.
-func (r *reader) list(closed bool) {
+// block is a list that is open: its first word, how many commands were read before it, the commands whose output comes into it, and
+// what came into the list around it.
+type block struct {
+	word     string
+	ran      int
+	in, base [][]string
+}
+
+// opens are the first words of such lists, with the word that ends each.
+var opens = map[string]string{"{": "}", "if": "fi", "for": "done", "select": "done", "while": "done", "until": "done", "case": "esac"}
+
+// printed are the commands whose output comes out of a list: those in it, and those whose output came into it, for it may hand that on.
+func (r *reader) printed(in [][]string, from int) [][]string {
+	out := r.ran[from:len(r.ran):len(r.ran)]
+	if len(in) == 0 {
+		return out
+	}
+	r.words += len(in) + len(out)
+	return slices.Concat(in, out)
+}
+
+// list reads commands to the end of the text or, when closed, to the ")" that ends them. base are the commands whose output
+// comes into it.
+func (r *reader) list(closed bool, base [][]string) {
+	var blocks []block
+	var group [][]string // what the list that ended right in front of this may print
 	var words []string
 	var pipe [][]string            // the words of the earlier commands of this pipeline
 	cases := 0                     // open `case`s: a ")" there ends a pattern
 	test, open := false, 0         // in [[ ]], where < and > compare; its open brackets
 	lead := 0                      // how many of the words a command may stand behind
 	joined, either := false, false // a && or || stands right in front; a || stands before it in this list
+	last := false                  // the text ends with this command, so what is added to the text is added to it
 	flush := func(op byte) {
 		next := op == '\n' && len(words) == 0 && (joined || len(pipe) > 0) // the list goes on in the next line
 		switch {
 		case len(words) > 0:
+			in := pipe
+			if len(in) == 0 {
+				in = base
+			}
+			if lead < len(words) {
+				r.ran = append(r.ran, words[lead:])
+			}
 			// behind a pipe or a || the command may not have run in this shell when the next one does
-			r.run(words, given{pipe: pipe, depth: r.depth, then: op == and && len(pipe) == 0 && !either, by: r.by, grows: r.grows})
+			r.run(words, given{pipe: in, depth: r.depth, then: op == and && len(pipe) == 0 && !either, by: r.by, grows: r.grows && last, last: r.grows && last})
 		case op != and && !next:
 			r.ends()
 		}
 		switch {
 		case op == '|':
-			pipe = append(pipe, words) // what was handed out keeps its length
+			out := group
+			if len(out) == 0 {
+				out = [][]string{words[lead:]}
+			}
+			if len(pipe) == 0 {
+				r.words += len(base)
+				pipe = slices.Clone(base)
+				if len(r.fed) > 0 && slices.ContainsFunc(out, func(w []string) bool { r.words += len(w); return placed(w, r.by) }) {
+					r.words += len(r.fed)
+					pipe = append(pipe, r.fed...) // `echo {} | xargs rm`: it may print the names that this text gets
+				}
+			}
+			r.words += len(out)
+			pipe = append(pipe, out...) // what was handed out keeps its length
 		case !next:
 			pipe = nil
 		}
 		either = op == or || either && (op == and || op == '|' || next)
 		joined = op == and || op == or || next && joined
-		words, lead, test, open = nil, 0, false, 0
+		words, lead, test, open, group = nil, 0, false, 0, nil
 	}
 	for r.i < len(r.s) && !r.cut {
 		c, next := r.s[r.i], r.at(1)
@@ -191,9 +239,18 @@ func (r *reader) list(closed bool) {
 			case len(words) > 0 && (len(words) == 1 || words[0] == "function") && r.emptyList():
 				words, lead = nil, 0 // name(): the body follows
 			default:
+				in := pipe
 				flush(';')
 				r.i++
-				r.inside(func() { r.list(true) })
+				from := len(r.ran)
+				r.inside(func() {
+					if len(in) > 0 {
+						r.list(true, in)
+					} else {
+						r.list(true, base)
+					}
+				})
+				group = r.printed(in, from)
 			}
 		case c == ')':
 			r.i++
@@ -237,11 +294,22 @@ func (r *reader) list(closed bool) {
 			default:
 				words = append(words, r.braces(marked)...)
 			}
+			if n := len(blocks); first && !quoted && opens[w] != "" {
+				blocks = append(blocks, block{word: w, ran: len(r.ran), in: pipe, base: base})
+				if len(pipe) > 0 {
+					base = pipe
+				}
+			} else if first && !quoted && n > 0 && opens[blocks[n-1].word] == w {
+				base = blocks[n-1].base
+				group = r.printed(blocks[n-1].in, blocks[n-1].ran)
+				blocks = blocks[:n-1]
+			}
 			if first && before[w] {
 				lead++
 			}
 		}
 	}
+	last = true
 	flush(';')
 }
 
@@ -360,10 +428,13 @@ func (r *reader) redirect() {
 	r.blanks()
 	w, _ := r.word()
 	w = plainBraces.Replace(w)
+	if w == "" && r.grows && len(r.fed) > 0 {
+		w = "{}" // the name comes at the end of the text
+	}
 	if !out || w == "" || copies && reDescriptor.MatchString(w) {
 		return
 	}
-	r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{w}})
+	r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{w}, By: r.by, Fed: r.fed})
 	if f, ok := strings.CutPrefix(w, "!"); ok { // zsh writes `>! file` too
 		if f == "" {
 			r.blanks()
@@ -372,7 +443,7 @@ func (r *reader) redirect() {
 			f, r.i = plainBraces.Replace(f), at // for another shell it is an argument
 		}
 		if f != "" {
-			r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{f}})
+			r.cmds = append(r.cmds, Cmd{Op: ">", Words: []string{f}, By: r.by, Fed: r.fed})
 		}
 	}
 }
@@ -478,7 +549,7 @@ func (r *reader) word() (string, bool) {
 			}
 			start := r.i
 			r.i += 2
-			r.inside(func() { r.list(true) })
+			r.inside(func() { r.list(true, nil) })
 			b.WriteString(r.s[start:r.i])
 		case '\\':
 			r.i = min(r.i+2, len(r.s))
@@ -654,7 +725,7 @@ func (r *reader) expansion(b *strings.Builder, quoted bool) {
 		r.i++
 		if r.at(1) != '(' || !r.sum() {
 			r.i++
-			r.inside(func() { r.list(true) })
+			r.inside(func() { r.list(true, nil) })
 		}
 	case r.at(1) == '{':
 		r.i += 2

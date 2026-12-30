@@ -182,7 +182,7 @@ then exits 1; the recorded work session is not affected.
 ## 6. Install the kit's hooks and record one session
 
 ```sh
-openshell sandbox exec -n indie --no-tty -- onedroid init --claude
+openshell sandbox exec -n indie --no-tty -- onedroid init --claude --details
 # Added or moved to this binary: 11 recording hook(s) in /home/sandbox/h/.claude/settings.json
 # (also: the two skills installed, "Claims ask: off", the machine id, and the key that signs the record,
 #  ssh-ed25519 …, with the note that it is a file in this home: integrity only, docs/SIGNING.md)

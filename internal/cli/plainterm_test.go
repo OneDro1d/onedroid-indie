@@ -105,6 +105,8 @@ func TestUnseenCharactersStayOnlyWhereTextNeedsThem(t *testing.T) {
 		{"a\ufe0f +\ufe0f", "a<U+FE0F> +<U+FE0F>"},
 		{"0\ufe0f\u20e3 \u203c\ufe0f \u2049\ufe0f \u3030\ufe0f \u2194\ufe0f", "0\ufe0f\u20e3 \u203c\ufe0f \u2049\ufe0f \u3030\ufe0f \u2194\ufe0f"},
 		{"\u203c\u200d \u2139\u200c", "\u203c<U+200D> \u2139<U+200C>"},
+		{"\u303d\ufe0f \u303d\u200d", "\u303d\ufe0f \u303d<U+200D>"},
+		{"\U00013441\u200d \U00013442\u200d \U00013446\u200d \U00013000\u200d", "\U00013441<U+200D> \U00013442<U+200D> \U00013446<U+200D> \U00013000\u200d"},
 		// behind what looks like an empty place, a sign or a line that is no emoji, and a Latin letter for mathematics
 		{"\u2800\u200d\u2801\ufe0f", "\u2800<U+200D>\u2801<U+FE0F>"},
 		{"\u2014\u200d \u201cx\u201d\u200c \u2026\ufe0f \u00a0\u200d", "\u2014<U+200D> \u201cx\u201d<U+200C> \u2026<U+FE0F> \u00a0<U+200D>"},

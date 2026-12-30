@@ -63,10 +63,12 @@ func (t *plainTerm) fits(r rune) bool {
 	switch b := t.before; {
 	case t.unseen > mostUnseen:
 		return false
-	case strings.ContainsRune("0123456789#*\u203c\u2049\u2139\u3030", b):
+	case strings.ContainsRune("0123456789#*\u203c\u2049\u2139\u3030\u303d", b):
 		return r == 0xfe0e || r == 0xfe0f
 	case unicode.Is(emoji, b), b == 0x0640: // or the stroke that makes an Arabic word longer, which is in no script
 		return true
+	case b >= 0x13441 && b <= 0x13446: // blanks and lost signs among the Egyptian ones
+		return false
 	default: // letters in no script are mostly Latin ones for mathematics
 		return b > unicode.MaxASCII && unicode.In(b, unicode.L, unicode.Nd) && !unicode.In(b, unicode.Latin, unicode.Common)
 	}

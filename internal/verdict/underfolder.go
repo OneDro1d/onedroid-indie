@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
@@ -19,11 +20,15 @@ import (
 //
 // Where a `cd` leads is known only for what is joined to it by &&. Anywhere else it may have failed, or run in a shell of its
 // own, so the shell may stand in any of the folders until there.
+//
+// The names that xargs, parallel or a shell puts into a command are looked at once for each command that prints them and each
+// folder, however many commands get them. A line that needs more than maxNames of it gets the answer TooManyNames.
 func ChangesIn(command, cwd, home, folder, folderVar string, files func() []string) string {
 	if folder == "" {
 		return ""
 	}
 	folder = shellcmd.FileName(filepath.Clean(folder))
+	files = sync.OnceValue(files)
 	path := func(dir, w string) string {
 		w = strings.ReplaceAll(strings.ReplaceAll(w, `"`, ""), "'", "")
 		if home != "" {
@@ -63,6 +68,126 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return p != "" && strings.HasPrefix(folder, strings.TrimSuffix(p, "/")+"/")
 	}
 
+	// reaches: a find that begins at one of these roots, above folder, may come to it. A root that stands there again is not looked at again.
+	reaches := func(d string, roots, search []string) bool {
+		var above []string
+		for _, a := range roots {
+			if p := path(d, a); holds(p) && !slices.Contains(above, p) {
+				if findReaches(search, p, folder, files) {
+					return true
+				}
+				above = append(above, p)
+			}
+		}
+		return false
+	}
+	// judged is what the names that one command prints are, seen from one folder.
+	type judged struct {
+		self, below bool // the folder itself, something in it
+		found       bool // a find begins above it and may come to it
+	}
+	type printed struct {
+		by   *string // the first word of the command that prints them
+		from string
+	}
+	type names struct {
+		whole     judged   // what those are that name the same file from everywhere
+		up, plain []string // the others, with a .. in them and without
+		find      []string
+	}
+	known, read, looked := map[printed]judged{}, map[*string]names{}, 0
+	look := func(d string, list, find []string) (j judged) {
+		for _, a := range list {
+			looked += 8 + (len(a)+len(d))/16
+			if p := path(d, a); in(p) {
+				j.self, j.below = j.self || p == folder, j.below || p != folder
+			}
+		}
+		j.found = find != nil && reaches(d, list, find)
+		return j
+	}
+	judge := func(words []string, d string) judged {
+		looked++
+		key := printed{&words[0], d}
+		if j, ok := known[key]; ok {
+			return j
+		}
+		n, ok := read[key.by]
+		if !ok {
+			all, find := printsNames(words)
+			var whole []string
+			for _, a := range all {
+				switch {
+				case filepath.IsAbs(path("", a)):
+					whole = append(whole, a)
+				case strings.Contains(a, ".."):
+					n.up = append(n.up, a)
+				default:
+					n.plain = append(n.plain, a)
+				}
+			}
+			n.find, n.whole = find, look("", whole, find)
+			read[key.by] = n
+		}
+		list := n.up
+		if in(d) || holds(d) || strings.ContainsAny(d, "*?[") { // from another folder a name without .. leads nowhere near
+			list = append(slices.Clip(list), n.plain...)
+		}
+		j := look(d, list, n.find)
+		j.self, j.below, j.found = j.self || n.whole.self, j.below || n.whole.below, j.found || n.whole.found
+		known[key] = j
+		return j
+	}
+
+	// leads are the folders at folder, above and in it, to which a cd to w may lead when these commands print the names in it. placed: w has a
+	// place for a name.
+	type leading struct {
+		by   *string
+		w, d string
+	}
+	led := map[leading][]string{}
+	leads := func(c shellcmd.Cmd, w, d string) (out []string, placed bool) {
+		places := c.Places()
+		if len(c.Fed) == 0 || !places.In(w) && !strings.ContainsAny(w, "{`") {
+			return nil, false
+		}
+		for _, words := range c.Fed {
+			if looked++; len(words) == 0 || looked > maxNames {
+				continue
+			}
+			key := leading{&words[0], w, d}
+			to, ok := led[key]
+			if !ok {
+				names, find := printsNames(words)
+				for _, name := range names {
+					if looked += 64; looked > maxNames {
+						break
+					}
+					p := path(d, places.With(w, name))
+					if in(p) || holds(p) {
+						to = append(to, p)
+					}
+					if find == nil {
+						continue
+					}
+					if root := path(d, name); in(root) { // it prints what is below, too
+						to = append(to, root)
+					} else if reaches(d, []string{name}, find) {
+						to = append(to, folder)
+					}
+				}
+				to = slices.Compact(to)
+				led[key] = to
+			}
+			for _, p := range to {
+				if len(out) < maxFolders && !slices.Contains(out, p) {
+					out = append(out, p)
+				}
+			}
+		}
+		return out, true
+	}
+
 	// add puts new folders before the ones that were possible. Of very many the newest stay, and those around or in folder.
 	add := func(to, old []string) []string {
 		out := make([]string, 0, len(to)+len(old))
@@ -85,8 +210,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			at = place{may: add(at.may, at.before)}
 		}
 	}
-	fed := 0 // how many commands of this pipe were looked at
-	var pipe *[]string
+	var pipe *[]string // the pipe whose names were looked at, for how many of its commands, from where, and what they are
+	var fed int
+	var from []string
+	var got judged
 	cmds, _ := shellcmd.Given(command)
 	for _, cmd := range cmds {
 		switch {
@@ -96,20 +223,19 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		case cmd.Op == ")":
 			at, outer = outer[len(outer)-1], outer[:len(outer)-1]
 			continue
-		case cmd.Op == ">":
-			for _, d := range at.may {
-				if in(path(d, cmd.Words[0])) {
-					return "a redirection"
-				}
-			}
-			continue
 		case len(cmd.Words) == 0:
 			if !cmd.Then {
 				ends()
 			}
 			continue
 		}
-		name := baseName(cmd.Words[0])
+		name := "a redirection"
+		if cmd.Op != ">" {
+			name = baseName(cmd.Words[0])
+		}
+		if cmd.AtEnd() {
+			cmd.Words = append(slices.Clip(cmd.Words), "{}") // where the names come: for cp the last one is what it writes
+		}
 		var args []string
 		flags, over := "", false // over: behind "--", where a word with a dash is a name too
 		for _, w := range cmd.Words[1:] {
@@ -138,8 +264,16 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					if args[0] == "" { // a shell stays then, or says that there is no such folder
 						to = append(to, d)
 					} else {
-						to = append(to, path(d, args[0]))
+						there, placed := leads(cmd, args[0], d)
+						if to = append(to, there...); placed {
+							to = append(to, d) // it leads elsewhere, or nowhere
+						} else {
+							to = append(to, path(d, args[0]))
+						}
 					}
+				}
+				if looked > maxNames {
+					return TooManyNames
 				}
 				if back { // behind "--" it is still the folder before
 					to = add(to, seen)
@@ -161,6 +295,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		var hit, whole []string     // the paths it changes, and those of them it changes with everything below
 		var around, search []string // where a find that changes files begins, and its arguments
 		switch name {
+		case "a redirection":
+			hit = cmd.Words
 		case "rm", "rmdir", "unlink", "shred", "truncate", "tee", "touch":
 			hit = args
 			if name == "rm" && strings.ContainsAny(flags, "rR") {
@@ -219,22 +355,35 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				search = cmd.Words[1:]
 			}
 		}
-		if len(cmd.Fed) > 0 && changesNamed[name] {
-			if pipe != &cmd.Fed[0] {
-				pipe, fed = &cmd.Fed[0], 0
+		var places shellcmd.Places
+		if len(cmd.Fed) > 0 {
+			places = cmd.Places()
+		}
+		if len(cmd.Fed) > 0 && (changesNamed[name] && slices.ContainsFunc(cmd.Words[1:], places.In) || slices.ContainsFunc(hit, places.Begins)) {
+			if pipe != &cmd.Fed[0] || !slices.Equal(from, at.may) {
+				pipe, fed, from, got = &cmd.Fed[0], 0, at.may, judged{}
 			}
 			for i := fed; i < len(cmd.Fed); i++ {
-				named, find := printsNames(cmd.Fed[i])
-				hit = append(hit[:len(hit):len(hit)], named...)
-				if find != nil && !slices.ContainsFunc(cmd.Fed[i+1:], picks) {
-					around, search = named, find
+				if len(cmd.Fed[i]) == 0 {
+					continue
+				}
+				for _, d := range at.may {
+					j := judge(cmd.Fed[i], d)
+					got.self, got.below = got.self || j.self, got.below || j.below
+					got.found = got.found || j.found && !slices.ContainsFunc(cmd.Fed[i+1:], picks)
 				}
 			}
 			fed = len(cmd.Fed)
+			switch {
+			case got.below, got.found, got.self && name != "mkdir": // a folder that is there is not made again
+				return name
+			case looked > maxNames:
+				return TooManyNames
+			}
 		}
 		for _, d := range at.may {
 			for _, a := range hit {
-				if p := path(d, a); in(p) && (name != "mkdir" || p != folder) { // a folder that is there is not made again
+				if p := path(d, a); in(p) && (name != "mkdir" || p != folder) {
 					return name
 				}
 			}
@@ -243,13 +392,11 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					return name
 				}
 			}
-			for _, a := range around {
-				if p := path(d, a); holds(p) && findReaches(search, p, folder, files) {
-					return name
-				}
+			if reaches(d, around, search) {
+				return name
 			}
 		}
-		if !cmd.Then {
+		if !cmd.Then && cmd.Op != ">" {
 			ends()
 		}
 	}
@@ -259,6 +406,12 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 // maxFolders is how many folders the shell may stand in, as far as they are kept, and maxPath how long the path of one is: a
 // longer one is no folder that a cd comes to.
 const maxFolders, maxPath = 16, 1024
+
+// TooManyNames is what ChangesIn says of a line that hands more names to its commands than are looked at.
+const TooManyNames = "too many names"
+
+// maxNames is how much is looked at for the names that a line puts into commands: some 10 for each name in each folder.
+const maxNames = 16 << 20
 
 // matchesAbove: the pattern goes on below a path that matches folder. A pattern matches a name with a dot in front only when
 // it begins with one, as in the shell.
@@ -288,6 +441,11 @@ func printsNames(words []string) (named, find []string) {
 				named = append(named, strings.Fields(a)...)
 			}
 			return named, nil
+		case "for", "select": // what its list prints is most likely made of these words
+			if len(args) > 2 && args[1] == "in" {
+				return args[2:], nil
+			}
+			return nil, nil
 		case "find", "gfind":
 			return findRoots(args), args
 		case "grep", "egrep", "fgrep", "rg":
