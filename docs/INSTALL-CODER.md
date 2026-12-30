@@ -285,7 +285,8 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   Unchanged files cost nothing. The cost shown is the file content that was not kept yet,
   before compression.
 - A changed or untracked file that not everybody can read (mode 0600, say, or in a folder that others cannot enter), and a link in such a
-  folder, is not in that commit: who can enter the repository can read its objects. Its content is in `~/.valor/checkpoint-files/`, which only you can open,
+  folder, is not in that commit: who can enter the repository can read its objects. Neither is a changed or untracked file that holds a
+  credential, by the kit's rules, by your registered keys or by its name (`.env`, `id_ed25519`, `*.pem`), nor one the search had no time for. Their content is in `~/.valor/checkpoint-files/`, which only you can open,
   not compressed. The same content is kept once, and the caps below count it too, but the
   folder has no cap of its own, and only `onedroid uninstall --purge` clears it. You may delete it: checkpoints with private
   files or folders can then no longer be restored. Neither the sync to a plane nor `evidence push` sends it.
@@ -447,7 +448,7 @@ Left behind on purpose, whatever you run:
 | `~/.valor/sessions/<id>.projectenv` | only when a project's settings set a variable that Indie reads: its name, the file that set it and the repository, never the value ([PRODUCT.md](PRODUCT.md) A0) |
 | `~/.valor/errors.log` | anything that could not be recorded even as a gap |
 | `~/.valor/checkpoints.jsonl` | one line per worktree checkpoint: repository, commit, cost, what was skipped |
-| `~/.valor/checkpoint-files/` | **the content** of the files in those checkpoints that not everybody could read, each named by its sha256, and lists of the names and permission bits of such files and folders |
+| `~/.valor/checkpoint-files/` | **the content** of the files in those checkpoints that not everybody could read or that hold a credential, each named by its sha256, and lists of the names and permission bits of such files and folders |
 | `~/.valor/verdicts/<id>.json` | the verdict saved at a session's last Stop |
 | `~/.valor/egress.jsonl` | one line per connection the kit opened (GitHub, for `post` and `report --pr`; the connected plane) |
 | `~/.valor/alerts.lock` | an empty lock file for `alerts.jsonl` |

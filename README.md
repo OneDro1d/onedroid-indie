@@ -235,7 +235,8 @@ The full guide, with credentials, pause, checkpoints and the plane:
   - `purges.jsonl`: what `onedroid uninstall --purge` leaves: one signed line per purge (when, how many sessions, from where),
     nothing of a session. You may delete it.
   - `checkpoints.jsonl`: the folders and git directories of the snapshots below. `checkpoint-files/`: **the content** of the
-    files in them that not everybody could read (a 0600 file with a key, say), and the permission bits of such files and folders.
+    files in them that not everybody could read (a 0600 file with a key, say) or that hold a credential, unredacted, and the
+    permission bits of such files and folders.
   - `claude-settings.backup-<time>.json`: **a full, unredacted copy of your Claude Code settings
     file** as it was before `onedroid init --claude` changed it, so uninstall can restore it. If
     that file holds secrets (an `env` block with a token, say), so does the copy. Delete it once you
