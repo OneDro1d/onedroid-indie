@@ -2183,7 +2183,7 @@ unless you pass `--public`, and a file audit fetches no page.
    read, to print the cost). `--public` needs a terminal every time, or `--confirm-public` on the command line: without
    either, the run is refused (exit 2) and nothing is sent.
    The check is that standard input is a character device other than the null device (`isTerminal`,
-   `internal/cli/claimsremote.go:501`). It cannot tell a person from a script that answers through a pseudo-terminal.
+   `internal/cli/claimsremote.go:521`). It cannot tell a person from a script that answers through a pseudo-terminal.
    Input from `/dev/null` is not a terminal: no question is asked, and the run is refused with the "not a terminal"
    message (`onedroid claims remote show|fix` names `--yes`). The device is recognised by what it is, not by its name:
    as standard input it is named `/dev/stdin`, not `/dev/null`. Tests: `TestTheNullDeviceIsNotATerminal`,
@@ -3060,9 +3060,9 @@ v2). A pause reason is redacted the same way (`guard.redacted`, in `Pause`) befo
 the keys known then (`guard.rehide`, in `pauseReason`), when a paused session's tool call is refused.
 Source: `redact/redact.go:479` (`Redact`), `:485` (`Settle`), `:545` (`BesideMarkers`), `:532`
 (`keptJoiners`), `:612` (`Cut`), `:67` (`private-key` v4), `:87` (`aws-access-key-id` v2), `:91`
-(`slack-token` v2); `internal/recorder/guard.go:285` (`AddKey`), `:369` (`KeysToAddAgain`), `:571` (`own`),
-`:843` (`withOwn`), `:925` (`redacted`), `:964` (`hide`), `:980` (`rehide`), `:984` (`kept`), `:1310` (`Pause`),
-`:1407` (`refuseReason`), `:1426` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+(`slack-token` v2); `internal/recorder/guard.go:294` (`AddKey`), `:378` (`KeysToAddAgain`), `:580` (`own`),
+`:852` (`withOwn`), `:934` (`redacted`), `:973` (`hide`), `:989` (`rehide`), `:993` (`kept`), `:1319` (`Pause`),
+`:1416` (`refuseReason`), `:1435` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
 `internal/verdict/verdict.go:1287` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
@@ -3205,8 +3205,8 @@ Tests: `redact/falsematch_test.go`, `redact/round2_test.go`.
 To see what an alert was about: its event link opens the session's timeline at that event, with the call and
 what it returned. The text itself, with the value, is only in Claude Code's own transcript
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
-Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:829` (`findings`), `:1095` (`appendAlerts`),
-`:1220` (`SetAlertStatus`); patterns in `redact/`.
+Source: `internal/recorder/guard.go:49-55` (`OwnKeyRule`, `BlockAll`), `:838` (`findings`), `:1104` (`appendAlerts`),
+`:1229` (`SetAlertStatus`); patterns in `redact/`.
 Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
 `TestAlertStatusIsAppended`.
 
@@ -3253,7 +3253,7 @@ used, an entry of `keys.json` that could not recognise its key (its hash or leng
 A pause file that is there and cannot be opened is a pause, and `onedroid resume` lifts it. A home without these files is a new
 install and refuses nothing. Not covered: the event could not be written to the record (the call is judged as usual, and stderr
 says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
-Source: `internal/recorder/guard.go:1310` (`Pause`), `:1328` (`Resume`), `:1426` (`pauseReason`);
+Source: `internal/recorder/guard.go:1319` (`Pause`), `:1337` (`Resume`), `:1435` (`pauseReason`);
 `internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
 Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
@@ -3833,8 +3833,8 @@ With no key at all, `show` and `fix` say both ways to get one: a key from https:
 or a private instance's key from its operator, given with the instance's address.
 
 Source: `internal/cli/claimsremote.go:42` (`keyEnv`), `:67-72` (`remoteURL`), `:76-94` (`remoteKey`), `:97-140` (`odkKey`,
-`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:366`
-(which keys are stored), `:383-442` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:388`,
+`privateInstanceKey`, `publicWitnessRefusal`, `onPublicWitnessHost`, `witnessHost`), `:286-330` (the status), `:372`
+(which keys are stored), `:403-462` (`remoteOn`, `--url`, the private key check), `internal/cli/remotecheck.go:388`,
 `internal/cli/auditwitness.go:945` and `:968` (the witness step's key and address),
 `internal/claimcheck/claimcheck.go:177` and `:194-210` (`checkURL`), `internal/cli/egresscmd.go:26`,
 `internal/cli/remoteurl.go` (`claims remote url`), `internal/cli/witnesskeys.go` (`acceptWitness`), `internal/claimcheck/keys.go`.
