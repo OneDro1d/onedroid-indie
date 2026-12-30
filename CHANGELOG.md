@@ -2,6 +2,29 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.44 (30 Dec 2026)
+
+`onedroid init --claude` says in a few lines what it did and what is kept, and the guard follows a file's name into more
+commands of `xargs` and `parallel`.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key and can lift a pause,
+and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **The first output of `onedroid init --claude` is short.** It says that recording is on, how much text is kept in this home, what a session's start
+  copies, how to turn the claims ask off, and what to run before you delete or move the program. `onedroid init --claude --details` prints everything, with this
+  machine's public key, also when nothing is left to install. **A script that reads this output needs `--details` now**: the public key, the machine id,
+  the names of the skills and, on a first install, the line "Added or moved to this binary" are only there (PRODUCT.md A0).
+- **The guard follows a file's name into more places.** Where `xargs` or `parallel` puts the name of a file of OneDroid's own folder into a text for a shell,
+  or into a redirection that writes to it, the command is refused, as `echo FILE | xargs rm` was before: `parallel 'rm {}' ::: FILE`. **Not every way is read.**
+  A name that comes out of a file, a program or a function is not seen, and neither is one from a here-string (`xargs rm <<< FILE`) or from `<( )`; PRODUCT.md D3
+  has the limits we know. It can also refuse a line that changes nothing there, for example when the command only reads the file and writes to a place that
+  begins with a variable (`cp {} $out`).
+- **The guard is faster for very long commands**, above all for a pipe of thousands of commands. A line that hands very many names to its commands in very many
+  folders is refused as too long to read.
+- **Two more rules for characters that nobody sees**: `〽` keeps its emoji form, and the blank and lost signs among the Egyptian ones carry no joiner
+  (PRODUCT.md P2).
+- **PRODUCT.md says that the text inside a PDF or a picture is not checked for credentials** (D2).
+
 ## v0.6.43 (30 Dec 2026)
 
 A release for a key that somebody may have read: `onedroid key rotate` replaces this machine's signing key and keeps the record valid. A message that arrives
