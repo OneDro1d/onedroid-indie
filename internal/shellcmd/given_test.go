@@ -70,7 +70,7 @@ func TestGivenFindsACommandWhereverItRuns(t *testing.T) {
 		"trap 'X' 2", "trap -- 'X' 0", "env X", "env -i A=b X", "env -u A X", "env -S 'X'", "env -S'X'", "env -iS 'A=b X'", "env --split-string='X'", "env -S 'nice' X", "exec X", "exec -a x X",
 		"command X", "command -p X", "builtin X", "nohup X", "timeout 5 X", "timeout -k 3 5 X", "nice X", "nice -n 5 X", "sudo -u a X", "sudo -- X", "xargs X", "xargs -I {} X", "flock f X", "flock -n f -c 'X'",
 		"script -qc 'X' f", "script --command='X'", "script -q f X", "su -c 'X'", "su a -c 'X'", "find . -exec X \\;", "find . -name b -exec X +", "find . -exec sh -c 'X' \\;", "watch X", "watch -n 1 'a; X'", "sudo env timeout 5 bash -c 'eval X'",
-		"noglob X", "caffeinate -i X", "arch -arm64 X", "busybox X", "${ X; }", "repeat 3 X",
+		"noglob X", "=X", "sudo =X", "caffeinate -i X", "arch -arm64 X", "busybox X", "${ X; }", "repeat 3 X",
 	} {
 		line = strings.ReplaceAll(line, "X", "rm target")
 		cmds, _, whole := Given(line)

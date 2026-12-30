@@ -28,13 +28,16 @@ func FileName(name string) string {
 	}, name)
 }
 
-// program is a command's words with its program in that spelling. The shell looks for its own commands first, and those
+// program is a command's words with its program in that spelling. For zsh `=rm` is the rm it finds. The shell looks for its own commands first, and those
 // have a case: CD starts a program, which leaves the shell where it is.
 func program(words []string) []string {
 	if len(words) == 0 {
 		return words
 	}
 	name := FileName(words[0])
+	if len(name) > 1 && name[0] == '=' {
+		name = name[1:]
+	}
 	if name == words[0] || slices.Contains([]string{"cd", "pushd", "popd", "eval"}, filepath.Base(name)) {
 		return words
 	}
