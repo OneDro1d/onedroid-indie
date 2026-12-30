@@ -494,11 +494,20 @@ func TestTwoCommandsAtOnceKeepOneTextMode(t *testing.T) {
 	}
 }
 
-// A doctor that runs while a command or a hook writes takes nothing for somebody else's work.
+// A doctor that runs while commands and hooks write takes nothing for somebody else's work, and no line for one without a
+// signature. The log is longer than one read, so that a look takes a moment.
 func TestDoctorBesideAWriterFindsNothing(t *testing.T) {
+	was := onTerminal
+	onTerminal = func() bool { return true }
+	defer func() { onTerminal = was }()
 	s := Store{Dir: t.TempDir()}
-	stop, done := make(chan bool), make(chan error, 1)
-	go func() {
+	for i := range 80 {
+		if err := s.logChanges(Change{Kind: ChangeSettings, What: fmt.Sprintf("line %d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop, done := make(chan bool), make(chan error, 3)
+	writer := func(change func(i int) error) {
 		var err error
 		for i := 0; err == nil; i++ {
 			select {
@@ -506,30 +515,67 @@ func TestDoctorBesideAWriterFindsNothing(t *testing.T) {
 				done <- nil
 				return
 			default:
-			}
-			c := LoadConfig(s)
-			c.BlockAll = i%2 == 0
-			if err = SaveConfig(s, c); err == nil {
-				err = raiseAlerts(s, []Alert{{AlertID: newUUID(), SessionID: "s1", RuleID: "jwt", Status: "open", OpenedAt: time.Now()}})
+				err = change(i)
 			}
 		}
 		done <- err
-	}()
-	was := onTerminal
-	onTerminal = func() bool { return true }
-	defer func() { onTerminal = was }()
-	for range 40 {
-		cs, err := Changes(s)
-		if err != nil {
-			t.Fatal(err)
+	}
+	seen := func() (Alert, error) {
+		a := Alert{AlertID: newUUID(), SessionID: "s1", RuleID: "jwt", Status: "open", OpenedAt: time.Now()}
+		return a, raiseAlerts(s, []Alert{a})
+	}
+	go writer(func(i int) error {
+		c := LoadConfig(s)
+		c.BlockAll = i%2 == 0
+		return SaveConfig(s, c)
+	})
+	go writer(func(int) error { _, err := seen(); return err })
+	go writer(func(int) error {
+		a, err := seen()
+		if err == nil {
+			_, err = SetAlertStatus(s, a.AlertID, "acknowledged", time.Now())
 		}
-		if names := s.notAsLogged(cs); len(names) > 0 {
-			t.Errorf("called foreign: %v", names)
+		return err
+	})
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		checkChanges(s, time.Now(), func(sev, _, text string) { t.Errorf("doctor: %s: %s", sev, text) })
+		if v, err := VerifyChanges(s); err != nil || !v.OK() {
+			t.Errorf("the check of the log: %v %v", err, v.Problems)
+		}
+		if gone, err := MissingAlerts(s); err != nil || len(gone) > 0 {
+			t.Errorf("alerts that are there are called gone: %+v %v", gone, err)
+		}
+		if t.Failed() {
+			break
 		}
 	}
 	close(stop)
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	for range 3 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Between the first line of a new log and the end of that change, no line is lost.
+func TestTheFirstLineIsNoLoss(t *testing.T) {
+	for range 60 {
+		s := Store{Dir: t.TempDir()}
+		done := make(chan error, 1)
+		go func() { done <- s.logChanges(Change{Kind: ChangeSettings, What: "the first"}) }()
+		for running := true; running; {
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+				running = false
+			default:
+			}
+			if lost := LostChanges(s); lost != "" {
+				t.Fatal(lost)
+			}
+		}
 	}
 }
 
