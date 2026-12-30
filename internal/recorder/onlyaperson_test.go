@@ -722,6 +722,11 @@ func TestTheGuardFollowsNames(t *testing.T) {
 	for command, want := range map[string]string{
 		"parallel 'rm -f {}; cd ~/.valor; rm {}' ::: keys.json":                   "(rm)",
 		"parallel 'cd ~/.valor; rm {}' ::: keys.json":                             "(rm)",
+		"cd ~; parallel 'rm {}' ::: .valor/keys.json":                             "(rm)",
+		"cd ~; parallel 'rm {}' ::: other/keys.json":                              "",
+		"cd ~; echo .valor/keys.json | parallel -I {/} 'rm ./{/}'":                "(rm)",
+		"find ~ -type f | grep notes | xargs rm":                                  "",
+		"find ~ -type f | sort | xargs rm":                                        "(rm)",
 		"parallel 'cd ~/.valor && rm {}; cd /tmp && rm {}' ::: keys.json":         "(rm)",
 		"parallel 'rm {}; cd /tmp; rm {}' ::: keys.json":                          "",
 		"parallel 'mkdir -p {}; rmdir {}' ::: ~/.valor":                           "(rmdir)",

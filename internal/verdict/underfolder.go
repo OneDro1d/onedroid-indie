@@ -98,9 +98,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	known, read, looked := map[printed]judged{}, map[*string]names{}, 0
 	look := func(d string, list, find []string) (j judged) {
 		for _, a := range list {
-			if looked += 8 + (len(a)+len(d))/16; looked > maxNames {
-				return j
-			}
+			looked += 8 + (len(a)+len(d))/16
 			if p := path(d, a); in(p) {
 				j.self, j.below = j.self || p == folder, j.below || p != folder
 			}
