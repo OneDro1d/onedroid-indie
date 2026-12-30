@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package recorder
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
+	"github.com/OneDro1d/onedroid-indie/internal/verdict"
+	"github.com/OneDro1d/onedroid-indie/record"
+)
+
+// onlyaperson.go: what only a person may do to the guard. A pause that the record holds and no later entry lifts stays in
+// force when its file is gone, and a tool call that plainly lifts a pause, takes the guard's settings back or changes the
+// kit's own folder is refused. It stops the direct way, not a hidden one: a script, or a program the agent writes, runs
+// as the person's own user and can do what that user can.
+
+// heldInRecord is the pause that the session's record holds and no later entry lifts; nil when there is none.
+func heldInRecord(s Store, session string) (*pauseState, error) {
+	path := filepath.Join(s.sessions(), fileKey(session)+".jsonl")
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, closedRecord{path, err}
+	}
+	// The last pause or resume entry decides. A summary that quotes these words has its quotes escaped.
+	for end := len(b); end > 0; {
+		i := max(bytes.LastIndex(b[:end], []byte(`"kind":"`+string(record.KindPause)+`"`)), bytes.LastIndex(b[:end], []byte(`"kind":"`+string(record.KindResume)+`"`)))
+		if i < 0 {
+			return nil, nil
+		}
+		start := bytes.LastIndexByte(b[:i], '\n') + 1
+		line := b[start:]
+		if n := bytes.IndexByte(line, '\n'); n >= 0 {
+			line = line[:n]
+		}
+		var e record.Entry
+		if json.Unmarshal(line, &e) == nil {
+			switch e.Kind {
+			case record.KindPause:
+				_, reason, _ := strings.Cut(e.Summary, " reason=")
+				return &pauseState{PausedAt: e.TSAgent, PausedBy: "person", Reason: reason}, nil
+			case record.KindResume:
+				return nil, nil
+			}
+		}
+		end = start
+	}
+	return nil, nil
+}
+
+// closedRecord: a session's record is there and cannot be read, so it is not known whether the session is paused.
+type closedRecord struct {
+	path string
+	err  error
+}
+
+func (e closedRecord) Error() string {
+	return "the session's record " + e.path + " cannot be read (" + errClass(e.err) + ")"
+}
+
+// onlyAPerson is what a tool call would do that only a person may, as the end of "this call would ..."; "" for any other.
+func onlyAPerson(s Store, tool, cwd string, input []byte) string {
+	const own = "OneDroid's own folder"
+	home, _ := os.UserHomeDir()
+	switch {
+	case fileTools[tool]:
+		var in struct {
+			File     string `json:"file_path"`
+			Notebook string `json:"notebook_path"`
+		}
+		if json.Unmarshal(input, &in) != nil {
+			return ""
+		}
+		for _, p := range []string{in.File, in.Notebook} {
+			if p != "" && insideStore(s, cwd, p) {
+				return "change a file in " + own
+			}
+		}
+	case tool == "Bash" || tool == "Monitor": // both run "command" in a shell
+		command, ok := BashCommand(input)
+		if !ok {
+			return ""
+		}
+		if what := guardCommand(s, command); what != "" {
+			return what
+		}
+		for _, dir := range storeNames(s) {
+			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME"); by != "" {
+				return "change " + own + " (" + by + ")"
+			}
+		}
+	}
+	return ""
+}
+
+// storeNames are the store's folder as it is named and, when a link leads to it, as it is.
+func storeNames(s Store) []string {
+	names := []string{filepath.Clean(s.Dir)}
+	if real, err := filepath.EvalSymlinks(s.Dir); err == nil && real != names[0] {
+		names = append(names, real)
+	}
+	return names
+}
+
+func insideStore(s Store, cwd, p string) bool {
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(cwd, p)
+	}
+	paths := []string{filepath.Clean(p)}
+	if real, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+		paths = append(paths, filepath.Join(real, filepath.Base(p)))
+	}
+	for _, dir := range storeNames(s) {
+		for _, p := range paths {
+			if rel, err := filepath.Rel(dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isStore: p names the store's folder itself, also through a link.
+func isStore(s Store, p string) bool {
+	real, err := filepath.EvalSymlinks(p)
+	return slices.Contains(storeNames(s), filepath.Clean(p)) || err == nil && slices.Contains(storeNames(s), real)
+}
+
+// reKit is the file name of the kit's program: also the earlier name, and one with its version in it.
+var reKit = regexp.MustCompile(`^(?:onedroid|valor)(?:[-_]?v?[0-9][0-9A-Za-z._-]*)?(?:\.exe)?$`)
+
+// guardCommand is what a kit command in the line takes from the guard of this store.
+func guardCommand(s Store, command string) string {
+	cmds := shellcmd.ParseLenient(command)
+	for _, cmd := range cmds {
+		var words []string
+		for _, w := range cmd.Words {
+			words = append(words, strings.Trim(w, `"'`))
+		}
+		if cmd.Never != "" || len(words) < 2 || !reKit.MatchString(filepath.Base(words[0])) {
+			continue
+		}
+		if len(words) > 2 && (words[2] == "-h" || words[2] == "--help") {
+			continue
+		}
+		args := strings.Join(words[1:], " ")
+		claude := words[1] == "init" && hasFlag(words[2:], "claude")
+		switch {
+		// These two change Claude Code's settings, whatever record the command names.
+		case words[1] == "uninstall" || claude && hasFlag(words[2:], "uninstall"):
+			return "take OneDroid's hooks out (`onedroid uninstall`)"
+		case claude && hasFlag(words[2:], "binary"):
+			return "point OneDroid's hooks at another program (`onedroid init --claude --binary`)"
+		case claude && movesHooks(s, cmds, cmd):
+			return "move OneDroid's hooks to another record (`onedroid init --claude`)"
+		case namesOtherStore(s, cmd):
+			continue
+		case words[1] == "resume":
+			return "lift a pause (`onedroid resume`)"
+		case strings.HasPrefix(args, "keys remove"):
+			return "remove a registered key (`onedroid keys remove`)"
+		case strings.HasPrefix(args, "block --all off"):
+			return "let credentials through (`onedroid block --all off`)"
+		}
+	}
+	return ""
+}
+
+// hasFlag: the flag is among args and not switched off, as Go's flag package reads it.
+func hasFlag(args []string, name string) bool {
+	for _, a := range args {
+		f, value, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		if f == name && f != a && value != "false" {
+			return true
+		}
+	}
+	return false
+}
+
+// assigned is the value the command itself is given for the variable, with ~ and $HOME written out.
+func assigned(cmd shellcmd.Cmd, name string) (value string, ok bool) {
+	for _, a := range cmd.Assign {
+		if v, is := strings.CutPrefix(a, name+"="); is {
+			value, ok = homeWrittenOut(v), true
+		}
+	}
+	return value, ok
+}
+
+func homeWrittenOut(v string) string {
+	v = strings.Trim(v, `"'`)
+	for _, h := range []string{"${HOME}", "$HOME", "~"} {
+		if rest, ok := strings.CutPrefix(v, h); ok && (rest == "" || rest[0] == '/') {
+			home, _ := os.UserHomeDir()
+			return home + rest
+		}
+	}
+	return v
+}
+
+// namesOtherStore: the command itself is told to use another record. One told so in any other way counts as this one's.
+func namesOtherStore(s Store, cmd shellcmd.Cmd) bool {
+	v, ok := assigned(cmd, "VALOR_HOME")
+	return ok && filepath.IsAbs(v) && !isStore(s, v) && !insideStore(s, "", v)
+}
+
+// movesHooks: this `init --claude` would have the installed hooks keep another record than s, or it is not plain that it
+// would not.
+func movesHooks(s Store, cmds []shellcmd.Cmd, cmd shellcmd.Cmd) bool {
+	if dir, ok := assigned(cmd, "CLAUDE_CONFIG_DIR"); ok && filepath.IsAbs(dir) && !sameFile(dir, filepath.Dir(ClaudeSettingsPath())) {
+		return false // the settings of another Claude Code
+	}
+	if v, ok := assigned(cmd, "VALOR_HOME"); ok {
+		return !isStore(s, v)
+	}
+	named := false
+	for _, c := range cmds {
+		for _, w := range slices.Concat(c.Assign, c.Words) {
+			v, sets := strings.CutPrefix(strings.Trim(w, `"'`), "VALOR_HOME=")
+			switch {
+			case sets && !isStore(s, homeWrittenOut(v)), strings.HasPrefix(w, "HOME="):
+				return true
+			case sets:
+				named = true
+			case strings.HasSuffix(w, "VALOR_HOME") && !strings.Contains(w, "$"): // unset, env -u
+				return true
+			}
+		}
+	}
+	return !named && sessionStore != "" && !isStore(s, sessionStore)
+}

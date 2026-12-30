@@ -1319,7 +1319,7 @@ func Resume(s Store, session string, now time.Time) (bool, error) {
 	if p == nil {
 		return false, nil
 	}
-	if err := os.Remove(pausedPath(s, session)); err != nil {
+	if err := os.Remove(pausedPath(s, session)); err != nil && !errors.Is(err, os.ErrNotExist) { // gone: the record holds it
 		return false, err
 	}
 	e := record.Entry{Agent: Agent, SessionID: session, Kind: record.KindResume, TSAgent: now.UTC(),
@@ -1342,6 +1342,9 @@ func pauseInForce(s Store, session string) (*pauseState, error) {
 	p, err := pausedState(s, session)
 	if err != nil {
 		return &pauseState{PausedBy: "person", Reason: "the pause file cannot be read"}, nil
+	}
+	if p == nil {
+		return heldInRecord(s, session) // onlyaperson.go
 	}
 	return p, nil
 }

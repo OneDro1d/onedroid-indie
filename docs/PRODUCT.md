@@ -3062,7 +3062,7 @@ Source: `redact/redact.go:479` (`Redact`), `:485` (`Settle`), `:545` (`BesideMar
 (`keptJoiners`), `:612` (`Cut`), `:67` (`private-key` v4), `:87` (`aws-access-key-id` v2), `:91`
 (`slack-token` v2); `internal/recorder/guard.go:281` (`AddKey`), `:355` (`KeysToAddAgain`), `:557` (`own`),
 `:829` (`withOwn`), `:911` (`redacted`), `:950` (`hide`), `:966` (`rehide`), `:970` (`kept`), `:1296` (`Pause`),
-`:1390` (`refuseReason`), `:1409` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
+`:1393` (`refuseReason`), `:1412` (`pauseReason`); `internal/cli/guardcmd.go` (`keys list`);
 `internal/verdict/verdict.go:1287` (`cutLine`).
 Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundOwnKeyRedactedWhole`,
 `TestGenericMarkerUnchangedBesideOwnKey` (`internal/recorder/ownspan_test.go`), `TestWithOwnRuns`,
@@ -3227,6 +3227,25 @@ Resumed cccccccc-3333-4333-8333-000000000003.
 
 The dashboard's session page has the same Pause and Resume button (UI2).
 
+**Only a person lifts it.** The record holds the pause too: when the pause file is gone, the pause stays in force until a `resume` entry follows it.
+A tool call that plainly does what only a person may is refused, and the refusal says so. Type such a command in a terminal of your own, or after `!` in
+Claude Code.
+
+| Refused in a Bash or Monitor call | Unless |
+|---|---|
+| `onedroid uninstall`, `onedroid init --claude --uninstall` | |
+| `onedroid init --claude` that would have the hooks keep another record (`VALOR_HOME`, `HOME`, or the session's own environment) or run another program (`--binary`) | `CLAUDE_CONFIG_DIR=` in front names the settings of another Claude Code |
+| `onedroid resume`, `keys remove`, `block --all off` | `VALOR_HOME=` directly in front names another record |
+| a command that deletes, moves, writes or closes something in OneDroid's own folder, for example with `rm`, `mv`, `cp`, `chmod`, `sed -i`, `find -delete` or a redirection | |
+
+Edit, Write and NotebookEdit are refused in OneDroid's own folder too. Reading there is allowed, also `find` with an `-exec` that only reads.
+
+**Limits:** this stops the direct way, not a hidden one, and the programs that can write a file are too many to know them all. A script or a program that the agent writes runs as your own user, and can delete the pause file and
+the record, or write a `resume` entry. Changes to Claude Code's settings files are not refused; `onedroid doctor` tells of a hook that is gone (D4).
+When the session's record is there and cannot be read, its calls are refused, since it is not known whether it is paused.
+Source: `internal/recorder/onlyaperson.go` (`heldInRecord`, `onlyAPerson`), `internal/verdict/underfolder.go` (`ChangesIn`). Tests: `TestAPauseOutlivesItsFile`,
+`TestOnlyAPersonLiftsTheGuard`, `TestOnlyAPersonLiftsTheGuardOfAnotherEnvironment`, `TestARecordThatCannotBeReadIsNoResume` (`internal/recorder/onlyaperson_test.go`).
+
 The prompt hook and the tool-call hook also refuse when they cannot do their check, because Claude Code takes a hook that
 prints nothing as a yes: input that cannot be read or is over 64 MiB, a `keys.json` or `config.json` that is there and cannot be
 used, an entry of `keys.json` that could not recognise its key (its hash or length is not one the kit writes), a home or
@@ -3234,7 +3253,7 @@ used, an entry of `keys.json` that could not recognise its key (its hash or leng
 A pause file that is there and cannot be opened is a pause, and `onedroid resume` lifts it. A home without these files is a new
 install and refuses nothing. Not covered: the event could not be written to the record (the call is judged as usual, and stderr
 says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
-Source: `internal/recorder/guard.go:1296` (`Pause`), `:1314` (`Resume`), `:1409` (`pauseReason`);
+Source: `internal/recorder/guard.go:1296` (`Pause`), `:1314` (`Resume`), `:1412` (`pauseReason`);
 `internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
 Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
