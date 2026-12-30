@@ -7,8 +7,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 A security release: **update if you use any earlier version.** The hooks follow your own settings, not a repository's, only a person lifts a
 pause, an answer of the claim witness counts only with the witness's own signature, and a credential at the start of a line is seen in files
 and commands. **To update:** install the new `onedroid`, run `onedroid init --claude` once, then `onedroid ui stop` and `onedroid ui` once,
-and open the new link. **If you use a private Evidence instance,** also run `onedroid claims remote url https://...` in a terminal and take
-its key: nothing is sent to it before. Known limits: a program that runs as you can read and replace the signing key and can lift a pause, and a
+and open the new link. **If you use a private Evidence instance,** also run
+`onedroid claims remote url https://... --keys <file or address from its operator>` in a terminal and take its key: nothing is sent to it before. Known limits: a program that runs as you can read and replace the signing key and can lift a pause, and a
 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
 
 - **An answer of the claim witness counts only when the witness signed it for exactly this claim** (B9, `onedroid audit`). Indie
@@ -17,8 +17,9 @@ its key: nothing is sent to it before. Known limits: a program that runs as you 
   While Indie does not know the witness's key, it sends nothing more that would be paid for and not count.
   In a report of `onedroid audit` an answer whose signed record is missing or does not verify says `NOT COUNTED`; run
   `onedroid audit witness` again for it.
-  **If you use a private Evidence instance:** run `onedroid claims remote url https://...` once more in a terminal. Indie shows
-  the instance's signing key, you compare it with what its operator gave you, and take it. Until then nothing is sent to it.
+  **If you use a private Evidence instance:** run `onedroid claims remote url https://... --keys <file or address from its operator>`
+  once in a terminal. Indie shows the instance's signing key, you compare it with what its operator gave you, and take it. Until then
+  nothing is sent to it.
   `--yes` alone cannot take a new witness any more (PRODUCT.md T6).
 - **A `go test` that ran no test is no pass.** When every `ok` line says `[no tests to run]`, "All tests pass." is 🟠 now, and so is a submitted
   claim that cites such a run or one with no test files. So is a pass after `go env -w GOFLAGS=` with a flag that chooses among the tests, such as `-run`
@@ -30,7 +31,7 @@ its key: nothing is sent to it before. Known limits: a program that runs as you 
 - **The hooks follow your settings, not a repository's.** Claude Code gives the variables of a project's `.claude/settings.json` and
   `settings.local.json` to every hook. The hooks no longer take `VALOR_*`, `ONEDROID_*`, `HOME`, `CLAUDE_CONFIG_DIR`, `GH_HOST`,
   `SSL_CERT_FILE` or `SSL_CERT_DIR` from there, and the session's start in the record says what a project tried to set (PRODUCT.md A0).
-  That holds until you start a new session, also when the project's file no longer names the variable.
+  That holds until you start Claude Code again in a new session (`/clear` is not enough), also when the project's file no longer names the variable.
   **After updating, run `onedroid init --claude` once:** the hooks' commands then name the folder of your record. **Put a switch such as
   `VALOR_CHECKPOINT=off` into the `env` of your user settings:** one in your shell does not hold in a project that names the same variable.
   A turn whose check you switched off (`VALOR_VERDICT=off`) says so in the record now.
