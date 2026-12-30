@@ -702,6 +702,9 @@ func TestTheGuardRefusesACommandWhoseWordsAreAdded(t *testing.T) {
 
 // A folder or a pipe where a file of the store goes keeps that file from being written, or a hook waiting for it.
 func TestTheGuardRefusesToMakeAFolderInTheStore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
