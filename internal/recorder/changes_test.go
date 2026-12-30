@@ -57,6 +57,35 @@ func TestSettingsChangesAreLogged(t *testing.T) {
 	signedWhole(t, s)
 }
 
+// Each setting that makes the guard refuse or show less is marked by itself, and the way back is not. An address of the
+// claim witness is marked either way: what is sent goes to somebody else.
+func TestEachLooseningSettingIsMarked(t *testing.T) {
+	const addr = "https://witness.example/v1"
+	for _, c := range []struct {
+		name         string
+		tight, slack Config
+		back         bool
+	}{
+		{"block all", Config{BlockAll: true}, Config{}, false},
+		{"send back", Config{}, Config{ClaimsFixOff: true}, false},
+		{"the ask", Config{ClaimsAsk: true}, Config{}, false},
+		{"the witness off", Config{ClaimsRemote: "show"}, Config{ClaimsRemote: "off"}, false},
+		{"the witness's address", Config{}, Config{ClaimsRemoteURL: addr}, true},
+		{"the text mode", Config{}, Config{Text: ModeFull}, false},
+	} {
+		s := Store{Dir: t.TempDir()}
+		for _, x := range []Config{c.slack, c.tight, c.slack} {
+			if err := SaveConfig(s, x); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cs := changesOf(t, s)
+		if n := len(cs); n < 2 || cs[n-1].Loosens != (c.name != "the text mode") || cs[n-2].Loosens != c.back {
+			t.Errorf("%s: %+v", c.name, cs)
+		}
+	}
+}
+
 // A registered key is named by its label, never by its value or its hashes.
 func TestKeyChangesAreLoggedByLabel(t *testing.T) {
 	s := Store{Dir: t.TempDir()}
@@ -100,6 +129,13 @@ func TestAChangeThatCannotBeLoggedIsNotMade(t *testing.T) {
 	if err := raiseAlerts(s, []Alert{a}); err != nil {
 		t.Fatal(err)
 	}
+	const id = "11111111-2222-4333-8444-555555555555"
+	if err := SetSessionAsk(s, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSessionRemote(s, id, &SessionRemote{Mode: "show", Consent: "2026-12-30T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
 	log := filepath.Join(s.Dir, "changes.jsonl")
 	if err := os.Remove(log); err != nil {
 		t.Fatal(err)
@@ -121,6 +157,15 @@ func TestAChangeThatCannotBeLoggedIsNotMade(t *testing.T) {
 	}
 	if as, _ := Alerts(s); len(as) != 1 || as[0].Status != "open" {
 		t.Errorf("alerts: %+v", as)
+	}
+	if err := SetSessionAsk(s, id, false); err == nil || !SessionAsk(s, id) {
+		t.Errorf("a session's ask was turned off without a line in the log: %v", err)
+	}
+	for _, r := range []*SessionRemote{{Mode: "off"}, nil} {
+		err := SetSessionRemote(s, id, r)
+		if now, _ := SessionRemoteState(s, id); err == nil || now == nil || now.Mode != "show" {
+			t.Errorf("a session's witness setting was changed to %+v without a line in the log: %v", r, err)
+		}
 	}
 }
 
