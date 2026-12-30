@@ -140,13 +140,13 @@ hook() {
 	RC=$?
 }
 
-# install : onedroid init --claude in this run's folder, its long output shown only on failure.
+# install : onedroid init --claude in this run's folder, its output shown only on failure.
 install() {
 	printf '\n  $ %s init --claude   (scenario 1 shows its whole output)\n' "$OD"
 	"$OD" init --claude >"$OUT" 2>&1
 	RC=$?
 	[ "$RC" -eq 0 ] || sed 's/^/    /' "$OUT"
-	expect "init installs the 11 recording hooks" "11 recording hook"
+	expect "init installs the 11 recording hooks" "11 hooks added"
 }
 
 # answer : prints what the last hook answered Claude Code.

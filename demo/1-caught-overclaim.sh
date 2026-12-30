@@ -11,7 +11,7 @@
 
 say "Scenario 1: an agent claims the tests pass when they failed"
 run "$OD" init --claude
-expect "init installs the 11 recording hooks" "11 recording hook"
+expect "init installs the 11 recording hooks" "11 hooks added"
 
 git -C "$WORK" init -q
 

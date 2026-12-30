@@ -146,14 +146,8 @@ func TestInitInShortSaysWhatWasNotUsual(t *testing.T) {
 		t.Errorf("there was no settings file to copy:\n%s", out)
 	}
 	// all of them, as after an update that lies in another place
-	if b, err = os.ReadFile(file); err != nil {
-		t.Fatal(err)
-	}
-	bin, _ := selfBinary("")
-	if err := os.WriteFile(file, []byte(strings.ReplaceAll(string(b), bin, "/old/onedroid")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	wantAll(t, "init after all moved", initOut(t), "Added or moved to this binary: 11 recording hook(s) in "+file+": SessionStart, ")
+	other := filepath.Join(t.TempDir(), "onedroid")
+	wantAll(t, "init for another program", initOut(t, "--binary", other), "Added or moved to this binary: 11 recording hook(s) in "+file+": SessionStart, ")
 }
 
 // The short output does not print the key, so it says when there is none.
