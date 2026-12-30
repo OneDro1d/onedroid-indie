@@ -148,6 +148,9 @@ const noAnswerCounts = "the witness signs with a key that is not known here, so 
 
 // saveWitnessKeys keeps the list a person took, in place of what was kept before.
 func saveWitnessKeys(s recorder.Store, addr string, raw []byte) error {
+	if err := recorder.LogChange(s, "", "keys of the claim witness at "+witnessHost(addr)+" taken", true); err != nil {
+		return err
+	}
 	_ = os.Remove(refusedKeysPath(s, addr)) // the person says that this list is the right one
 	return writeKeyChain(s, addr, keyChain{Lists: []json.RawMessage{raw}})
 }

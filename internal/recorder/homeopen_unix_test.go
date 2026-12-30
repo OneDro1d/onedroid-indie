@@ -50,10 +50,11 @@ func TestEveryWriterClosesTheHome(t *testing.T) {
 			}
 			return err
 		},
-		"errors.log":      func(s Store) error { s.logError("x", errors.New("y")); return nil },
-		"the signing key": func(s Store) error { _, _, err := passlist.LoadOrCreateKey(s.Dir); return err },
-		"a connection":    func(s Store) error { return egress.Append(s.Dir, egress.Conn{TS: now}) },
-		"a program's run": func(s Store) error { return egress.AppendRun(s.Dir, egress.Run{TS: now}) },
+		"errors.log":         func(s Store) error { s.logError("x", errors.New("y")); return nil },
+		"the log of changes": func(s Store) error { return LogChange(s, "", "x", false) },
+		"the signing key":    func(s Store) error { _, _, err := passlist.LoadOrCreateKey(s.Dir); return err },
+		"a connection":       func(s Store) error { return egress.Append(s.Dir, egress.Conn{TS: now}) },
+		"a program's run":    func(s Store) error { return egress.AppendRun(s.Dir, egress.Run{TS: now}) },
 	} {
 		s := openHome(t)
 		if err := write(s); err != nil {

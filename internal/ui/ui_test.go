@@ -459,7 +459,7 @@ func TestPauseNeedsThePageToken(t *testing.T) {
 		t.Fatal("not paused")
 	}
 	es := entries(t, s)
-	if last := es[len(es)-1]; last.Kind != record.KindPause || !strings.Contains(last.Summary, "looks wrong") {
+	if last := es[len(es)-1]; last.Kind != record.KindPause || !strings.Contains(last.Summary, "looks wrong") || !strings.Contains(last.Summary, "from=page") {
 		t.Fatalf("last entry %+v", last)
 	}
 	// The pause holds in the hooks: the next tool call is refused.

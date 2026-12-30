@@ -11,6 +11,7 @@
 //	  sessions/<id>.seq           the next sequence number
 //	  sessions/<id>.ended         present once the session ended, or was flagged as ended without one
 //	  sessions/<id>.sigs          one signed line per append, over the bytes it added to both files (sign.go)
+//	  changes.jsonl, .sigs, .seq  what was done to the guard itself, signed the same way (changes.go)
 //	  errors.log                  what could not be recorded even as a collection_gap
 package recorder
 
@@ -48,8 +49,8 @@ func Home() string {
 	return filepath.Join(home, ".valor")
 }
 
-// Store is one record directory.
-type Store struct{ Dir string }
+// Store is one record directory. By is what acts on it, for the entries that say so: "" a command, or "page" or "hook".
+type Store struct{ Dir, By string }
 
 func (s Store) sessions() string { return filepath.Join(s.Dir, "sessions") }
 
@@ -133,13 +134,24 @@ func (s Store) appendSeq(session string, entries []record.Entry, manifests []rec
 		return 0, err
 	}
 	key := fileKey(session)
-	base := filepath.Join(s.sessions(), key)
+	seq, _, err := s.appendTo(filepath.Join(s.sessions(), key), key, len(entries), func(i int, seq int64) ([]byte, error) {
+		e := entries[i]
+		e.Sequence = seq
+		return json.Marshal(e)
+	}, manifests, ends(entries))
+	return seq, err
+}
+
+// appendTo adds n lines to base+".jsonl", numbered on from its last one, with their manifests and the signature line that
+// names key. line makes the i-th from its sequence number; ended leaves the marker that the session is over.
+// unsigned is why the lines have no signature; they are there all the same.
+func (s Store) appendTo(base, key string, n int, line func(i int, seq int64) ([]byte, error), manifests []record.Manifest, ended bool) (first int64, unsigned, err error) {
 	// An append holds the lock for a few fsyncs (appendFile), so hooks arriving together (parallel tool calls) queue
 	// for longer than they did before: wait up to lockWait rather than drop an entry. Still far under Claude Code's
 	// hook timeout, and under the 5 s after which a lock counts as a crashed writer's.
 	unlock, err := lock(base+".lock", lockWait, 5*time.Second)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer unlock()
 
@@ -150,52 +162,60 @@ func (s Store) appendSeq(session string, entries []record.Entry, manifests []rec
 	// Where this append starts in each file, for its signature line (sign.go).
 	rOff, err := fileSize(base + ".jsonl")
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	// A writer that stopped after its entries reached the record but before .seq did would have the next append
 	// number its entries again: carry on from the record's last entry instead.
 	if last, ok := lastSequence(base+".jsonl", rOff); ok && last >= next && last < math.MaxInt64 {
 		next = last + 1
 	}
-	first := next
+	first = next
 	mOff, err := fileSize(base + ".manifests.jsonl")
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	var mb []byte
 	if len(manifests) > 0 {
 		for _, m := range manifests {
 			line, err := json.Marshal(m)
 			if err != nil {
-				return 0, err
+				return 0, nil, err
 			}
 			mb = append(append(mb, line...), '\n')
 		}
 		if err := appendFile(base+".manifests.jsonl", mb); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 	}
 	var eb []byte
-	for _, e := range entries {
-		e.Sequence = next
-		next++
-		line, err := json.Marshal(e)
+	for i := range n {
+		b, err := line(i, next)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
-		eb = append(append(eb, line...), '\n')
+		next++
+		eb = append(append(eb, b...), '\n')
 	}
 	if err := appendFile(base+".jsonl", eb); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	// A signature that cannot be written never loses the record: the bytes stay, unsigned, and verify names them.
-	if err := s.signAppend(base, key, first, next, rOff, eb, mOff, mb); err != nil {
-		s.logError("sign "+key, err)
+	if unsigned = s.signAppend(base, key, first, next, rOff, eb, mOff, mb); unsigned != nil {
+		s.logError("sign "+key, unsigned)
 	}
-	if ends(entries) {
+	if ended {
 		appendFile(base+".ended", nil) // fsynced: a lost marker would show a finished session as open
 	}
-	return first, writeAtomic(base+".seq", []byte(strconv.FormatInt(next, 10)+"\n"))
+	return first, unsigned, writeAtomic(base+".seq", []byte(strconv.FormatInt(next, 10)+"\n"))
+}
+
+// readSeq reads a counter file: the number of the next line.
+func readSeq(path string) (int64, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 }
 
 // lastSequence reads the sequence of the record's last complete line, from the file's tail (size bytes long).
