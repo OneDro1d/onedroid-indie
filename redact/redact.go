@@ -41,6 +41,10 @@ type rule struct {
 	// gluedWord: a match right after an ASCII letter is reported only when it looks random (see
 	// looksRandomKey), so the end of a word such as "task-and-the-next" is not.
 	gluedWord bool
+	// wordStart: the expression starts at a word boundary, which an escaped line break takes away: in raw JSON the line
+	// break before a token is the two characters \n, and "n" and the token read as one word. Such a rule reads the text a
+	// second time with the escapes blanked (blankEscapes).
+	wordStart bool
 }
 
 // Order matters only as a tie-break: when two rules match the same span, the earlier wins
@@ -72,7 +76,9 @@ var rules = []rule{
 		re: regexp.MustCompile(`sk-ant-[A-Za-z0-9_\-]{20,}`)},
 	{id: "openai-api-key", version: 3, severity: "critical", gluedWord: true,
 		re: regexp.MustCompile(`sk-(?:proj-|svcacct-)?[A-Za-z0-9_\-]{20,}`)},
-	{id: "github-token", version: 1, severity: "critical",
+	// v2 of this rule, google-api-key, stripe-secret-key, jwt and bearer-token (25 Dec 2026): a token after an escaped line
+	// break or tab is found too (wordStart). A widening: every token v1 found is still found.
+	{id: "github-token", version: 2, severity: "critical", wordStart: true,
 		re: regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b`)},
 	// v2 (the checks of #26, P2): an id glued after a word character ("mcp__AKIA…" in a tool name) or followed by a
 	// lower case letter ("AKIA…sk-ant-…") was not found, because \b needs a non-word character on each side. It is
@@ -84,18 +90,18 @@ var rules = []rule{
 	// "n" and "x"). No \b before it now: a widening.
 	{id: "slack-token", version: 2, severity: "high",
 		re: regexp.MustCompile(`xox[abprs]-[A-Za-z0-9-]{10,}`)},
-	{id: "google-api-key", version: 1, severity: "high",
+	{id: "google-api-key", version: 2, severity: "high", wordStart: true,
 		re: regexp.MustCompile(`\bAIza[0-9A-Za-z_\-]{35}\b`)},
 	// Stripe secret and restricted keys (a `curl -H 'Authorization: Bearer sk_live_…'`
 	// reached the summary whole). Listed before bearer-token so the specific label wins a tie.
-	{id: "stripe-secret-key", version: 1, severity: "critical",
+	{id: "stripe-secret-key", version: 2, severity: "critical", wordStart: true,
 		re: regexp.MustCompile(`\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}`)},
-	{id: "jwt", version: 1, severity: "high",
+	{id: "jwt", version: 2, severity: "high", wordStart: true,
 		re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
 	// Any token after "Bearer": the header has no key word for secret-assignment, so a
 	// credential of a shape no rule knows went through. The word Bearer stays; only the token
 	// (group 1) goes. After the specific rules, so a JWT or a Stripe key keeps its own label.
-	{id: "bearer-token", version: 1, severity: "high", group: 1, minEntropy: 3.0,
+	{id: "bearer-token", version: 2, severity: "high", group: 1, minEntropy: 3.0, wordStart: true,
 		re: regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{16,})`)},
 	// v2: the key may be quoted, as in JSON — `"password":"…"`, also with the
 	// quotes escaped when the JSON sits inside a JSON string (hook payloads, tool inputs).
@@ -133,8 +139,13 @@ func RuleIDs() []string {
 // Scan returns every secret in text, ordered by position, never overlapping.
 func Scan(text string) []Match {
 	var all []Match
+	blanked := blankEscapes(text)
 	for _, r := range rules {
-		for _, loc := range r.re.FindAllStringSubmatchIndex(text, -1) {
+		locs := r.re.FindAllStringSubmatchIndex(text, -1)
+		if r.wordStart && blanked != text {
+			locs = append(locs, r.re.FindAllStringSubmatchIndex(blanked, -1)...)
+		}
+		for _, loc := range locs {
 			s, e := loc[2*r.group], loc[2*r.group+1]
 			if s < 0 {
 				continue
@@ -157,6 +168,17 @@ func Scan(text string) []Match {
 		}
 	}
 	return MergeSpans(all)
+}
+
+var reEscape = regexp.MustCompile(`\\+(?:[nrtbf]|u[0-9A-Fa-f]{4})`)
+
+// blankEscapes is text with each escaped control character (\n, \t, \u000a, also escaped twice) made spaces of the same
+// length, so every offset stays.
+func blankEscapes(text string) string {
+	if !strings.Contains(text, `\`) {
+		return text
+	}
+	return reEscape.ReplaceAllStringFunc(text, func(e string) string { return strings.Repeat(" ", len(e)) })
 }
 
 func isASCIILetter(c byte) bool { return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' }
