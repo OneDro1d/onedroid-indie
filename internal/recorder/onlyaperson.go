@@ -167,7 +167,7 @@ func guardCommand(s Store, command string) string {
 			continue
 		case words[1] == "resume":
 			return "lift a pause (`onedroid resume`)"
-		case strings.HasPrefix(args, "checkpoints prune") && !hasFlag(words[3:], "dry-run"):
+		case strings.HasPrefix(args, "checkpoints prune") && !dryRun(words[3:]):
 			return "delete the checkpoints of sessions (`onedroid checkpoints prune`)"
 		case strings.HasPrefix(args, "keys remove"):
 			return "remove a registered key (`onedroid keys remove`)"
@@ -190,7 +190,27 @@ func replacesKey(s Store, words []string) bool {
 	return err != nil || !reLabel.MatchString(words[0]) || slices.Contains(labels, words[0])
 }
 
-// hasFlag: the flag is among args and not switched off, as Go's flag package reads it.
+// dryRun: `onedroid checkpoints prune` with these words is sure to delete nothing. Any other word may switch the dry run off
+// again (--dry-run=0), end the flags (--), or become several words in the shell ($x).
+func dryRun(args []string) bool {
+	dry := false
+	for i := 0; i < len(args); i++ {
+		switch flag, _, _ := strings.Cut(args[i], "="); {
+		case strings.ContainsAny(args[i], "$`*?["):
+			return false
+		case args[i] == "--dry-run":
+			dry = true
+		case args[i] == "--older" && i+1 < len(args) && !strings.ContainsAny(args[i+1], "$`*?["):
+			i++
+		case flag == "--older" && flag != args[i]:
+		default:
+			return false
+		}
+	}
+	return dry
+}
+
+// hasFlag: the flag is among args and not switched off with "false". It serves to refuse, so in doubt the flag counts.
 func hasFlag(args []string, name string) bool {
 	for _, a := range args {
 		f, value, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")

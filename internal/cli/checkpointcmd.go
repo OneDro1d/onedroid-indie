@@ -79,7 +79,8 @@ func pruneCmd(args []string, stdout, stderr io.Writer) int {
 	now := time.Now()
 	before := now.AddDate(0, 0, -days)
 	if !*dry { // first the log, then the change, as for every other one (recorder/changes.go)
-		if p, err := checkpoint.Prune(recorder.Home(), before, now, true); err == nil && len(p.Gone) > 0 {
+		// also when the private files are left alone (its error): the refs go all the same
+		if p, _ := checkpoint.Prune(recorder.Home(), before, now, true); p != nil && len(p.Gone) > 0 {
 			if err := recorder.LogChange(store(), "", fmt.Sprintf("%d checkpoint(s) deleted, of the %d session(s) last started before %s", len(p.Gone),
 				sessionsOf(p.Gone), before.UTC().Format("2006-01-02 15:04Z")), true); err != nil {
 				fmt.Fprintln(stderr, "onedroid checkpoints prune:", err)
@@ -102,6 +103,12 @@ func pruneCmd(args []string, stdout, stderr io.Writer) int {
 		if len(p.Gone) > 0 && !*dry {
 			fmt.Fprintln(stdout, "What they held in a repository goes when git clears it, after about two weeks. `git gc --prune=now` there does it at once, and removes every other unreachable object too:")
 			for _, d := range slices.Sorted(maps.Keys(repos)) {
+				fmt.Fprintln(stdout, "  "+d)
+			}
+		}
+		if len(p.Absent) > 0 {
+			fmt.Fprintf(stdout, "%d repositor(ies) of them are not there. A deleted one took its checkpoints along. In one that was moved, or is not mounted now, the refs below refs/valor/ stay, and this list no longer names them:\n", len(p.Absent))
+			for _, d := range p.Absent {
 				fmt.Fprintln(stdout, "  "+d)
 			}
 		}

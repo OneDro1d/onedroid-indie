@@ -208,3 +208,74 @@ func TestPruneAndAMissingList(t *testing.T) {
 		t.Errorf("no folder: %v", err)
 	}
 }
+
+// A line that cannot be read may name any private file, so none is deleted; a session that it names, and one with a
+// checkpoint that has no time, count as going on.
+func TestPruneKeepsMoreWhenTheListIsDamaged(t *testing.T) {
+	list := func(store string) string { return filepath.Join(store, storeFile) }
+	for name, damage := range map[string]func(line string) string{
+		"cut":       func(l string) string { return l[:len(l)/2] },
+		"no brace":  func(l string) string { return strings.TrimSuffix(l, "}") },
+		"no commit": func(l string) string { return strings.Replace(l, `"commit":`, `"commitment":`, 1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, d, now := t.TempDir(), repo(t), time.Now()
+			write(t, filepath.Join(d, ".env"), "A=1\n")
+			takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
+			begun := takeAt(t, store, d, "goes-on", now.AddDate(0, 0, -45))
+			write(t, filepath.Join(d, ".env"), "B=2\n")
+			takeAt(t, store, d, "goes-on", now)
+			n := aged(t, store)
+			lines := strings.Split(strings.TrimSpace(read(t, list(store))), "\n")
+			whole := strings.Join(lines, "\n") + "\n\n" // an empty line is no fault
+			lines[2] = damage(lines[2])
+			write(t, list(store), strings.Join(lines, "\n")+"\n")
+			for _, dry := range []bool{true, false} {
+				p, err := Prune(store, now.AddDate(0, 0, -30), now, dry)
+				if err == nil || !strings.Contains(err.Error(), "line 3 of ") || !strings.Contains(err.Error(), "left alone") || p.Files != 0 {
+					t.Errorf("dry %t: %+v %v", dry, p, err)
+				}
+				if len(p.Gone) != 1 || p.Gone[0].SessionID != "old" {
+					t.Errorf("dry %t: gone %+v", dry, p.Gone)
+				}
+			}
+			if aged(t, store) != n {
+				t.Error("a private file was deleted")
+			}
+			if git(t, d, "rev-parse", begun.Ref) != begun.Commit {
+				t.Error("the start of a session that goes on was deleted")
+			}
+			write(t, list(store), whole)
+			if p, err := Prune(store, now.AddDate(0, 0, -30), now, false); err != nil || len(p.Gone) != 1 {
+				t.Errorf("mended: %+v %v", p, err)
+			}
+		})
+	}
+	store, d, now := t.TempDir(), repo(t), time.Now()
+	takeAt(t, store, d, "s", now.AddDate(0, 0, -50))
+	timeless := *takeAt(t, store, d, "s", now)
+	b := read(t, list(store))
+	at := strings.Index(b[strings.Index(b, "\n"):], `"at":"`) + strings.Index(b, "\n")
+	write(t, list(store), b[:at]+b[at+strings.Index(b[at:], ",")+1:])
+	for _, dry := range []bool{true, false} {
+		p, err := Prune(store, now.AddDate(0, 0, -30), now, dry)
+		if err != nil || len(p.Gone) != 0 || len(p.Left) != 1 || p.Left[0].N != timeless.N || !strings.Contains(p.Left[0].Err.Error(), "no time") {
+			t.Errorf("no time, dry %t: %+v %v", dry, p, err)
+		}
+	}
+}
+
+// A repository that is not there is named: when it was only moved, its refs stay in it.
+func TestPruneNamesARepositoryThatIsNotThere(t *testing.T) {
+	store, d, now := t.TempDir(), repo(t), time.Now()
+	cp := takeAt(t, store, d, "old", now.AddDate(0, 0, -50))
+	takeAt(t, store, repo(t), "there", now.AddDate(0, 0, -50))
+	if err := os.Rename(d, d+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dry := range []bool{true, false} {
+		if p, err := Prune(store, now.AddDate(0, 0, -30), now, dry); err != nil || len(p.Gone) != 2 || len(p.Absent) != 1 || p.Absent[0] != cp.GitDir {
+			t.Errorf("dry %t: %+v %v", dry, p, err)
+		}
+	}
+}

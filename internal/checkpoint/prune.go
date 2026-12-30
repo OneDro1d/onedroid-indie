@@ -12,9 +12,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,7 +49,7 @@ func open(all []Checkpoint, closed map[string]bool) []Checkpoint {
 // nextN is the number of the session's next checkpoint in this repository: refs says how many it has there now, and the
 // list which numbers were used, also by deleted ones.
 func nextN(store, session, gitDir string, refs int) int {
-	all, _, _ := lines(store)
+	all, _, _, _ := lines(store)
 	for _, c := range all {
 		if c.SessionID == session && c.GitDir == gitDir && c.N >= refs {
 			refs = c.N + 1
@@ -68,6 +70,8 @@ type Pruned struct {
 	Left  []NotPruned
 	Files int   // private files deleted from the kit's home
 	Bytes int64 // and their size
+	// Absent are the git folders, of those in Gone, that are not there: deleted, moved or not mounted.
+	Absent []string
 }
 
 // fresh is how long a private file that no checkpoint names is left alone: a session that starts just now has put its
@@ -78,8 +82,10 @@ var reRef = regexp.MustCompile(`^refs/valor/checkpoints/[A-Za-z0-9][A-Za-z0-9_-]
 
 // Prune deletes the checkpoints of every session whose last one is older than before: the ref in its repository, and what
 // the kit's home kept for them alone. With dry it only says which. The objects in a repository go when git clears them.
+// Where the list does not say enough, more is kept: a session with a checkpoint that has no time, or whose id stands in a line
+// that cannot be read, counts as one that goes on.
 func Prune(store string, before, now time.Time, dry bool) (*Pruned, error) {
-	all, closed, err := lines(store)
+	all, closed, bad, err := lines(store)
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +98,18 @@ func Prune(store string, before, now time.Time, dry bool) (*Pruned, error) {
 		}
 	}
 	p := &Pruned{}
+	for _, c := range live {
+		if c.At.IsZero() {
+			last[c.SessionID] = now
+			p.Left = append(p.Left, NotPruned{c, errors.New("its line in the list has no time")})
+		}
+		for _, b := range bad {
+			if c.SessionID != "" && strings.Contains(b.text, c.SessionID) {
+				last[c.SessionID] = now
+			}
+		}
+	}
+	absent := map[string]bool{}
 	var keep []Checkpoint
 	for _, c := range live {
 		if !last[c.SessionID].Before(before) {
@@ -106,6 +124,14 @@ func Prune(store string, before, now time.Time, dry bool) (*Pruned, error) {
 			}
 		}
 		p.Gone = append(p.Gone, c)
+		if _, err := os.Stat(c.GitDir); errors.Is(err, fs.ErrNotExist) {
+			absent[c.GitDir] = true
+		}
+	}
+	p.Absent = slices.Sorted(maps.Keys(absent))
+	if len(bad) > 0 {
+		return p, fmt.Errorf("the files in %s were left alone: line %d of %s cannot be read (%d such line(s) in all), so nobody knows which of them it needs. Mend the line or delete it, then run this again",
+			filepath.Join(store, PrivateDir), bad[0].line, filepath.Join(store, storeFile), len(bad))
 	}
 	return p, p.files(store, keep, now, dry)
 }

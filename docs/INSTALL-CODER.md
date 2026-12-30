@@ -296,7 +296,7 @@ onedroid checkpoints prune --older 30d    # delete those of sessions last starte
   reason, and `onedroid restore` refuses to put an old version over one of them.
 - Checkpoints do not expire on their own. `onedroid checkpoints prune --older 30d` deletes all checkpoints of each session that was last
   started before that: the ref in its repository, and what `~/.valor/checkpoint-files/` kept for them alone. `--dry-run` only says how many. The guard
-  refuses the command to an agent. A repository that is not there any more, or not mounted, counts as deleted.
+  refuses the command to an agent. A repository that is not there any more, or not mounted, counts as deleted; the command names it, also with `--dry-run`.
 - A plain `git push` does not push the checkpoint refs, but `git push --mirror` would. To delete all of one repository:
   `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. The content of deleted ones
   leaves `.git` once git clears unreachable objects: `git gc --prune=now` does it at once, and removes every other

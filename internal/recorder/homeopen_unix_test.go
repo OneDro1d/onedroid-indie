@@ -66,6 +66,20 @@ func TestEveryWriterClosesTheHome(t *testing.T) {
 	}
 }
 
+// Whoever can write in the home can put a link in a folder's place, so it is closed before the folder is looked at.
+func TestARefusedAskClosesTheHome(t *testing.T) {
+	s := openHome(t)
+	if err := os.Symlink(t.TempDir(), filepath.Join(s.Dir, "claims-ask")); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSessionAsk(s, "aaaaaaaa-1111-2222-3333-444444444444", true); err == nil {
+		t.Error("written through a link")
+	}
+	if fi, err := os.Stat(s.Dir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("the home is still open: %v %v", fi.Mode(), err)
+	}
+}
+
 // A new writer that makes the home with os.MkdirAll would leave an open one open.
 func TestNoWriterMakesTheHomeItself(t *testing.T) {
 	byHand := regexp.MustCompile(`os\.MkdirAll\((s\.Dir|[a-z.]*home|recorder\.Home\(\)), `)

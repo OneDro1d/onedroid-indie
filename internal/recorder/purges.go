@@ -30,11 +30,11 @@ const purgeNamespace = "onedroid-purge"
 
 // Purge is what a line of purges.jsonl says.
 type Purge struct {
-	At         time.Time
-	Sessions   int
-	Terminal   bool
-	ClaudeCode bool
-	Key        string
+	At         time.Time `json:"at"`
+	Sessions   int       `json:"sessions"`
+	Terminal   bool      `json:"terminal"`
+	ClaudeCode bool      `json:"claude_code"`
+	Key        string    `json:"key"` // the public half of the key that signed the line
 }
 
 var rePurge = regexp.MustCompile(`^onedroid-purge/1 at=(\S+) sessions=(\d+) terminal=(true|false) claude_code=(true|false)$`)

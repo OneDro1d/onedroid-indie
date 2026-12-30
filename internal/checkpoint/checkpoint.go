@@ -635,24 +635,31 @@ func Append(store string, cp *Checkpoint) error {
 
 // List returns every checkpoint in the store that was not deleted, oldest first. A line that cannot be read is skipped.
 func List(store string) ([]Checkpoint, error) {
-	all, closed, err := lines(store)
+	all, closed, _, err := lines(store)
 	return open(all, closed), err
 }
 
-// lines is every checkpoint that was ever listed, and which of them a closing line ends (prune.go).
-func lines(store string) (all []Checkpoint, closed map[string]bool, err error) {
+// unread is a line of the list that is neither a checkpoint nor the end of one.
+type unread struct {
+	line int
+	text string
+}
+
+// lines is every checkpoint that was ever listed, which of them a closing line ends (prune.go), and the lines that cannot be
+// read.
+func lines(store string) (all []Checkpoint, closed map[string]bool, bad []unread, err error) {
 	closed = map[string]bool{}
 	f, err := os.Open(filepath.Join(store, storeFile))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, closed, nil
+		return nil, closed, nil, nil
 	}
 	if err != nil {
-		return nil, closed, err
+		return nil, closed, nil, err
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
-	for sc.Scan() {
+	for n := 1; sc.Scan(); n++ {
 		var c Checkpoint
 		if json.Unmarshal(sc.Bytes(), &c) == nil && c.Commit != "" {
 			all = append(all, c)
@@ -661,9 +668,11 @@ func lines(store string) (all []Checkpoint, closed map[string]bool, err error) {
 		var e closing
 		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Pruned != "" {
 			closed[key(e.GitDir, e.Ref, e.Pruned)] = true
+		} else if text := strings.TrimSpace(sc.Text()); text != "" {
+			bad = append(bad, unread{n, text})
 		}
 	}
-	return all, closed, sc.Err()
+	return all, closed, bad, sc.Err()
 }
 
 // Find returns the session's checkpoint number n, or number 0 (the session's start) when n < 0.

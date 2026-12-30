@@ -76,7 +76,44 @@ func TestCheckpointsPrune(t *testing.T) {
 		}
 	}
 
-	cp, err := checkpoint.Find(home, "newer", -1)
+	// a line that cannot be read: the refs go and the private files stay, and the log says what went
+	list := filepath.Join(home, "checkpoints.jsonl")
+	whole, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", gone).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	cp, err := checkpoint.Take(home, gone, "older2", time.Now().AddDate(0, 0, -31), checkpoint.Default)
+	if err == nil {
+		err = checkpoint.Append(home, cp)
+	}
+	if err == nil {
+		err = os.RemoveAll(filepath.Join(gone, ".git"))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := os.ReadFile(list)
+	if err == nil {
+		err = os.WriteFile(list, append(with, "{\"session_id\":\n"...), 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := cliRun(t, "checkpoints", "prune", "--older", "30d"); code != 1 || !strings.Contains(out, "Deleted 1 checkpoint(s)") || !strings.Contains(out, "are not there") || !strings.Contains(out, cp.GitDir) || !strings.Contains(errs, "cannot be read") {
+		t.Errorf("a damaged list: %d %s%s", code, out, errs)
+	}
+	if cs, err := recorder.Changes(store()); err != nil || len(cs) != 2 {
+		t.Errorf("a prune beside a damaged line is not in the log of changes: %+v %v", cs, err)
+	}
+	if err := os.WriteFile(list, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cp, err = checkpoint.Find(home, "newer", -1)
 	if err != nil {
 		t.Fatal(err)
 	}
