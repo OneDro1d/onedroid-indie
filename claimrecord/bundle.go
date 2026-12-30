@@ -34,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -213,8 +214,9 @@ var ErrOutside = errors.New("its real path leaves --dir (a symlink, or a link in
 
 // ReadInside reads rel inside dir, symlinks followed, and refuses it when the real path leaves dir or is not a
 // regular file. A clean relative path is not enough: `link.txt -> /elsewhere/secret` is relative and clean, and
-// reading it would put any readable file of the machine into a folder made to be handed on. The
-// file read is the resolved one, so the path checked is the path read.
+// reading it would put any readable file of the machine into a folder made to be handed on. The file is opened
+// below dir (os.Root: a folder swapped for a link meanwhile cannot lead out), and what is checked is the open file
+// itself, the one that is read.
 func ReadInside(dir, rel string) ([]byte, error) {
 	root, err := filepath.Abs(dir)
 	if err != nil {
@@ -231,7 +233,18 @@ func ReadInside(dir, rel string) ([]byte, error) {
 	if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || filepath.IsAbs(r) {
 		return nil, ErrOutside
 	}
-	fi, err := os.Stat(real)
+	in, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	betweenCheckAndOpen()
+	f, err := in.OpenFile(r, os.O_RDONLY|openNoWait, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
@@ -241,8 +254,11 @@ func ReadInside(dir, rel string) ([]byte, error) {
 	if n := linkCount(fi); n > 1 {
 		return nil, fmt.Errorf("the file has %d hard links, and another may sit outside --dir: never read", n)
 	}
-	return os.ReadFile(real)
+	return io.ReadAll(f)
 }
+
+// betweenCheckAndOpen does nothing; a test replaces it to swap a folder at the worst moment.
+var betweenCheckAndOpen = func() {}
 
 // SafePath reports whether a pointer's path stays inside the developer's folder: relative, clean, no "..".
 func SafePath(p string) bool {

@@ -434,7 +434,7 @@ func takeCheckpoint(s Store, h payload, now time.Time) string {
 	case h.Cwd == "":
 		return " checkpoint=none (no folder in the hook payload)"
 	}
-	cp, err := checkpoint.Take(h.Cwd, h.SessionID, now, checkpoint.Default)
+	cp, err := checkpoint.Take(s.Dir, h.Cwd, h.SessionID, now, checkpoint.Default)
 	switch {
 	case errors.Is(err, checkpoint.ErrNotRepo):
 		return " checkpoint=none (not a git worktree)"
