@@ -132,3 +132,77 @@ func TestKeyRotateRefuses(t *testing.T) {
 		})
 	}
 }
+
+// VR-I11: a key that this home had before is as little a witness of its own work as the one it has now. The kit's keys are no
+// SSH key files, so the test gives the public half, which is what the check reads; nothing is signed before it.
+func TestAnEarlierKeyIsNoWitness(t *testing.T) {
+	sshKeyFor(t) // ssh-keygen is there
+	for _, c := range []struct {
+		name     string
+		listGone bool
+	}{{"in the list", false}, {"the list is gone", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			home, dir := witnessSetup(t)
+			earlier := func() string {
+				_, out, _ := cliRun(t, "key")
+				_, after, _ := strings.Cut(out, "ssh-ed25519 ")
+				first, _, _ := strings.Cut(after, "\n")
+				return strings.Fields(first)[0]
+			}()
+			for range 2 {
+				if code, out, errs := cliRun(t, "key", "rotate", "--yes"); code != 0 {
+					t.Fatalf("%d %s%s", code, out, errs)
+				}
+			}
+			if c.listGone {
+				if err := os.Remove(filepath.Join(home, recorder.SigningKeysName)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			k := filepath.Join(t.TempDir(), "id")
+			for p, text := range map[string]string{k: "a copy of the earlier key\n", k + ".pub": "ssh-ed25519 " + earlier + " someone\n"} {
+				if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out, errs := witnessRun(t, "", "--dir", dir, "--name", "agent", "--decisions", signedDecisions(t), "--key", k, "--identity", "agent")
+			if code != 1 || !strings.Contains(errs, "the witness is never the auditor (VR-I11)") {
+				t.Errorf("witness: %d %s%s", code, out, errs)
+			}
+			if files, _ := filepath.Glob(filepath.Join(home, "witness", "*", "agent.jsonl")); len(files) != 0 {
+				t.Error("a refused witness was written")
+			}
+			part := recPart(t, "--identity", "ci-fleet", "--key", sshKeyFor(t))
+			t.Setenv("VALOR_HOME", home) // recPart has a home of its own
+			code, out, errs = recCLI(t, "witness", "--part", part, "--method", "read", "--name", "ci", "--decisions", decisions(t, allEvidenced...), "--key", k, "--identity", "someone-else")
+			if code != 1 || !strings.Contains(errs, "the witness is never the runner (VR-I11)") {
+				t.Errorf("record witness: %d %s%s", code, out, errs)
+			}
+		})
+	}
+}
+
+func TestDoctorNamesWhatAChangeOfTheKeyLeftBehind(t *testing.T) {
+	s := purgeHome(t)
+	next := filepath.Join(s.Dir, passlist.NextKeyFile)
+	if err := os.MkdirAll(filepath.Join(next, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := cliRun(t, "doctor"); code == 0 || !strings.Contains(out, next+" is no file") {
+		t.Errorf("doctor: %d %s", code, out)
+	}
+	if err := os.RemoveAll(next); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := cliRun(t, "key", "rotate", "--yes"); code != 0 {
+		t.Fatalf("%d %s%s", code, out, errs)
+	}
+	if err := os.Remove(filepath.Join(s.Dir, recorder.SigningKeysName)); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"key"}, {"doctor"}} {
+		if code, out, _ := cliRun(t, args...); code == 0 || !strings.Contains(out, recorder.SigningKeysName+" is gone") {
+			t.Errorf("%v without the list: %d %s", args, code, out)
+		}
+	}
+}

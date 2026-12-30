@@ -4,8 +4,6 @@ package cli
 
 import (
 	"bufio"
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -171,11 +169,9 @@ func witnessCmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "onedroid witness:", err)
 			return 1
 		}
-		if k, _, kerr := passlist.LoadOrCreateKey(s.Dir); kerr == nil {
-			if pub, herr := hex.DecodeString(k.Public()); herr == nil && signer.SameKey(ed25519.PublicKey(pub)) {
-				fmt.Fprintln(stderr, "onedroid witness: that key is this machine's pass-list key, the agent's enrolled key: the witness is never the auditor (VR-I11)")
-				return 1
-			}
+		if recorder.EverOwnKey(s, signer.Ed25519Key()) {
+			fmt.Fprintln(stderr, "onedroid witness: that key is this machine's pass-list key, the agent's enrolled key, or was before `onedroid key rotate`: the witness is never the auditor (VR-I11)")
+			return 1
 		}
 		if sig, err = witness.Sign(*key, signedLine); err != nil {
 			fmt.Fprintln(stderr, "onedroid witness:", err)

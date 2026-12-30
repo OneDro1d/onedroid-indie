@@ -350,6 +350,7 @@ func checkHome(s Store, only string, now time.Time, write bool, add func(sev, se
 		if _, problem, err := KeyChanges(s); err == nil && problem != "" {
 			add("problem", "", problem+", so what an earlier signing key signed may not verify.")
 		}
+		checkNextKey(s, add)
 		checkChanges(s, now, add)
 	}
 }

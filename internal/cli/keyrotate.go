@@ -61,7 +61,7 @@ func keyRotateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return 1
 	}
 	fmt.Fprintf(stdout, "The signing key is replaced. The earlier one was %s\n", c.Old)
-	if err := recorder.LogChange(s, "", "the home's signing key was replaced (`onedroid key` lists the earlier ones)", false); err != nil {
+	if err := recorder.LogChange(s, "", recorder.KeyReplaced, false); err != nil {
 		fmt.Fprintf(stderr, "onedroid key rotate: the key is replaced, but the log of changes does not say so: %v\n", err)
 	}
 	if !printKey(stdout, stderr, "onedroid key rotate") {

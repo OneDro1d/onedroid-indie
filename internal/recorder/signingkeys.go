@@ -28,7 +28,8 @@ import (
 //
 // Hooks of running sessions sign at the same time. The new key stands beside the present one while the change is made, and
 // an append waits for that file to go (lockAppend). When the command is stopped halfway, the present key stays in force until
-// the line is written, and the next append or the next change finishes or drops it.
+// the line is written, and the next append or the next change finishes or drops it. One that neither can finish nor drop holds
+// up no hook: a session that is not recorded is worse than a change that has to be made again.
 
 // takeNext puts the next key in its place; a test has it fail.
 var takeNext = passlist.TakeNext
@@ -41,11 +42,16 @@ const (
 	keyChangeFormat    = "onedroid-key-change/1"
 )
 
+// KeyReplaced is what the log of changes says of a change of the key.
+const KeyReplaced = "the home's signing key was replaced (`onedroid key` lists the earlier ones)"
+
 // How long a change may keep the hooks waiting, and when one that is still there was stopped halfway. The first is far
-// shorter, so that no change that still runs is taken for a stopped one. A test changes them.
+// shorter, so that no change that still runs is taken for a stopped one. settleWait is how long an append tries to finish or
+// drop a stopped one before it goes on without that. A test changes them.
 var (
 	keyChangeHold  = 5 * time.Second
 	keyChangeStale = 15 * time.Second
+	settleWait     = time.Second
 )
 
 // keyChangeLine is one line of the list.
@@ -137,6 +143,8 @@ type signers struct {
 	present string
 	past    []KeyChange
 	problem string
+	// unfinished is the key that the list's last line brings while the home still has the one before it, "" when there is none.
+	unfinished string
 }
 
 func (s Store) signers() (signers, error) {
@@ -152,6 +160,7 @@ func (s Store) signers() (signers, error) {
 	n := len(g.past)
 	if n > 0 && g.past[n-1].New != key && g.past[n-1].Old == key {
 		n-- // stopped halfway: the key it was to replace is still in force
+		g.unfinished = g.past[n].New
 		g.past = g.past[:n]
 	}
 	if n > 0 && g.past[n-1].New != key { // the present key vouches for the list, so a list of another key says nothing
@@ -219,8 +228,66 @@ func (g signers) notOwn(key string) string {
 // KeyChanges are the changes of this home's signing key, oldest first. problem says what is wrong with the list, "" when
 // nothing is.
 func KeyChanges(s Store) (cs []KeyChange, problem string, err error) {
-	g, err := s.signers()
-	return g.past, g.problem, err
+	g, err := s.checkedSigners()
+	if err != nil || g.problem != "" || len(g.past) > 0 || g.unfinished != "" {
+		return g.past, g.problem, err
+	}
+	if _, err := os.Lstat(filepath.Join(s.Dir, SigningKeysName)); errors.Is(err, os.ErrNotExist) {
+		if log, err := Changes(s); err == nil && slices.ContainsFunc(log, func(c Change) bool { return c.What == KeyReplaced }) {
+			return nil, SigningKeysName + " is gone, though the log of changes says that this home's signing key was replaced", nil
+		}
+	}
+	return nil, "", nil
+}
+
+// checkedSigners are the signers, with a fault that is too slow to look for at the end of every turn: a key that the list
+// says was replaced is in force again, a backup's say. The one that replaced it signed lines here, and the next change would
+// write over the only line that names it.
+func (s Store) checkedSigners() (g signers, err error) {
+	for range 3 {
+		if g, err = s.signers(); err != nil || g.unfinished == "" || g.problem != "" || !s.signedHere(g.unfinished) {
+			return g, err
+		}
+		if key, err := homePublicKey(s); err == nil && key == g.present { // else the change ended while this looked
+			g.problem = fmt.Sprintf("%s says that this home's signing key was replaced by %s, which signed lines here, and the home has the earlier one again", SigningKeysName, g.unfinished)
+			return g, nil
+		}
+	}
+	return g, nil
+}
+
+// signedHere says whether a signed line of this home names the key. A file that cannot be read says nothing.
+func (s Store) signedHere(key string) bool {
+	paths, _ := filepath.Glob(filepath.Join(s.sessions(), "*.sigs"))
+	return slices.ContainsFunc(append(paths, s.changesBase()+".sigs"), func(p string) bool {
+		b, err := os.ReadFile(p)
+		found := false
+		if err == nil && bytes.Contains(b, []byte(strings.TrimPrefix(key, "ssh-ed25519 "))) {
+			eachLine(b, func(_, _ int64, raw []byte) {
+				var l SigLine
+				found = found || json.Unmarshal(raw, &l) == nil && l.Key == key
+			})
+		}
+		return found
+	})
+}
+
+// EverOwnKey says whether key ("ssh-ed25519 <base64>") is this home's signing key or was: the present one, one that any line
+// of the list names, sound or not, or one that signed a line here, since the list can be deleted.
+func EverOwnKey(s Store, key string) bool {
+	if now, err := homePublicKey(s); err == nil && now == key {
+		return true
+	}
+	b, _ := os.ReadFile(filepath.Join(s.Dir, SigningKeysName))
+	for _, raw := range bytes.Split(b, []byte("\n")) {
+		var l keyChangeLine
+		if json.Unmarshal(raw, &l) == nil {
+			if m := reKeyChange.FindStringSubmatch(l.Line); m != nil && (key == "ssh-ed25519 "+m[2] || key == "ssh-ed25519 "+m[3]) {
+				return true
+			}
+		}
+	}
+	return s.signedHere(key)
 }
 
 // ---------- the change ----------
@@ -234,12 +301,23 @@ func RotateKey(s Store, now time.Time) (c KeyChange, err error) {
 		return c, fmt.Errorf("this home has no signing key that can be replaced: %w", err)
 	}
 	s.settleKeyChange()
+	refused := func(problem string) error {
+		return fmt.Errorf("nothing was changed: %s. Move %s out of %s and run this again; what earlier keys signed then no longer verifies with this home's key", problem, SigningKeysName, s.Dir)
+	}
+	if g, err := s.checkedSigners(); err != nil {
+		return c, err
+	} else if g.problem != "" {
+		return c, refused(g.problem)
+	}
 	seen := map[string]lastSigned{}
 	if _, err := s.lastLines(seen); err != nil { // read once before any hook has to wait
 		return c, err
 	}
 	next, err := passlist.MakeNext(s.Dir)
 	if errors.Is(err, os.ErrExist) {
+		if s.nextKey() == nextNoFile {
+			return c, fmt.Errorf("nothing was changed: %s", noFileText(s))
+		}
 		return c, errors.New("nothing was changed: another command is changing the key, or was stopped halfway; try again in half a minute")
 	}
 	if err != nil {
@@ -259,7 +337,7 @@ func RotateKey(s Store, now time.Time) (c KeyChange, err error) {
 		return c, err
 	}
 	if g.problem != "" {
-		return c, fmt.Errorf("nothing was changed: %s. Move %s out of %s and run this again; what earlier keys signed then no longer verifies with this home's key", g.problem, SigningKeysName, s.Dir)
+		return c, refused(g.problem)
 	}
 	old, _, err := passlist.LoadOrCreateKey(s.Dir)
 	if err != nil {
@@ -293,9 +371,24 @@ func RotateKey(s Store, now time.Time) (c KeyChange, err error) {
 	}
 	listed = true // from here the next key is finished, never dropped
 	if err := takeNext(s.Dir); err != nil {
+		if key, kerr := homePublicKey(s); kerr == nil && key == c.New {
+			return c, nil // a hook finished it first
+		}
+		if s.nextKey() == nextNone { // a hook dropped the new key, after the clock was put forward say, so the line names a key that nobody has
+			return c, errors.Join(errors.New("nothing was changed: the new key was gone before it could take the earlier one's place; try again"), s.writeChanges(list))
+		}
 		return c, fmt.Errorf("the new key could not take the earlier one's place yet, which stays in force; the next hook tries again: %w", err)
 	}
 	return c, nil
+}
+
+// writeChanges writes the list as it was before a change, which is no list when there was none.
+func (s Store) writeChanges(list []byte) error {
+	path := filepath.Join(s.Dir, SigningKeysName)
+	if len(list) == 0 {
+		return os.Remove(path)
+	}
+	return writeAtomic(path, list)
 }
 
 // keptChanges are the first n lines of the list as they stand; one after them was stopped halfway.
@@ -379,25 +472,67 @@ func lastWholeSig(path string) (string, error) {
 // lockAppend takes the lock of a file of signed lines while no change of the key is under way. An append makes its lock and
 // looks for the next key then; a change makes the next key and looks for locks then. So one of the two sees the other.
 func (s Store) lockAppend(base string) (func(), error) {
-	for end := time.Now().Add(keyChangeStale + lockWait); ; time.Sleep(5 * time.Millisecond) {
+	var stopped time.Time // since when this append tries to settle a stopped change
+	for end := time.Now().Add(keyChangeHold + keyChangeStale + lockWait); ; time.Sleep(5 * time.Millisecond) {
 		unlock, err := lock(base+".lock", lockWait, 5*time.Second)
 		if err != nil {
 			return nil, err
 		}
-		if !s.keyChanging() {
+		state := s.nextKey()
+		if state == nextNone || state == nextNoFile || state == nextStopped && !stopped.IsZero() && time.Since(stopped) >= settleWait {
 			return unlock, nil
 		}
 		unlock()
-		s.settleKeyChange()
-		if time.Now().After(end) {
+		if state == nextStopped {
+			if stopped.IsZero() {
+				stopped = time.Now()
+			}
+			s.settleKeyChange()
+		} else if time.Now().After(end) {
 			return nil, errors.New("the signing key is being replaced")
 		}
 	}
 }
 
-func (s Store) keyChanging() bool {
-	_, err := os.Lstat(filepath.Join(s.Dir, passlist.NextKeyFile))
-	return err == nil
+// nextState is what stands where the next key does while the key changes.
+type nextState int
+
+const (
+	nextNone     nextState = iota
+	nextUnderWay           // a change that runs, or one that was stopped a moment ago
+	nextStopped            // one that was stopped halfway
+	nextNoFile             // something that no change of ours puts there
+)
+
+func (s Store) nextKey() nextState {
+	fi, err := os.Lstat(filepath.Join(s.Dir, passlist.NextKeyFile))
+	if err != nil {
+		return nextNone
+	}
+	if !fi.Mode().IsRegular() {
+		return nextNoFile
+	}
+	// One from the future was made before the clock was put right: no change runs that long.
+	if age := time.Since(fi.ModTime()); age > keyChangeStale || age < -keyChangeHold {
+		return nextStopped
+	}
+	return nextUnderWay
+}
+
+func (s Store) keyChanging() bool { return s.nextKey() != nextNone }
+
+func noFileText(s Store) string {
+	return fmt.Sprintf("%s is no file, so nothing of onedroid's. Move it away: until then the signing key cannot be replaced", filepath.Join(s.Dir, passlist.NextKeyFile))
+}
+
+// checkNextKey names what a change of the key left behind. Hooks go on without it.
+func checkNextKey(s Store, add func(sev, session, text string)) {
+	switch s.nextKey() {
+	case nextNoFile:
+		add("problem", "", noFileText(s)+".")
+	case nextStopped:
+		add("note", "", "a change of the signing key was stopped halfway ("+filepath.Join(s.Dir, passlist.NextKeyFile)+"). The next hook finishes or drops it. When this note stays, it could not: the file, or "+SigningKeysName+" beside it, cannot be read or replaced.")
+	}
 }
 
 // appendsOver waits until no append holds a lock. One older than 5 s is a crashed writer's (appendTo).
@@ -424,8 +559,7 @@ func (s Store) appendsOver(end time.Time) error {
 // place, and before that nothing has changed.
 func (s Store) settleKeyChange() {
 	path := filepath.Join(s.Dir, passlist.NextKeyFile)
-	fi, err := os.Lstat(path)
-	if err != nil || time.Since(fi.ModTime()) <= keyChangeStale {
+	if s.nextKey() != nextStopped {
 		return
 	}
 	next, err := passlist.Next(s.Dir)

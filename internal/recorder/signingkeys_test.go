@@ -534,3 +534,291 @@ func TestATornSignatureFileKeepsItsEarlierLines(t *testing.T) {
 		t.Errorf("before the change: %q, after it: %q", before, after.Problems)
 	}
 }
+
+// putNext leaves something where the next key stands while the key changes.
+func putNext(t *testing.T, s Store, what string, at time.Time) string {
+	t.Helper()
+	p := filepath.Join(s.Dir, passlist.NextKeyFile)
+	var err error
+	switch what {
+	case "a key":
+		_, err = passlist.MakeNext(s.Dir)
+	case "a folder":
+		err = os.MkdirAll(filepath.Join(p, "something"), 0o700)
+	case "an empty folder":
+		err = os.Mkdir(p, 0o700)
+	case "a link":
+		err = os.Symlink(filepath.Join(s.Dir, "passlist.key"), p)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if what != "a link" { // Chtimes follows one
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return p
+}
+
+func nextKeySays(s Store) string {
+	var out []string
+	checkNextKey(s, func(sev, _, text string) { out = append(out, sev+": "+text) })
+	return strings.Join(out, "\n")
+}
+
+// Whatever stands where the next key does, a session is recorded, and soon.
+func TestNothingInTheNextKeysPlaceHoldsUpARecord(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		name, what string
+		at         time.Time
+		stays      bool // a hook leaves it alone
+		says       string
+	}{
+		{"a key from the future", "a key", now.Add(24 * time.Hour), false, "note: a change of the signing key was stopped halfway"},
+		{"a key from long ago", "a key", now.Add(-24 * time.Hour), false, "note: a change of the signing key was stopped halfway"},
+		{"a folder with something in it", "a folder", now, true, "problem: "},
+		{"an old folder with something in it", "a folder", now.Add(-24 * time.Hour), true, "problem: "},
+		{"an empty folder", "an empty folder", now, true, "problem: "},
+		{"a link", "a link", now, true, "problem: "},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := store(t)
+			signedSession(t, s)
+			old, _ := homeKey(t, s)
+			p := putNext(t, s, c.what, c.at)
+			if says := nextKeySays(s); !strings.HasPrefix(says, c.says) || !strings.Contains(says, p) {
+				t.Errorf("doctor: %q", says)
+			}
+			start := time.Now()
+			note(t, s, signSession, "one more")
+			if took := time.Since(start); took > settleWait+3*time.Second {
+				t.Errorf("the append took %s", took)
+			}
+			if v := sessionOK(t, s, signSession); !v.OK() || v.SignedRecord != v.RecordBytes {
+				t.Errorf("verify: %+v", v)
+			}
+			if _, err := os.Lstat(p); (err == nil) != c.stays {
+				t.Errorf("it is there after a hook: %t", err == nil)
+			}
+			if !c.stays {
+				if says := nextKeySays(s); says != "" {
+					t.Errorf("doctor after the hook: %q", says)
+				}
+				rotate(t, s)
+				return
+			}
+			if _, err := RotateKey(s, time.Now()); err == nil || !strings.Contains(err.Error(), "nothing was changed") || !strings.Contains(err.Error(), "Move it away") {
+				t.Errorf("a change of the key: %v", err)
+			}
+			if now, _ := homeKey(t, s); now != old {
+				t.Error("the key changed")
+			}
+			if err := os.RemoveAll(p); err != nil {
+				t.Fatal(err)
+			}
+			rotate(t, s)
+		})
+	}
+}
+
+// A stopped change that no hook can finish or drop: the list cannot be read. Sessions go on being recorded with the key there is.
+func TestAStoppedChangeThatCannotBeSettledHoldsUpNoRecord(t *testing.T) {
+	was := settleWait
+	settleWait = 50 * time.Millisecond
+	defer func() { settleWait = was }()
+	s := store(t)
+	signedSession(t, s)
+	p := putNext(t, s, "a key", time.Now().Add(-time.Hour))
+	if err := os.Mkdir(filepath.Join(s.Dir, SigningKeysName), 0o700); err != nil { // no file, so nobody can read it
+		t.Fatal(err)
+	}
+	start := time.Now()
+	note(t, s, signSession, "one more")
+	if took := time.Since(start); took < settleWait || took > 3*time.Second {
+		t.Errorf("the append took %s", took)
+	}
+	if _, err := os.Lstat(p); err != nil {
+		t.Errorf("the next key, perhaps the only copy of one that the list names, is gone: %v", err)
+	}
+	if says := nextKeySays(s); !strings.HasPrefix(says, "note: ") {
+		t.Errorf("doctor: %q", says)
+	}
+	if err := os.Remove(filepath.Join(s.Dir, SigningKeysName)); err != nil {
+		t.Fatal(err)
+	}
+	if v := sessionOK(t, s, signSession); !v.OK() || v.SignedRecord != v.RecordBytes {
+		t.Errorf("verify: %+v", v)
+	}
+}
+
+// A hook that is told to wait does wait while a change runs.
+func TestAnAppendWaitsForAChangeThatRuns(t *testing.T) {
+	s := store(t)
+	signedSession(t, s)
+	p := putNext(t, s, "a key", time.Now().Add(2*time.Second)) // a clock that is a little ahead is no change from the future
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		os.Remove(p)
+	}()
+	start := time.Now()
+	note(t, s, signSession, "one more")
+	if took := time.Since(start); took < 250*time.Millisecond {
+		t.Errorf("it did not wait: %s", took)
+	}
+}
+
+// The key from before a change is put back, from a backup say, after the new one signed: that is named, and no change writes
+// over the only line that names the new one.
+func TestAnEarlierKeyThatWasPutBackIsNamed(t *testing.T) {
+	for _, where := range []string{"a session", "the log of changes"} {
+		t.Run(where, func(t *testing.T) {
+			s := store(t)
+			signedSession(t, s)
+			if err := LogChange(s, "", "a setting", false); err != nil {
+				t.Fatal(err)
+			}
+			_, first := homeKey(t, s)
+			c := rotate(t, s)
+			back := func() {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(s.Dir, "passlist.key"), fmt.Appendf(nil, "%x\n", first.Seed()), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(filepath.Join(s.Dir, "passlist.key"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			back()
+			if _, problem, err := KeyChanges(s); problem != "" || err != nil {
+				t.Errorf("the new key signed nothing, so nothing is lost: %q, %v", problem, err)
+			}
+			if err := os.WriteFile(filepath.Join(s.Dir, "passlist.key"), before, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if where == "a session" {
+				note(t, s, signSession, "the new key")
+			} else if err := LogChange(s, "", KeyReplaced, false); err != nil {
+				t.Fatal(err)
+			}
+			back()
+			if cs, problem, err := KeyChanges(s); len(cs) != 0 || !strings.Contains(problem, c.New) || !strings.Contains(problem, "has the earlier one again") || err != nil {
+				t.Errorf("%d, %q, %v", len(cs), problem, err)
+			}
+			list, _ := os.ReadFile(filepath.Join(s.Dir, SigningKeysName))
+			if _, err := RotateKey(s, time.Now()); err == nil || !strings.Contains(err.Error(), "nothing was changed: ") {
+				t.Errorf("another change: %v", err)
+			}
+			if now, _ := os.ReadFile(filepath.Join(s.Dir, SigningKeysName)); !bytes.Equal(now, list) {
+				t.Error("the list was written over")
+			}
+			if s.keyChanging() {
+				t.Error("the refused change left its key behind")
+			}
+		})
+	}
+}
+
+func TestADeletedListOfKeysIsNamed(t *testing.T) {
+	s := store(t)
+	signedSession(t, s)
+	if err := LogChange(s, "", "a setting", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, problem, err := KeyChanges(s); problem != "" || err != nil {
+		t.Errorf("a home whose key was never replaced: %q, %v", problem, err)
+	}
+	rotate(t, s)
+	if err := LogChange(s, "", KeyReplaced, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(s.Dir, SigningKeysName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, problem, err := KeyChanges(s); !strings.HasPrefix(problem, SigningKeysName+" is gone") || err != nil {
+		t.Errorf("%q, %v", problem, err)
+	}
+	rotate(t, s) // it cannot be had back, so it holds up no later change
+	if cs, problem, err := KeyChanges(s); len(cs) != 1 || problem != "" || err != nil {
+		t.Errorf("after another change: %d, %q, %v", len(cs), problem, err)
+	}
+}
+
+// The new key goes away in the middle of a change: the list does not name a key that nobody has.
+func TestAChangeWhoseNewKeyWasDroppedChangesNothing(t *testing.T) {
+	defer func() { takeNext = passlist.TakeNext }()
+	for _, second := range []bool{false, true} {
+		s := store(t)
+		signedSession(t, s)
+		if second {
+			rotate(t, s)
+		}
+		old, _ := homeKey(t, s)
+		list, _ := os.ReadFile(filepath.Join(s.Dir, SigningKeysName))
+		takeNext = func(dir string) error {
+			os.Remove(filepath.Join(dir, passlist.NextKeyFile))
+			return passlist.TakeNext(dir)
+		}
+		if _, err := RotateKey(s, time.Now()); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+			t.Errorf("second %t: %v", second, err)
+		}
+		takeNext = passlist.TakeNext
+		if now, _ := homeKey(t, s); now != old {
+			t.Errorf("second %t: the key changed", second)
+		}
+		if now, err := os.ReadFile(filepath.Join(s.Dir, SigningKeysName)); !bytes.Equal(now, list) || (err == nil) != second {
+			t.Errorf("second %t: the list is %q, %v", second, now, err)
+		}
+		// a hook that finished the change first is no failure
+		takeNext = func(dir string) error {
+			if err := passlist.TakeNext(dir); err != nil {
+				return err
+			}
+			return os.ErrNotExist
+		}
+		c, err := RotateKey(s, time.Now())
+		if now, _ := homeKey(t, s); err != nil || now != c.New {
+			t.Errorf("second %t: finished by a hook: %v", second, err)
+		}
+		takeNext = passlist.TakeNext
+	}
+}
+
+func TestEverOwnKey(t *testing.T) {
+	s := store(t)
+	if EverOwnKey(s, "ssh-ed25519 AAAA") {
+		t.Error("a home without a key has one")
+	}
+	signedSession(t, s)
+	first, _ := homeKey(t, s)
+	rotate(t, s)
+	second, _ := homeKey(t, s) // it signs nothing
+	rotate(t, s)
+	third, _ := homeKey(t, s)
+	other, _, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, want map[string]bool) {
+		t.Helper()
+		for key, own := range want {
+			if EverOwnKey(s, key) != own {
+				t.Errorf("%s: %s is this home's: %t", when, key, !own)
+			}
+		}
+	}
+	stranger := claimrecord.AuthorizedKey(other)
+	check("two changes", map[string]bool{first: true, second: true, third: true, stranger: false})
+	list := filepath.Join(s.Dir, SigningKeysName)
+	b, _ := os.ReadFile(list)
+	if err := os.WriteFile(list, append([]byte("nothing\n"), bytes.ReplaceAll(b, []byte(" at=2"), []byte(" at=3"))...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("a damaged list", map[string]bool{first: true, second: true, third: true, stranger: false})
+	if err := os.Remove(list); err != nil {
+		t.Fatal(err)
+	}
+	check("no list", map[string]bool{first: true, second: false, third: true, stranger: false})
+}
