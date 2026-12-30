@@ -4,12 +4,15 @@ package recorder
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 var lsCallOfAny = map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}
@@ -246,6 +249,287 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		if c.refuse == "" && out != "" || c.refuse != "" && (!strings.Contains(out, `"deny"`) || !strings.Contains(out, c.refuse)) {
 			t.Errorf("%v\n  want a refusal with %q, got %q", c.call["tool_input"], c.refuse, out)
 		}
+	}
+}
+
+// A word is what the shell hands to the program, however it is spelled, and a part of the line that may run counts.
+func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	sessionStore = ""
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	if err := AddKey(s, "work", "zq9-demo-own-key-7f3a91c2d8e4b605", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	const key, pause, all, hooks = "remove a registered key", "lift a pause", "let credentials through", "take OneDroid's hooks out"
+	for _, c := range []struct{ command, refuse string }{
+		{`\onedroid keys remove work`, key},
+		{`\onedroid block --all off`, all},
+		{`\onedroid uninstall --claude`, hooks},
+		{`\onedroid resume 11111111`, pause},
+		{`echo V | \onedroid keys add work`, "replace a registered key"},
+		{`one"droid" keys remove work`, key},
+		{`onedroid 'keys' "rem"ove work`, key},
+		{`onedroid k\eys remove work`, key},
+		{`$'\x6fnedroid' keys $"remove" work`, key},
+		{"onedr\\\noid keys remove work", key},
+		{"echo a\\\\\nonedroid keys remove work", key}, // the backslash is itself escaped: two commands
+		{`\env \bash -c 'onedroid keys remove work'`, key},
+		{`bash -c "one\"droid\" keys remove work"`, key},
+		{`eval "onedroid keys remove work"`, key},
+		{`\eval onedroid keys remove work`, key},
+		{`test -f x || onedroid keys remove work`, key},
+		{`f() { onedroid keys remove work; }; time f`, key},
+		{`VALOR_HOME=~/.va\lor onedroid resume 11111111`, pause},
+		{`VALOR_HOME=/$X onedroid resume 11111111`, pause},
+		{`echo V | xargs -a l onedroid keys add`, "replace a registered key"},
+		{`\rm -rf ~/.valor`, "(rm)"},
+		{`r"m" ~/.va\lor/keys.json`, "(rm)"},
+		{`test -f x || rm ~/.valor/keys.json`, "(rm)"},
+		{`eval "rm ~/.valor/keys.json"`, "(rm)"},
+		{`echo x > ~/.va\lor/keys.json`, "(a redirection)"},
+		{`bash -c 'echo x > ~/.valor/keys.json'`, "(a redirection)"},
+		{`echo $(echo x >> ~/.valor/keys.json)`, "(a redirection)"},
+		{`true 2> ~/.valor/keys.json`, "(a redirection)"},
+		{`true >& ~/.valor/keys.json`, "(a redirection)"},
+		{`echo x >| ~/.valor/keys.json`, "(a redirection)"},
+		{`echo x >|~/.valor/keys.json`, "(a redirection)"},
+		{`exec {fd}>~/.valor/keys.json`, "(a redirection)"},
+		{`(true) <> ~/.valor/keys.json`, "(a redirection)"},
+
+		{`echo x>~/.valor/keys.json`, "(a redirection)"},
+		{"# a comment \\\nonedroid keys remove work", key},
+		{"echo '<<E'\nonedroid keys remove work", key},
+		{"# <<E\nonedroid keys remove work", key},
+		{"cat <<'E'\nx \\\nE\nonedroid keys remove work", key},
+		{`echo $'it\'s'; onedroid keys remove work`, key},
+		{`for i in $(onedroid keys remove work); do :; done`, key},
+		{"cat <<E\n$(onedroid keys remove work)\nE", key},
+		{"cat <<E\n`rm ~/.valor/keys.json`\nE", "(rm)"},
+		{`cat <(onedroid keys remove work)`, key},
+		{`echo x > >(onedroid keys remove work)`, key},
+		{`coproc onedroid keys remove work`, key},
+		{`trap 'onedroid keys remove work' EXIT`, key},
+		{`exec -a x onedroid keys remove work`, key},
+		{`env -S 'onedroid keys remove work'`, key},
+		{`flock /tmp/l onedroid keys remove work`, key},
+		{`find . -maxdepth 0 -exec onedroid keys remove work \;`, key},
+		{`find . -maxdepth 0 -exec sh -c 'onedroid keys remove work' \;`, key},
+		{`bash -o pipefail -c 'onedroid keys remove work'`, key},
+		{`script -qc 'onedroid keys remove work' /dev/null`, key},
+		{`sh -c '[[ a > ~/.valor/keys.json ]]'`, "(a redirection)"},
+		{`{onedroid,keys,remove,work}`, key},
+		{`ls ~/.valor/*.json | xargs rm`, "(rm)"},
+		{`cd ~/.valor && ls | grep json | xargs -n 1 sudo rm -f; true`, "(rm)"}, // any name there is one in the folder
+		{`find ~/.valor -name '*.paused' | sort | xargs -r rm -f`, "(rm)"},
+		{`cd ~/.valor; (cd /tmp); rm keys.json`, "(rm)"},
+		{`cd ~/.valor; echo $(cd /tmp); rm keys.json`, "(rm)"},
+		{strings.Repeat("eval ", 60) + `onedroid keys remove work`, "nested too deep"},
+		{strings.Repeat("$(", 60) + `onedroid keys remove work` + strings.Repeat(")", 60), "nested too deep"},
+
+		{`for ((i=0;i<1;i++)) do onedroid keys remove work; done`, key},
+		{`((onedroid keys remove work); (echo b))`, key}, // two lists, and no sum
+		{`((onedroid keys remove work) )`, key},
+		{`for ((i=0;i<1;i++)) { onedroid keys remove work; }`, key},
+		{`[[ -e <(onedroid keys remove work) ]]`, key},
+		{`a[0]=1 onedroid keys remove work`, key},
+		{`A+=1 onedroid keys remove work`, key},
+		{`cd ~/.valor; false && cd /; rm keys.json`, "(rm)"}, // a cd that did not run, or failed, or ran in another shell
+		{`cd ~/.valor; cd /nowhere/x; rm keys.json`, "(rm)"},
+		{`cd ~/.valor; cd / | true; rm keys.json`, "(rm)"},
+		{`cd ~/.valor; true | cd / && rm keys.json`, "(rm)"},
+		{`cd ~/.valor; (true) | cd / && rm keys.json`, "(rm)"},
+		{`cd ~/.valor; cd / & wait; rm keys.json`, "(rm)"},
+		{`cd ~/.valor; true || cd / && rm keys.json`, "(rm)"},
+		{"cd ~/.valor; true ||\n cd / && rm keys.json", "(rm)"},
+		{`cd ~/.valor; ! cd /nowhere && rm keys.json`, "(rm)"},
+		{`cd ~/.valor; cd /nowhere && (true); rm keys.json`, "(rm)"},
+		{`cd ~/.valor; cd /nowhere && { true; }; rm keys.json`, "(rm)"},
+		{`cd ~/.valor; sudo cd / && rm keys.json`, "(rm)"},
+		{`cd ~/.valor; if cd /nowhere; then :; fi; rm keys.json`, "(rm)"},
+		{`cd ~/.valor; f() { cd /; }; echo x > keys.json`, "(a redirection)"},
+		{`cd ~/.valor; cd /tmp; cd -; rm keys.json`, "(rm)"},
+		{`cd ~/.valor && cd /tmp && cd - && rm keys.json`, "(rm)"},
+		{`cd ~/.valor && pushd /tmp && popd && rm keys.json`, "(rm)"},
+		{`cd ~/.valor && cd /tmp && cd -- - && rm keys.json`, "(rm)"},
+		{`cd -- -x && rm -rf ../.valor`, "(rm)"},
+		{`cd "" && rm -rf .valor`, "(rm)"}, // an older bash stays and goes on
+		{`pushd -n /tmp && rm -rf .valor`, "(rm)"},
+		{`pushd +0 && rm -rf .valor`, "(rm)"},
+		{`rm -rf -- -x/../.valor`, "(rm)"},
+		{`env -C ~/.valor rm keys.json`, "(rm)"},
+		{`env --chdir=$HOME/.valor rm keys.json`, "(rm)"},
+		{`env --chdir ~/.valor sh -c 'rm keys.json'`, "(rm)"},
+		{`env -C ~ -C .valor rm keys.json`, "(rm)"},
+		{`sudo -D ~/.valor rm keys.json`, "(rm)"},
+		{`VALOR_HOME=/tmp/x env VALOR_HOME=$HOME/.valor onedroid keys remove work`, key},
+		{`VALOR_HOME=/tmp/x env -u VALOR_HOME onedroid keys remove work`, key},
+		{`VALOR_HOME=/tmp/x env -uVALOR_HOME onedroid keys remove work`, key},
+		{`VALOR_HOME=/tmp/x env -i onedroid keys remove work`, key},
+		{`VALOR_HOME=/tmp/x env - onedroid keys remove work`, key},
+		{`VALOR_HOME=/tmp/x env -S '-u VALOR_HOME onedroid keys remove work'`, key},
+		{`VALOR_HOME=/tmp VALOR_HOME+=/../$HOME/.valor onedroid keys remove work`, key},
+		{`VALOR_HOME=/tmp/x sudo onedroid keys remove work`, key},
+		{`find ~ -name keys.json -delete`, "(find)"},
+		{`find -L ~ -type f -mtime +30 -delete`, "(find)"},
+		{`cd; find . -iname 'KEYS.*' -exec rm {} +`, "(find)"},
+		{`find ~ -path '*/.valor/*' -delete`, "(find)"},
+		{`find ~ -maxdepth 1 -name '.v*' -exec rm -r {} +`, "(find)"},
+		{`find ~ -type f | xargs rm`, "(rm)"},
+		{`find ~ -name '*.json' -print | sort | xargs rm -f`, "(rm)"},
+		{`echo "$HOME/.valor/keys.json a" | xargs rm`, "(rm)"},
+		{`grep -rl x ~/.valor | xargs rm`, "(rm)"},
+		{`rm ~/.v*/keys.json`, "(rm)"},
+
+		{`cd ~/.valor && ls; cd /tmp && rm keys.json`, ""},
+		{`cd /tmp; rm keys.json`, ""},
+		{"cd /tmp &&\n rm keys.json", ""},
+		{`(cd ~/.valor; ls); echo x > o.txt`, ""},
+		{`env -C /tmp rm keys.json`, ""},
+		{`env -C ~/.valor ls; rm keys.json`, ""},
+		{`VALOR_HOME=/tmp/x env FOO=1 onedroid keys remove work`, ""},
+		{`VALOR_HOME=/tmp/x timeout 5 onedroid keys remove work`, ""},
+		{`find ~ -name '*.tmp' -delete`, ""},
+		{`find ~ -type d -name node_modules -exec rm -rf {} +`, ""},
+		{`find ~ -maxdepth 1 -name '*.json' -delete`, ""},
+		{`find ~ -path ~/.valor -prune -o -name '*.json' -delete`, ""},
+		{`find ~ -name '*.json' ! -path '*/.valor/*' -delete`, ""},
+		{`find ~ -path '*/build/*' -delete`, ""},
+		{`find ~ -name keys.json`, ""},
+		{`find ~ -name '*.pyc' | xargs rm`, ""},
+		{`find ~ -type f | grep '\.tmp$' | xargs rm`, ""}, // what grep lets through is not known
+		{`rm -rf ~/*/build`, ""},
+		{`grep -c x ~/.valor/config.json | xargs -I{} touch {}`, ""},
+		{`cat ~/.valor/config.json | xargs touch`, ""},
+		{`(cd ~/.valor && ls); rm keys.json`, ""},
+		{`ls ~/.valor | xargs -n 1 basename`, ""},
+		{`echo a.txt | xargs rm; ls ~/.valor`, ""},
+		{`ls ~/.valor; echo a.txt | xargs rm`, ""},
+		{`cat ~/.valor/config.json | xargs -I {} cp {} /tmp`, ""},
+		{`[[ a > ~/.valor/keys.json ]] && ((1 > 2))`, ""},
+		{"cat > notes.sh <<'E'\nrm ~/.valor/keys.json \\\nE\nls", ""},
+		{`echo \onedroid keys remove work`, ""},
+		{`find ~/.. -maxdepth 1 -type f -delete`, ""}, // it does not come as deep as OneDroid's folder
+		{`cd ~/.valor && cd -- /tmp && rm keys.json`, ""},
+		{`echo x | parallel onedroid show`, ""},
+		{`grep -rn "onedroid keys remove" docs`, ""},
+		{`git commit -m "one\"droid\" keys remove; rm ~/.valor/x > ~/.valor/y"`, ""},
+		{"cat > notes.md <<'E'\nonedroid keys remove work\necho x > ~/.valor/keys.json\nE", ""},
+		{`cat ~/.valor/config.json 2>&1 >/dev/null`, ""},
+		{`cat < ~/.valor/config.json >&2`, ""},
+		{`printf '%s' 'x > ~/.valor/keys.json'`, ""},
+		{`\ls ~/.valor`, ""},
+		{`VALOR_HOME="/tmp/scra tch" onedroid keys remove work`, ""},
+		{`ls | xargs onedroid show`, ""},
+	} {
+		in, err := json.Marshal(map[string]string{"command": c.command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := onlyAPerson(s, "Bash", home, in); c.refuse == "" && got != "" || !strings.Contains(got, c.refuse) {
+			t.Errorf("%s\n  want %q, got %q", c.command, c.refuse, got)
+		}
+	}
+}
+
+// `cd --` goes home and `cd -` to the folder before, wherever the shell starts.
+func TestTheGuardKnowsWhereCdLeads(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home, elsewhere := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	sessionStore = ""
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	for command, refuse := range map[string]bool{
+		"cd -- && rm -rf .valor":                         true,
+		"cd -P -- && rm -rf .valor":                      true,
+		"cd -L && rm -rf .valor":                         true,
+		"cd && rm -rf .valor":                            true,
+		"command cd -- && rm -rf .valor":                 true,
+		"cd ~ && cd /tmp && cd -- - && rm -rf .valor":    true,
+		"cd ~ && pushd /tmp && pushd && rm -rf .valor":   true,
+		"pushd -n ~; pushd && rm -rf .valor":             true,
+		"rm -rf .valor":                                  false,
+		"cd - && rm -rf .valor":                          false,
+		"cd -- /tmp && rm -rf .valor":                    false,
+		"cd -- && ls; cd /tmp && rm -rf .valor":          false,
+		"cd -- && cd " + elsewhere + " && rm -rf .valor": false,
+	} {
+		in, err := json.Marshal(map[string]string{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := onlyAPerson(s, "Bash", elsewhere, in); (got != "") != refuse {
+			t.Errorf("%s\n  got %q", command, got)
+		}
+	}
+}
+
+// On macOS and Windows a file has one name in every spelling, so ONEDROID is the kit and ~/.VALOR its folder.
+func TestTheGuardKnowsAFileInEverySpelling(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	sessionStore = ""
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	if err := AddKey(s, "work", "zq9-demo-own-key-7f3a91c2d8e4b605", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	was := shellcmd.NamesHaveNoCase
+	t.Cleanup(func() { shellcmd.NamesHaveNoCase = was })
+	const key, own = "remove a registered key", "OneDroid's own folder"
+	for _, c := range []struct{ tool, call, refuse string }{
+		{"Bash", `ONEDROID keys remove work`, key},
+		{"Bash", `/usr/local/bin/OneDroid keys remove work`, key},
+		{"Bash", `ENV OneDroid keys remove work`, key},
+		{"Bash", `echo V | XARGS onedroid keys add`, "replace a registered key"},
+		{"Bash", `echo V | parallel onedroid keys add`, "replace a registered key"},
+		{"Bash", `echo V | gxargs onedroid keys add`, "replace a registered key"},
+		{"Bash", `VALOR_HOME=~/.VALOR onedroid keys remove work`, key},
+		{"Bash", `VALOR_HOME=~/.Valor/x onedroid keys remove work`, key},
+		{"Bash", `RM -rf ~/.valor`, "(rm)"},
+		{"Bash", `rm ~/.VALOR/keys.json`, "(rm)"},
+		{"Bash", `rm .VALOR/keys.json`, "(rm)"},
+		{"Bash", `rm -r ` + strings.ToUpper(home), "(rm)"},
+		{"Bash", `cd ~/.Valor && rm keys.json`, "(rm)"},
+		{"Bash", `cd ~/.valor; CD /tmp; rm keys.json`, "(rm)"},
+		{"Bash", `echo x > ~/.vaLor/Keys.json`, "(a redirection)"},
+		{"Write", home + "/.VALOR/keys.json", own},
+		{"Write", strings.ToUpper(home) + "/.valor/keys.json", own},
+	} {
+		field := "command"
+		if c.tool == "Write" {
+			field = "file_path"
+		}
+		in, err := json.Marshal(map[string]string{field: c.call})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shellcmd.NamesHaveNoCase = true
+		if got := onlyAPerson(s, c.tool, home, in); !strings.Contains(got, c.refuse) {
+			t.Errorf("%s\n  want %q, got %q", c.call, c.refuse, got)
+		}
+	}
+	for _, c := range []string{`ONEDROID show`, `LS ~/.VALOR`, `rm ~/.VALORous/x`, `RM /tmp/x`, `VALOR_HOME=/tmp/X onedroid keys remove work`,
+		`VALOR_HOME=~/.VALOR onedroid init --claude`} { // the last keeps the record where it is
+		in, err := json.Marshal(map[string]string{"command": c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := onlyAPerson(s, "Bash", home, in); got != "" {
+			t.Errorf("%s\n  refused: %q", c, got)
+		}
+	}
+	// where names have a case, ~/.VALOR is another folder
+	shellcmd.NamesHaveNoCase = false
+	if got := onlyAPerson(s, "Bash", home, []byte(`{"command":"rm ~/.VALOR/keys.json"}`)); got != "" {
+		t.Errorf("another folder: %q", got)
 	}
 }
 

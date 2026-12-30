@@ -94,13 +94,26 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 		if what := guardCommand(s, command); what != "" {
 			return what
 		}
+		if _, whole := shellcmd.Given(command); !whole {
+			return "run a line that is nested too deep, or is too long, for OneDroid to read"
+		}
 		for _, dir := range storeNames(s) {
-			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME"); by != "" {
+			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by != "" {
 				return "change " + own + " (" + by + ")"
 			}
 		}
 	}
 	return ""
+}
+
+// filesOf are names of files in the store, one of each kind of a session's.
+func filesOf(s Store) []string {
+	names := []string{"keys.json", "config.json", "a.jsonl", "a.paused", "a.sigs", "a.seq"}
+	entries, _ := os.ReadDir(s.Dir)
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
 }
 
 // storeNames are the store's folder as it is named and, when a link leads to it, as it is.
@@ -122,7 +135,7 @@ func insideStore(s Store, cwd, p string) bool {
 	}
 	for _, dir := range storeNames(s) {
 		for _, p := range paths {
-			if rel, err := filepath.Rel(dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if rel, err := filepath.Rel(shellcmd.FileName(dir), shellcmd.FileName(p)); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				return true
 			}
 		}
@@ -133,7 +146,10 @@ func insideStore(s Store, cwd, p string) bool {
 // isStore: p names the store's folder itself, also through a link.
 func isStore(s Store, p string) bool {
 	real, err := filepath.EvalSymlinks(p)
-	return slices.Contains(storeNames(s), filepath.Clean(p)) || err == nil && slices.Contains(storeNames(s), real)
+	return slices.ContainsFunc(storeNames(s), func(dir string) bool {
+		dir = shellcmd.FileName(dir)
+		return dir == shellcmd.FileName(filepath.Clean(p)) || err == nil && dir == shellcmd.FileName(real)
+	})
 }
 
 // reKit is the file name of the kit's program: also the earlier name, and one with its version in it.
@@ -141,13 +157,13 @@ var reKit = regexp.MustCompile(`^(?:onedroid|valor)(?:[-_]?v?[0-9][0-9A-Za-z._-]
 
 // guardCommand is what a kit command in the line takes from the guard of this store.
 func guardCommand(s Store, command string) string {
-	cmds := shellcmd.ParseLenient(command)
+	cmds, _ := shellcmd.Given(command)
+	xargs := slices.ContainsFunc(cmds, func(c shellcmd.Cmd) bool { // it adds words that the line may not show
+		return len(c.Words) > 0 && slices.Contains([]string{"xargs", "gxargs", "parallel"}, filepath.Base(c.Words[0]))
+	})
 	for _, cmd := range cmds {
-		var words []string
-		for _, w := range cmd.Words {
-			words = append(words, strings.Trim(w, `"'`))
-		}
-		if cmd.Never != "" || len(words) < 2 || !reKit.MatchString(filepath.Base(words[0])) {
+		words := cmd.Words
+		if len(words) < 2 || !reKit.MatchString(filepath.Base(words[0])) {
 			continue
 		}
 		if len(words) > 2 && (words[2] == "-h" || words[2] == "--help") {
@@ -171,7 +187,7 @@ func guardCommand(s Store, command string) string {
 			return "delete the checkpoints of sessions (`onedroid checkpoints prune`)"
 		case strings.HasPrefix(args, "keys remove"):
 			return "remove a registered key (`onedroid keys remove`)"
-		case strings.HasPrefix(args, "keys add") && replacesKey(s, words[3:]):
+		case strings.HasPrefix(args, "keys add") && (replacesKey(s, words[3:]) || xargs && len(words) == 3): // or xargs reads the label
 			return "replace a registered key (`onedroid keys add` with a label that is taken)"
 		case strings.HasPrefix(args, "block --all off"):
 			return "let credentials through (`onedroid block --all off`)"
@@ -226,13 +242,14 @@ func assigned(cmd shellcmd.Cmd, name string) (value string, ok bool) {
 	for _, a := range cmd.Assign {
 		if v, is := strings.CutPrefix(a, name+"="); is {
 			value, ok = homeWrittenOut(v), true
+		} else if strings.HasPrefix(a, name+"+=") || strings.HasPrefix(a, name+"[") {
+			value, ok = "$", true // added to: only the shell knows
 		}
 	}
 	return value, ok
 }
 
 func homeWrittenOut(v string) string {
-	v = strings.Trim(v, `"'`)
 	for _, h := range []string{"${HOME}", "$HOME", "~"} {
 		if rest, ok := strings.CutPrefix(v, h); ok && (rest == "" || rest[0] == '/') {
 			home, _ := os.UserHomeDir()
@@ -245,7 +262,7 @@ func homeWrittenOut(v string) string {
 // namesOtherStore: the command itself is told to use another record. One told so in any other way counts as this one's.
 func namesOtherStore(s Store, cmd shellcmd.Cmd) bool {
 	v, ok := assigned(cmd, "VALOR_HOME")
-	return ok && filepath.IsAbs(v) && !isStore(s, v) && !insideStore(s, "", v)
+	return ok && filepath.IsAbs(v) && !strings.ContainsAny(v, "$`") && !isStore(s, v) && !insideStore(s, "", v)
 }
 
 // movesHooks: this `init --claude` would have the installed hooks keep another record than s, or it is not plain that it
@@ -260,7 +277,7 @@ func movesHooks(s Store, cmds []shellcmd.Cmd, cmd shellcmd.Cmd) bool {
 	named := false
 	for _, c := range cmds {
 		for _, w := range slices.Concat(c.Assign, c.Words) {
-			v, sets := strings.CutPrefix(strings.Trim(w, `"'`), "VALOR_HOME=")
+			v, sets := strings.CutPrefix(w, "VALOR_HOME=")
 			switch {
 			case sets && !isStore(s, homeWrittenOut(v)), strings.HasPrefix(w, "HOME="):
 				return true
