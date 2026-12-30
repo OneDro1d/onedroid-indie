@@ -714,7 +714,7 @@ func auditConsent(s recorder.Store, cfg recorder.Config, public, confirmByFlag b
 			return "", 2
 		}
 		cfg.AuditConsent = time.Now().UTC().Format(time.RFC3339)
-		if err := recorder.SaveConfig(s, cfg); err != nil {
+		if err := recorder.SaveConfigIf(s, cfg, stillAt(remoteURL(cfg))); err != nil {
 			fmt.Fprintln(stderr, "onedroid audit:", err)
 			return "", 1
 		}

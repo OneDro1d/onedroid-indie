@@ -265,6 +265,7 @@ func alertsCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		gs = kept
 	}
+	defer sayMissingAlerts(s, stdout)
 	if len(gs) == 0 {
 		if openOnly {
 			fmt.Fprintln(stdout, "No open alert.")

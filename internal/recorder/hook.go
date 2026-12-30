@@ -412,7 +412,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 			}
 			alerts = append(alerts, a)
 		}
-		if err := appendAlerts(s, alerts); err != nil {
+		if err := raiseAlerts(s, alerts); err != nil {
 			gap(s, h.SessionID, now, "credential alerts could not be written: "+errClass(err))
 		}
 	}

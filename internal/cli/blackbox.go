@@ -18,6 +18,7 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/gitx"
 	"github.com/OneDro1d/onedroid-indie/internal/install"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/internal/skills"
 )
 
@@ -128,6 +129,7 @@ func claudeInstall(binary string, ask *bool, stdout, stderr io.Writer) int {
 func claudeUninstall(stdout, stderr io.Writer) int {
 	s := recorder.Store{Dir: recorder.Home()}
 	settings := recorder.ClaudeSettingsPath()
+	safefile.CloseHome(s.Dir) // the record stays, and no hook will close the home any more
 	removed, err := recorder.UninstallClaude(s, settings)
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid uninstall --claude:", err)
@@ -179,7 +181,7 @@ func uninstallCmd(args []string, stdout, stderr io.Writer) int {
 var storeNames = []string{"sessions", "verdicts", "keys.json", "config.json", "alerts.jsonl", "alerts.lock",
 	"errors.log", "egress.jsonl", "checkpoints.jsonl", "passlist.key", "machine-id", "claude-install.json", "plane",
 	"claims", "claims-ask", "usage", "claude-skills.json", "passlists", "audits", "ui.json", "ui.lock", "ui.log",
-	"ui.start.lock", "claims-remote", "checkpoint-files", "runs-taken"}
+	"ui.start.lock", "claims-remote", "checkpoint-files", "runs-taken", "changes.jsonl", "changes.sigs", "changes.seq", "changes.lock", "settings.lock"}
 
 // statOK says whether the path exists.
 func statOK(p string) bool {

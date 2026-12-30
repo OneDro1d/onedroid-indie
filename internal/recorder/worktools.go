@@ -25,6 +25,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 	"github.com/OneDro1d/onedroid-indie/internal/verdict"
 )
 
@@ -145,7 +146,7 @@ func noteDir(s Store, topName, session string, create bool) (string, error) {
 		return "", ErrBadSessionID
 	}
 	if create {
-		if err := os.MkdirAll(s.Dir, 0o700); err != nil { // the first call of a session may come before anything else is written
+		if err := safefile.Home(s.Dir); err != nil { // the first call of a session may come before anything else is written
 			return "", err
 		}
 	}

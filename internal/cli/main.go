@@ -214,6 +214,7 @@ Credentials and the pause:
                                            (the same text seen again in a session is counted, not repeated)
   onedroid alerts ack|fp|reopen <id>...       acknowledge, mark a false positive (fp), or reopen one or more
   onedroid block --all on|off                 refuse every credential pattern, not only your own keys
+  onedroid changes [--all] [--json]           what was changed in the guard, from a signed log: settings, own keys, alerts
   onedroid pause <session> [--reason TEXT]    refuse every tool call of that session until a person resumes it
   onedroid resume <session>
 `
@@ -222,7 +223,7 @@ Credentials and the pause:
 // cmd/valor, the old name kept as an alias for one release, which says so first.
 func Main(args []string) int {
 	started = time.Now()
-	return run(args, os.Stdin, os.Stdout, os.Stderr)
+	return runAtTerminal(args)
 }
 
 // AliasNote is what `valor` prints on stderr before it runs, except where a hook or the background
@@ -239,6 +240,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
+	recorder.SayTo(stderr)
 	switch args[0] {
 	case "hook":
 		return hookCmd(args[1:], stdin, stdout, stderr)
@@ -290,6 +292,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return showCmd(args[1:], stdout, stderr)
 	case "keys":
 		return keysCmd(args[1:], stdin, stdout, stderr)
+	case "changes":
+		return changesCmd(args[1:], stdout, stderr)
 	case "block":
 		return blockCmd(args[1:], stdout, stderr)
 	case "pause":

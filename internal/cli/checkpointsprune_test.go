@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/checkpoint"
+	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
 
 func TestCheckpointsPrune(t *testing.T) {
@@ -46,12 +47,33 @@ func TestCheckpointsPrune(t *testing.T) {
 	if out := listed(); !strings.Contains(out, "older") || !strings.Contains(out, "newer") {
 		t.Errorf("after the dry run: %s", out)
 	}
+	if cs, err := recorder.Changes(store()); err != nil || len(cs) != 0 {
+		t.Errorf("a dry run is in the log of changes: %+v %v", cs, err)
+	}
+	log := filepath.Join(home, "changes.lock") // a folder there: the log cannot be written to
+	if err := os.Mkdir(log, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := cliRun(t, "checkpoints", "prune", "--older", "30d"); code != 1 || !strings.Contains(errs, "nothing was changed") || !strings.Contains(listed(), "older") {
+		t.Errorf("without a line in the log: %d %s\n%s", code, errs, listed())
+	}
+	if err := os.Remove(log); err != nil {
+		t.Fatal(err)
+	}
 	code, out, errs := cliRun(t, "checkpoints", "prune", "--older", "30d")
 	if code != 0 || !strings.Contains(out, "Deleted 1 checkpoint(s) of 1 session(s)") || !strings.Contains(out, "git gc --prune=now") || !strings.Contains(out, ".git\n") {
 		t.Errorf("%d %s%s", code, out, errs)
 	}
 	if out := listed(); strings.Contains(out, "older") || !strings.Contains(out, "newer") {
 		t.Errorf("after it: %s", out)
+	}
+	for range 2 { // the second one has nothing to delete, and no line
+		if cs, err := recorder.Changes(store()); err != nil || len(cs) != 1 || !cs[0].Loosens || !strings.HasPrefix(cs[0].What, "1 checkpoint(s) deleted, of the 1 session(s) last started before ") {
+			t.Errorf("the log of changes: %+v %v", cs, err)
+		}
+		if code, _, errs := cliRun(t, "checkpoints", "prune", "--older", "30d"); code != 0 {
+			t.Errorf("nothing to delete: %d %s", code, errs)
+		}
 	}
 
 	cp, err := checkpoint.Find(home, "newer", -1)
