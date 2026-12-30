@@ -75,6 +75,9 @@ func gatherClaims(s recorder.Store, o claimsOpts, stderr io.Writer) (recorder.Cl
 	if in.Record.Prefix, in.Record.Gaps, err = recorder.RecordUpTo(ss, line.Sequence); err != nil {
 		return line, in, err
 	}
+	if why := recorder.PrefixSigned(s, session, in.Record.Prefix); why != "" {
+		fmt.Fprintf(stderr, "onedroid %s: warning: the record up to this turn end is not covered by signatures that verify: %s\n", o.cmd, why)
+	}
 	if es, err := recorder.SessionEntries(s, session); err == nil && len(es) > 0 {
 		in.Auditor.Agent, in.Auditor.AgentVersion = es[0].Agent, es[0].AgentVersion
 	}
