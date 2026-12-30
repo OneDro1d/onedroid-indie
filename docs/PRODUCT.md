@@ -3953,6 +3953,9 @@ Each is stated by the product or its docs, not found by this page.
 - **Signatures are integrity, not authenticity.** The signing key is a file in `~/.valor`. A pass list is a smoke
   test, not a certificate ([SIGNING.md](SIGNING.md), B7, B8).
 - **A paused session does not stop a command already running**, or a tool Claude Code runs on its own servers (D3).
+- **The hooks are a guard, not a sandbox.** The agent runs as your user, and a program that runs as you can change Indie's
+  files, read its key and change Claude Code's settings (SECURITY.md, boundary 1). A script that the agent writes is not
+  looked into (D3), and another program put in the place of `go` or of another test runner is not noticed (B0).
 - **The hooks fail closed on prompts and tool calls.** If the binary is moved or deleted, Claude Code refuses
   everything until `onedroid uninstall --claude` (SECURITY.md, boundary 1).
 - **The dashboard's link is its login.** Whoever has the link `onedroid ui` printed can read the page from this machine
