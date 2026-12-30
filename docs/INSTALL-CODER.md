@@ -296,8 +296,8 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. Their content
   leaves `.git` once git clears unreachable objects: `git gc --prune=now` does it at once, and removes every other
   unreachable object of that repository too.
-- `VALOR_CHECKPOINT=off` in your own environment, or in the `env` of your user settings, turns it off. In a project's
-  `.claude/settings.json` it does nothing.
+- `VALOR_CHECKPOINT=off` in the `env` of your user settings turns it off, everywhere. In your shell it does so too, but not in
+  a project whose settings name `VALOR_CHECKPOINT`. In a project's `.claude/settings.json` it does nothing.
 
 ## What the kit itself connects to
 
@@ -449,7 +449,8 @@ Left behind on purpose, whatever you run:
 | `~/.valor/verdicts/<id>.json` | the verdict saved at a session's last Stop |
 | `~/.valor/egress.jsonl` | one line per connection the kit opened (GitHub, for `post` and `report --pr`; the connected plane) |
 | `~/.valor/alerts.lock` | an empty lock file for `alerts.jsonl` |
-| `~/.valor/plane/` | only once connected: the plane's address and ids, the credential (0600), what was delivered, the batch in flight, refused batches. By file: `connection.json` (address and ids), `credential`, `state.json` (outcome of the last delivery), `cursors.json` (how far each session was sent), `pending.json` (the batch in flight), `refused/` (batches the plane refused), `skipped.jsonl` (lines never sent), `runner-refusals.jsonl` (runner requests this machine refused), `runs/` (signed pass lists of runs the plane asked for), `centre.pub` (the plane's public key for run requests) and `sync.lock` |
+| `~/.valor/plane/` | only once connected: the plane's address and ids, the credential (0600), what was delivered, the batch in flight, refused batches. By file: `connection.json` (address and ids), `credential`, `state.json` (outcome of the last delivery), `cursors.json` (how far each session was sent), `pending.json` (the batch in flight), `refused/` (batches the plane refused), `skipped.jsonl` (lines never sent), `runner-refusals.jsonl` (runner requests this machine refused), `runs/` (signed pass lists of runs the plane asked for, and `<request>.unsent.json`, a result the plane has not taken yet), `centre.pub` (the plane's public key for run requests) and `sync.lock` |
+| `~/.valor/runs-taken/` | only after `onedroid runner` took a request: its id, when it was taken and when it expires, so it never runs twice. It stays over `onedroid disconnect`; a file goes a day after its request expired |
 | `~/.valor/passlist.key`, `~/.valor/machine-id` | this machine's signing key (a private key: keep it secret, 0600; it signs the session record, pass lists and claim records, and only `onedroid` reads it) and its id (random, not secret) |
 
 `VALOR_HOME` moves `~/.valor`: set it when you run `onedroid init --claude`, which writes the folder into the hooks' commands

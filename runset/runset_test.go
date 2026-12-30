@@ -190,6 +190,10 @@ func TestAdmit(t *testing.T) {
 	refused("another key (VR-F21)", signedRequest(t, key(t, 9), setRaw, nil), "m-runner1", t0, "not signed by this runner's centre")
 	refused("another runner", good, "m-other", t0, "addressed to runner m-runner1")
 	refused("expired", good, "m-runner1", t0.Add(time.Hour), "expired")
+	refused("from the future", good, "m-runner1", t0.Add(-MaxAhead-time.Second), "ahead of this machine's clock")
+	if _, err := Admit(good, k.Public(), "m-runner1", t0.Add(-MaxAhead)); err != nil {
+		t.Errorf("a clock that is %s late: %v", MaxAhead, err)
+	}
 	refused("not JSON", []byte("nope"), "m-runner1", t0, "not a run request")
 	changed := bytes.Replace(good, []byte(`"runs":1`), []byte(`"runs":2`), 1)
 	refused("changed after signing", changed, "m-runner1", t0, "not signed by this runner's centre")
@@ -224,12 +228,22 @@ func TestRequestRules(t *testing.T) {
 		"no runner":    func(r *Request) { r.RunnerID = "" },
 		"expiry first": func(r *Request) { r.ExpiresAt = r.RequestedAt },
 		"bad version":  func(r *Request) { r.SetVersion = "v1" },
+		"over 7 days":  func(r *Request) { r.ExpiresAt = r.RequestedAt.Add(7*24*time.Hour + time.Second) },
 	} {
 		r := base
 		mod(&r)
 		if _, err := SignRequest(r, k); err == nil {
 			t.Errorf("%s: signed", name)
 		}
+	}
+	week := base
+	week.ExpiresAt = week.RequestedAt.Add(7 * 24 * time.Hour)
+	raw, err := SignRequest(week, k)
+	if err != nil {
+		t.Fatalf("7 days: %v", err)
+	}
+	if _, err := Admit(raw, k.Public(), "m-1", t0.Add(6*24*time.Hour)); err != nil {
+		t.Errorf("7 days, on the sixth: %v", err)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/OneDro1d/onedroid-indie/claimrecord"
 	"github.com/OneDro1d/onedroid-indie/internal/passlist"
@@ -32,8 +33,9 @@ var runPack = func(ctx context.Context, a runner.Agent, files map[string][]byte,
 
 // runnerCmd is the kit's side of remote control: pull the run requests the
 // connected plane addresses to this machine, run each signed scenario set against Claude Code, and
-// return the signed pass list. It acts only on a request signed by the pinned centre key, unexpired
-// and addressed to this machine; anything else is refused, logged here and reported.
+// return the signed pass list. It acts only on a request signed by the pinned centre key, unexpired,
+// of this machine's organisation and addressed to this machine, and once on each; anything else is
+// refused, logged here and reported.
 func runnerCmd(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("runner", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -42,8 +44,8 @@ func runnerCmd(args []string, stdout, stderr io.Writer) int {
 
 The runner takes the scenarios the connected plane sends and runs them on this machine, as you:
 it starts Claude Code with your login and runs the scenario's commands. It acts only on requests
-signed by the plane's pinned key and addressed to this machine, but whoever runs that plane
-decides what runs here. Connect, and run this, only for a plane you trust (SECURITY.md).
+signed by the plane's pinned key and addressed to this machine, and once on each, but whoever runs
+that plane decides what runs here. Connect, and run this, only for a plane you trust (SECURITY.md).
 
 `)
 		fs.PrintDefaults()
@@ -61,7 +63,8 @@ decides what runs here. Connect, and run this, only for a plane you trust (SECUR
 		return 2
 	}
 	home := recorder.Home()
-	if _, ok, err := plane.Load(home); err != nil || !ok {
+	conn, ok, err := plane.Load(home)
+	if err != nil || !ok {
 		fmt.Fprintln(stderr, "onedroid runner:", plane.ErrNotConnected)
 		return 1
 	}
@@ -98,7 +101,7 @@ decides what runs here. Connect, and run this, only for a plane you trust (SECUR
 	fmt.Fprintln(stdout, "Each run is a real Claude Code session in a throwaway git repository and spends model tokens. Smoke test, not a certificate.")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	r := remoteRunner{home: home, o: o, centre: centre, key: k, stdout: stdout,
+	r := remoteRunner{home: home, org: conn.OrgID, o: o, centre: centre, key: k, stdout: stdout,
 		agent: runner.Agent{Claude: *claude, Valor: bin, Model: *model}, agentVersion: agentVersion, keep: *keep}
 	for {
 		took, err := r.once(ctx)
@@ -124,6 +127,7 @@ decides what runs here. Connect, and run this, only for a plane you trust (SECUR
 
 type remoteRunner struct {
 	home         string
+	org          string // the organisation this machine is connected to
 	o            plane.Options
 	centre       string
 	key          passlist.Key
@@ -141,8 +145,23 @@ func (r remoteRunner) clock() time.Time {
 	return time.Now()
 }
 
-// refuse logs a refusal on this machine and reports it to the plane.
+// plainLine is s on one line without control and formatting characters: a refused request's text is not to be trusted,
+// and a terminal would act on them.
+func plainLine(s string) string {
+	return strings.Map(func(c rune) rune {
+		if !unicode.IsPrint(c) {
+			return ' '
+		}
+		return c
+	}, s)
+}
+
+// refuse logs a refusal on this machine and reports it to the plane. An id that is none is not repeated anywhere.
 func (r remoteRunner) refuse(requestID, reason string) error {
+	if !runset.ValidID(requestID) {
+		requestID = "unknown"
+	}
+	reason = plainLine(reason)
 	err := plane.PostRefusal(r.home, r.o, requestID, reason)
 	plane.NoteRefusal(r.home, plane.RunnerRefusal{TS: r.clock().UTC(), RequestID: requestID, Reason: reason, Reported: err == nil}) //nolint:errcheck
 	fmt.Fprintf(r.stdout, "Refused request %s: %s\n", requestID, reason)
@@ -150,6 +169,24 @@ func (r remoteRunner) refuse(requestID, reason string) error {
 		return fmt.Errorf("refused request %s, and could not tell the plane: %v", requestID, err)
 	}
 	return nil
+}
+
+// again answers a request this machine took before. It never runs anything: a result the plane has not taken is sent
+// once more, and any other request is refused.
+func (r remoteRunner) again(requestID string, t plane.Taken) error {
+	if body, ok := plane.Unsent(r.home, requestID); ok {
+		if err := plane.PostResult(r.home, r.o, requestID, body); err != nil {
+			return fmt.Errorf("request %s: its result is kept here, and the plane did not take it: %w", requestID, err)
+		}
+		plane.DropUnsent(r.home, requestID)
+		fmt.Fprintf(r.stdout, "Request %s: it ran here before; its result was sent again, nothing was run.\n", requestID)
+		return nil
+	}
+	when := ""
+	if !t.TakenAt.IsZero() {
+		when = " at " + t.TakenAt.UTC().Format(time.RFC3339)
+	}
+	return r.refuse(requestID, "this machine took it before"+when+", and a request runs once: send a new one to run it again")
 }
 
 // once takes one request, if any. took says one was taken (acted on or refused).
@@ -161,6 +198,14 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 	req, err := runset.Admit(raw, r.centre, r.key.MachineID, r.clock())
 	if err != nil {
 		return true, r.refuse(req.RequestID, err.Error())
+	}
+	if r.org == "" || req.OrgID != r.org {
+		return true, r.refuse(req.RequestID, fmt.Sprintf("it is of organisation %s, this machine is connected to %q", req.OrgID, r.org))
+	}
+	if t, taken, err := plane.WasTaken(r.home, req.RequestID); err != nil {
+		return true, fmt.Errorf("request %s: not run, because this machine cannot tell whether it ran before: %w", req.RequestID, err)
+	} else if taken {
+		return true, r.again(req.RequestID, t)
 	}
 	setRaw, files, err := plane.FetchSet(r.home, r.o, req.SetID, req.SetVersion)
 	if err != nil {
@@ -183,6 +228,13 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 		byName[f.Name] = f.Body
 		order = append(order, f.Name)
 	}
+	// From here on the request is used up, whatever becomes of the run.
+	if first, err := plane.Take(r.home, req.RequestID, req.ExpiresAt, r.clock()); err != nil {
+		return true, fmt.Errorf("request %s: not run, because it could not be marked as taken: %w", req.RequestID, err)
+	} else if !first {
+		fmt.Fprintf(r.stdout, "Request %s: another runner on this machine took it.\n", req.RequestID)
+		return true, nil
+	}
 	// When the organisation keeps bytes, the run's bundle goes to the centre with the result.
 	var bnd *bundler
 	if keep, err := plane.KeepBytes(r.home, r.o); err != nil {
@@ -191,7 +243,7 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 		bnd = newBundler()
 	}
 	fmt.Fprintf(r.stdout, "Request %s: set %s v%s (%d scenario(s)) × %d run(s), %s against %s %s%s.\n", req.RequestID, set.SetID,
-		set.Version, len(order), req.Runs, req.Kind, req.SUT.Repository, req.SUT.Commit, req.SUT.ImageDigest)
+		set.Version, len(order), req.Runs, req.Kind, plainLine(req.SUT.Repository), req.SUT.Commit, req.SUT.ImageDigest)
 	var collect func(string, int, runner.RunResult)
 	if bnd != nil {
 		collect = bnd.collectRun
@@ -205,7 +257,7 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 		}})
 	if err != nil {
 		if ctx.Err() != nil {
-			return true, fmt.Errorf("request %s: stopped before the runs finished; nothing was returned", req.RequestID)
+			return true, fmt.Errorf("request %s: stopped before the runs finished; nothing was returned, and it will not run again", req.RequestID)
 		}
 		return true, r.refuse(req.RequestID, "the set could not be run: "+err.Error())
 	}
@@ -275,9 +327,19 @@ func (r remoteRunner) once(ctx context.Context) (took bool, err error) {
 			fmt.Fprintf(r.stdout, "Request %s: bundle %s (%d bytes, %d chunk(s)) kept at the centre.\n", req.RequestID, bundle.SHA256, bundle.Size, len(bundle.Chunks))
 		}
 	}
-	if err := plane.PostResult(r.home, r.o, req.RequestID, signed, bundle, records); err != nil {
-		return true, fmt.Errorf("request %s: the run finished but the plane did not take its pass list (kept in %s): %w", req.RequestID, dir, err)
+	body, err := plane.ResultBody(signed, bundle, records)
+	if err != nil {
+		return true, fmt.Errorf("request %s: %v", req.RequestID, err)
 	}
+	// kept until the plane has it: the request does not run a second time to make it again
+	if err := plane.KeepUnsent(r.home, req.RequestID, body); err != nil {
+		fmt.Fprintf(r.stdout, "Request %s: its result could not be kept to be sent again (%v).\n", req.RequestID, err)
+	}
+	if err := plane.PostResult(r.home, r.o, req.RequestID, body); err != nil {
+		return true, fmt.Errorf("request %s: the run finished but the plane did not take its pass list (kept in %s, sent again when the plane asks for the request again): %w",
+			req.RequestID, dir, err)
+	}
+	plane.DropUnsent(r.home, req.RequestID)
 	for _, res := range results {
 		fmt.Fprintf(r.stdout, "  %-4s %-13s %s  %d tokens  $%s\n", res.Scenario, res.Verdict, res.KOfN, res.Tokens, res.CostUSD)
 	}

@@ -179,7 +179,7 @@ func uninstallCmd(args []string, stdout, stderr io.Writer) int {
 var storeNames = []string{"sessions", "verdicts", "keys.json", "config.json", "alerts.jsonl", "alerts.lock",
 	"errors.log", "egress.jsonl", "checkpoints.jsonl", "passlist.key", "machine-id", "claude-install.json", "plane",
 	"claims", "claims-ask", "usage", "claude-skills.json", "passlists", "audits", "ui.json", "ui.lock", "ui.log",
-	"ui.start.lock", "claims-remote", "checkpoint-files"}
+	"ui.start.lock", "claims-remote", "checkpoint-files", "runs-taken"}
 
 // statOK says whether the path exists.
 func statOK(p string) bool {

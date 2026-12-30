@@ -38,6 +38,7 @@ type runnerPlane struct {
 	results   map[string][]byte
 	refusals  map[string]string
 	setGets   int
+	noResults bool                       // a result is answered 503 and not kept
 	keepBytes bool                       // what settings answers for keep_bytes
 	chunks    map[string][]byte          // chunks PUT, by sha256
 	bundles   map[string]json.RawMessage // the bundle named on each result
@@ -93,6 +94,8 @@ func newRunnerPlane(t *testing.T, centre runset.Signer) *runnerPlane {
 				fs = append(fs, map[string]string{"name": n, "body_base64": base64.StdEncoding.EncodeToString(b)})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"set": json.RawMessage(p.setRaw), "files": fs})
+		case strings.HasSuffix(path, "/result") && p.noResults:
+			w.WriteHeader(503)
 		case strings.HasSuffix(path, "/result"):
 			var v struct {
 				PassList   json.RawMessage `json:"pass_list"`
@@ -234,6 +237,166 @@ func TestRunnerRunsASignedRequest(t *testing.T) {
 	code, out, _ = runnerOnce(t)
 	if code != 0 || !strings.Contains(out, "No run request") {
 		t.Errorf("second pull: %d %s", code, out)
+	}
+}
+
+// queue has p hand out raw once more.
+func (p *runnerPlane) queue(raw []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.request = raw
+}
+
+func TestRunnerRunsARequestOnce(t *testing.T) {
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	ran := fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	raw := p.request
+	if code, out, errs := runnerOnce(t); code != 0 || len(*ran) != 2 {
+		t.Fatalf("first: %d ran %v\n%s\n%s", code, *ran, out, errs)
+	}
+	first := p.results["req_1"]
+	again := func(when string) {
+		t.Helper()
+		p.queue(raw)
+		delete(p.refusals, "req_1")
+		if code, out, errs := runnerOnce(t); code != 0 || !strings.Contains(out, "Refused request req_1") {
+			t.Fatalf("%s: %d\n%s\n%s", when, code, out, errs)
+		}
+		if len(*ran) != 2 || !bytes.Equal(p.results["req_1"], first) {
+			t.Fatalf("%s: it ran again: %v", when, *ran)
+		}
+		if !strings.Contains(p.refusals["req_1"], "a request runs once") {
+			t.Fatalf("%s: refusal %q", when, p.refusals["req_1"])
+		}
+	}
+	again("the same request again")
+	var out, errb bytes.Buffer
+	if code := run([]string{"disconnect"}, nil, &out, &errb); code != 0 {
+		t.Fatalf("disconnect: %s", errb.String())
+	}
+	if code := run([]string{"connect", p.srv.URL, "odenr_ok"}, nil, &out, &errb); code != 0 {
+		t.Fatalf("connect: %s", errb.String())
+	}
+	again("after a disconnect and a new connect")
+	// a mark that cannot be read still counts
+	marks, _ := filepath.Glob(filepath.Join(home, "runs-taken", "*.json"))
+	if len(marks) != 1 {
+		t.Fatalf("marks: %v", marks)
+	}
+	if err := os.WriteFile(marks[0], nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again("with a damaged mark")
+}
+
+func TestRunnerSendsALostResultAgain(t *testing.T) {
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	ran := fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	raw := p.request
+	kept := filepath.Join(plane.Dir(home), "runs", "req_1.unsent.json")
+	p.noResults = true
+	for i := 0; i < 2; i++ {
+		p.queue(raw)
+		if code, _, errs := runnerOnce(t); code != 1 || !strings.Contains(errs, "did not take") {
+			t.Fatalf("round %d with a plane that is down: %d %s", i, code, errs)
+		}
+		if _, err := os.Stat(kept); err != nil || len(*ran) != 2 || len(p.refusals) != 0 {
+			t.Fatalf("round %d: kept %v, ran %v, refusals %v", i, err, *ran, p.refusals)
+		}
+	}
+	p.noResults = false
+	p.queue(raw)
+	if code, out, errs := runnerOnce(t); code != 0 || !strings.Contains(out, "sent again, nothing was run") {
+		t.Fatalf("again: %d\n%s\n%s", code, out, errs)
+	}
+	got := runset.CheckPassList(p.results["req_1"], p.runnerKey)
+	if len(*ran) != 2 || !got.OK || got.RequestID != "req_1" || len(p.records["req_1"]) < 3 {
+		t.Fatalf("ran %v, result %+v, records %s", *ran, got, p.records["req_1"])
+	}
+	if _, err := os.Stat(kept); !os.IsNotExist(err) {
+		t.Fatalf("the sent result is still kept: %v", err)
+	}
+}
+
+func TestRunnerKeepsNoSentResult(t *testing.T) {
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	if code, out, errs := runnerOnce(t); code != 0 {
+		t.Fatalf("runner: %d\n%s\n%s", code, out, errs)
+	}
+	if left, _ := filepath.Glob(filepath.Join(plane.Dir(home), "runs", "*.unsent.json")); len(left) != 0 {
+		t.Fatalf("still kept: %v", left)
+	}
+}
+
+func TestRunnerRunsNothingItCannotMark(t *testing.T) {
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	ran := fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	if err := os.WriteFile(filepath.Join(home, "runs-taken"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := runnerOnce(t)
+	if code != 1 || len(*ran) != 0 || !strings.Contains(errs, "not run") {
+		t.Fatalf("%d, ran %v: %s", code, *ran, errs)
+	}
+}
+
+func TestRunnerRefusesAnotherOrganisation(t *testing.T) {
+	for _, org := range []string{"org_other", ""} { // the organisation this machine is connected to
+		centre := seed(1)
+		p := newRunnerPlane(t, centre)
+		ran := fakePack(t)
+		home, _ := setup(t, p, centre, centre, "", false)
+		conn := filepath.Join(plane.Dir(home), "connection.json")
+		b, err := os.ReadFile(conn)
+		if err != nil || !bytes.Contains(b, []byte(`"org_a"`)) {
+			t.Fatalf("connection.json: %v %s", err, b)
+		}
+		if err := os.WriteFile(conn, bytes.Replace(b, []byte(`"org_a"`), []byte(`"`+org+`"`), 1), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if code, out, errs := runnerOnce(t); code != 0 {
+			t.Fatalf("runner: %d\n%s\n%s", code, out, errs)
+		}
+		if len(*ran) != 0 || p.setGets != 0 || !strings.Contains(p.refusals["req_1"], "it is of organisation org_a") {
+			t.Fatalf("connected to %q: ran %v, set asked %d times, refusal %q", org, *ran, p.setGets, p.refusals["req_1"])
+		}
+	}
+}
+
+func TestRunnerPrintsARefusedRequestPlainly(t *testing.T) {
+	centre := seed(1)
+	p := newRunnerPlane(t, centre)
+	fakePack(t)
+	home, _ := setup(t, p, centre, centre, "", false)
+	esc := "\x1b]0;title\x07\x1b[2J\u202e"
+	id, _ := json.Marshal("req" + esc)
+	field, _ := json.Marshal("field" + esc)
+	for name, raw := range map[string][]byte{
+		"an id with control characters":    bytes.Replace(p.request, []byte(`"req_1"`), id, 1),
+		"a field with control characters":  bytes.Replace(p.request, []byte(`{`), append(append([]byte(`{`), field...), []byte(`:1,`)...), 1),
+		"a signer with control characters": bytes.Replace(p.request, []byte(`"signer":"`), []byte(`"signer":"\u001b[2J`), 1),
+	} {
+		p.queue(raw)
+		code, out, errs := runnerOnce(t)
+		if code != 0 || !strings.Contains(out, "Refused request ") {
+			t.Fatalf("%s: %d %q %q", name, code, out, errs)
+		}
+		if strings.ContainsAny(out+errs, "\x1b\x07\u202e") {
+			t.Errorf("%s reached the terminal: %q", name, out+errs)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(plane.Dir(home), "runner-refusals.jsonl"))
+	if err != nil || strings.Count(string(b), "\n") != 3 || strings.Contains(string(b), "u001b") {
+		t.Errorf("the refusal log: %v %s", err, b)
 	}
 }
 

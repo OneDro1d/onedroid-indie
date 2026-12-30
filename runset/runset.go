@@ -6,7 +6,8 @@
 // bytes the other verifies.
 //
 // A set and a request are signed by the centre's ed25519 key; a runner acts only on a request that
-// verifies against the centre key it pinned, is unexpired and is addressed to its own runner id.
+// verifies against the centre key it pinned, is unexpired and is addressed to its own runner id. It is valid for
+// MaxLifetime at most, and a runner runs it once (the kit's internal/plane/taken.go).
 // The signature covers the canonical JSON (the object with its top-level "signature"
 // removed, keys sorted, no spaces), prefixed with the format name and a newline, as the pass list.
 package runset
@@ -48,6 +49,9 @@ const (
 	MaxItemBytes = 64 << 10
 	MaxSetBytes  = 512 << 10 // the whole set with its files, so a set fits the kit's 1 MiB read
 	MaxRuns      = 20
+
+	MaxLifetime = 7 * 24 * time.Hour // from requested_at to expires_at
+	MaxAhead    = time.Hour          // how far requested_at may be ahead of the runner's clock
 )
 
 var (
@@ -369,6 +373,9 @@ func (s Set) CheckFiles(files map[string][]byte) ([]File, error) {
 
 // ---------- the request ----------
 
+// ValidID says whether s has the form of a request, organisation or set id: 1-64 of [A-Za-z0-9._-].
+func ValidID(s string) bool { return reID.MatchString(s) }
+
 func (r Request) check() error {
 	var p []string
 	bad := func(f string, a ...any) { p = append(p, fmt.Sprintf(f, a...)) }
@@ -400,6 +407,9 @@ func (r Request) check() error {
 	}
 	if r.RequestedAt.IsZero() || !r.ExpiresAt.After(r.RequestedAt) {
 		bad("expires_at must come after requested_at")
+	}
+	if r.ExpiresAt.Sub(r.RequestedAt) > MaxLifetime {
+		bad("valid for more than %d days", int(MaxLifetime.Hours()/24))
 	}
 	if len(p) > 0 {
 		return errors.New(strings.Join(p, "; "))
@@ -445,6 +455,10 @@ func Admit(raw []byte, centreKey, runnerID string, now time.Time) (Request, erro
 	}
 	if !now.Before(r.ExpiresAt) {
 		return r, &Refusal{fmt.Sprintf("expired at %s", r.ExpiresAt.Format(time.RFC3339))}
+	}
+	if r.RequestedAt.After(now.Add(MaxAhead)) {
+		return r, &Refusal{fmt.Sprintf("requested at %s, which is ahead of this machine's clock (%s)",
+			r.RequestedAt.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339))}
 	}
 	return r, nil
 }
