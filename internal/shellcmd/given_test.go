@@ -61,7 +61,7 @@ func TestGivenFindsACommandWhereverItRuns(t *testing.T) {
 		"for i in a b; do X; done", "for i do X; done", "for i in $(X); do a; done", "for ((i=0;i<2;i++)); do X; done", "select i in a; do X; done", "case a in a) X;; esac",
 		"case a in (a|b) c;; [[) X;; esac", "case $(X) in a) b;; esac", "echo $(case a in a) b;; esac; X)", "f() { X; }", "f () { X; }; f", "function f { X; }", "function f() { X; }",
 		"[[ -n a ]] && X", "[[ a =~ ^(a|b)$ ]]; X", "[[ a > b ]]; X", "((a > 1)); X", "((a); (X))", "echo $((1 << 2)); X", "echo $((1 + $(X)))", "((1<<n)); X", "$((echo a); (X))",
-		"a $(X)", "a `X`", "a \"$(X)\"", "a \"`X`\"", "a ${b:-$(X)}", "a \"${b:-$(X)}\"", "a $(b $(X))", "a `b \\`X\\``", "a <(X)", "a >(X)", "a > >(X)", "a=$(X)", "a=(b $(X))", "a[$(X)]=b",
+		"a $(X)", "a `X`", "a \"$(X)\"", "a \"`X`\"", "a ${b:-$(X)}", "a \"${b:-$(X)}\"", "a $(b $(X))", "a `b \\`X\\``", "a \"`eval \\\"X\\\"`\"", "a <(X)", "a >(X)", "a > >(X)", "a=$(X)", "a=(b $(X))", "a[$(X)]=b",
 		"a <<< $(X)", "a <<E\n$(X)\nE", "a <<E\n`X`\nE", "a <<E; X\nb\nE", "a <<E\nb\nE\nX", "a <<-E\n\tb\n\tE\nX", "a <<'E'\nb\nE\nX", "a <<\\E\nb\\\nE\nX", "a <<'E' <<F\nb\nE\nc\nF\nX",
 		"a <<E\nb\\\nE\nE\nX", "a <<E\nE\\\n\nX", "a $(b <<E\nc\nE\n); X", "a $(b <<E\nc\nE)\nX", "a <<E $(\nX\n)\nb\nE", "a <<E\n'\nE\nX",
 		"a # b\\\nX", "a # '\nX", "a # <<E\nX", "echo '<<E'\nX", "echo \"<<E\"\nX", "echo $'it\\'s'; X", "echo \\'; X", "echo \"'\"; X", "echo '\"'; X", "echo a#b\nX", "echo ${a#'}'}; X", "echo ${a:-'}'}; X #'",
