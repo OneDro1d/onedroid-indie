@@ -3,6 +3,7 @@
 package shellcmd
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -25,6 +26,9 @@ var starters = map[string]int{"time": 0, "gtime": 0, "timeout": 1, "gtimeout": 1
 	"parallel": 0, "sudo": 0, "doas": 0, "command": 0, "builtin": 0, "exec": 0, "nohup": 0, "stdbuf": 0, "setsid": 0, "chrt": 1, "taskset": 1, "flock": 1,
 	"script": 1, "su": 1, "runuser": 0, "caffeinate": 0, "arch": 0, "chroot": 1, "unshare": 0, "nsenter": 0, "strace": 0, "ltrace": 0, "prlimit": 0,
 	"systemd-run": 0, "unbuffer": 0, "busybox": 0, "toybox": 0, "repeat": 1, "watch": 0, "-": 0}
+
+// reRunsFd is the option of fd that starts a program, also in a group of short ones.
+var reRunsFd = regexp.MustCompile(`^(?:--exec(?:-batch)?|-[A-Za-z]*[xX])$`)
 
 // textStarters take a command for a shell behind -c.
 var textStarters = map[string]bool{"flock": true, "script": true, "su": true, "runuser": true}
@@ -92,10 +96,10 @@ strip:
 			r.forShell(args[0], g, true, r.plain)
 		}
 	case name == "find" || name == "gfind" || name == "fd" || name == "fdfind":
-		g.by, g.grows = append(slices.Clip(g.by), nil), name[0] == 'f' && name[1] == 'd'
+		g.by, g.grows = append(slices.Clip(g.by), nil), name[1] == 'd'
 		for i := 0; i < len(args); i++ {
-			switch args[i] {
-			case "-exec", "-execdir", "-ok", "-okdir", "-x", "-X", "--exec", "--exec-batch": // the last four are fd's
+			switch w := args[i]; {
+			case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir", g.grows && reRunsFd.MatchString(w):
 				from := i + 1
 				for i++; i < len(args) && args[i] != ";" && args[i] != "+"; i++ {
 				}

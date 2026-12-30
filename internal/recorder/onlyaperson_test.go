@@ -660,6 +660,10 @@ func TestTheGuardRefusesACommandWhoseWordsAreAdded(t *testing.T) {
 		"fdfind rotate --exec onedroid key {/} --yes":         added,
 
 		"find . -name '*.txt' -exec onedroid audit {} ';'":                  "",
+		"fd rotate -Hx onedroid key":                                        added,
+		"find . -regex '.*rotate' -exec onedroid key {} ';'":                added,
+		"fd . -X onedroid keys":                                             added,
+		"fd rotate --exec-batch onedroid key {}":                            added,
 		"find . -exec onedroid checkpoints ';'":                             "",
 		"fd . -x onedroid show":                                             "",
 		"parallel 'onedroid show {}' ::: a b":                               "",
