@@ -62,6 +62,14 @@ func SetSessionRemote(s Store, id string, r *SessionRemote) error {
 		return err
 	}
 	p := filepath.Join(d, id+".json")
+	home := LoadConfig(s).witness()
+	was, is := home, home
+	if own, err := SessionRemoteState(s, id); err == nil && own != nil {
+		was = witness{own.Mode, own.Only}
+	}
+	if r != nil {
+		is = witness{r.Mode, r.Only}
+	}
 	fi, err := os.Lstat(p)
 	switch {
 	case err == nil && !fi.Mode().IsRegular():
@@ -69,7 +77,7 @@ func SetSessionRemote(s Store, id string, r *SessionRemote) error {
 	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return err
 	case r == nil && err == nil:
-		if err := LogChange(s, id, "claim witness check of session "+id+": the home's setting again", false); err != nil {
+		if err := LogChange(s, id, "claim witness check of session "+id+": the home's setting again", is.lessThan(was)); err != nil {
 			return err
 		}
 		return os.Remove(p)
@@ -80,7 +88,7 @@ func SetSessionRemote(s Store, id string, r *SessionRemote) error {
 	if err != nil {
 		return err
 	}
-	if err := LogChange(s, id, "claim witness check of session "+id+": "+r.Mode, r.Mode == "off"); err != nil {
+	if err := LogChange(s, id, "claim witness check of session "+id+": "+r.Mode, r.Mode == "off" || is.lessThan(was)); err != nil {
 		return err
 	}
 	return writeAtomic(p, append(b, '\n'))

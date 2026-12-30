@@ -307,6 +307,11 @@ func UninstallClaude(s Store, settings string) ([]string, error) {
 		os.Remove(statePath(s))
 		return nil, nil
 	}
+	if _, err := os.Stat(s.Dir); err == nil { // a log that cannot be written does not keep a person's hooks in
+		if err := LogChange(s, "", fmt.Sprintf("%d hook(s) taken out of %s", len(removed), settings), true); err != nil {
+			s.logError("uninstall", err)
+		}
+	}
 	// Put the original back when the rest of the file is exactly as it was.
 	if st.Settings == settings {
 		if st.CreatedFile && len(doc) == 0 {

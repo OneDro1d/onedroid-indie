@@ -239,6 +239,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
+	recorder.SayTo(stderr)
 	switch args[0] {
 	case "hook":
 		return hookCmd(args[1:], stdin, stdout, stderr)
