@@ -148,13 +148,22 @@ func LoadConfig(s Store) Config {
 }
 
 // SaveConfig writes config.json: what c changed since LoadConfig read it, onto what the home has now.
-func SaveConfig(s Store, c Config) error {
+func SaveConfig(s Store, c Config) error { return SaveConfigIf(s, c, nil) }
+
+// SaveConfigIf is SaveConfig, unless agreed, which gets the settings as they are about to be written, has an objection. A
+// person's yes holds for what the question said, and another command may have changed that while it was open.
+func SaveConfigIf(s Store, c Config, agreed func(Config) error) error {
 	unlock, err := s.lockSettings()
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	c = c.onto(LoadConfig(s))
+	if agreed != nil {
+		if err := agreed(c); err != nil {
+			return err
+		}
+	}
 	b, _ := json.MarshalIndent(c, "", "  ")
 	return s.writeLogged(configPath(s), append(b, '\n'), configChange(s, c)) // changes.go
 }

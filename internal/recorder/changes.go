@@ -321,6 +321,38 @@ func checkHome(s Store, only string, now time.Time, write bool, add func(sev, se
 	}
 }
 
+// notAsLogged are the settings files that are not as the log last had them. A change is logged first and written then, so a
+// difference counts only when it is still there under the lock.
+func (s Store) notAsLogged(cs []Change) []string {
+	differ := func(cs []Change) (names []string) {
+		last := map[string]string{}
+		for _, c := range cs {
+			if c.File != "" {
+				last[c.File] = c.SHA256
+			}
+		}
+		for _, p := range []string{configPath(s), keysPath(s)} {
+			if want, ok := last[filepath.Base(p)]; ok && want != fileSHA(p) {
+				names = append(names, filepath.Base(p))
+			}
+		}
+		return names
+	}
+	names := differ(cs)
+	if len(names) == 0 {
+		return nil
+	}
+	unlock, err := s.lockSettings()
+	if err != nil {
+		return names
+	}
+	defer unlock()
+	if cs, err = Changes(s); err != nil {
+		return names
+	}
+	return differ(cs)
+}
+
 // checkChanges compares the home with its log. A home without one, from before the kit kept it, has nothing to compare.
 func checkChanges(s Store, now time.Time, add func(sev, session, text string)) {
 	const see = " `onedroid changes` lists the changes made through onedroid."
@@ -342,19 +374,18 @@ func checkChanges(s Store, now time.Time, add func(sev, session, text string)) {
 		}
 		add("problem", "", "the log of changes is not as onedroid wrote it: "+why+"."+see+" To begin a new log, move changes.jsonl, changes.sigs and changes.seq out of "+s.Dir+".")
 	}
-	last := map[string]string{}
-	for _, c := range cs {
-		if c.File != "" {
-			last[c.File] = c.SHA256
+	for _, name := range s.notAsLogged(cs) {
+		add("note", "", name+" is not as onedroid last wrote it: something else changed or removed it, or an older onedroid did."+see)
+	}
+	as, err := Alerts(s)
+	if err == nil && (len(missingAlerts(cs, as)) > 0 || unloggedStatus(cs, as) > 0) {
+		// an alert is logged first and written then: one that a hook is just writing is there a moment later
+		time.Sleep(300 * time.Millisecond)
+		if cs, err = Changes(s); err == nil {
+			as, err = Alerts(s)
 		}
 	}
-	for _, p := range []string{configPath(s), keysPath(s)} {
-		name := filepath.Base(p)
-		if want, ok := last[name]; ok && want != fileSHA(p) {
-			add("note", "", name+" is not as onedroid last wrote it: something else changed or removed it, or an older onedroid did."+see)
-		}
-	}
-	if as, err := Alerts(s); err == nil {
+	if err == nil {
 		if gone := missingAlerts(cs, as); len(gone) > 0 {
 			add("note", "", fmt.Sprintf("%d alert(s) in the log are gone from alerts.jsonl; the last: %s, %s.", len(gone), gone[len(gone)-1].What, gone[len(gone)-1].At.Local().Format("2006-01-02 15:04"))+see)
 		}
