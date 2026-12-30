@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/safefile"
+	tx "github.com/OneDro1d/onedroid-indie/internal/transcript"
 	"github.com/OneDro1d/onedroid-indie/record"
 )
 
@@ -39,6 +40,7 @@ type coverage struct {
 	before               int // tool calls the transcript dates before the kit's first entry for the session
 	refused              int // calls Claude Code refused before they ran (a <tool_use_error> result) that no hook saw: not gaps
 	inFlight             int // calls and results of an open session not judged yet (see crossCheck)
+	continued            int // calls copied from the session this one continues, which that one's record holds (continued.go)
 }
 
 // tLine and tBlock are the part of a transcript line the heartbeat reads.
@@ -46,6 +48,9 @@ type tLine struct {
 	Type      string `json:"type"`
 	Side      bool   `json:"isSidechain"`
 	Timestamp string `json:"timestamp"`
+	// Copied names the session a line was copied from, when Claude Code continued that one under a new id: the hooks of
+	// its calls ran there. A result has no such mark in every copy, so it goes with its call.
+	tx.Copied
 	// ToolDenialKind is Claude Code's own mark on a tool result for a call that never ran: "permission-rule" (a hook
 	// or a permission rule refused it), "user-rejected", "interrupted", "cancelled" (all four seen on this workspace,
 	// 11 Nov). No PostToolUse fires for those; any non-empty value is excused.
@@ -78,31 +83,22 @@ var stoppedWords = []string{"doesn't want to proceed", "Request interrupted", "w
 // was never the kit's to see: it is counted apart, in before, not as a miss. A call made after the
 // install that no hook recorded is a miss even if it came before the session's first entry: the
 // hooks were there and did not run. A line without a readable timestamp is checked.
+// In a session that continues another one, a copied call is looked for in the earlier records too
+// (o.before): one that none of them holds is judged like any other.
 func crossCheck(es []record.Entry, path string, o checkOpts) (coverage, error) {
 	var c coverage
 	since := o.installedAt
 	if since.IsZero() {
 		for _, e := range es {
-			if e.Kind != record.KindCollectionGap && !e.TSAgent.IsZero() && (since.IsZero() || e.TSAgent.Before(since)) {
+			if hookWasThere(e) && (since.IsZero() || e.TSAgent.Before(since)) {
 				since = e.TSAgent
 			}
 		}
 	}
-	called, resulted, refused := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, e := range es {
-		if e.ToolUseID == "" {
-			continue
-		}
-		switch e.Kind {
-		case record.KindToolCall:
-			called[e.ToolUseID] = true
-			if strings.HasPrefix(e.Summary, "refused") {
-				refused[e.ToolUseID] = true
-			}
-		case record.KindToolResult, record.KindToolFailure, record.KindPermissionDenied:
-			resulted[e.ToolUseID] = true
-		}
-	}
+	// The three maps grow while the transcript is read: a copied call that an earlier session's record holds is added when its
+	// line comes, before it is judged, and its result comes after it.
+	have := recordedIn(es)
+	called, resulted, refused := have.called, have.resulted, have.refused
 	f, err := os.Open(path)
 	if err != nil {
 		return c, err
@@ -132,6 +128,9 @@ func crossCheck(es []record.Entry, path string, o checkOpts) (coverage, error) {
 			case l.Type == "assistant" && b.Type == "tool_use" && b.ID != "" && !seenCall[b.ID]:
 				seenCall[b.ID] = true
 				names[b.ID] = b.Name
+				if o.before.take(have, l.Copied, b.ID) {
+					c.continued++
+				}
 				if !called[b.ID] && datedBefore(l.Timestamp, since) {
 					beforeKit[b.ID] = true
 					c.before++
@@ -203,6 +202,7 @@ type checkOpts struct {
 	installedAt time.Time // when the hooks were installed, or zero
 	open        bool      // the session has not ended: its last calls may still be in flight
 	now         time.Time
+	before      *earlier // the records of the sessions this one continues
 }
 
 // sessionOpen: no SessionEnd since the session last started (or, with no start recorded, at all).
@@ -314,7 +314,7 @@ func heartbeatGaps(s Store, es []record.Entry, session, transcriptPath string, n
 
 // heartbeat: the gaps, and the comparison they came from. open: the session has not ended (doctor on a live one).
 func heartbeat(s Store, es []record.Entry, session, transcriptPath string, now time.Time, open bool) ([]record.Entry, coverage) {
-	c, err := crossCheck(es, transcriptPath, checkOpts{installedAt: installedAt(s), open: open, now: now})
+	c, err := crossCheck(es, transcriptPath, checkOpts{installedAt: installedAt(s), open: open, now: now, before: newEarlier(s, session)})
 	var texts []string
 	switch {
 	case err != nil:
@@ -615,6 +615,9 @@ func checkSession(s Store, ss Session, now time.Time, write bool, add func(sev, 
 		explained = c.calls+c.before > 0 && c.missCalls == 0 && c.missResults == 0
 		if c.before > 0 {
 			add("note", ss.ID, fmt.Sprintf("%d tool calls in Claude Code's transcript came before the hooks were installed (the session was already running), so they were not checked", c.before))
+		}
+		if c.continued > 0 {
+			add("note", ss.ID, fmt.Sprintf("%d tool calls in Claude Code's transcript are from the session it continues, whose record holds them (not gaps)", c.continued))
 		}
 		if c.refused > 0 {
 			// Nothing ran, so nothing is missing from the record: shown, never written into it.
