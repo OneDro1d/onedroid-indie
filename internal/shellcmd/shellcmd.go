@@ -50,6 +50,8 @@ type Cmd struct {
 	PipeNotLast bool       // a pipe follows it and pipefail is not set: the call's exit status is a later stage's, not its own
 	PipeRest    [][]string // the words of each later stage of that pipe (and of a pipe that holds the script it is in)
 	Fed         [][]string // Given: the words of each earlier command of its pipe, whose output it gets as arguments (xargs)
+	By          [][]string // Given: the options of each xargs, parallel or find that starts it, which can put words in that the line does not show
+	Grows       bool       // Given: ... and more words at its end
 	Then        bool       // Given: a && follows it, so what comes next runs only when it ran in this shell and succeeded
 
 	pos       int
