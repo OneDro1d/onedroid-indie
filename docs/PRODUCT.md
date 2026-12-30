@@ -3458,9 +3458,22 @@ result is kept as a hash and size. When Claude Code's `settings.json` (in `CLAUD
 a full, unredacted copy of it, secrets included, as `claude-settings.backup-<time>.json` in this folder (`-rw-------`),
 for uninstall to restore from; `onedroid uninstall --purge` (or `--claude --purge`) deletes it.
 The full list of files is in the README, "What stays on your machine".
+
 Source: `internal/recorder/guard.go:115-135` (`TextMode`, `SetTextMode`), `internal/cli/textcmd.go`.
 Tests: `TestTextModeFullRedactsAtAnyPosition`, `TestTextModeFullHidesOwnKeyPast200` (`internal/recorder`),
 `internal/cli/textmode_test.go`.
+
+**What a terminal shows is the text that is there.** The text in the record is other people's and the agent's: a prompt, a command, a reply. Some characters
+in it make a terminal act (an escape sequence, a carriage return) or show the text in another order than it has (U+202E). When onedroid prints to a
+terminal, each such character is printed as its code: `run <U+202E> txt.exe`. So is a character that nobody sees, by Unicode's own tables: a whole sentence in
+tag characters (U+E0020 to U+E007F) can stand unseen behind a prompt, and the agent reads it. So the flags of England, Scotland and Wales, which are built with
+tags, show codes too. What still passes unseen is what real text needs: the two joiners (U+200C, U+200D), and what picks the form of an emoji or of a
+Mongolian letter (U+FE0E, U+FE0F, U+180B to U+180D, U+180F). It holds for every command but `demo` and `audit`, which hand the terminal to another program, and
+`hook`, whose answer Claude Code reads, and for records of older versions too. The record keeps the text as it is, and so does everything you send into a
+pipe or a file, JSON too. JSON that is printed to a terminal has the codes. The dashboard is not changed: an escape sequence does nothing there, but a direction
+mark still turns the text of its own cell around, and a character that nobody sees stays unseen.
+Source: `internal/cli/plainterm.go`. Tests: `TestPlainTermShowsWhatATerminalActsOn` and `TestTextThatNobodySeesIsShown` (`internal/cli/plainterm_test.go`), `TestShowAtATerminalIsPlain`
+(`internal/cli/plainterm_linux_test.go`).
 
 ### P3. `onedroid uninstall --claude` removes exactly the hooks `init --claude` added; `--purge` also deletes the record.
 
