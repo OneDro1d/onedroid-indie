@@ -49,6 +49,7 @@ type Cmd struct {
 	Settings    []string   // names of leading assignments that may change what runs (GOFLAGS ...)
 	PipeNotLast bool       // a pipe follows it and pipefail is not set: the call's exit status is a later stage's, not its own
 	PipeRest    [][]string // the words of each later stage of that pipe (and of a pipe that holds the script it is in)
+	Fed         []string   // Given: the words of the earlier commands of its pipe, which it may get as arguments (xargs)
 
 	pos       int
 	depth     int
@@ -193,10 +194,7 @@ const inertRedirect = "</dev/stdin"
 // command after the delimiter starts a new line. A heredoc with no delimiter (a cut command) drops the rest.
 func prepare(s string) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
-	return cutHeredocs(strings.ReplaceAll(s, "\\\n", " "))
-}
-
-func cutHeredocs(s string) string {
+	s = strings.ReplaceAll(s, "\\\n", " ")
 	for guard := 0; guard < 32; guard++ {
 		loc, delim := -1, ""
 		var a, b int
@@ -466,9 +464,9 @@ type parser struct {
 	sawCompound  bool
 	scriptDoubt  []string // why every command of the script is unproven (a function, an alias, an assignment ...)
 	pipefail     bool
-	opsNotAnd    []int    // positions of ; \n || & (the line goes on after them)
-	opsNotAndOrP []int    // ... and | |& too
-	read         *reading // lenient.go, given.go
+	opsNotAnd    []int // positions of ; \n || & (the line goes on after them)
+	opsNotAndOrP []int // ... and | |& too
+	lenient      bool  // the lenient reading (see lenient.go)
 }
 
 func (p *parser) top() *frame { return p.frames[len(p.frames)-1] }
@@ -577,7 +575,7 @@ func (p *parser) addStop(msg string, failing bool) {
 func (p *parser) simple(raw []string, pos int, op string) {
 	f := p.top()
 	words, assigns := splitCommand(raw)
-	c := Cmd{Words: p.read.words(words), Assign: assigns, Op: op, pos: pos, depth: len(p.frames) - 1, pipeStage: p.afterPipe}
+	c := Cmd{Words: unqAll(words), Assign: assigns, Op: op, pos: pos, depth: len(p.frames) - 1, pipeStage: p.afterPipe}
 	for _, w := range raw {
 		c.subs = append(c.subs, substitutions(w)...)
 	}
@@ -587,13 +585,10 @@ func (p *parser) simple(raw []string, pos int, op string) {
 		case benignVars[name] || strings.HasPrefix(name, "LC_"):
 		case pathVars[name]:
 			c.Doubt = append(c.Doubt, unproven(name+"= changes what runs"))
-		case p.read.lenient && !flagishVar(name):
+		case p.lenient && !flagishVar(name):
 		default:
 			c.Settings = append(c.Settings, name)
 		}
-	}
-	if p.read.given {
-		c.Assign = p.read.words(assigns)
 	}
 	if n := scriptNote(c.Words, assigns); n != "" {
 		p.scriptDoubt = addDoubt(p.scriptDoubt, n)
@@ -907,17 +902,13 @@ func Parse(line string) []Cmd { return parse(line, false) }
 
 func parse(line string, lenient bool) []Cmd {
 	gc := 0
-	return parseScript(line, 0, inherit{allAnd: true, exitIsCall: true}, &gc, &reading{lenient: lenient})
+	return parseScript(line, 0, inherit{allAnd: true, exitIsCall: true}, &gc, lenient)
 }
 
-func parseScript(text string, depth int, in inherit, gc *int, read *reading) []Cmd {
-	p := &parser{frames: []*frame{{kind: "top"}}, funcs: map[string]*fnInfo{}, read: read}
-	prepared := read.prepare(text)
-	toks := Tokens(prepared)
-	p.run(toks)
-	if read.given {
-		read.writes = append(read.writes, opened(toks)...)
-	}
+func parseScript(text string, depth int, in inherit, gc *int, lenient bool) []Cmd {
+	p := &parser{frames: []*frame{{kind: "top"}}, funcs: map[string]*fnInfo{}, lenient: lenient}
+	prepared := prepare(text)
+	p.run(Tokens(prepared))
 	scriptNotes := addDoubt(lexNotes(text, prepared), p.scriptDoubt...)
 	group := *gc
 	*gc++
@@ -975,7 +966,7 @@ func parseScript(text string, depth int, in inherit, gc *int, read *reading) []C
 	}
 	out := append([]Cmd(nil), p.cmds...)
 	for _, c := range p.cmds {
-		out = append(out, expand(c, depth, gc, c.subs, read)...)
+		out = append(out, expand(c, depth, gc, c.subs, lenient)...)
 	}
 	return out
 }
@@ -986,40 +977,34 @@ func inheritFrom(c Cmd) inherit {
 }
 
 // expand reads what a command holds that runs too: the command behind a wrapper, a bash -c argument, substitutions.
-func expand(c Cmd, depth int, gc *int, subs []string, read *reading) []Cmd {
+func expand(c Cmd, depth int, gc *int, subs []string, lenient bool) []Cmd {
 	var out []Cmd
 	if depth >= maxDepth {
 		return nil
-	}
-	if read.given {
-		c.Words = program(c.Words)
 	}
 	for _, s := range subs {
 		in := inheritFrom(c)
 		in.doubt = append(append([]string(nil), in.doubt...), unproven("it is inside a command substitution"))
 		in.allAnd, in.exitIsCall = false, false
-		out = append(out, parseScript(s, depth+1, in, gc, read)...)
+		out = append(out, parseScript(s, depth+1, in, gc, lenient)...)
 	}
 	if script, ok := dashC(c.Words); ok {
 		in := inheritFrom(c)
 		if noExec(c.Words) {
 			in.doubt = addDoubt(append([]string(nil), in.doubt...), unproven("it is the script of a shell started with -n, which only checks the syntax"))
 		}
-		out = append(out, parseScript(script, depth+1, in, gc, read)...)
-	}
-	if read.given && len(c.Words) > 1 && c.Words[0] == "eval" {
-		out = append(out, parseScript(strings.Join(c.Words[1:], " "), depth+1, inheritFrom(c), gc, read)...)
+		out = append(out, parseScript(script, depth+1, in, gc, lenient)...)
 	}
 	if inner, name, transparent, ok := stripWrapper(c.Words); ok {
 		d := c
 		d.Words, d.Group, d.Seq = inner, -1, 0
 		d.subs = nil
-		if !transparent && !(read.lenient && lenientWrapper(&d, c, name, inner)) {
+		if !transparent && !(lenient && lenientWrapper(&d, c, name, inner)) {
 			d.Doubt = append(append([]string(nil), c.Doubt...), unproven("it runs behind "+name+", which may stop it or not run it as cited"))
 			d.ExitIsCall = false
 		}
 		out = append(out, d)
-		out = append(out, expand(d, depth, gc, nil, read)...)
+		out = append(out, expand(d, depth, gc, nil, lenient)...)
 	}
 	return out
 }

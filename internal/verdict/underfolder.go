@@ -12,7 +12,8 @@ import (
 // ChangesIn is what in a Bash command plainly deletes, moves, writes or closes something in folder: the program's name,
 // or "a redirection"; "" when nothing does. cwd is where the command starts, home the person's home folder, and
 // folderVar a variable that names folder ("" for none). A script, another program's own writes and a path the shell works
-// out in any other way are not seen. Paths are compared as the system's file names are (shellcmd.FileName).
+// out in any other way are not seen; the file names that a command writes into a pipe for xargs count as far as the line
+// names them. Paths are compared as the system's file names are (shellcmd.FileName).
 func ChangesIn(command, cwd, home, folder, folderVar string) string {
 	if folder == "" {
 		return ""
@@ -56,9 +57,19 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 
 	dirs := []string{cwd}
 	dir := cwd
-	cmds, writes := shellcmd.Given(command)
+	var outer []string // where the shells around this one stand
+	fed := 0           // how many words of this pipe were looked at
+	var pipe *string
+	cmds, writes, _ := shellcmd.Given(command)
 	for _, cmd := range cmds {
-		if len(cmd.Words) == 0 {
+		switch {
+		case cmd.Op == "(":
+			outer = append(outer, dir)
+			continue
+		case cmd.Op == ")":
+			dir, outer = outer[len(outer)-1], outer[:len(outer)-1]
+			continue
+		case len(cmd.Words) == 0:
 			continue
 		}
 		name := baseName(cmd.Words[0])
@@ -133,6 +144,13 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 				}
 			}
 		}
+		if len(cmd.Fed) > 0 && changesNamed[name] {
+			if pipe != &cmd.Fed[0] {
+				pipe, fed = &cmd.Fed[0], 0
+			}
+			hit = append(hit[:len(hit):len(hit)], cmd.Fed[min(fed, len(cmd.Fed)):]...)
+			fed = len(cmd.Fed)
+		}
 		for _, a := range hit {
 			if in(path(dir, a)) {
 				return name
@@ -153,6 +171,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 	}
 	return ""
 }
+
+// changesNamed are the programs that change every file they are given.
+var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "truncate": true, "tee": true, "touch": true, "mv": true,
+	"chmod": true, "chown": true, "chgrp": true}
 
 // optionValues are the values given to an option: `-t DIR`, `-vt DIR`, `-tDIR`, `--long DIR` and `--long=DIR`. short is 0
 // for an option without a short form.

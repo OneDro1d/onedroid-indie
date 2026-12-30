@@ -94,6 +94,9 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 		if what := guardCommand(s, command); what != "" {
 			return what
 		}
+		if _, _, whole := shellcmd.Given(command); !whole {
+			return "run a line that is nested too deep, or is too long, for OneDroid to read"
+		}
 		for _, dir := range storeNames(s) {
 			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME"); by != "" {
 				return "change " + own + " (" + by + ")"
@@ -144,7 +147,7 @@ var reKit = regexp.MustCompile(`^(?:onedroid|valor)(?:[-_]?v?[0-9][0-9A-Za-z._-]
 
 // guardCommand is what a kit command in the line takes from the guard of this store.
 func guardCommand(s Store, command string) string {
-	cmds, _ := shellcmd.Given(command)
+	cmds, _, _ := shellcmd.Given(command)
 	xargs := slices.ContainsFunc(cmds, func(c shellcmd.Cmd) bool { return len(c.Words) > 0 && filepath.Base(c.Words[0]) == "xargs" })
 	for _, cmd := range cmds {
 		words := cmd.Words
