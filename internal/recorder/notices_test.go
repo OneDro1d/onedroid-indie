@@ -72,6 +72,11 @@ func TestAPersonIsNotToldTwiceOfARefusalOrAFalsePositive(t *testing.T) {
 	if n, _ := told(t, s, "one", "PostToolUse", res); !strings.Contains(n, "your key deploy in the result of Bash") {
 		t.Errorf("an own key in a result: %q", n)
 	}
+	// a refused call that also holds a credential of a kind that is not refused by itself: the refusal is all that is said
+	both := map[string]any{"tool_name": "Bash", "tool_use_id": "v", "tool_input": map[string]any{"command": "an-own-key-of-some-length-93 " + madeUp("d")}}
+	if n, answer := told(t, s, "five", "PreToolUse", both); n != "" || answer == "" {
+		t.Errorf("a refused call: %q, answer %q", n, answer)
+	}
 	seen := map[string]any{"tool_name": "Bash", "tool_use_id": "t", "tool_response": "token: " + madeUp("a")}
 	if n, _ := told(t, s, "two", "PostToolUse", seen); n == "" {
 		t.Fatal("not told")
