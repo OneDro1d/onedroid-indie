@@ -29,7 +29,8 @@ import (
 // Hooks of running sessions sign at the same time. The new key stands beside the present one while the change is made, and
 // an append waits for that file to go (lockAppend). When the command is stopped halfway, the present key stays in force until
 // the line is written, and the next append or the next change finishes or drops it. One that neither can finish nor drop holds
-// up no hook: a session that is not recorded is worse than a change that has to be made again.
+// up no hook: a session that is not recorded is worse than a change that has to be made again. What is signed meanwhile is
+// signed with the earlier key, after the lines that the change names, so such a change is dropped, never finished.
 
 // takeNext puts the next key in its place; a test has it fail.
 var takeNext = passlist.TakeNext
@@ -329,7 +330,7 @@ func RotateKey(s Store, now time.Time) (c KeyChange, err error) {
 			os.Remove(filepath.Join(s.Dir, passlist.NextKeyFile))
 		}
 	}()
-	if err := s.appendsOver(start.Add(keyChangeHold)); err != nil {
+	if err := s.appendsOver(start.Add(keyChangeHold), ""); err != nil {
 		return c, err
 	}
 	g, err := s.signers()
@@ -377,7 +378,7 @@ func RotateKey(s Store, now time.Time) (c KeyChange, err error) {
 		if s.nextKey() == nextNone { // a hook dropped the new key, after the clock was put forward say, so the line names a key that nobody has
 			return c, errors.Join(errors.New("nothing was changed: the new key was gone before it could take the earlier one's place; try again"), s.writeChanges(list))
 		}
-		return c, fmt.Errorf("the new key could not take the earlier one's place yet, which stays in force; the next hook tries again: %w", err)
+		return c, fmt.Errorf("the new key could not take the earlier one's place yet, which stays in force. The next hook finishes this change, or drops it when it cannot either; `onedroid key` says which key is in force then: %w", err)
 	}
 	return c, nil
 }
@@ -535,8 +536,9 @@ func checkNextKey(s Store, add func(sev, session, text string)) {
 	}
 }
 
-// appendsOver waits until no append holds a lock. One older than 5 s is a crashed writer's (appendTo).
-func (s Store) appendsOver(end time.Time) error {
+// appendsOver waits until no append holds a lock; own is one that the caller holds. One older than 5 s is a crashed writer's
+// (appendTo).
+func (s Store) appendsOver(end time.Time, own string) error {
 	for {
 		locks, err := filepath.Glob(filepath.Join(s.sessions(), "*.lock"))
 		if err != nil {
@@ -544,7 +546,7 @@ func (s Store) appendsOver(end time.Time) error {
 		}
 		if !slices.ContainsFunc(append(locks, s.changesBase()+".lock"), func(p string) bool {
 			fi, err := os.Lstat(p)
-			return err == nil && time.Since(fi.ModTime()) <= 5*time.Second
+			return err == nil && p != own && time.Since(fi.ModTime()) <= 5*time.Second
 		}) {
 			return nil
 		}
@@ -555,10 +557,21 @@ func (s Store) appendsOver(end time.Time) error {
 	}
 }
 
-// settleKeyChange finishes a change that was stopped halfway, or drops it: when its line is written the next key takes its
-// place, and before that nothing has changed.
+// settleKeyChange finishes a change that was stopped halfway, or drops it. It is finished when its line is written, nothing was
+// signed since, and the next key can take its place. Else it is dropped, which is always right: nobody has signed with the new
+// key, and a line that names a key the home never got says nothing (signers), and the next change writes over it.
 func (s Store) settleKeyChange() {
 	path := filepath.Join(s.Dir, passlist.NextKeyFile)
+	if s.nextKey() != nextStopped {
+		return
+	}
+	// One at a time: a second one could take the next key of a change that began after the first one was done.
+	own := s.changesBase() + ".lock"
+	unlock, err := lock(own, settleWait, 5*time.Second)
+	if err != nil {
+		return
+	}
+	defer unlock()
 	if s.nextKey() != nextStopped {
 		return
 	}
@@ -569,11 +582,29 @@ func (s Store) settleKeyChange() {
 			return // it may be the only copy of a key that the list names
 		}
 		if n := len(cs); n > 0 && cs[n-1].New == claimrecord.AuthorizedKey(next.Private().Public().(ed25519.PublicKey)) {
-			if key, kerr := homePublicKey(s); kerr == nil && key == cs[n-1].Old {
-				takeNext(s.Dir)
+			if key, kerr := homePublicKey(s); kerr == nil && key == cs[n-1].Old && s.nothingSignedSince(cs[n-1], own) && takeNext(s.Dir) == nil {
 				return
 			}
 		}
 	}
 	os.Remove(path)
+}
+
+// nothingSignedSince says whether the lines that a stopped change names are still the last ones. From here on appends wait, as
+// they do for a change that runs, and those that did not wait for the stopped one are over.
+func (s Store) nothingSignedSince(c KeyChange, own string) bool {
+	now := time.Now()
+	if os.Chtimes(filepath.Join(s.Dir, passlist.NextKeyFile), now, now) != nil || s.appendsOver(now.Add(settleWait), own) != nil {
+		return false
+	}
+	last, err := s.lastLines(map[string]lastSigned{})
+	if err != nil {
+		return false
+	}
+	for file, sum := range last { // a session that was deleted since is no line
+		if c.last[file] != sum {
+			return false
+		}
+	}
+	return true
 }
