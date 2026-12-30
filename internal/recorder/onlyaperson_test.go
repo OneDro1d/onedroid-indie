@@ -4,6 +4,7 @@ package recorder
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -233,6 +234,75 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		out := string(answer(t, s, "PreToolUse", c.call))
 		if c.refuse == "" && out != "" || c.refuse != "" && (!strings.Contains(out, `"deny"`) || !strings.Contains(out, c.refuse)) {
 			t.Errorf("%v\n  want a refusal with %q, got %q", c.call["tool_input"], c.refuse, out)
+		}
+	}
+}
+
+// A word is what the shell hands to the program, however it is spelled, and a part of the line that may run counts.
+func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	sessionStore = ""
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	if err := AddKey(s, "work", "zq9-demo-own-key-7f3a91c2d8e4b605", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	const key, pause, all, hooks = "remove a registered key", "lift a pause", "let credentials through", "take OneDroid's hooks out"
+	for _, c := range []struct{ command, refuse string }{
+		{`\onedroid keys remove work`, key},
+		{`\onedroid block --all off`, all},
+		{`\onedroid uninstall --claude`, hooks},
+		{`\onedroid resume 11111111`, pause},
+		{`echo V | \onedroid keys add work`, "replace a registered key"},
+		{`one"droid" keys remove work`, key},
+		{`onedroid 'keys' "rem"ove work`, key},
+		{`onedroid k\eys remove work`, key},
+		{`$'\x6fnedroid' keys $"remove" work`, key},
+		{"onedr\\\noid keys remove work", key},
+		{"echo a\\\\\nonedroid keys remove work", key}, // the backslash is itself escaped: two commands
+		{`\env \bash -c 'onedroid keys remove work'`, key},
+		{`bash -c "one\"droid\" keys remove work"`, key},
+		{`eval "onedroid keys remove work"`, key},
+		{`\eval onedroid keys remove work`, key},
+		{`test -f x || onedroid keys remove work`, key},
+		{`f() { onedroid keys remove work; }; time f`, key},
+		{`VALOR_HOME=~/.va\lor onedroid resume 11111111`, pause},
+		{`VALOR_HOME=/$X onedroid resume 11111111`, pause},
+		{`echo V | xargs -a l onedroid keys add`, "replace a registered key"},
+		{`\rm -rf ~/.valor`, "(rm)"},
+		{`r"m" ~/.va\lor/keys.json`, "(rm)"},
+		{`test -f x || rm ~/.valor/keys.json`, "(rm)"},
+		{`eval "rm ~/.valor/keys.json"`, "(rm)"},
+		{`echo x > ~/.va\lor/keys.json`, "(a redirection)"},
+		{`bash -c 'echo x > ~/.valor/keys.json'`, "(a redirection)"},
+		{`echo $(echo x >> ~/.valor/keys.json)`, "(a redirection)"},
+		{`true 2> ~/.valor/keys.json`, "(a redirection)"},
+		{`true >& ~/.valor/keys.json`, "(a redirection)"},
+		{`echo x >| ~/.valor/keys.json`, "(a redirection)"},
+		{`echo x >|~/.valor/keys.json`, "(a redirection)"},
+		{`exec {fd}>~/.valor/keys.json`, "(a redirection)"},
+		{`(true) <> ~/.valor/keys.json`, "(a redirection)"},
+
+		{`echo \onedroid keys remove work`, ""},
+		{`grep -rn "onedroid keys remove" docs`, ""},
+		{`git commit -m "one\"droid\" keys remove; rm ~/.valor/x > ~/.valor/y"`, ""},
+		{"cat > notes.md <<'E'\nonedroid keys remove work\necho x > ~/.valor/keys.json\nE", ""},
+		{`cat ~/.valor/config.json 2>&1 >/dev/null`, ""},
+		{`cat < ~/.valor/config.json >&2`, ""},
+		{`printf '%s' 'x > ~/.valor/keys.json'`, ""},
+		{`\ls ~/.valor`, ""},
+		{`VALOR_HOME="/tmp/scra tch" onedroid keys remove work`, ""},
+		{`ls | xargs onedroid show`, ""},
+	} {
+		in, err := json.Marshal(map[string]string{"command": c.command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := onlyAPerson(s, "Bash", home, in); c.refuse == "" && got != "" || !strings.Contains(got, c.refuse) {
+			t.Errorf("%s\n  want %q, got %q", c.command, c.refuse, got)
 		}
 	}
 }

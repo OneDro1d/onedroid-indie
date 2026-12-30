@@ -56,8 +56,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 
 	dirs := []string{cwd}
 	dir := cwd
-	for _, cmd := range shellcmd.ParseLenient(command) {
-		if cmd.Never != "" || len(cmd.Words) == 0 {
+	cmds, writes := shellcmd.Given(command)
+	for _, cmd := range cmds {
+		if len(cmd.Words) == 0 {
 			continue
 		}
 		name := baseName(cmd.Words[0])
@@ -143,7 +144,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string) string {
 			}
 		}
 	}
-	for _, f := range shellcmd.WritesTo(command) {
+	for _, f := range writes {
 		for _, d := range dirs {
 			if in(path(d, f)) {
 				return "a redirection"
