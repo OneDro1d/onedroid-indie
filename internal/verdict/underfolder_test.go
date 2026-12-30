@@ -34,7 +34,7 @@ func TestChangesInIsFast(t *testing.T) {
 
 func changesInIsFast(t *testing.T, many func(string) string) {
 	for _, line := range []string{many("cd aN; "), many("cd aN; rm x; "), many("cd /aN && rm x; "), many("cd aN; echo > bN; "), many("cd /h/.kit/aN; "), many("(cd aN); "), many("cd -; "),
-		many("echo a | xargs rm; "), "echo a" + many(" | xargs rm"),
+		many("echo a | xargs rm; "), "echo a" + many(" | xargs rm"), "echo a | xargs " + many("-I b ") + "sh -c '" + many("rm c; ") + "'",
 		"parallel '" + many("true | xargs rm {}; ") + "' ::: " + many("nN "), "parallel '" + many("rm {}; ") + "' ::: " + many("nN "), "parallel '" + many("(echo {}) | xargs rm; ") + "' ::: " + many("nN "),
 		"(" + many("echo aN; ") + ") | xargs rm", many("(echo aN | ") + "cat" + many(")"), many("{ echo aN | ") + "cat;" + many(" }; "), many("find / / / -name xN; "), "find" + many(" /") + many(" -name xN") + " -delete", "cd a; cd b; cd c; rm" + many(" xN"), many("find /h -name xN -delete; ")} {
 		start := time.Now()

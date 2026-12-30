@@ -47,8 +47,8 @@ type reader struct {
 	s     string
 	i     int
 	depth int
-	plain bool       // for a shell without [[ ]], (( )) and $'...', as sh is on some systems
-	by    [][]string // Cmd.By and Cmd.Grows of the commands in this text
+	plain bool     // for a shell without [[ ]], (( )) and $'...', as sh is on some systems
+	by    *Options // Cmd.By and Cmd.Grows of the commands in this text
 	grows bool
 	fed   [][]string     // the names that xargs or parallel puts into this text
 	ran   [][]string     // the words of every command read in this text so far

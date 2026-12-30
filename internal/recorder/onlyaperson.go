@@ -165,7 +165,7 @@ func guardCommand(s Store, command string) string {
 		if len(words) == 0 || !reKit.MatchString(filepath.Base(words[0])) {
 			continue
 		}
-		if len(cmd.By) > 0 { // whatever record the command names: the word may be uninstall
+		if cmd.By != nil { // whatever record the command names: the word may be uninstall
 			if what := addedCommand(cmd); what != "" {
 				return "run a command of OneDroid whose own words are not in the line (`onedroid " + what + "` may be one)"
 			}

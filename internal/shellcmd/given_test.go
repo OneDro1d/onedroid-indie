@@ -186,13 +186,14 @@ func TestPlacesOfParallel(t *testing.T) {
 		{[]string{"--replace=X"}, append(always, "X"), append(never, plain...)},
 		{[]string{"-i"}, append(always, plain...), never},
 	} {
+		o := (*Options)(nil).and(c.options)
 		for _, w := range c.take {
-			if !takes("ls "+w+"; rm", [][]string{c.options}) {
+			if !o.takes("ls " + w + "; rm") {
 				t.Errorf("%q: %s is no place", c.options, w)
 			}
 		}
 		for _, w := range c.none {
-			if takes("ls "+w+"; rm", [][]string{c.options}) {
+			if o.takes("ls " + w + "; rm") {
 				t.Errorf("%q: %s is a place", c.options, w)
 			}
 		}
@@ -201,7 +202,7 @@ func TestPlacesOfParallel(t *testing.T) {
 	for i := range many {
 		many[i] += strings.Repeat("x", i+1)
 	}
-	if takes("ls {}", [][]string{many}) {
+	if (*Options)(nil).and(many).takes("ls {}") {
 		t.Error("with too many places to tell nothing comes at the end")
 	}
 }
