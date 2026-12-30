@@ -3329,7 +3329,7 @@ where a folder is more open now than it was, the file is not. If that list canno
 **Limits:** the group a file belonged to and access lists are not kept, so a file of another group that the group could read comes back
 readable by your own group. Of the folders above the worktree no bits are kept: when one was closed at the snapshot and is open at the restore, a file gets its own bits back, and more people can read it than before. The file that was there is moved aside by its path, and a symbolic link is made by its path; only the
 files and folders that restore writes are bound to the worktree while another program changes folders.
-Source: `internal/checkpoint/checkpoint.go:618` (`Find`), `internal/checkpoint/commitid.go`; `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+Source: `internal/checkpoint/checkpoint.go:646` (`Find`), `internal/checkpoint/commitid.go`; `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`, `TestADamagedCheckpointLineIsListed`, `TestRestoreRefusesADamagedCheckpoint`, `TestRestoreNeverTakesALaterOneForTheStart` (`internal/cli/checkpointdamaged_test.go`), `TestThePageSaysThatACheckpointIsDamaged` (`internal/ui/checkpointdamaged_test.go`), `TestAPrivateFilesContentStaysOutOfTheRepository`,
