@@ -221,6 +221,9 @@ The full guide, with credentials, pause, checkpoints and the plane:
     reads; it is true only in hash mode). `keys.json`: the
     labels, lengths and salted hashes of the keys you registered with `onedroid keys add`, never
     a key's value.
+  - `changes.jsonl`: what was changed in the guard, as `onedroid changes` lists it: each setting with its old and new value, the labels of
+    your keys, the rule and place of each credential seen, never its text. `changes.sigs`: a signature for each line. `changes.seq` and
+    `changes.lock`: the next line's number, and an empty lock file.
   - `errors.log`: anything that could not be recorded even as a gap, as short messages.
     `egress.jsonl`: one line per connection `onedroid` opened (time, command, host), failed ones
     included. `alerts.lock`: an empty lock file for `alerts.jsonl`.
