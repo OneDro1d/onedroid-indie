@@ -112,6 +112,17 @@ expect_allowed() {
 	fi
 }
 
+# expect_told "WHAT" PATTERN : the last hook let the call go ahead (exit 0, no decision), and its message to you matches PATTERN.
+expect_told() {
+	if [ "$RC" -eq 0 ] && grep -qE -- "^\{\"systemMessage\":\"[^\"]*$2" "$OUT" && ! grep -qE '"(decision|permissionDecision)"' "$OUT"; then
+		printf '  PASS  %s\n' "$1"
+		PASSED=$((PASSED + 1))
+	else
+		printf '  FAIL  %s (exit %s, answer: %s)\n' "$1" "$RC" "$(head -c 300 "$OUT")"
+		FAILED=$((FAILED + 1))
+	fi
+}
+
 # expect_rc "WHAT" N : the last run exited N.
 expect_rc() {
 	if [ "$RC" -eq "$2" ]; then

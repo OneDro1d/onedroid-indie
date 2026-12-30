@@ -162,6 +162,9 @@ onedroid alerts ack <id>                         # or: fp <id> (false positive),
 onedroid block --all on                          # also refuse every other credential pattern (default: alert only)
 ```
 
+- **A credential that is seen and not refused is said in the session at once**, each kind once in a session. You see the message, the agent does
+  not get it. `onedroid alerts fp <id>` ends it for a text that is no credential, and for every later credential in the very same
+  words, a real one too: those are only in `onedroid alerts`.
 - **Your registered keys are refused** in a prompt or a tool call's input. Claude Code shows why,
   naming the label, never the value. Only two salted hashes (of the whole key, and 16 bits of a
   hash of its first 12 characters) and the key's length are kept, in `~/.valor/keys.json`.
@@ -275,6 +278,7 @@ onedroid checkpoints                      # every checkpoint, what it cost, what
 onedroid restore <session> <file>         # the file as it was when the session started
 onedroid restore <session> <folder>       # every file under it
 onedroid restore <session> <file> --at 1  # from the checkpoint taken when the session was resumed
+onedroid checkpoints prune --older 30d    # delete those of sessions last started more than 30 days ago
 ```
 
 - If a file is there and differs, it is kept beside the restored one as `<name>.valor-bak-<time>`.
@@ -288,13 +292,16 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   folder, is not in that commit: who can enter the repository can read its objects. Neither is a changed or untracked file that holds a
   credential, by the kit's rules, by your registered keys or by its name (`.env`, `id_ed25519`, `*.pem`), nor one the search had no time for. Their content is in `~/.valor/checkpoint-files/`, which only you can open,
   not compressed. The same content is kept once, and the caps below count it too, but the
-  folder has no cap of its own, and only `onedroid uninstall --purge` clears it. You may delete it: checkpoints with private
+  folder has no cap of its own; `onedroid checkpoints prune` clears what only deleted checkpoints needed, and `onedroid uninstall --purge` all of it. You may delete it: checkpoints with private
   files or folders can then no longer be restored. Neither the sync to a plane nor `evidence push` sends it.
 - Not captured: files ignored by `.gitignore`, nested repositories and submodules, a file over 5 MiB,
   and new files once 100 MiB of them were taken. `onedroid checkpoints` lists each one with its
   reason, and `onedroid restore` refuses to put an old version over one of them.
-- A plain `git push` does not push the checkpoint refs, but `git push --mirror` would. Delete them
-  with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. Their content
+- Checkpoints do not expire on their own. `onedroid checkpoints prune --older 30d` deletes all checkpoints of each session that was last
+  started before that: the ref in its repository, and what `~/.valor/checkpoint-files/` kept for them alone. `--dry-run` only says how many. The guard
+  refuses the command to an agent. A repository that is not there any more, or not mounted, counts as deleted; the command names it, also with `--dry-run`.
+- A plain `git push` does not push the checkpoint refs, but `git push --mirror` would. To delete all of one repository:
+  `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. The content of deleted ones
   leaves `.git` once git clears unreachable objects: `git gc --prune=now` does it at once, and removes every other
   unreachable object of that repository too.
 - `VALOR_CHECKPOINT=off` in the `env` of your user settings turns it off, everywhere. In your shell it does so too, but not in
@@ -404,7 +411,8 @@ deletes: the sessions, verdicts, claims
 `ui.start.lock`), token usage (`usage/`), the pass lists `onedroid test` keeps (`passlists/`), the witness files (`witness/<session>-<seq>/`: the
 decisions and their signature files: every `*.jsonl`, `*.jsonl.sig`, `signatures.json` and `allowed_signers` in a
 `<session>-<seq>/` folder there counts as the kit's, so keep your own files elsewhere; a link, a file of any other
-kind, or a folder it cannot read stays and is named), keys, config, alerts, egress and checkpoint logs,
+kind, or a folder it cannot read stays and is named), keys, config (and `settings.lock`), alerts, egress and checkpoint logs, the private files of the
+checkpoints (`checkpoint-files/`), the log of changes in the guard (`changes.jsonl`, `changes.sigs`, `changes.seq`, `changes.lock`), `runs-taken/`,
 the plane connection and the install records (`claude-install.json`, `claude-skills.json`). It names
 anything else it finds there, which it keeps ("not onedroid's"). If Claude Code's hooks cannot be
 removed (an unreadable settings file), it stops and deletes nothing. A Claude Code session that is

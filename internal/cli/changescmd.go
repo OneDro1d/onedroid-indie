@@ -35,7 +35,7 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "onedroid changes:", err)
 		return 1
 	}
-	_, bad, perr := recorder.Purges(s)
+	purges, bad, perr := recorder.Purges(s)
 	if !*asJSON {
 		sayPurges(s, stdout)
 	}
@@ -67,7 +67,10 @@ func changesCmd(args []string, stdout, stderr io.Writer) int {
 		if cs == nil {
 			cs = []recorder.Change{}
 		}
-		b, _ := json.MarshalIndent(map[string]any{"ok": ok, "problems": problems, "changes": cs}, "", "  ")
+		if purges == nil {
+			purges = []recorder.Purge{}
+		}
+		b, _ := json.MarshalIndent(map[string]any{"ok": ok, "problems": problems, "purges": purges, "changes": cs}, "", "  ")
 		fmt.Fprintln(stdout, string(b))
 		return code
 	}

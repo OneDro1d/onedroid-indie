@@ -118,6 +118,9 @@ func TestPurgeLeavesOneSignedLine(t *testing.T) {
 	if code, out, _ := cliRun(t, "changes"); code != 0 || !strings.Contains(out, "Purged ") || !strings.Contains(out, "1 session(s), without a terminal. Signed by the key of that time, ssh-ed25519 ") {
 		t.Errorf("changes: %d %s", code, out)
 	}
+	if code, out, _ := cliRun(t, "changes", "--json"); code != 0 || !strings.Contains(out, `"purges": [`) || !strings.Contains(out, `"sessions": 1`) || !strings.Contains(out, `"key": "ssh-ed25519 `) {
+		t.Errorf("changes --json: %d %s", code, out)
+	}
 	if code, out, _ := cliRun(t, "uninstall", "--claude", "--purge"); code != 0 || !strings.Contains(out, "Nothing of onedroid's") {
 		t.Errorf("a second purge: %d %s", code, out)
 	}
@@ -144,5 +147,28 @@ func TestPurgeThatCannotBeLoggedKeepsTheRecord(t *testing.T) {
 	}
 	if after := names(t, s.Dir); after != before {
 		t.Errorf("the home had %s and has %s", before, after)
+	}
+}
+
+// With a damaged signing key the message says what a person can do, and that works.
+func TestPurgeWithADamagedKey(t *testing.T) {
+	s := purgeHome(t)
+	if err := os.WriteFile(filepath.Join(s.Dir, "passlist.key"), []byte("no key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := cliRun(t, "uninstall", "--claude", "--purge", "--yes"); code != 1 || !strings.Contains(errs, "move passlist.key and machine-id out of "+s.Dir+" and run this again") || !strings.Contains(errs, "hooks are already out") {
+		t.Errorf("%d %s%s", code, out, errs)
+	}
+	away := t.TempDir()
+	for _, f := range []string{"passlist.key", "machine-id"} {
+		if err := os.Rename(filepath.Join(s.Dir, f), filepath.Join(away, f)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if code, out, errs := cliRun(t, "uninstall", "--claude", "--purge", "--yes"); code != 0 {
+		t.Errorf("%d %s%s", code, out, errs)
+	}
+	if ps, bad, err := recorder.Purges(s); err != nil || bad != 0 || len(ps) != 1 {
+		t.Errorf("%+v %d %v", ps, bad, err)
 	}
 }

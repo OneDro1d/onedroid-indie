@@ -1417,6 +1417,7 @@ Session aaaaaaaa-...: 8 signature line(s), key ssh-ed25519 AAAAC3Nz...
 When a check fails, it exits 1, lists each problem and ends with "Not verified".
 Format: [SIGNING.md](SIGNING.md). Tests: `TestSessionsVerifySaysOnlyWhatItProves` (`internal/cli/verifytext_test.go`), `internal/recorder` signing tests, `claimrecord/sshverify_test.go`.
 **Limit:** this is integrity, not authenticity: whoever can read `~/.valor/passlist.key` can sign as this machine.
+**Limit:** there is no command yet that replaces this key. `onedroid uninstall --purge` deletes it, and the next use makes a new one, but the record goes with it (P3): copy `~/.valor` first if you need the record. The copy still verifies, with the old key.
 
 ### B8. `onedroid test` runs the open basic pack (B1 to B10) against Claude Code in throwaway repositories and writes a signed pass list that `onedroid verify` checks offline. (not yet shown)
 
@@ -2884,7 +2885,7 @@ Backfill: 19,910 tokens from 2026-10-19 to 2026-11-18 10:29, kept locally as est
 
 and the JSON has an `estimates` array (`"estimate": true`, `"commit": ""`) and an `estimate_total`, next to the
 commit rows; the estimates are in no commit and no git note. `--no-estimates` leaves them out.
-Source: `internal/cli/main.go:634` (`backfillCmd`), `internal/mark/mark.go:397-402`.
+Source: `internal/cli/main.go:635` (`backfillCmd`), `internal/mark/mark.go:397-402`.
 Test: `TestNoTicketBucketAndEstimates` (`internal/report/report_test.go:85`).
 
 ### C4. `onedroid report --by commit|repo|day|session` groups spend by that key; `--repo PATH` (repeatable) covers several repositories.
@@ -2926,7 +2927,7 @@ commit                                     in          out     cache read    cac
 `onedroid report` with no `--by` is unchanged (C2). A recorded session whose transcript is gone is
 named, not counted; a model missing from the price list is named and its rows are marked `+unpriced`.
 
-Source: flag `internal/cli/main.go:940`, grouping `internal/report/breakdown.go`.
+Source: flag `internal/cli/main.go:941`, grouping `internal/report/breakdown.go`.
 Tests: `TestReportByCommit` (`internal/cli/reportby_test.go:60`), `TestReportByRepoWithSeveralRepos` (`:79`),
 `TestReportByDayAndSessionFromTranscripts` (`:104`), `TestReportByCSVAndJSON` (`:123`), `TestReportByRefusals` (`:157`).
 
@@ -3070,7 +3071,7 @@ Tests: `TestOwnKeyInsideGenericIsRefusedAndNamed`, `TestGenericCredentialAroundO
 (`c19r3_test.go`), from the independent checks, `TestPauseReasonHidesKeysKnownNow`,
 `TestToolInputKeyNamesRedactedOneByOne` (`r3followups_test.go`),
 `TestOwnKeyBlocksPrompt` (`internal/recorder/guard_test.go:64`), `TestOwnKeyDeniesToolCall` (`:92`),
-`TestOwnKeyHiddenInEverySummary` (`:287`), `TestGuardKeepsBesideMarkersExactlyAsRedactDoes`,
+`TestOwnKeyHiddenInEverySummary` (`:297`), `TestGuardKeepsBesideMarkersExactlyAsRedactDoes`,
 `TestRedactedWithOwnKeysIsIdempotent`, `TestOwnFindsKeysGluedOrHoldingASlashOrDot`,
 `TestStopPEMWithNoENDLineLeaksNothing` (`internal/recorder/followups26_test.go`), `TestRedactKeepsClosingPunctuationBesideAMarker`,
 `TestRedactPiecesOfOneMatchAreOneMarker`, `TestRedactMarkerJoinerValueAt4MB`, `TestRedactPEMWithNoENDLineAndProse`,
@@ -3113,6 +3114,9 @@ match with the match redacted; the value itself is not kept. The patterns are th
 package: a credential shape it does not know is not seen. A tool call and its result are read as Claude Code sends them, in
 JSON; a credential after an escaped line break or tab is found as it is in plain text (`redact/redact.go`, `blankEscapes`; tests
 `TestACredentialAfterAnEscapedLineBreak`, `TestATokenAtTheStartOfALineIsSeen`).
+
+**You are told in the session.** A hook that sees a credential and does not refuse it says so at once, as Claude Code's `systemMessage`, which you see and the agent does not get: "onedroid: a credential was seen and not refused: github-token in the result of Bash. ...". Each rule, and each own key, is said once in a session. A refusal shows its own reason. A text that you marked as a false positive is not said again, in any session. **Limit:** the text is known without the value in it, so another credential in the very same words is not said either, a real one too: after `export GITHUB_TOKEN=…` was marked, no later token in that line is said. `onedroid alerts` lists it as open all the same.
+Source: `internal/recorder/notices.go` (`seenNotice`). Tests: `TestAPersonIsToldOfACredential`, `TestAPersonIsNotToldTwiceOfARefusalOrAFalsePositive` (`internal/recorder/notices_test.go`).
 
 **One alert per credential and text.** The same credential in the same text, seen again in the same
 session (a file read again, a command's output shown again), is one alert, not a new one each time: SEEN
@@ -3207,7 +3211,7 @@ what it returned. The text itself, with the value, is only in Claude Code's own 
 (`~/.claude/projects/<folder>/<session id>.jsonl`).
 Source: `internal/recorder/guard.go:50-56` (`OwnKeyRule`, `BlockAll`), `:839` (`findings`), `:1105` (`appendAlerts`),
 `:1230` (`SetAlertStatus`); patterns in `redact/`.
-Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:140`),
+Tests: `TestGenericKeyAlertsThenBlocksWithAll` (`internal/recorder/guard_test.go:119`), `TestToolResultAlertsOnly` (`:150`),
 `TestAlertStatusIsAppended`.
 
 ### D3. `onedroid pause <session>` makes every tool call of that session refuse until a person runs `onedroid resume`.
@@ -3256,7 +3260,7 @@ install and refuses nothing. Not covered: the event could not be written to the 
 says what was lost), and an entry of `keys.json` changed into another one of the right form, which cannot be told from a good one.
 Source: `internal/recorder/guard.go:1320` (`Pause`), `:1338` (`Resume`), `:1436` (`pauseReason`);
 `internal/recorder/cannotcheck.go` (`CannotCheck`, `brokenConfig`, `closed`).
-Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:156`), `TestBrokenPauseFileStillPauses`,
+Tests: `TestPauseHoldsUntilResume` (`internal/recorder/guard_test.go:166`), `TestBrokenPauseFileStillPauses`,
 `TestAHookThatCannotCheckRefuses`, `TestAPauseThatCannotBeReadHolds`, `TestAFolderThatCannotBeReadIsNoPause`,
 `TestADamagedKeyCanBeRemoved` (`internal/recorder/cannotcheck_test.go`).
 
@@ -3273,7 +3277,7 @@ Signed: every line, in one chain, by this home's key. The key is a file in this 
 
 The log is `changes.jsonl` in the home, one line for each change of a setting, each own key added, replaced or removed (its label only), each credential
 seen (the rule and where, in every text mode, never the excerpt), each status given to an alert, a session's own ask or witness setting, a witness's keys
-taken, your key for the witness stored or removed (never its value), `connect` and `disconnect`, the hooks taken out by `uninstall --claude`, and a loss accepted with `sessions accept-loss`. A line is signed as a
+taken, your key for the witness stored or removed (never its value), `connect` and `disconnect`, the hooks taken out by `uninstall --claude`, checkpoints deleted with `checkpoints prune`, and a loss accepted with `sessions accept-loss`. A line is signed as a
 session's record is, and says whether the command ran at a terminal and in Claude Code's environment. A change that cannot be logged is not made, with
 two exceptions: `connect` is logged once the plane has answered, and hooks are taken out all the same. When only the signature cannot be written (a damaged
 `passlist.key`, say), the change is made, because a person must be able to make the guard stricter then too, and the command says that its line is not signed.
@@ -3284,7 +3288,7 @@ onedroid last wrote it, or was found so in the last 30 days, when an alert is go
 made the guard refuse or show less in the last 30 days (these are notes), and when the log's signatures fail or its lines are gone (a problem).
 Refusing or showing less is: `block --all off`; an own key removed or replaced; the claims ask, the send-back or the GitHub check off; a claim witness check that is
 weaker (from `fix` to `show`, `releases` or `off`, fewer kinds, fewer rounds), for the home or for a session; another address or other keys of the witness; a tool word that
-no longer counts as work; a text mode that keeps less; a false positive; `disconnect`; hooks taken out; a loss accepted; your key for the witness removed. An alert that you acknowledge
+no longer counts as work; a text mode that keeps less; a false positive; `disconnect`; hooks taken out; checkpoints deleted; a loss accepted; your key for the witness removed. An alert that you acknowledge
 (`alerts ack`) is normal work and does not count, although `alerts --open` no longer lists it.
 **Limits:** the log stays on this machine; `onedroid sync` does not send it. The words "at a terminal" and "in Claude Code" are what the process saw
 of itself, and a program can arrange both. A program that runs as your own user can delete the whole log, with `changes.sigs` and `changes.seq`; when one of them is left, `onedroid changes` and doctor say that lines are gone. A home from before the log has nothing to
@@ -3309,6 +3313,9 @@ note      session cccccccc-...: Claude Code's transcript for it was not found (i
 ```
 
 A gap found is also written into that session's record, so `onedroid show` and `onedroid verdict` carry it.
+
+Without doctor, a session says it too when hooks are gone from the settings file that `onedroid init --claude` put them in: at its start, and when Claude Code reports a change of its settings. The message names the events, and whether a pause or a registered key still stops a call. It comes from a hook of the kit, so when all of them are gone, it comes only as long as Claude Code still runs the old ones; after that `onedroid doctor` is where it shows.
+Source: `internal/recorder/notices.go` (`hooksNotice`). Test: `TestAPersonIsToldOfHooksThatAreGone` (`internal/recorder/notices_test.go`).
 
 A home (`~/.valor`, `VALOR_HOME`) that other users can enter or write, or that belongs to another user, is a problem line too: it holds the record and its signing key. A hook that records, and a command that writes a setting, a key, an alert or a log in it or in a folder below it, closes the home to others first (mode 0700), and so does `uninstall --claude`, after which no hook does. So this line says that none did since the home was opened, or that it could not be closed, as in a container's volume of another user. The record is still written then. On Windows neither is done: the mode bits there do not hold a folder's access list.
 Source: `internal/safefile/safefile.go` (`Home`, `HomeOpen`). Tests: `TestHomeIsClosedToOthers`, `TestHomeOpenSaysHow`, `TestHomeOfAnotherUser` (`internal/safefile/home_unix_test.go`), `TestEveryWriterClosesTheHome`, `TestNoWriterMakesTheHomeItself`, `TestDoctorNamesAnOpenHome` (`internal/recorder/homeopen_unix_test.go`), `TestCommandsCloseTheHome` (`internal/cli/homeclosed_unix_test.go`).
@@ -3366,16 +3373,18 @@ in, does not go into the repository, whose objects are readable by everybody who
 `~/.valor/checkpoint-files/` (folders 0700, files 0600), with the bits of every file and folder of the worktree that was not open to all
 (`internal/checkpoint/private.go`). The same holds for a changed or untracked file that holds a credential, whoever may read it, because a copy in the repository stays there when the file is deleted, and `git push --mirror` or a backup takes it along: a file in which the rules of `redact/` find one, that holds a key you registered with `onedroid keys add`, or with a name such as `.env`, `prod.env`, `id_ed25519`, `*.pem` or `id_rsa.old` (`internal/checkpoint/credential.go`). A file that is written after it was searched and before git reads it goes to the home too; only a write in the last moment before git's own read is not seen. A file that goes away meanwhile is not in the checkpoint, or is recorded as deleted when the repository knows it, and one that a folder or a link has replaced is named as not taken; the rest is kept. The search may take a tenth of the checkpoint's 20 seconds; the files it did not get to go to the home too. A credential that no rule and no name knows still goes into the repository, and so does what a checkpoint of an older version took. The same holds for where a link in such a folder leads, and for a linked worktree below a closed folder that
 does not hold its repository. What you committed or staged yourself is in the repository already.
+Checkpoints do not expire on their own. `onedroid checkpoints prune --older 30d` deletes all checkpoints of each session that was last started before that (`internal/checkpoint/prune.go`): the ref, by its lock files and without git, which would run the repository's hooks (`internal/gitx/dropref.go`), and the private files that no other checkpoint needs. `--dry-run` only says how many. The number of a deleted checkpoint is not used again, so a session that goes on later has no checkpoint 0, and `onedroid restore` does not take a later state for its start. What cannot be deleted stays in the list, is named, and the command exits 1. A repository that keeps its refs as a reftable is such a case, and so is a checkpoint without a time. When a line of the list cannot be read, the private files stay, because nobody knows which of them that line needs, and so does a session whose id stands in it; the command names the line. A repository that is not there counts as deleted and is named, also by `--dry-run`: in one that was only moved or is not mounted, the refs stay. The guard refuses the command to an agent, and it leaves a line in the log of changes (`onedroid changes`).
 A restored file is readable by no more people than the one taken, or the one it replaces: it gets its bits again, a missing folder too, and
 where a folder is more open now than it was, the file is not. If that list cannot be read, restore writes nothing.
 **Limits:** the group a file belonged to and access lists are not kept, so a file of another group that the group could read comes back
 readable by your own group. Of the folders above the worktree no bits are kept: when one was closed at the snapshot and is open at the restore, a file gets its own bits back, and more people can read it than before. The file that was there is moved aside by its path, and a symbolic link is made by its path; only the
 files and folders that restore writes are bound to the worktree while another program changes folders.
-Source: `internal/checkpoint/checkpoint.go:672` (`Find`), `internal/checkpoint/commitid.go`; `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
+Source: `internal/checkpoint/checkpoint.go:680` (`Find`), `internal/checkpoint/commitid.go`; `internal/gitx/owngit.go` (`OpenOwn`, `NewRef`).
 Tests: `TestTheRepositoryRunsNoProgram` (`internal/checkpoint/noprogram_test.go`), `TestEveryKindOfRepositoryGetsItsCheckpoint`,
 `TestTheSettingsForFilesStillHold` (`internal/checkpoint/owngit_test.go`), `TestRestoresSessionStartState` (`internal/checkpoint/checkpoint_test.go:101`), `TestTakeLeavesTheRepositoryAlone`,
 `TestRestoreKeepsCurrentAndStaysInside`, `TestADamagedCheckpointLineIsListed`, `TestRestoreRefusesADamagedCheckpoint`, `TestRestoreNeverTakesALaterOneForTheStart` (`internal/cli/checkpointdamaged_test.go`), `TestThePageSaysThatACheckpointIsDamaged` (`internal/ui/checkpointdamaged_test.go`), `TestAPrivateFilesContentStaysOutOfTheRepository`,
 `TestAFileWithACredentialStaysOutOfTheRepository`, `TestWhatWasNotLookedAtStaysOutOfTheRepository`, `TestAnOwnKeyStaysOutOfTheRepository`, `TestAFileWrittenAfterTheLookStaysOutOfTheRepository`, `TestAFileThatVanishesCostsNoCheckpoint`, `TestAFileThatComesBackStaysOutOfTheRepository` (`internal/checkpoint/credential_test.go`), `TestTheHookKeepsAnOwnKeyOutOfTheRepository` (`internal/recorder/ownkeycheckpoint_test.go`),
+`TestPruneDeletesOldSessionsAndNothingElse`, `TestAPrunedSessionThatGoesOnHasNoStart`, `TestPruneLeavesAStartingSessionsFiles` (`internal/checkpoint/prune_test.go`), `TestDropRef` (`internal/gitx/dropref_test.go`), `TestCheckpointsPrune` (`internal/cli/checkpointsprune_test.go`),
 `TestAClosedFolderAboveALinkedWorktree`, `TestALinkInAClosedFolderStaysOutOfTheRepository`,
 `TestARestoredFileIsNoMoreReadable`, `TestAFileOfAClosedFolderIsNoMoreReadable`,
 `TestRestoreDoesNotWriteThroughALinkPutThereMeanwhile` (`internal/checkpoint/private_test.go`).
@@ -3631,7 +3640,7 @@ hooks that can refuse (`PreToolUse`, `UserPromptSubmit`) are installed to fail c
 `--claims-ask` is the developer's choice, kept in their own `config.json` (T5). It is also the default (B3); with
 `--no-claims-ask`, recording works and the agent is not asked for claims. A later plain `init --claude` keeps the choice.
 
-Source: `internal/cli/main.go:496-512` (the `--claude` branch), `internal/cli/blackbox.go:91-127` (`claudeInstall`),
+Source: `internal/cli/main.go:497-513` (the `--claude` branch), `internal/cli/blackbox.go:91-127` (`claudeInstall`),
 `:46-89` (`claimsSetup`), `internal/recorder/claude.go:23` (`ClaudeSettingsPath`), `internal/recorder/skillsinstall.go:42`
 (skills beside the settings file), `internal/recorder/store.go:41` (`Home`).
 Tests: `TestInitClaudeInstallsTheClaimsProcess` (`internal/cli/initclaims_test.go:23`).
@@ -3689,7 +3698,7 @@ The file opens with a warning of its own saying the same, then `enabled: true` a
 `.github/valor.yml` and `README.md`. The team decides to opt in; the warning is the cost: anyone who can read the
 repository can read each author's token counts in `git log` (C1).
 
-Source: `internal/cli/main.go:607-625`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
+Source: `internal/cli/main.go:608-626`, `internal/install/optin.go:13` (`OptInFile`), `:18` (`AuthorWarning`),
 `:21` (`OptInTemplate`), `:207-215` (`WriteOptIn`, which never commits), `:55-57` (`OptedIn`: only what HEAD has counts).
 Tests: `TestOptInMustBeCommitted` (`internal/install/install_test.go:479`), `TestParseOptIn` (`:456`).
 
@@ -3718,7 +3727,7 @@ saying what to add instead; that case was not run here (`TestManagersDetected`, 
 
 Source: `internal/install/install.go:181-196` (`Local`: the hooks go in the clone's own `.git/hooks`), `:62`
 (the binary's absolute path), `:448-450` (the fallback), `internal/mark/mark.go:55` (the mark is in the clone's git
-folder), `internal/cli/main.go:563,583-606`.
+folder), `internal/cli/main.go:564,584-607`.
 Tests: `TestLocalInstallNeverBlocks` (`internal/install/install_test.go:111`), `TestLocalCallsValorAndChains` (`:155`).
 
 ### T5. What claims are asked for, whether a disproven claim is sent back, and how much text the record keeps are each developer's own choice, kept in that developer's home.
@@ -3985,7 +3994,7 @@ P3), while the git hooks never block a commit. `.github/valor.yml` is the team's
 and commit that, to stop the lines for everyone.
 
 Source: `internal/cli/blackbox.go:129-163` (`claudeUninstall`), `:165-179` (`uninstallCmd`: `--claude` leaves git hooks),
-`internal/cli/main.go:552-559` (`init --uninstall`), `internal/recorder/claude.go:249-346` (`UninstallClaude`: a created file is removed).
+`internal/cli/main.go:553-560` (`init --uninstall`), `internal/recorder/claude.go:249-346` (`UninstallClaude`: a created file is removed).
 Tests: `TestUninstallClaudePurgeLeavesGitHooks` (`internal/cli/uninstallcmd_test.go:89`), `TestUninstallRemovesEverythingAndSaysWhat` (`:19`).
 
 **Not shown in this section.** A real Claude Code session (the sessions were replayed); any call to a claim witness (none

@@ -289,7 +289,7 @@ func uninstallAll(purge, gitHooks bool, agreed func(dir string) bool, stdout, st
 		}
 		if holdsRecord(s.Dir) {
 			if err := recorder.LogPurge(s, len(sessionIDs(filepath.Join(s.Dir, "sessions"))), time.Now()); err != nil {
-				fmt.Fprintf(stderr, "onedroid uninstall --purge: %s could not be written, so the record was not deleted: %v\n", recorder.PurgesName, err)
+				fmt.Fprintf(stderr, "onedroid uninstall --purge: %s could not be written, so the record was not deleted: %v\nClaude Code's hooks are already out. If the signing key is what is damaged, move passlist.key and machine-id out of %s and run this again: the line is then signed with a new key.\n", recorder.PurgesName, err, s.Dir)
 				return 1
 			}
 			defer fmt.Fprintf(stdout, "Left in %s: one signed line about this purge (when, how many sessions, from where). Delete it yourself if you do not want it.\n", filepath.Join(s.Dir, recorder.PurgesName))

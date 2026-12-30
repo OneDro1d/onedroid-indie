@@ -119,8 +119,8 @@ func TestOwnKeyDeniesToolCall(t *testing.T) {
 func TestGenericKeyAlertsThenBlocksWithAll(t *testing.T) {
 	s := store(t)
 	in := map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "export AWS_ACCESS_KEY_ID=" + fakeKey}}
-	if out := answer(t, s, "PreToolUse", in); len(out) != 0 {
-		t.Fatalf("blocking off: want no answer, got %q", out)
+	if out := answer(t, s, "PreToolUse", in); !onlyTold(out) {
+		t.Fatalf("blocking off: want a message to the person and nothing else, got %q", out)
 	}
 	as := mustAlerts(t, s)
 	if len(as) == 0 || as[0].Blocked || as[0].FingerprintName != "" {
@@ -136,13 +136,23 @@ func TestGenericKeyAlertsThenBlocksWithAll(t *testing.T) {
 	nowhere(t, s, keyTail)
 }
 
+// onlyTold: the hook's answer is a message to the person (notices.go) and decides nothing.
+func onlyTold(answer []byte) bool {
+	var m map[string]any
+	if json.Unmarshal(answer, &m) != nil || len(m) != 1 {
+		return false
+	}
+	text, _ := m["systemMessage"].(string)
+	return strings.Contains(text, "a credential was seen and not refused")
+}
+
 // A tool result carrying a credential is never refused (the call already ran) but raises an alert.
 func TestToolResultAlertsOnly(t *testing.T) {
 	s := store(t)
 	AddKey(s, "work-token", ownKeyV, time.Now())
 	out := answer(t, s, "PostToolUse", map[string]any{"tool_name": "Read", "tool_response": map[string]any{"content": "TOKEN=" + ownKeyV}})
-	if len(out) != 0 {
-		t.Fatalf("PostToolUse must not answer: %q", out)
+	if !onlyTold(out) {
+		t.Fatalf("PostToolUse must only tell the person: %q", out)
 	}
 	as := mustAlerts(t, s)
 	if len(as) != 1 || as[0].Source != "tool_result" || as[0].FingerprintName != "work-token" || as[0].Blocked {
