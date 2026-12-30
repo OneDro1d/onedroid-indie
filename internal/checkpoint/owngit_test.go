@@ -77,7 +77,7 @@ func TestEveryKindOfRepositoryGetsItsCheckpoint(t *testing.T) {
 			write(t, filepath.Join(d, "a.txt"), "two\n")
 			write(t, filepath.Join(d, "new.txt"), "new\n")
 			for n := 0; n < 2; n++ {
-				cp, err := Take(d, sess, time.Now(), Default)
+				cp, err := Take(kitHome, d, sess, time.Now(), Default)
 				if err != nil && r.name == "reftable" && runtime.GOOS == "windows" {
 					t.Skip(err) // no right to make links
 				}
@@ -94,7 +94,7 @@ func TestEveryKindOfRepositoryGetsItsCheckpoint(t *testing.T) {
 					t.Errorf("the parent is %s, not HEAD", parent)
 				}
 				write(t, filepath.Join(d, "a.txt"), "three\n")
-				if _, err := Restore(cp, filepath.Join(d, "a.txt"), time.Now()); err != nil {
+				if _, err := Restore(kitHome, cp, filepath.Join(d, "a.txt"), time.Now()); err != nil {
 					t.Error(err)
 				}
 				if got := read(t, filepath.Join(d, "a.txt")); got != "two\n" {
@@ -226,7 +226,7 @@ func TestTheKitsOwnFolderIsNotTakenAndNotLeft(t *testing.T) {
 	if strings.Contains(files, "valor-git-") || !strings.Contains(files, "tmp/work.txt") {
 		t.Errorf("the checkpoint holds\n%s", files)
 	}
-	if _, err := Restore(cp, filepath.Join(d, "a.txt"), time.Now()); err != nil {
+	if _, err := Restore(kitHome, cp, filepath.Join(d, "a.txt"), time.Now()); err != nil {
 		t.Error(err)
 	}
 	if es, _ := os.ReadDir(tmp); len(es) != 1 {
