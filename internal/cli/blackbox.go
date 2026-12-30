@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -44,14 +45,17 @@ func selfBinary(override string) (string, error) {
 // developer's flag (nil: none given): a flag sets the ask and marks it chosen; without one, a chosen value is
 // kept and an unchosen one gets init's default, on (PRODUCT.md B3; with it off, a session turns it on for itself
 // with `onedroid claims ask on --session`, as a mission skill can). Init never touches a session's ask.
-func claimsSetup(s recorder.Store, settings string, askFlag *bool, stdout, stderr io.Writer) int {
+// Without details, a skill that was installed is not named, and the ask is one short line (initsaid.go).
+func claimsSetup(s recorder.Store, settings string, askFlag *bool, details bool, stdout, stderr io.Writer) int {
 	written, left, err := recorder.InstallSkills(s, settings, skills.All())
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid init --claude: the skills:", err)
 		return 1
 	}
-	for _, p := range written {
-		fmt.Fprintf(stdout, "Skill installed: %s\n", p)
+	if details {
+		for _, p := range written {
+			fmt.Fprintf(stdout, "Skill installed: %s\n", p)
+		}
 	}
 	for _, p := range left {
 		fmt.Fprintf(stdout, "Skill not installed: %s\n", p)
@@ -76,7 +80,9 @@ func claimsSetup(s recorder.Store, settings string, askFlag *bool, stdout, stder
 	if kept {
 		fmt.Fprintln(stdout, "Claims ask: kept as you set it (init --claims-ask or --no-claims-ask changes it).")
 	}
-	if ask {
+	if !details {
+		shortAsk(s, ask, stdout)
+	} else if ask {
 		fmt.Fprintln(stdout, "Claims ask: on, for every session. When a turn changed something (a file edit, a Bash command that can change a file, an MCP tool that writes: see onedroid claims tools) and ends without a claims block, the agent is asked once to submit its claims. Each claim is then checked at every turn end (🟢 🔴 🟠 ⚪), and a disproven or unproven one is sent back for the agent to fix. Turn the ask off: onedroid claims ask off. Only report, never send back: onedroid claims fix off.")
 	} else {
 		initAskOffLines(s, stdout)
@@ -89,7 +95,9 @@ func claimsSetup(s recorder.Store, settings string, askFlag *bool, stdout, stder
 	return 0
 }
 
-func claudeInstall(binary string, ask *bool, stdout, stderr io.Writer) int {
+// claudeInstall says in short what it did and what a person must know (initsaid.go); with details, all of it, also when
+// there was nothing left to install: that is when most people ask for it.
+func claudeInstall(binary string, ask *bool, details bool, stdout, stderr io.Writer) int {
 	bin, err := selfBinary(binary)
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid init --claude: cannot find this binary:", err)
@@ -98,27 +106,45 @@ func claudeInstall(binary string, ask *bool, stdout, stderr io.Writer) int {
 	s := recorder.Store{Dir: recorder.Home()}
 	settings := recorder.ClaudeSettingsPath()
 	now := time.Now()
+	before := recorder.HooksIn(settings)
 	added, err := recorder.InstallClaude(s, settings, bin, now)
 	if err != nil {
 		fmt.Fprintln(stderr, "onedroid init --claude:", err)
 		return 1
 	}
-	if code := claimsSetup(s, settings, ask, stdout, stderr); code != 0 {
+	// Only a copy THIS run made: one from an earlier run is not what this init saved.
+	backup := recorder.SettingsBackupPath(s, now)
+	if !statOK(backup) {
+		backup = ""
+	}
+	if !details {
+		var said bytes.Buffer
+		code := claimsSetup(s, settings, ask, false, &said, stderr)
+		shortInit(s, settings, bin, backup, before, added, said.String(), stdout)
+		if code == 0 && len(added) > 0 {
+			if _, _, err := passlist.LoadOrCreateKey(s.Dir); err != nil { // made here, printed by --details and `onedroid key`
+				fmt.Fprintln(stderr, "onedroid init --claude: the pass-list signing key:", err)
+			}
+		}
+		return code
+	}
+	if code := claimsSetup(s, settings, ask, true, stdout, stderr); code != 0 {
 		return code
 	}
 	if len(added) == 0 {
 		fmt.Fprintf(stdout, "Claude Code already records into %s (hooks in %s).\n", s.Dir, settings)
-		return 0
-	}
-	fmt.Fprintf(stdout, "Added or moved to this binary: %d recording hook(s) in %s:\n", len(added), settings)
-	for _, ev := range added {
-		fmt.Fprintf(stdout, "  %s\n", ev)
+	} else {
+		fmt.Fprintf(stdout, "Added or moved to this binary: %d recording hook(s) in %s:\n", len(added), settings)
+		for _, ev := range added {
+			fmt.Fprintf(stdout, "  %s\n", ev)
+		}
 	}
 	fmt.Fprintf(stdout, "Each new Claude Code session is now recorded into %s.\n", s.Dir)
 	fmt.Fprintln(stdout, keptOnMachine)
-	// Only a copy THIS run made: one from an earlier run is not what this init saved.
-	if backup := recorder.SettingsBackupPath(s, now); statOK(backup) {
+	if backup != "" {
 		fmt.Fprintf(stdout, "A full copy of your Claude Code settings file, secrets included, was saved as %s for uninstall; `onedroid uninstall --purge` deletes it.\n", backup)
+	} else if old, _ := filepath.Glob(filepath.Join(s.Dir, "claude-settings.backup-*.json")); len(old) > 0 {
+		fmt.Fprintf(stdout, "An earlier init saved a full copy of your Claude Code settings file, secrets included, for uninstall: %s; `onedroid uninstall --purge` deletes it.\n", strings.Join(old, ", "))
 	}
 	fmt.Fprintln(stdout, "The full list: README, \"What stays on your machine\". Nothing is sent unless you run a command that sends it, such as `onedroid connect`.")
 	fmt.Fprintln(stdout, "See them with `onedroid sessions`; remove the hooks with `onedroid uninstall --claude`.")

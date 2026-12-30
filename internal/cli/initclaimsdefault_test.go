@@ -14,7 +14,7 @@ func TestInitClaudeTurnsTheClaimsAskOnByDefault(t *testing.T) {
 	home, _ := gateEnv(t)
 	s := recorder.Store{Dir: home}
 	code, out, errs := initRun(t, "init", "--claude")
-	if code != 0 || !strings.Contains(out, "Claims ask: on, for every session") {
+	if code != 0 || !strings.Contains(out, "Claims ask: on. ") {
 		t.Fatalf("init: %d %s\n%s", code, errs, out)
 	}
 	if !recorder.LoadConfig(s).ClaimsAsk {

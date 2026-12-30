@@ -85,6 +85,7 @@ onedroid ui                           # one link to the dashboard; it runs in th
 ```
 
 That is the whole day-to-day loop: you work in Claude Code, and keep the dashboard open beside it.
+`onedroid init --claude --details` says at length what is installed and what is kept.
 
 Setting it up for a team on one shared repository (what each developer runs, what the repository commits, the
 optional private claim witness, removal): [Set up Indie for a team's repository](docs/PRODUCT.md#set-up-indie-for-a-teams-repository).

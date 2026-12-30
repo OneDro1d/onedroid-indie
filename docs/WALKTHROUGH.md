@@ -66,8 +66,8 @@ export CLAUDE_CONFIG_DIR=~/indie-demo/claude VALOR_HOME=~/indie-demo/valor
 onedroid init --claude --claims-ask
 ```
 
-Expected: `Added or moved to this binary: 11 recording hook(s) in …/indie-demo/claude/settings.json`, listing
-SessionStart … SessionEnd. `--claims-ask` tells the agent to hand over its claims at the end of each turn that
+Expected: `Recording is on: 11 hooks added to …/indie-demo/claude/settings.json.`, then in a few
+lines what is kept and how to turn things off. `--claims-ask` tells the agent to hand over its claims at the end of each turn that
 changed something.
 
 Make the demo repository and opt it in to cost lines (scene 3):

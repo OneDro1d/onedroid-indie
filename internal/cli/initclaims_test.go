@@ -30,7 +30,7 @@ func TestInitClaudeInstallsTheClaimsProcess(t *testing.T) {
 	os.Chdir(project)
 	defer os.Chdir(old)
 
-	code, out, errs := initRun(t, "init", "--claude", "--no-claims-ask")
+	code, out, errs := initRun(t, "init", "--claude", "--no-claims-ask", "--details")
 	if code != 0 {
 		t.Fatalf("init --claude: %d %s", code, errs)
 	}

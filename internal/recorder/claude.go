@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -225,6 +226,20 @@ func InstallClaude(s Store, settings, binary string, now time.Time) ([]string, e
 func writeState(s Store, st installState) error {
 	b, _ := json.MarshalIndent(st, "", "  ")
 	return writeAtomic(statePath(s), append(b, '\n'))
+}
+
+// HooksIn says whether a hook of the kit is in this settings file. One that cannot be read has none.
+func HooksIn(settings string) bool {
+	raw, err := os.ReadFile(settings)
+	doc := map[string]any{}
+	if err != nil || decodeSettings(raw, &doc) != nil {
+		return false
+	}
+	hooks, _ := doc["hooks"].(map[string]any)
+	return slices.ContainsFunc(ClaudeEvents, func(ev string) bool {
+		groups, _ := hooks[ev].([]any)
+		return hasOurs(groups)
+	})
 }
 
 func isOurs(h any) bool {

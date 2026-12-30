@@ -21,7 +21,7 @@ func TestInitClaudeNamesTheBackupFolderOnlyWhenThisRunMadeOne(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("init: %d %s", code, errs)
 	}
-	if strings.Contains(out, "full copy of your Claude Code settings") {
+	if strings.Contains(out, "secrets included") {
 		t.Errorf("a stale backup was reported as this run's:\n%s", out)
 	}
 	initRun(t, "uninstall", "--claude")
@@ -43,7 +43,7 @@ func TestInitClaudeNamesTheBackupFolderOnlyWhenThisRunMadeOne(t *testing.T) {
 	if file == "" {
 		t.Fatalf("this run made no backup file in %s: %v", vhome, made)
 	}
-	if !strings.Contains(out, "settings file, secrets included, was saved as "+file+" for uninstall") {
+	if !strings.Contains(out, "settings file, secrets included, was copied for uninstall: "+file+"\n") {
 		t.Errorf("the backup sentence does not name the backup file %s:\n%s", file, out)
 	}
 }
