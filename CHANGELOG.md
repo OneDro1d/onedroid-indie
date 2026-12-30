@@ -2,7 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.40 (30 Dec 2026)
+
+A security release: **update if you use any earlier version.** A 🟢 needs the session's signed record now, the dashboard opens only with
+its own link, a session start runs none of a repository's own programs, and the session-start snapshot keeps private files out of the
+repository. **To update:** install the new `onedroid`, run `onedroid ui stop` and `onedroid ui` once, and open the new link.
+Snapshots taken by earlier versions kept the content of changed and untracked private files in the repository's `.git`; docs/INSTALL-CODER.md,
+"Checkpoint and restore", says how to delete them. Known limits: a program that runs as you can read and replace the signing key, and a
+🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
 
 - **`onedroid sessions verify` no longer says that the record was not changed when it found that it was.** The line "What this proves" came
   after a failed check too, below the problems and exit 1. It comes only with OK now, and says that a cut-off end does not show; a failed check ends with
@@ -40,11 +47,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   or call through; each is a refusal now that says what to repair, and `onedroid resume` lifts a pause whose file cannot be read.
   **Update if you rely on the pause or on refused keys**
   (SECURITY.md, PRODUCT.md D3).
-- **`onedroid runner` runs each request of the plane once.** A request that comes again runs nothing: when the plane did not get
-  the result, the kept one is sent again, else it is refused. A request of another organisation, one valid for more than 7 days and
-  one from the future are refused too. The text of a refused request is printed without control characters (SECURITY.md, boundary 2).
-- **The folders of the plane connection are closed to other users.** A `plane/`, `plane/runs/` or `runs-taken/` folder in the kit's home that
-  others may enter is set to this user only, and a link in its place is refused. A run's files there are never written through a link.
 - **🟢 needs the signed record now, not only Claude Code's transcript.** The transcript is an ordinary file, so Indie holds each call
   it reads there against the hashes its hooks signed while the session ran: the command and what it printed must be the same.
   Whether a call failed is the record's to say. A call the record does not hold is 🟠, with the reason, and so is a run after which
