@@ -86,7 +86,7 @@ var reOurs = regexp.MustCompile(`^(?:"[^"]+"|'(?:[^']|'\\'')*'|\S+) hook claude 
 // retarget points the kit's hooks in groups at want (the current binary's command), in place. It
 // answers whether anything changed: hooks installed by another binary (an old `valor`, a moved
 // install) would otherwise keep running that binary.
-func retarget(groups []any, want string) bool {
+func retarget(groups []any, want string, refuses bool) bool {
 	changed := false
 	for _, g := range groups {
 		gm, _ := g.(map[string]any)
@@ -98,6 +98,10 @@ func retarget(groups []any, want string) bool {
 			hm := h.(map[string]any)
 			if c, _ := hm["command"].(string); c != want {
 				hm["command"] = want
+				changed = true
+			}
+			if refuses && hm["onFailure"] != "block" { // taken out, or installed before Claude Code knew it
+				hm["onFailure"] = "block"
 				changed = true
 			}
 		}
@@ -185,8 +189,8 @@ func InstallClaude(s Store, settings, binary string, now time.Time) ([]string, e
 	for _, ev := range ClaudeEvents {
 		groups, _ := hooks[ev].([]any)
 		if hasOurs(groups) {
-			if retarget(groups, s.command(binary, ev)) {
-				added = append(added, ev) // moved to this binary, or given its folder
+			if retarget(groups, s.command(binary, ev), failClosed[ev]) {
+				added = append(added, ev) // moved to this binary, given its folder, or made to refuse again
 			}
 			continue
 		}
