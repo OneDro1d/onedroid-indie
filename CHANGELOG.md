@@ -54,10 +54,6 @@ Snapshots taken by earlier versions kept the content of changed and untracked pr
   This holds for the reply's sentences, for submitted claims and for `onedroid claims hash` (PRODUCT.md B1). **You may see it
   after resuming an older session**: runs from before its record began have to be run again. The record now also keeps the hash
   of what a failed call printed, and which calls a sub-agent made.
-- **A `go test` that ran no test is no pass.** When every `ok` line says `[no tests to run]`, "All tests pass." is 🟠 now, and so is a submitted
-  claim that cites such a run or one with no test files. So is a pass after `go env -w GOFLAGS=` with a flag that chooses among the tests, such as `-run`
-  or `-short`, until `go env -u GOFLAGS` takes it back (PRODUCT.md B1).
-- **`go test -json` with a package that has no test files is no longer 🟠.** It said that no test ran, though tests of other packages did.
 - **A pass or a commit is no longer hidden by what did not happen beside it.** "`go test ./...` passes, and there are no other files" and
   a line with go's own "no test files" gave no claim, so a failed run went unnoticed. "Committed locally, and not pushed yet" is
   read as a commit now. "None of the tests pass" was read as a pass, 🟢 after a passing run; it claims no pass (PRODUCT.md B1). Neither
