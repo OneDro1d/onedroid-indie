@@ -19,6 +19,7 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/egress"
 	"github.com/OneDro1d/onedroid-indie/internal/extprog"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 type bundleExtras struct {
@@ -79,7 +80,7 @@ func (x *bundleExtras) record(text string) {
 // runSyft makes sbom.spdx.json in a temporary folder of Indie's home (removed again here; the bundle's own folder is
 // never touched before the bundle is written) and returns its bytes and the bundle line. The folder argument is unused.
 func (x *bundleExtras) runSyft(_ string) ([]byte, string, error) {
-	if err := os.MkdirAll(x.home, 0o700); err != nil {
+	if err := safefile.Home(x.home); err != nil {
 		return nil, "", err
 	}
 	cfg := filepath.Join(x.home, "syft.yaml")

@@ -16,12 +16,14 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/OneDro1d/onedroid-indie/internal/safefile"
 )
 
 // lockSettings waits for the lock of the two files. A lock older than 15 s is a crashed command's: the longest holder waits
 // 2 s for the log's own lock and writes a few small files.
 func (s Store) lockSettings() (func(), error) {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	if err := safefile.Home(s.Dir); err != nil {
 		return nil, err
 	}
 	unlock, err := lock(filepath.Join(s.Dir, "settings.lock"), 20*time.Second, 15*time.Second)

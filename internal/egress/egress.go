@@ -90,7 +90,7 @@ func stripQuery(p string) string {
 
 // Append adds one line to the log, creating the store folder (0700) and the file (0600).
 func Append(home string, c Conn) error {
-	if err := os.MkdirAll(home, 0o700); err != nil {
+	if err := safefile.Home(home); err != nil {
 		return err
 	}
 	b, err := json.Marshal(c)
