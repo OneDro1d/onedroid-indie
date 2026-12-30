@@ -148,6 +148,35 @@ func (c Cmd) PutIn() int {
 	return slices.IndexFunc(c.Words[1:], func(w string) bool { return containsAny(w, places) })
 }
 
+// reTaken are places that parallel always has, rePlainPlace those that another -I takes back, and reOtherPlace is such an option.
+// Any other brace is a letter to it: { true; }, {a,b}, ${x}.
+var (
+	reTaken      = regexp.MustCompile(`(?s)\{(?:(?:-?\d+)?(?:\.|//?|/\.)|\d*[#%]|=.*=)\}`)
+	rePlainPlace = regexp.MustCompile(`\{(?:-?\d+)?\}`)
+	reOtherPlace = regexp.MustCompile(`^(?:-[A-Za-z0-9]*I|-i.|--rep[a-z]*=)`)
+)
+
+// reNoValue are options of xargs and parallel that take no value, so the word behind them is not one.
+var reNoValue = regexp.MustCompile(`^-(?:[0krtqmXp]+|[jnPL]\d+|-will-cite|-keep-order|-bar|-null|-no-run-if-empty|-verbose)$`)
+
+// reCount is the value of an option like -j and -n.
+var reCount = regexp.MustCompile(`^\d+%?$`)
+
+// takes: the program with these options is sure to put a name into w, so none comes at the end.
+func takes(w string, by [][]string) bool {
+	own := marks(by)[1:]
+	if slices.Contains(own, "") { // too many to tell
+		return false
+	}
+	other := slices.ContainsFunc(by, func(options []string) bool { return slices.ContainsFunc(options, reOtherPlace.MatchString) })
+	return reTaken.MatchString(w) || !other && rePlainPlace.MatchString(w) || containsAny(w, own)
+}
+
+// AtEnd: the names in Fed come behind the words of the command.
+func (c Cmd) AtEnd() bool {
+	return c.Grows && len(c.Fed) > 0 && !slices.ContainsFunc(c.Words[1:], func(w string) bool { return takes(w, c.By) })
+}
+
 // reOwnValue is a variable whose value the shell has of its own: no name was put into it.
 var reOwnValue = regexp.MustCompile(`^\$\{?(?:HOME|PWD|TMPDIR)\b`)
 
@@ -191,8 +220,8 @@ func marks(by [][]string) []string {
 		for i, w := range options {
 			mark, long := "", strings.HasPrefix(w, "--")
 			at := strings.IndexAny(w, "IJi") // in a group of short options too: -rI X, -0IX. -J is of BSD and macOS
-			switch _, value, given := strings.Cut(w, "="); {
-			case long && !strings.HasPrefix(w, "--r"), !long && (at < 1 || w[0] != '-'):
+			switch name, value, given := strings.Cut(w, "="); {
+			case long && (len(name) < 3 || !strings.HasPrefix("--replace", name)), !long && (at < 1 || w[0] != '-'):
 			case long && given: // --replace=X
 				mark = value
 			case !long && at < len(w)-1:
@@ -258,6 +287,9 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			continue
 		case reSets.MatchString(w) && name != "parallel" && name != "watch": // these two give their words to a shell
 			continue
+		case adds && option && (reCount.MatchString(w) || args[i-1] == "-I" && (i == 1 || !strings.HasPrefix(args[i-2], "-") || reNoValue.MatchString(args[i-2]))):
+			option = false // the value of -I or -j, never the program
+			continue
 		}
 		if adds {
 			g.by, g.grows = append(by, args[:i:i]), true
@@ -275,7 +307,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 				to = len(args) - i
 			}
 			text, in := strings.Join(args[i:i+to], " "), g
-			in.grows = !containsAny(text, marks(g.by)) // with a place in it nothing comes at its end
+			in.grows = !takes(text, [][]string{args[:i:i]})
 			r.forAnyShell(text, in)
 		case name == "watch":
 			r.forAnyShell(strings.Join(args[i:], " "), g)

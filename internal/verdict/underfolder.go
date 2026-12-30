@@ -186,7 +186,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		if cmd.Op != ">" {
 			name = baseName(cmd.Words[0])
 		}
-		if len(cmd.Fed) > 0 && cmd.Grows && cmd.PutIn() < 0 {
+		if cmd.AtEnd() {
 			cmd.Words = append(slices.Clip(cmd.Words), "{}") // where the names come: for cp the last one is what it writes
 		}
 		var args []string
