@@ -79,7 +79,7 @@ func unquoteBinary(b string) string {
 
 // reOurs knows the kit's hooks by their shape, whatever the binary is called (onedroid, valor before the rename, or a copy
 // under any other name): a program, then ` hook claude <one of ClaudeEvents>`, and nothing after it but the record's folder
-// (homeFlag; none in a command written before 0.6.40). No other tool's
+// (homeFlag; none in a command written before 0.6.41). No other tool's
 // hook has that subcommand, and matching the shape lets a renamed copy find, replace and remove its own hooks.
 var reOurs = regexp.MustCompile(`^(?:"[^"]+"|'(?:[^']|'\\'')*'|\S+) hook claude (?:` + strings.Join(ClaudeEvents, "|") + `)(?:` + homeFlag + `(?:'(?:[^']|'\\'')*'|[^\s']+))?$`)
 

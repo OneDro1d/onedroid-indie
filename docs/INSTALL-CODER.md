@@ -296,8 +296,8 @@ onedroid restore <session> <file> --at 1  # from the checkpoint taken when the s
   with `git for-each-ref --format='%(refname)' refs/valor/ | xargs -n1 git update-ref -d`. Their content
   leaves `.git` once git clears unreachable objects: `git gc --prune=now` does it at once, and removes every other
   unreachable object of that repository too.
-- `VALOR_CHECKPOINT=off` in your own environment, or in the `env` of your user settings, turns it off. In a project's
-  `.claude/settings.json` it does nothing.
+- `VALOR_CHECKPOINT=off` in the `env` of your user settings turns it off, everywhere. In your shell it does so too, but not in
+  a project whose settings name `VALOR_CHECKPOINT`. In a project's `.claude/settings.json` it does nothing.
 
 ## What the kit itself connects to
 

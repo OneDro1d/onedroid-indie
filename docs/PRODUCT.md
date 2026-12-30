@@ -269,9 +269,19 @@ SubagentStart SubagentStop ConfigChange SessionEnd`; the two `grep -c` print `11
 **The hooks follow your settings, not a project's.** Claude Code gives the `env` of a project's `.claude/settings.json` and
 `settings.local.json` to every hook, also to the ones in your own settings. Those files come with a repository. So each hook's
 command names the folder of your record (`--home`), and a hook takes back every variable it reads (`VALOR_*`, `ONEDROID_*`,
-`HOME`, `CLAUDE_CONFIG_DIR`, `GH_HOST`) that a project set. The session's start in the record names them: "this project's settings
-set VALOR_VERDICT: not followed". What you set in your shell or in your user settings holds. A command written before 0.6.40
-names no folder: where a project then moves the record, the prompt and tool-call hooks refuse and ask you to run
+`HOME`, `CLAUDE_CONFIG_DIR`, `GH_HOST`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) that a project set. The session's start in the record
+names them: "this project's settings set VALOR_VERDICT: not followed". It also names variables that act before Indie runs, such as
+`PATH`: those stay ([SECURITY.md](../SECURITY.md), boundary 1).
+
+- **Your own value** comes back when it is in the `env` of your user settings (`~/.claude/settings.json`, or the one in your
+  `CLAUDE_CONFIG_DIR`). One that you set in your shell holds in every project whose settings do not name that variable. In one that does,
+  Claude Code has already replaced it, and the hook uses neither: so put such a switch into your user settings.
+- **Which files are the project's:** the two in the folder the session was started in, and the `settings.local.json` at the
+  repository's root (for a second worktree, the main one's). That is what Claude Code 2.1.358 gives to hooks.
+- **A settings file that Indie cannot read** counts as one that sets everything in this list, but `HOME` and `CLAUDE_CONFIG_DIR`, since Claude Code can
+  read some that Indie cannot. The session's start says "cannot read" with its path.
+
+A command written before 0.6.41 names no folder: where a project then moves the record, the prompt and tool-call hooks refuse and ask you to run
 `onedroid init --claude` once more; `onedroid doctor` says so too.
 
 **A project can switch every hook off**, yours too, with `"disableAllHooks": true` in its settings. That is Claude Code's own
@@ -280,7 +290,8 @@ that Claude Code ran and no hook recorded (its transcript shows no Indie hook at
 project says, put them into Claude Code's managed settings, which needs an administrator of the machine:
 https://code.claude.com/docs/en/managed-settings.
 Source: `internal/recorder/projectenv.go` (`HookSetup`), `internal/recorder/unrecorded.go` (`checkUnrecorded`). Tests: `TestDoctorNamesASessionNoHookRecorded`, `TestAProjectDoesNotMoveTheRecord`,
-`TestAProjectDoesNotSwitchTheChecksOff`, `TestThePersonsOwnEnvironmentIsFollowed` (`internal/cli/projectenv_test.go`).
+`TestAProjectDoesNotSwitchTheChecksOff`, `TestThePersonsOwnEnvironmentIsFollowed` (`internal/cli/projectenv_test.go`), `TestWhatAProjectNamesIsTakenBackInEveryForm`,
+`TestWhichFoldersAreTheProjects`, `TestThePersonsOwnValueComesBack` (`internal/recorder/projectenv_test.go`).
 
 Source: `internal/recorder/hook.go:33` (`ClaudeEvents`, the list), `internal/recorder/claude.go:142-146` (`failClosed`:
 which hooks can refuse, and why they fail closed), `:195` (`cmd["onFailure"] = "block"`).

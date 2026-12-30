@@ -37,7 +37,8 @@ that is there and broken, a registered key's entry that is damaged, a folder of 
 file that cannot be opened, a crash. The refusal says what to repair. They take none of their own
 settings from a project's `.claude/settings.json` or `settings.local.json`, which come with a
 repository. Claude Code gives a trusted project's variables to everything it starts, though, and the
-system and the shell act on some of them (such as `PATH`) before Indie runs: trust a folder in Claude
+system and the shell act on some of them (such as `PATH`, `LD_PRELOAD` or `BASH_ENV`) before Indie runs. The
+record names those at the session's start, and cannot undo them: trust a folder in Claude
 Code only when you would run its code. The hooks are a guard, not a sandbox: the agent runs as your user, and a program that runs as
 you can change Indie's files and Claude Code's settings. The other side of blocking: if the binary the
 hooks name is missing or moved, Claude Code refuses every prompt and tool call until you run
