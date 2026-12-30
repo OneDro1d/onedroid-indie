@@ -139,6 +139,55 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return j
 	}
 
+	// leads are the folders at folder, above and in it, to which a cd to w may lead when these commands print the names in it. placed: w has a
+	// place for a name.
+	type leading struct {
+		by   *string
+		w, d string
+	}
+	led := map[leading][]string{}
+	leads := func(c shellcmd.Cmd, w, d string) (out []string, placed bool) {
+		places := c.Places()
+		if len(c.Fed) == 0 || !places.In(w) && !strings.ContainsAny(w, "{`") {
+			return nil, false
+		}
+		for _, words := range c.Fed {
+			if looked++; len(words) == 0 || looked > maxNames {
+				continue
+			}
+			key := leading{&words[0], w, d}
+			to, ok := led[key]
+			if !ok {
+				names, find := printsNames(words)
+				for _, name := range names {
+					if looked += 64; looked > maxNames {
+						break
+					}
+					p := path(d, places.With(w, name))
+					if in(p) || holds(p) {
+						to = append(to, p)
+					}
+					if find == nil {
+						continue
+					}
+					if root := path(d, name); in(root) { // it prints what is below, too
+						to = append(to, root)
+					} else if reaches(d, []string{name}, find) {
+						to = append(to, folder)
+					}
+				}
+				to = slices.Compact(to)
+				led[key] = to
+			}
+			for _, p := range to {
+				if len(out) < maxFolders && !slices.Contains(out, p) {
+					out = append(out, p)
+				}
+			}
+		}
+		return out, true
+	}
+
 	// add puts new folders before the ones that were possible. Of very many the newest stay, and those around or in folder.
 	add := func(to, old []string) []string {
 		out := make([]string, 0, len(to)+len(old))
@@ -215,8 +264,16 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					if args[0] == "" { // a shell stays then, or says that there is no such folder
 						to = append(to, d)
 					} else {
-						to = append(to, path(d, args[0]))
+						there, placed := leads(cmd, args[0], d)
+						if to = append(to, there...); placed {
+							to = append(to, d) // it leads elsewhere, or nowhere
+						} else {
+							to = append(to, path(d, args[0]))
+						}
 					}
+				}
+				if looked > maxNames {
+					return TooManyNames
 				}
 				if back { // behind "--" it is still the folder before
 					to = add(to, seen)
