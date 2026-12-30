@@ -1,0 +1,38 @@
+{
+ "record_id": "60aa2831f46446a41a7a31390e7593d9dd65cd9cbb027f97e35b9e365c6d9f5d",
+ "envelope": {
+  "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiYm9keV9jb21taXRtZW50IjoiYzJhM2FiNjM2ZDZlYTllMjMzYzRjZDY0YTQwM2Y5MWU5YzVlZDY4OTUyMWUyYThkM2Y4NGI1Zjg3MTc5NDM1ZSIsImV2aWRlbmNlIjpbeyJpZCI6Im9icy04YzU1ZDcyYmIzYTIiLCJraW5kIjoib2JzZXJ2YXRpb24iLCJzbG90IjoiZXZpZGVuY2UifV0sImZpbmRpbmciOiJqdWRnZWQtc3VwcG9ydHMiLCJtYWRlX3VwX2lkIjoiZmM2ZjU0YmY0YzlmM2E3NmEyNjc3MTg0NDgxNjdlYmRlOTU2ZWVhYzgyYjA2NTEzMDA1NTdkYzgzMmUwODc5YyIsIm91dGNvbWUiOiJTVVBQT1JURUQiLCJyZWFzb24iOiIiLCJ2aXNpYmlsaXR5IjoicHJpdmF0ZSIsIndpdG5lc3MiOnsiaWQiOiJ3aXRuZXNzOnRlc3QiLCJrZXlfaWQiOiJ3aXRuZXNzOnRlc3Q6MSIsImtleV9saXN0X3NlcSI6MX0sIndpdG5lc3NlZF9hdCI6IjIwMjYtMTItMjVUMDA6MDA6MDBaIn0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL29uZWRyb2lkLmFpL3dpdG5lc3MvY2xhaW0vdjEiLCJzdWJqZWN0IjpbeyJkaWdlc3QiOnsic2hhMjU2IjoiOGUwMDQ3MzM0YTc0YTBkZDEzZDQyNWZmZDM5M2U4MTNmY2IxMDEzODczZWY1ZmViMWYyMzU1ZjNlNmJjZTgwNCJ9LCJuYW1lIjoiY2xhaW0ifV19",
+  "payloadType": "application/vnd.in-toto+json",
+  "signatures": [
+   {
+    "keyid": "witness:test:1",
+    "sig": "HeJukvx0z9cPpgNAeursdbQSqByntPhqvEWoSnQJFzXrFQap0B18suHbcoX+CR1mjLVtUGxW80Ue7ieod3/RDA=="
+   }
+  ]
+ },
+ "disclosure": {
+  "body": {
+   "claim": {
+    "assertion": true,
+    "method": "judge.supports",
+    "method_major": 1,
+    "params": {},
+    "statement": "We ship every Friday."
+   },
+   "evidence": [
+    {
+     "kind": "object",
+     "sha256": "4d66f25f5da796a8c079ab854f4e07629a5d0d6f430ea294211507eba0d0771b",
+     "slot": "evidence"
+    },
+    {
+     "id": "obs-8c55d72bb3a2",
+     "kind": "observation",
+     "slot": "evidence"
+    }
+   ],
+   "statement": "the evidence supports: We ship every Friday."
+  },
+  "salt": "c2FsdA"
+ }
+}

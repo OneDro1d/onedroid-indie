@@ -547,7 +547,7 @@ func TestAuditWitnessAResendThatMakesANewRecordListsBoth(t *testing.T) {
 	}
 	e.reportOnly(t)
 	md := readFile(t, filepath.Join(e.run, "audit-report.md"))
-	if strings.Count(md, "| earlier answer | "+newRecordMade+": SUPPORTED, ") != 2 {
+	if strings.Count(md, "| earlier answer | "+newRecordMade+": NOT COUNTED, the run has no copy of its signed record") != 2 {
 		t.Fatalf("%s", md)
 	}
 	if n := e.step(t); n != 0 {

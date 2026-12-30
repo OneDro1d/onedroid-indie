@@ -11,7 +11,10 @@ import (
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
 
-const ruPrivate = "https://witness.example.internal/mcp"
+const (
+	ruPrivate = "https://witness.example.internal/mcp"
+	ruOther   = "https://other.example.internal/mcp"
+)
 
 // ruHome is a throwaway home with a private instance's key and the public witness's address.
 func ruHome(t *testing.T) recorder.Store {
@@ -23,6 +26,8 @@ func ruHome(t *testing.T) recorder.Store {
 	if code, _, errs := rcRun(t, pkKey+"\n", "key"); code != 0 {
 		t.Fatalf("key: %d %s", code, errs)
 	}
+	knownWitness(t, ruPrivate) // a person took both instances' keys before (witnesskeys_test.go)
+	knownWitness(t, ruOther)
 	return recorder.Store{Dir: recorder.Home()}
 }
 
@@ -103,7 +108,7 @@ func TestTheAddressNeedsConsentOnlyWhileACheckIsOn(t *testing.T) {
 	if code, _, errs := rcRun(t, "", "releases", "--only", "deploy", "--yes"); code != 0 {
 		t.Fatal(errs)
 	}
-	const other = "https://other.example.internal/mcp"
+	const other = ruOther
 	cfg := recorder.LoadConfig(s)
 	cfg.ClaimsRemoteConsent = "2026-12-01T00:00:00Z"
 	if err := recorder.SaveConfig(s, cfg); err != nil {

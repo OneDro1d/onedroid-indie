@@ -59,7 +59,7 @@ func awUnreachable(t *testing.T, f *awFake) *awEnv {
 	e.witness(t)
 	ls := e.lines(t)
 	for _, p := range []string{awIndex, awPricing} {
-		if pl := pageLines(ls, p); len(pl) != 1 || pl[0].Outcome != "CANNOT_WITNESS" || pl[0].Finding != "unreachable" {
+		if pl := pageLines(ls, p); len(pl) != 1 || pl[0].Outcome != "CANNOT_WITNESS" || pl[0].Finding != firstNonEmpty(f.pageFinding, "unreachable") {
 			t.Fatalf("first step: %s lines %+v\n%s\n%s", p, pl, e.stdout.String(), e.stderr.String())
 		}
 	}
@@ -300,20 +300,8 @@ func TestAuditWitnessResendUnreachableSendsAnUnsavedPagesPageLiveAgain(t *testin
 // Only unreachable is sent again: a page check that found something else with no observation (here timeout) is not, costs
 // nothing, and gets no --resend unreachable hint.
 func TestAuditWitnessResendUnreachableLeavesOtherFindingsAlone(t *testing.T) {
-	f := &awFake{}
+	f := &awFake{pageFinding: "timeout"}
 	e := awUnreachable(t, f)
-	p := filepath.Join(e.run, "witness.jsonl")
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := strings.ReplaceAll(string(b), `"finding":"unreachable"`, `"finding":"timeout"`)
-	if s == string(b) {
-		t.Fatal("no unreachable finding to rewrite")
-	}
-	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	f.unreachable = nil
 	before := len(f.checksOf(""))
 	e.witnessWith(t, "--resend", "unreachable", "--dry-run")

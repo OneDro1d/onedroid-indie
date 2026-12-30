@@ -50,6 +50,24 @@ func asMap(t *testing.T, raw json.RawMessage) map[string]any {
 	return m
 }
 
+// readResult reads a recorded result as Check does, but without the check of its signature: parts of it were taken out when it
+// was recorded.
+func readResult(raw json.RawMessage) (Result, error) {
+	answer, err := toolPayload(raw)
+	if err != nil {
+		return Result{}, err
+	}
+	var a struct {
+		Disclosure struct {
+			Body map[string]any `json:"body"`
+		} `json:"disclosure"`
+	}
+	if err := decodeNumbers(answer, &a); err != nil {
+		return Result{}, err
+	}
+	return decodeAnswer(answer, a.Disclosure.Body)
+}
+
 func TestReplayedRecordsGiveTheirOutcomes(t *testing.T) {
 	r := replies(t)
 	cases := []struct {

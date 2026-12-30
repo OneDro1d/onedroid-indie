@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/OneDro1d/onedroid-indie/internal/claimcheck/claimtest"
 	"github.com/OneDro1d/onedroid-indie/internal/claims"
 	"github.com/OneDro1d/onedroid-indie/internal/recorder"
 )
@@ -70,10 +71,14 @@ type awFake struct {
 	byEvidence  bool              // the record id of a judgement depends on its evidence bytes, as the witness's does
 	silent      map[string]bool   // statements its judge can't tell (CANNOT_WITNESS, judged-silent)
 	notLoaded   map[string]bool   // statements whose cited page its judge says is not loaded (CANNOT_WITNESS, page-not-loaded)
+	pageFinding string            // what it finds of an unreachable page, "unreachable" when ""
 	unreachable map[string]bool   // page addresses its fetcher cannot fetch: match.text and page.live answer CANNOT_WITNESS unreachable, no observation
 	version     string            // not "": the judge.supports version its records name (predicate.method), and its method list says
 	methodsBody string            // not "": the method list it serves; else one built from version
 	methodGets  int               // GETs of the method list
+	pageCredits int               // what a page check costs
+	signs       int               // the key it signs with, 1 when 0
+	list        []byte            // not nil: the key list it publishes
 	firstKey    map[string]string // a record id -> the idempotency key that made it: another key for the same answer is a new record
 }
 
@@ -103,6 +108,10 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body = `{"methods":[{"id":"quote.in-source","major":1,"version":"1.0.0"},{"id":"judge.supports","major":1,"version":"` + f.version + `"}]}`
 		}
 		io.WriteString(w, body)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/witness/keys" && f.list != nil {
+		w.Write(f.list)
 		return
 	}
 	if r.Header.Get("Authorization") != "Bearer "+awKey {
@@ -155,7 +164,9 @@ func (f *awFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 			}
-			result = awTool(f.answerCheck(c))
+			m := awTool(f.answerCheck(c))
+			claimtest.SignAs(max(1, f.signs), m, req.Params.Arguments)
+			result = m
 		case "claim_keep":
 			f.mu.Lock()
 			f.keeps++
@@ -262,7 +273,7 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 	statement := ""
 	switch c.Method {
 	case "match.text", "page.live":
-		finding, statement = "match", "the saved copy matches the live page"
+		finding, statement, credits = "match", "the saved copy matches the live page", f.pageCredits
 		if c.Method == "page.live" {
 			finding, statement = "live", "the page was live when observed"
 		}
@@ -271,7 +282,7 @@ func (f *awFake) answerCheck(c awCall) map[string]any {
 				continue
 			}
 			if f.unreachable[e.URL] {
-				outcome, finding, statement = "CANNOT_WITNESS", "unreachable", "the witness could not fetch "+e.URL
+				outcome, finding, statement = "CANNOT_WITNESS", firstNonEmpty(f.pageFinding, "unreachable"), "the witness could not fetch "+e.URL
 				evidence = append(evidence, map[string]any{"slot": e.Slot, "kind": "url", "url": e.URL})
 				continue
 			}
@@ -429,6 +440,7 @@ func awStart(t *testing.T, f *awFake, consent, key bool) *awEnv {
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
+	knownWitness(t, srv.URL)
 	e := &awEnv{f: f, srv: srv, store: recorder.Store{Dir: recorder.Home()}}
 	cfg := recorder.LoadConfig(e.store)
 	cfg.ClaimsRemoteURL = srv.URL + "/mcp"

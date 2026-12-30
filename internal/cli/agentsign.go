@@ -73,13 +73,17 @@ func remoteAgent(s recorder.Store, url, witnessKey string, force bool, cmd strin
 	if err != nil {
 		return nil, agentKeyEntry{}
 	}
+	keys := witnessKeys(s, url)
+	if keys == nil { // nothing is sent to it, and that is not kept: it ends as soon as a person takes the witness's key
+		return nil, agentKeyEntry{Err: noWitnessKeys(url)}
+	}
 	pub := k.PublicB64()
 	cache := loadAgentCache(s)
 	e, ok := cache[url]
 	fresh := ok && e.Public == pub && (e.KeyID != "" || time.Since(e.Checked) < agentKeyRecheck)
 	if !fresh || force {
 		e = agentKeyEntry{Public: pub, Checked: time.Now().UTC()}
-		client, err := claimcheck.New(claimcheck.Options{URL: url, Key: witnessKey, Home: s.Dir, Cmd: cmd, Version: kitVersion()})
+		client, err := claimcheck.New(claimcheck.Options{URL: url, Key: witnessKey, Home: s.Dir, Cmd: cmd, Version: kitVersion(), Keys: keys})
 		if err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), agentKeyLookup)
 			var keys []claimcheck.AgentKey
