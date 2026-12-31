@@ -258,12 +258,45 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return !asks
 	}
 
+	// inParts are the names that two or more of the commands of this pipe print together. A pipe keeps its place as it grows.
+	type pipeline struct {
+		first *[]string
+		n     int
+	}
+	parts, said := map[pipeline][][]string{}, map[*string]string{}
+	inParts := func(pipe [][]string) [][]string {
+		if len(pipe) == 0 {
+			return nil
+		}
+		key := pipeline{&pipe[0], len(pipe)}
+		names, ok := parts[key]
+		if !ok && looked <= maxNames {
+			looked += len(pipe)
+			names = joinedNames(pipe, func(words []string) string {
+				text, ok := said[&words[0]]
+				if !ok && looked <= maxNames {
+					text = formattedText(words)
+					looked += len(text) / 8
+					said[&words[0]] = text
+				}
+				return text
+			})
+			for _, list := range names {
+				looked += 2 * len(list)
+			}
+			parts[key] = names
+		}
+		return names
+	}
+
 	// takesAway: one of the names that these commands of a pipe print, meant from the folder d, is folder, something in it or a folder above it. When
 	// none prints any, what the list names is not known, and it counts from folder.
 	takesAway := func(pipe [][]string, d string) bool {
 		some, picked, rewritten, less := false, false, false, false
-		for _, names := range joinedNames(pipe) {
-			looked += len(names)
+		for _, names := range inParts(pipe) {
+			if looked++; looked > maxNames {
+				return false
+			}
 			if j := look(d, names, nil); j.self || j.below || j.above {
 				return true
 			}
@@ -640,15 +673,23 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				hit = append(hit, findRoots(cmd.Words[1:])...)
 				around = findRoots(cmd.Words[1:])
 				search = cmd.Words[1:]
-				for _, tests := range handsOn(findTests(search)) { // to an rm -r or an mv
+				handsOn(findTests(search), func(tests []string) bool { // to an rm -r or an mv
 					if slices.ContainsFunc(at.may, func(d string) bool { return gives(d, around, tests) }) {
 						whole = append(whole, "/")
 					}
 					for _, a := range around { // a name that xargs or parallel puts there
-						if len(cmd.Fed) > 0 && givesAbove(tests, a, "/given", "/given/ours") {
+						if len(cmd.Fed) == 0 || looked > maxNames {
+							break
+						}
+						if looked += len(tests); givesAbove(tests, a, "/given", "/given/ours") {
 							whole = append(whole, a)
 						}
 					}
+					looked += len(tests)
+					return len(whole) == 0 && looked <= maxNames
+				})
+				if looked > maxNames {
+					return TooManyNames, true
 				}
 			}
 		default:
@@ -667,8 +708,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if pipe != &cmd.Fed[0] || !slices.Equal(from, at.may) {
 				pipe, fed, from, got = &cmd.Fed[0], 0, at.may, judged{}
 			}
-			for _, words := range joinedNames(cmd.Fed[fed:]) {
-				looked += len(words)
+			for _, words := range inParts(cmd.Fed[fed:]) {
 				for _, d := range at.may {
 					j := look(d, words, nil)
 					got.self, got.below, got.above = got.self || j.self, got.below || j.below, got.above || j.above

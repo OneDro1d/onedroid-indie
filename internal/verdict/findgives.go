@@ -207,8 +207,9 @@ func execWords(words []string) []string {
 	return words
 }
 
-// handsOn are, for each command of a find that takes away what it is given with everything in it, the tests that stand in front of it.
-func handsOn(tests []string) (out [][]string) {
+// handsOn calls take, for each command of a find that takes away what it is given with everything in it, with the tests that stand in front of
+// it, until take says that it is enough.
+func handsOn(tests []string, take func(tests []string) bool) {
 	var depths, before []string
 	for i, w := range tests[:max(len(tests)-1, 0)] { // these count wherever they stand
 		if w == "-maxdepth" || w == "-mindepth" {
@@ -222,7 +223,7 @@ func handsOn(tests []string) (out [][]string) {
 		}
 		run := execWords(tests[i+1:])
 		i += len(run) + 1
-		if len(out) >= maxHanded || !takesWhole(run) {
+		if !takesWhole(run) {
 			continue
 		}
 		from, open := len(before), 0 // behind the last -o around it
@@ -234,13 +235,11 @@ func handsOn(tests []string) (out [][]string) {
 				open = max(open-1, 0)
 			}
 		}
-		out = append(out, slices.Concat(depths, before[from:]))
+		if !take(slices.Concat(depths, before[from:])) {
+			return
+		}
 	}
-	return out
 }
-
-// maxHanded is how many commands of one find are looked at.
-const maxHanded = 16
 
 // reWholeName is a word that a find or a shell makes of the name it is given, and of nothing else.
 var reWholeName = regexp.MustCompile(`^(?:\{\}|\$[\w@*]+|\$\{\w+\})/?$`)

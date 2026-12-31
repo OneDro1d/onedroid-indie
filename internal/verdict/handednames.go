@@ -33,15 +33,15 @@ func formatted(words []string) []string {
 }
 
 // joinedNames are the names that two or more of these commands print together, when one does not end its line: { printf %s ~/; echo a; }
-func joinedNames(pipe [][]string) (out [][]string) {
-	var text strings.Builder
-	parts := 0
+// says gives what a printf prints.
+func joinedNames(pipe [][]string, says func(words []string) string) (out [][]string) {
+	var texts []string // what the commands print that share a line
+	size := 0
 	ends := func() {
-		if parts > 1 {
-			out = append(out, strings.Fields(text.String()))
+		if len(texts) > 1 {
+			out = append(out, strings.Fields(strings.Join(texts, "")))
 		}
-		text.Reset()
-		parts = 0
+		texts, size = nil, 0
 	}
 	for _, words := range pipe {
 		if len(words) == 0 {
@@ -54,19 +54,24 @@ func joinedNames(pipe [][]string) (out [][]string) {
 			for len(args) > 0 && hasLetter(args[0], "", "n") && strings.Trim(args[0], "-neE") == "" {
 				args, open = args[1:], true
 			}
+			if !open && len(texts) == 0 {
+				continue
+			}
 			said = strings.Join(args, " ")
 		case "printf":
-			said = formattedText(words)
-			open = strings.TrimRight(said, " \t\n") == said
+			said = says(words)
+			if open = said != "" && !strings.ContainsAny(said[len(said)-1:], " \t\n"); !open && len(texts) == 0 {
+				continue
+			}
 		default:
 			ends()
 			continue
 		}
-		if parts++; text.Len()+len(said) > maxFormatted {
+		if size += len(said); size > maxFormatted {
 			ends()
 			return out
 		}
-		if text.WriteString(said); !open {
+		if texts = append(texts, said); !open {
 			ends()
 		}
 	}
