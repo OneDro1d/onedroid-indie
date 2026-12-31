@@ -143,10 +143,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return j
 	}
 
-	// aims is what those of the names are that a command with nothing but names may write to: every one but the first, which it copies. of: only
-	// those that begin with this, as in of=FILE.
+	// aims is what those of the names are that a command with nothing but names may write to: every one but the first, which it copies. The first
+	// counts too when it may stand for more than one name, and with options when it is one. of: only those that begin with this, as in of=FILE.
 	last := map[printed]judged{}
-	aims := func(fed [][]string, d, of string) (all judged) {
+	aims := func(fed [][]string, d, of string, options bool) (all judged) {
 		if looked += len(fed); looked > maxNames {
 			return all
 		}
@@ -159,6 +159,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if i == first {
 				key.from = "\x00" + of + d
 			}
+			if options {
+				key.from += "\x00"
+			}
 			j, ok := last[key]
 			if !ok {
 				whole, find := printsNames(words)
@@ -170,10 +173,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 							names = append(names, to)
 						}
 					}
-				} else if list >= 0 {
+				} else if list >= 0 { // parallel takes one of each list, so none of the first comes last
 					names = slices.DeleteFunc(slices.Clone(names[list:]), isList)
-				} else if i == first {
-					names = names[min(len(names), copied(words)):]
+				} else if n := min(len(names), copied(words)); i == first && !slices.ContainsFunc(names[:n], func(w string) bool { return mayBeMore(w) || options && isOption(w) }) {
+					names = names[n:]
 				}
 				j = look(d, names, find)
 				last[key] = j
@@ -423,6 +426,15 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				hit = to
 			}
 			named = len(hit) == 0 && len(args) == 1
+			if named && strings.ContainsAny(args[0], "*?[") { // cp *.json: the last of them is written over
+				hit = args
+			}
+			if named && name == "ln" { // with one name the link comes into the folder where the shell stands
+				hit = append(slices.Clip(hit), "./link")
+			}
+			if name == "rsync" && strings.Contains(flags, "--remove-s") { // --remove-source-files, --remove-sent-files: it moves them
+				hit, whole, named = args, args[:max(len(args)-1, 0)], false
+			}
 		case "curl":
 			hit = append(optionValues(cmd.Words[1:], 'o', "output"), optionValues(cmd.Words[1:], 0, "output-dir")...)
 		case "wget":
@@ -474,7 +486,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		if len(cmd.Fed) > 0 {
 			for _, d := range at.may {
 				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
-					if to := aims(cmd.Fed, d, of); to.self || to.below || to.found {
+					if to := aims(cmd.Fed, d, of, name == "sed" || name == "perl" || name == "rsync"); to.self || to.below || to.found {
 						return name
 					}
 				}
@@ -545,7 +557,7 @@ func printsNames(words []string) (named, find []string) {
 		switch baseName(shellcmd.FileName(w)) {
 		case "echo", "printf":
 			for _, a := range args {
-				named = append(named, strings.Fields(a)...)
+				named = append(named, strings.Fields(strings.ReplaceAll(a, `\n`, " "))...)
 			}
 			return named, nil
 		case "for", "select": // what its list prints is most likely made of these words
@@ -613,6 +625,17 @@ func copied(words []string) int {
 	}
 	return n
 }
+
+// mayBeMore: this word of the line may be several names for the command: a pattern, or what the shell puts in.
+func mayBeMore(w string) bool {
+	for _, home := range []string{"$HOME", "${HOME}"} {
+		w = strings.TrimPrefix(w, home)
+	}
+	return strings.ContainsAny(w, "*?[$`")
+}
+
+// isOption: this name is an option for the program that gets it.
+func isOption(w string) bool { return len(w) > 1 && w[0] == '-' }
 
 // picks: this command of a pipe may leave out lines, so what comes behind it is not known.
 func picks(words []string) bool {
@@ -726,6 +749,14 @@ func optionValues(words []string, short byte, long string) []string {
 		}
 		if w == "--"+long {
 			next()
+			continue
+		}
+		if name, v, given := strings.Cut(w, "="); long == "target-directory" && len(name) > 2 && strings.HasPrefix("--"+long, name) { // GNU knows it by its beginning
+			if given {
+				out = append(out, v)
+			} else {
+				next()
+			}
 			continue
 		}
 		if short == 0 || len(w) < 2 || w[0] != '-' || w[1] == '-' {

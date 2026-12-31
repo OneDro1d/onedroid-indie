@@ -404,21 +404,32 @@ func editedInPlace(words []string) []string {
 	var rest []string
 	for i := 1; i < len(words); i++ {
 		w := bare(words[i])
+		long, _, given := strings.Cut(w, "=")
+		known := func(name string, atLeast int) bool { return len(long) >= atLeast && strings.HasPrefix(name, long) } // by its beginning
 		switch {
-		case w == "-e" || w == "-f" || w == "--expression" || w == "--file":
+		case known("--expression", 3) || known("--file", 4):
 			script = true
-			i++
-		case strings.HasPrefix(w, "--in-place"):
+			if !given {
+				i++
+			}
+		case known("--in-place", 3):
 			inPlace = true
 		case strings.HasPrefix(w, "--"):
-			script = script || strings.HasPrefix(w, "--expression=") || strings.HasPrefix(w, "--file=")
 		case len(w) > 1 && w[0] == '-':
-			// bundled short options (-pi, -ni, -i.bak); what follows an i is a suffix
-			flags, _, found := strings.Cut(w[1:], "i")
-			inPlace = inPlace || found
-			if !found && strings.HasSuffix(flags, "e") || w == "-pie" || w == "-nie" {
+			// bundled short options (-pi, -ni, -i.bak, -es/a/b/): what follows an i is a suffix (also in -pie), and what follows an e or an f is the script
+			at := strings.IndexAny(w, "ief")
+			if baseName(words[0]) == "perl" {
+				at = strings.IndexAny(w, "ieEMIF") // -f says something else there, and -M, -I and -F take the rest too
+			}
+			switch {
+			case at < 0:
+			case w[at] == 'i':
+				inPlace = true
+			case strings.IndexByte("efE", w[at]) >= 0:
 				script = true
-				i++
+				if at == len(w)-1 {
+					i++
+				}
 			}
 		case w != "":
 			rest = append(rest, w)
