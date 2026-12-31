@@ -252,7 +252,7 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 		`find ~ -maxdepth 0 -name me , -exec rm -rf {} +`:                            "(find)",
 		`find ~ -maxdepth 0 ! ! -name me | xargs rm -rf`:                             "(rm)",
 		`find ~ -not -path '*/.valor*' ! -newermt 2020-01-01 | xargs rm -rf`:         "",
-		`find ~ -name keys.json -prune -o -type f -print | xargs rm`:                 "(rm)",
+		`find ~ -name keys.json -prune -o -type f -print | grep valor | xargs rm`:    "(rm)",
 		`cd ~/.. && find . -name . -prune -o -type d -name me -print | xargs rm -rf`: "",
 		`find ~ -type f -exec cat {} \; , -name '*.log' -delete`:                     "",
 		`find ~ -type d -not -path '*/.valor*' | grep "$PWD" | xargs rm -rf`:         "",
