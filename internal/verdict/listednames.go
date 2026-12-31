@@ -93,7 +93,7 @@ func curlWords(words []string, pipe [][]string) (out []string, looked int) {
 		return words, 0
 	}
 	printed := printedText(pipe)
-	looked = len(pipe) + len(printed)/16
+	looked = len(pipe) + 2*len(printed) // each file in it is looked at from each folder
 	out = slices.Clip(words)
 	if text {
 		out = append(out, "-w", printed)
@@ -114,6 +114,7 @@ func curlWords(words []string, pipe [][]string) (out []string, looked int) {
 			option = "--" + option
 		}
 		out = append(out, option, value)
+		looked += 64 // each option that names a file is looked for among them
 	}
 	return out, looked
 }

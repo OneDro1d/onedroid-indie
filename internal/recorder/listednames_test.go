@@ -58,6 +58,10 @@ func TestTheGuardReadsWhatAProgramGetsOnItsInput(t *testing.T) {
 		`echo ~/.valor/keys.json | tee log | cat | tar --remove-files -cf a.tar -T /proc/self/fd/0`: "(tar)",
 		`echo ~/.valor/keys.json | tar --remove-files -cf a.tar -T /dev/fd/0`:                       "(tar)",
 
+		// two folders that are longer together than a path can be: there is none, and the last one counts from where tar stands
+		`tar --remove-files -cf a.tar -C ` + strings.Repeat("a", 600) + ` -C ` + strings.Repeat("b", 600) + ` -C ../../.valor keys.json`:    "(tar)",
+		`tar --remove-files -cf a.tar -C ` + strings.Repeat("a", 600) + ` -C ` + strings.Repeat("b", 600) + ` -C ../../../.valor keys.json`: "",
+
 		// zip: the archive, and what it takes away
 		`zip -qm a.zip ~/.valor/keys.json`:                  "(zip)",
 		`zip -m a ~/.valor/keys.json notes.txt`:             "(zip)",

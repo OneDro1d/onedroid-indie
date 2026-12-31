@@ -17,7 +17,7 @@ func formatted(words []string) []string {
 		return nil
 	}
 	args := printedWords(words)
-	if len(args) == 0 || strings.HasPrefix(args[0], "-v") {
+	if len(args) == 0 {
 		return nil
 	}
 	format, _ := unescaped(args[0])
@@ -34,7 +34,7 @@ func formatted(words []string) []string {
 // formattedText is what this printf prints, as far as maxFormatted.
 func formattedText(words []string) string {
 	args := printedWords(words)
-	if len(args) == 0 || strings.HasPrefix(args[0], "-v") {
+	if len(args) == 0 {
 		return ""
 	}
 	format, args := args[0], args[1:]
