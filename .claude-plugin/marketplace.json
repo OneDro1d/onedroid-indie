@@ -2,4 +2,4 @@
  "owner": {"name": "OneDroid"},
  "description": "Claude Code plugins from OneDroid Indie.",
  "plugins": [{"name": "argus-claims", "source": "./plugins/argus-claims",
-              "description": "Argus Claims, the session door: grade a publisher's claims against its own public pages in your own Claude Code session."}]}
+              "description": "Argus Claims, the session door: grade a publisher's claims against its own public pages in your own Claude Code session. It starts many agents there, which count towards your own usage. Its last two steps need the onedroid program and a OneDroid claim witness account."}]}

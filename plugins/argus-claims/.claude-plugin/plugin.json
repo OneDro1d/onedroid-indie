@@ -1,5 +1,5 @@
 {"name": "argus-claims",
- "description": "Argus Claims, the session door: grade a publisher's claims against its own public pages in your own Claude Code session.",
+ "description": "Argus Claims, the session door: grade a publisher's claims against its own public pages in your own Claude Code session. It starts many agents there, which count towards your own usage. Its last two steps need the onedroid program and a OneDroid claim witness account.",
  "author": {"name": "OneDroid"},
  "repository": "https://github.com/OneDro1d/onedroid-indie",
  "mcpServers": {"tools": {"command": "python3",

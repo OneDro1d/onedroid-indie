@@ -3250,7 +3250,7 @@ Resumed cccccccc-3333-4333-8333-000000000003.
 The dashboard's session page has the same Pause and Resume button (UI2).
 
 **Only a person lifts it.** The record holds the pause too: when the pause file is gone, the pause stays in force until a `resume` entry follows it.
-A tool call that plainly does what only a person may is refused, and the refusal says so. Type such a command in a terminal of your own, or after `!` in
+A tool call that plainly does what only a person may is refused, and the refusal says so. For OneDroid's own folder it names the folder, and says "would" where the line itself names what it changes. Where that only follows from the names that the line hands to its commands, or needs a pattern that stands for more than one file (`cp ~/.valor/*.json`), it says "could", and that the file and the folder can be written out in the command itself, which is then read as it stands. Type such a command in a terminal of your own, or after `!` in
 Claude Code.
 
 | Refused in a Bash or Monitor call | Unless |

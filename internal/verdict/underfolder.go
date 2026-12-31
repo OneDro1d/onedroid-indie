@@ -13,7 +13,8 @@ import (
 )
 
 // ChangesIn is what in a Bash command plainly deletes, moves, writes or closes something in folder: the program's name,
-// or "a redirection"; "" when nothing does. cwd is where the command starts, home the person's home folder, folderVar a
+// or "a redirection"; "" when nothing does. guessed: it follows only from the names that the line hands to its commands, or from a folder
+// that is worked out of one, or it needs a pattern that stands for more than one file. cwd is where the command starts, home the person's home folder, folderVar a
 // variable that names folder ("" for none), and files gives names of files in it. A script, another program's own writes and a
 // path the shell works out in any other way are not seen; the file names that a command writes into a pipe for xargs count as
 // far as the line names them. Paths are compared as the system's file names are (shellcmd.FileName).
@@ -23,9 +24,9 @@ import (
 //
 // The names that xargs, parallel or a shell puts into a command are looked at once for each command that prints them and each
 // folder, however many commands get them. A line that needs more than maxNames of it gets the answer TooManyNames.
-func ChangesIn(command, cwd, home, folder, folderVar string, files func() []string) string {
+func ChangesIn(command, cwd, home, folder, folderVar string, files func() []string) (by string, guessed bool) {
 	if folder == "" {
-		return ""
+		return "", false
 	}
 	folder = shellcmd.FileName(filepath.Clean(folder))
 	files = sync.OnceValue(files)
@@ -292,7 +293,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		before []string // and where else, once the list joined by && is over
 	}
 	at := place{may: []string{cwd}}
-	seen := at.may // for `cd -` and popd
+	seen := at.may              // for `cd -` and popd
+	worked := map[string]bool{} // the folders that only a handed-over name leads to
 	var outer []place
 	ends := func() {
 		if at.before != nil {
@@ -356,16 +358,21 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 						to = append(to, d)
 					} else {
 						there, placed := leads(cmd, args[0], d)
+						for _, p := range there {
+							worked[p] = worked[p] || !slices.Contains(seen, p)
+						}
 						if to = append(to, there...); placed {
 							to = append(to, d) // it leads elsewhere, or nowhere
 						}
 						if !placed || folderVar != "" && strings.Contains(args[0], folderVar) {
-							to = append(to, path(d, args[0]))
+							p := path(d, args[0])
+							worked[p] = worked[d] // a path from / is the same from each folder, and the last one is not worked out
+							to = append(to, p)
 						}
 					}
 				}
 				if looked > maxNames {
-					return TooManyNames
+					return TooManyNames, true
 				}
 				if back { // behind "--" it is still the folder before
 					to = add(to, seen)
@@ -387,6 +394,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		var hit, whole []string     // the paths it changes, and those of them it changes with everything below
 		var around, search []string // where a find that changes files begins, and its arguments
 		named, of := false, ""      // what it writes to stands among the names, if anywhere, and how it begins there
+		several := false            // it changes a file there only if its one pattern stands for more than one
 		switch name {
 		case "a redirection":
 			hit = cmd.Words
@@ -427,7 +435,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			}
 			named = len(hit) == 0 && len(args) == 1
 			if named && strings.ContainsAny(args[0], "*?[") { // cp *.json: the last of them is written over
-				hit = args
+				hit, several = args, true
 			}
 			if named && name == "ln" { // with one name the link comes into the folder where the shell stands
 				hit = append(slices.Clip(hit), "./link")
@@ -480,46 +488,44 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			}
 			fed = len(cmd.Fed)
 			if got.below || got.found || got.self && name != "mkdir" { // a folder that is there is not made again
-				return name
+				return name, true
 			}
 		}
 		if len(cmd.Fed) > 0 {
 			for _, d := range at.may {
 				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
 					if to := aims(cmd.Fed, d, of, name == "sed" || name == "perl" || name == "rsync"); to.self || to.below || to.found {
-						return name
+						return name, true
 					}
 				}
 				for _, a := range hit {
 					if is := put(cmd, a, d); is.below || is.self && name != "mkdir" || is.above && slices.Contains(whole, a) {
-						return name
+						return name, true
 					}
 				}
 			}
 			if looked > maxNames {
-				return TooManyNames
+				return TooManyNames, true
 			}
 		}
 		for _, d := range at.may {
-			for _, a := range hit {
-				if p := path(d, a); in(p) && (name != "mkdir" || p != folder) {
-					return name
+			if slices.ContainsFunc(hit, func(a string) bool {
+				p := path(d, a)
+				return in(p) && (name != "mkdir" || p != folder)
+			}) || slices.ContainsFunc(whole, func(a string) bool { return holds(path(d, a)) }) || reaches(d, around, search) {
+				if by = name; !worked[d] && (!several || name == "ln" && in(d)) { // ln makes its link in d, however many there are
+					return name, false
 				}
 			}
-			for _, a := range whole {
-				if holds(path(d, a)) {
-					return name
-				}
-			}
-			if reaches(d, around, search) {
-				return name
-			}
+		}
+		if by != "" {
+			return by, true
 		}
 		if !cmd.Then && cmd.Op != ">" {
 			ends()
 		}
 	}
-	return ""
+	return "", false
 }
 
 // maxFolders is how many folders the shell may stand in, as far as they are kept, and maxPath how long the path of one is: a
