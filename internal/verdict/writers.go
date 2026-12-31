@@ -49,8 +49,13 @@ func writes(program string, words []string) (hit []string) {
 			}
 			hit = append(hit, inFolder(dir, f))
 		}
-		for _, before := range slices.Concat(values["prefix"], values["basename-prefix"]) { // of the names of its backups
+		for _, before := range values["prefix"] { // of the names of its backups
 			hit = append(hit, inFolder(dir, before+"x"))
+		}
+		for _, before := range values["basename-prefix"] { // of the last part of such a name
+			if hit = append(hit, inFolder(dir, before+"x")); len(files) > 0 {
+				hit = append(hit, inFolder(dir, filepath.Join(filepath.Dir(files[len(files)-1]), before+"x")))
+			}
 		}
 		return hit
 	case "unzip":

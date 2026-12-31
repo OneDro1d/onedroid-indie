@@ -35,7 +35,7 @@ var withValue = map[string][]option{
 			"partial-dir", "usermap", "groupmap", "chown", "timeout", "contimeout", "compare-dest", "copy-dest", "link-dest", "compress-choice", "zc", "compress-level",
 			"zl", "skip-compress", "exclude", "exclude-from", "include", "include-from", "files-from", "copy-as", "address", "port", "sockopts", "outbuf", "out-format",
 			"log-file", "log-file-format", "password-file", "early-input", "bwlimit", "stop-after", "stop-at", "write-batch", "only-write-batch", "read-batch",
-			"protocol", "iconv", "checksum-seed")...),
+			"protocol", "iconv", "checksum-seed", "log-format", "time-limit")...),
 }
 
 func longOnly(names ...string) (out []option) {
@@ -173,11 +173,11 @@ func tarWords(words []string) []string {
 	return slices.Concat([]string{first}, out, rest)
 }
 
-// tarTakes are the paths that tar takes away once they are in its archive (--remove-files), for these arguments as tarWords gives them. A name is
-// meant from the folders of the -C before it, one in the other.
-func tarTakes(words []string) (out []string) {
+// tarTakes are the paths that tar takes away once they are in its archive (--remove-files), for these arguments as tarWords gives them, and the
+// lists that name more of them. A name is meant from the folders of the -C before it, one in the other.
+func tarTakes(words []string) (out []string, lists []nameList) {
 	if !slices.ContainsFunc(words, func(w string) bool { return len(w) > 4 && strings.HasPrefix("--remove-files", w) }) {
-		return nil
+		return nil, nil
 	}
 	dir := "."
 	inTurn("tar", words, func(option, w string) {
@@ -188,9 +188,11 @@ func tarTakes(words []string) (out []string) {
 			}
 		case "", "add-file":
 			out = append(out, inFolder(dir, w))
+		case "files-from":
+			lists = append(lists, nameList{dir, isInput(w)})
 		}
 	})
-	return out
+	return out, lists
 }
 
 // packs: these arguments, as tarWords gives them, have tar write to its archive.

@@ -100,6 +100,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		whole     judged   // what those are that name the same file from everywhere
 		up, plain []string // the others, with a .. in them and without
 		find      []string
+		any       bool // it prints some
 	}
 	known, read, looked := map[printed]judged{}, map[*string]names{}, 0
 	look := func(d string, list, find []string) (j judged) {
@@ -134,7 +135,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					n.plain = append(n.plain, a)
 				}
 			}
-			n.find, n.whole = find, look("", whole, find)
+			n.find, n.whole, n.any = find, look("", whole, find), len(all) > 0
 			read[key.by] = n
 		}
 		list := n.up
@@ -207,6 +208,23 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			carried[d] = is
 		}
 		return is
+	}
+
+	// takesAway: one of the names that these commands of a pipe print, meant from the folder d, is folder, something in it or a folder above it. When
+	// none prints any, what the list names is not known, and it counts from folder.
+	takesAway := func(pipe [][]string, d string) bool {
+		some, picked, rewritten := false, false, false
+		for _, words := range slices.Backward(pipe) {
+			if looked++; len(words) == 0 || looked > maxNames {
+				continue
+			}
+			j := judge(words, d)
+			if j.self || j.below || j.found && !picked || j.above && !rewritten {
+				return true
+			}
+			some, picked, rewritten = some || read[&words[0]].any, picked || picks(words), rewritten || rewrites(words)
+		}
+		return !some && in(d)
 	}
 
 	// aimed: these names hold an option that gives the program folder, or one in it, to write to.
@@ -439,6 +457,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		var around, search []string // where a find that changes files begins, and its arguments
 		named, of := false, ""      // what it writes to stands among the names, if anywhere, and how it begins there
 		several := false            // it changes a file there only if its one pattern stands for more than one
+		var lists []nameList        // of names that it takes away
 		switch name {
 		case "a redirection":
 			hit = cmd.Words
@@ -507,9 +526,13 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				hit = append(slices.Clip(hit), values[o]...)
 			}
 		case "curl":
-			hit = append(textFiles(cmd.Words[1:]), writtenFiles(cmd.Words[1:], option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
+			words, cost := curlWords(cmd.Words[1:], cmd.In)
+			if looked += cost; looked > maxNames {
+				return TooManyNames, true
+			}
+			hit = append(textFiles(words), writtenFiles(words, option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
 				option{0, "stderr"}, option{0, "etag-save"}, option{0, "libcurl"}, option{0, "hsts"}, option{0, "alt-svc"})...)
-			hit = append(hit, optionValues(cmd.Words[1:], 0, "output-dir")...)
+			hit = append(hit, optionValues(words, 0, "output-dir")...)
 		case "wget":
 			hit = append(writtenFiles(cmd.Words[1:], option{'O', "output-document"}, option{'o', "output-file"}, option{'a', "append-output"}, option{0, "save-cookies"},
 				option{0, "rejected-log"}), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
@@ -524,10 +547,18 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 			if packs(words) {
-				whole = tarTakes(words)
+				whole, lists = tarTakes(words)
 				hit = slices.Concat(hit, whole, writtenFiles(words, option{'f', "file"}, option{'g', "listed-incremental"}, option{0, "volno-file"}))
 			}
 			hit = append(hit, writtenFiles(words, option{0, "index-file"})...)
+		case "zip":
+			made, taken, deep, fed := zipped(cmd.Words[1:])
+			if hit = slices.Concat(made, taken); deep {
+				whole = taken
+			}
+			if fed {
+				lists = []nameList{{".", true}}
+			}
 		case "sed", "perl":
 			hit = editedInPlace(cmd.Words)
 			named = len(hit) == 0 && len(args) == 1 && len(editedInPlace(append(slices.Clip(cmd.Words), "x"))) > 0 // the first name is the script
@@ -582,7 +613,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				if (name == "cp" || name == "mv" || name == "ln" || name == "install") && slices.ContainsFunc(args, places.Whole) && aimed(cmd.Fed, d, name) {
 					return name, true
 				}
-				if name == "mv" && cmd.ManyNames() && len(whole) == 0 && len(args) == 1 && places.Whole(args[0]) && taken(cmd.Fed, d) {
+				if name == "mv" && cmd.ManyNames() && len(args) > 0 && places.Whole(args[len(args)-1]) && !slices.ContainsFunc(whole, places.Whole) && taken(cmd.Fed, d) {
 					return name, true
 				}
 				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
@@ -594,6 +625,20 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					if is := put(cmd, a, d); is.below || is.self && name != "mkdir" || is.above && slices.Contains(whole, a) {
 						return name, true
 					}
+				}
+			}
+			if looked > maxNames {
+				return TooManyNames, true
+			}
+		}
+		for _, l := range lists {
+			for _, d := range at.may {
+				var pipe [][]string
+				if l.input {
+					pipe = cmd.In
+				}
+				if takesAway(pipe, path(d, l.dir)) {
+					return name, true
 				}
 			}
 			if looked > maxNames {
@@ -703,7 +748,7 @@ func rewrites(words []string) bool {
 		return false
 	}
 	switch baseName(words[0]) {
-	case "cat", "tee", "sort", "uniq", "head", "tail", "tac", "cd":
+	case "cat", "tee", "sort", "uniq", "head", "tail", "tac", "shuf", "cd":
 		return false
 	}
 	return !printsItself(words)
@@ -740,8 +785,9 @@ func copied(words []string) int {
 	n := 1
 	for _, w := range printedWords(words) {
 		if w == "" || w[0] != '-' {
-			if baseName(words[0]) == "printf" && strings.Trim(w, `\n0 `) == "%s" {
-				n++
+			if format := strings.Fields(strings.NewReplacer(`\n`, " ", `\0`, " ").Replace(w)); baseName(words[0]) == "printf" &&
+				!slices.ContainsFunc(format, func(w string) bool { return w != "%s" }) {
+				n += len(format)
 			}
 			return n
 		}

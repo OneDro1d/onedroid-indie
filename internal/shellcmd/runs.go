@@ -70,6 +70,9 @@ strip:
 	if len(words) > 0 && (g.grows || c.PutIn() >= 0) { // in a text for a shell only a command with a place gets the names
 		c.Fed = r.names(g, words...)
 	}
+	if !g.fed { // xargs and parallel read it themselves
+		c.In = g.pipe
+	}
 	r.cmds = append(r.cmds, c)
 	if len(words) < 2 {
 		return

@@ -10,7 +10,8 @@ import (
 // maxFormatted is how many bytes of what a printf prints are worked out.
 const maxFormatted = 1 << 20
 
-// formatted are the names that this printf prints when its format puts more around a word than spaces; nil when it does not, or for another command.
+// formatted are the names that this printf prints when they are not the words it is given: its format puts more around a word than spaces, or
+// nothing between two of them. nil when it does not, or for another command.
 func formatted(words []string) []string {
 	if len(words) < 2 || baseName(words[0]) != "printf" {
 		return nil
@@ -19,19 +20,53 @@ func formatted(words []string) []string {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-v") {
 		return nil
 	}
-	format, args := strings.NewReplacer(`\n`, "\n", `\t`, "\t", `\0`, "\n", `\r`, "\r").Replace(args[0]), args[1:]
-	if !slices.ContainsFunc(strings.Fields(format), func(w string) bool { return strings.Contains(w, "%") && w != "%s" }) {
-		return nil
+	format, _ := unescaped(args[0])
+	parts := strings.Fields(format)
+	if !slices.ContainsFunc(parts, func(w string) bool { return strings.Contains(w, "%") && w != "%s" }) {
+		apart := strings.TrimSpace(format) != format // what one turn of the format prints, from the next
+		if places := strings.Count(format, "%s"); apart || places == 0 || len(args)-1 <= places {
+			return nil
+		}
+	}
+	return strings.Fields(formattedText(words))
+}
+
+// formattedText is what this printf prints, as far as maxFormatted.
+func formattedText(words []string) string {
+	args := printedWords(words)
+	if len(args) == 0 || strings.HasPrefix(args[0], "-v") {
+		return ""
+	}
+	format, args := args[0], args[1:]
+	next := func() (w string) {
+		if len(args) > 0 {
+			w, args = args[0], args[1:]
+		}
+		return w
 	}
 	var out strings.Builder
 	for {
 		took := false
 		for i := 0; i < len(format) && out.Len() < maxFormatted; i++ {
-			if format[i] != '%' {
+			switch format[i] {
+			case '\\':
+				text, n := escape(format[i:])
+				if n == 0 { // \c: nothing comes behind it
+					return out.String()
+				}
+				out.WriteString(text)
+				i += n - 1
+				continue
+			case '%':
+			default:
 				out.WriteByte(format[i])
 				continue
 			}
-			for i++; i < len(format) && strings.IndexByte("-+ #0123456789.", format[i]) >= 0; i++ {
+			for i++; i < len(format) && strings.IndexByte("-+ #0123456789.*'hlLjzt", format[i]) >= 0; i++ {
+				if format[i] == '*' { // the width is a word of its own
+					took = true
+					next()
+				}
 			}
 			switch {
 			case i == len(format):
@@ -39,16 +74,81 @@ func formatted(words []string) []string {
 				out.WriteByte('%')
 			default:
 				took = true
-				if len(args) > 0 {
-					out.WriteString(args[0])
-					args = args[1:]
+				w := next()
+				if format[i] == 'b' {
+					var ended bool
+					if w, ended = unescaped(w); ended {
+						return out.String() + w
+					}
 				}
+				out.WriteString(w)
 			}
 		}
 		if !took || len(args) == 0 || out.Len() >= maxFormatted {
-			return strings.Fields(out.String())
+			return out.String()
 		}
 	}
+}
+
+// unescaped is this text with what its backslashes stand for, and whether a \c ends it.
+func unescaped(s string) (text string, ended bool) {
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' {
+			out.WriteByte(s[i])
+			continue
+		}
+		text, n := escape(s[i:])
+		if n == 0 {
+			return out.String(), true
+		}
+		out.WriteString(text)
+		i += n - 1
+	}
+	return out.String(), false
+}
+
+// escape is what the backslash that s begins with stands for, and how long it is; 0 for \c. A zero byte ends a name, as a line does.
+func escape(s string) (text string, n int) {
+	if len(s) < 2 {
+		return s, len(s)
+	}
+	digits, base, most := s[1:], 8, 3
+	switch s[1] {
+	case 'c':
+		return "", 0
+	case 'a', 'b', 'e', 'E', 'f', 'n', 'r', 't', 'v':
+		return map[byte]string{'a': "\a", 'b': "\b", 'e': "\x1b", 'E': "\x1b", 'f': "\f", 'n': "\n", 'r': "\r", 't': "\t", 'v': "\v"}[s[1]], 2
+	case '\\', '"', '\'':
+		return s[1:2], 2
+	case '0', '1', '2', '3', '4', '5', '6', '7':
+	case 'x':
+		digits, base, most = s[2:], 16, 2
+	case 'u':
+		digits, base, most = s[2:], 16, 4
+	case 'U':
+		digits, base, most = s[2:], 16, 8
+	default:
+		return s[:2], 2
+	}
+	value, read := 0, 0
+	for ; read < min(len(digits), most); read++ {
+		d := strings.Index("0123456789abcdef"[:base], strings.ToLower(digits[read:read+1]))
+		if d < 0 {
+			break
+		}
+		value = value*base + d
+	}
+	n = len(s) - len(digits) + read
+	switch {
+	case read == 0:
+		return s[:2], 2
+	case value == 0:
+		return "\n", n
+	case s[1] == 'u' || s[1] == 'U':
+		return string(rune(value)), n
+	}
+	return string([]byte{byte(value)}), n
 }
 
 // printedWords are the words that this echo or printf prints: printf's own -- is none of them, echo prints it.
@@ -62,14 +162,17 @@ func printedWords(words []string) []string {
 // allButLast are the names that these commands print themselves, in their order, less the one that comes last of all. Where a cat puts the names
 // it is given is not known when more than one command prints some, so then none is left out.
 func allButLast(fed [][]string) (out []string) {
-	known, printers := true, 0
+	known, printers, lines := true, 0, false
 	for _, words := range fed {
 		switch {
 		case len(words) == 0:
 		case rewrites(words):
-			out, known, printers = nil, true, 0
+			out, known, printers, lines = nil, true, 0, false
+		case turns(words):
+			known = known && printers < 2 && !lines
 		case printsItself(words):
 			printers++
+			lines = lines || baseName(words[0]) != "echo" // more than one, or not known how many
 			names := formatted(words)
 			if names == nil {
 				names, _ = printsNames(words)
@@ -83,6 +186,17 @@ func allButLast(fed [][]string) (out []string) {
 		return out
 	}
 	return out[:len(out)-1]
+}
+
+// turns: this command of a pipe may give the lines it gets on in another order.
+func turns(words []string) bool {
+	switch baseName(words[0]) {
+	case "sort", "tac", "shuf":
+		return true
+	case "tail": // BSD's -r
+		return slices.ContainsFunc(words[1:], func(w string) bool { return hasLetter(w, "bcn", "r") })
+	}
+	return false
 }
 
 // passesOn: this command of a pipe prints what it is given.
