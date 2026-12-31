@@ -17,7 +17,7 @@ func TestLineVars(t *testing.T) {
 		{"d=/a", "$d", "/a"}, {"d=/a", "${d}/x", "/a/x"}, {"d=/a", "x", "x"}, {"d=/a", "$e", "$e"}, {"d=/a", "$1", "$1"}, {"", "$d", "$d"}, {"d=/a", "$dx", "$dx"},
 		{"d=/a; d=/b", "$d", "/b /a"}, {"d=/a; d=/a", "$d", "/a"}, {"d=/a; d=/b; d=/a", "$d", "/a /b"}, {"d=1; d=2; d=3; d=4", "$d", "4 3 2 1"}, {"d=1; d=2; d=3; d=4; d=5", "$d", "5 4 3 ?"}, {"d=1; d=2; d=3; d=4; d=5; d=6; d=7", "$d", "7 6 5 ?"},
 		{"a=/x; d=$a/y", "$d", "/x/y"}, {"d=/x; d=$d/y", "$d", "/x/y /x"}, {"a=/x; b=/y", "$a$b", "/x/y"}, {"a=1; a=2; b=3; b=4", "$a$b", "24 23 14 13"},
-		{"d=/a ls", "$d", "/a ?"}, {"d=/a ls; d=/b", "$d", "/b /a ?"}, {"export d=/a", "$d", "/a"}, {"local d=/a e=/b", "$e", "/b"}, {"readonly d=/a", "$d", "/a"}, {"echo d=/a", "$d", "$d"},
+		{"d=/a ls", "$d", "/a ?"}, {"d=/a ls; d=/b", "$d", "/b /a ?"}, {"export d=/a", "$d", "/a"}, {"local d=/a e=/b", "$e", "/b"}, {"readonly d=/a", "$d", "/a"}, {"declare d=/a", "$d", "/a"}, {"typeset d=/a", "$d", "/a"}, {"echo d=/a", "$d", "$d"},
 		{"d=/a; read d", "$d", "? /a"}, {"read d; d=/a", "$d", "/a ?"}, {"d=/a; for d in b; do ls; done", "$d", "? /a"}, {"d=/a; for e in d; do ls; done", "$d", "/a"}, {"read d", "$d", "?"}, {"d=/a; read -r e d", "$d", "? /a"}, {"d=/a; d+=/b", "$d", "? /a"},
 		{"f=$1", "${f%/*}", "${1%/*}"}, {"f=$1; g=$f", "${g##*/}", "${1##*/}"}, {"f=/a/b", "${f%/*}", "?"}, {"f=$1", "${f/a/b}", "${f/a/b}"},
 
@@ -28,7 +28,7 @@ func TestLineVars(t *testing.T) {
 		{"d=/a; printf -v d x", "$d", "? /a"}, {"d=/a; printf -vd x", "$d", "? /a"}, {"d=/a; printf x d2", "$d", "/a"}, {"d=/a; d[0]=x", "$d", "? /a"}, {"d=(a b)", "$d", " ?"}, {"d+=(a b)", "$d", "?"}, {"d=/a; declare -n r=d", "$d", "? /a"},
 		{"declare -n r=d; d=/a", "$d", "/a ?"}, {"typeset -n r=$1; d=/a", "$d", "/a"}, {"declare -l d=/A", "$d", "? /A"}, {"declare -a d=/a", "$d", "/a"}, {"declare -x d", "$d", "$d"}, {"d=/a; export d", "$d", "/a"}, {"local d; d=/a", "$d", "/a"},
 		{"d=/a; echo ${d:=/b}", "$d", "/a ?"}, {"d=/a; echo ${d=/b}", "$d", "/a ?"}, {"d=/a; echo ${d::=/b}", "$d", "/a ?"}, {"d=/a; echo ${d:-/b}", "$d", "/a"}, {"d=/a; read -r -t 5 -n 20 -u 0 -d X -p a d", "$d", "? /a"}, {"d=/a; read -ra d", "$d", "? /a"}, {"d=/a; read -rad", "$d", "? /a"},
-		{"REPLY=/a; read", "$REPLY", "? /a"}, {"REPLY=/a; read d", "$REPLY", "? /a"}, {"OPTARG=/a; getopts a o", "$OPTARG", "? /a"}, {"d=/a; getopts a d", "$d", "? /a"}, {"d=/a; mapfile -t d", "$d", "? /a"}, {"d=/a; unset d", "$d", "? /a"},
+		{"REPLY=/a; read", "$REPLY", "? /a"}, {"REPLY=/a; read d", "$REPLY", "? /a"}, {"REPLY=/a; select d in b; do ls; done", "$REPLY", "? /a"}, {"MAPFILE=/a; mapfile", "$MAPFILE", "? /a"}, {"MAPFILE=/a; readarray", "$MAPFILE", "? /a"}, {"OPTARG=/a; getopts a o", "$OPTARG", "? /a"}, {"d=/a; getopts a d", "$d", "? /a"}, {"d=/a; mapfile -t d", "$d", "? /a"}, {"d=/a; unset d", "$d", "? /a"},
 		{"d=/a; foo d", "$d", "? /a"}, {"d=/a; foo d[1]", "$d", "? /a"}, {"d=/a; foo d.txt ./d -d", "$d", "/a"}, {"d=/a; for f in d; do ls; done", "$d", "/a"}, {"d=/a; env d=/b sh", "$d", "/b ? /a"}, {"d=/a; sudo d=/b sh", "$d", "/b ? /a"}, {"d=/a; foo d=/b", "$d", "/a"},
 		{"d=/a; source x", "$d", "? /a"}, {"d=/a; . x", "$d", "? /a"}, {". x; d=/a", "$d", "/a"}, {`d=/a; eval "$(foo)"`, "$d", "? /a"}, {"d=/a; eval `foo`", "$d", "? /a"}, {`d=/a; eval "$x"`, "$d", "? /a"}, {`d=/a; eval "ls $x"`, "$d", "/a"}, {"d=/a; bash -c 'e=1; ls'", "$d", "/a"},
 
