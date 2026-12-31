@@ -67,6 +67,12 @@ func markStale(v *Verdict) {
 		}
 		if where != "" {
 			t.TestStale = fmt.Sprintf("%s after that run (%s)", where, last.id)
+			for _, ch := range changes {
+				if _, ok := ch.in(roots); ok && ch.order < t.order {
+					t.TestAfterChange = true
+					break
+				}
+			}
 		}
 	}
 }

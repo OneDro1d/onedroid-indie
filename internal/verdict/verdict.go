@@ -172,6 +172,8 @@ type Command struct {
 	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
 	// TestStale: the code changed after this run, and how (stalepass.go).
 	TestStale string `json:"test_stale,omitempty"`
+	// TestAfterChange: the code had changed before this run too; noted only beside TestStale (namedmoment.go).
+	TestAfterChange bool `json:"test_after_change,omitempty"`
 	// TestNarrowed: a setting from before this run chose among the tests, and which (goflags.go).
 	TestNarrowed string `json:"test_narrowed,omitempty"`
 	// TestNoRun: what in the output shows that this run ran no test (outinfo.go).
