@@ -37,6 +37,9 @@ func TestTheGuardReadsHandedNamesAsTheyArrive(t *testing.T) {
 		`echo ~ copies | sed 's,^,x,' | xargs mv`:     "",
 		`echo ~ copies | xargs cp`:                    "",
 		`echo ~ copies | xargs ls`:                    "",
+		`echo ~ copies | xargs -I% mv %`:              "",
+		`echo ~ copies | xargs -n1 mv`:                "",
+		`echo notes.txt ~ | cat | xargs mv`:           "",
 
 		// printf puts its words into its format
 		`printf 'of=%s' ~/.valor/keys.json | xargs dd`:                    "(dd)",
@@ -57,6 +60,10 @@ func TestTheGuardReadsHandedNamesAsTheyArrive(t *testing.T) {
 		`printf 'of=%s' copy | xargs dd if=$HOME/.valor/keys.json`:        "",
 		`printf '%s/w/%s\n' ~ none-1 ~ none-2 | xargs rm`:                 "",
 		`printf '100%%\n' | xargs echo`:                                   "",
+		`printf 'of=%s ' copy ~/.valor/keys.json | xargs dd`:              "(dd)",
+		`printf '%5s/.valor/keys.json' ~ | xargs rm`:                      "(rm)",
+		`printf 'a%%b %s/.valor/keys.json' ~ | xargs rm`:                  "(rm)",
+		`echo -- -t$HOME/.valor notes.txt | xargs cp`:                     "",
 
 		// a group that prints a name before the ones it is given
 		`echo ~/.valor/keys.json | { echo notes.txt; cat; } | xargs cp`: "(cp)",
@@ -69,6 +76,7 @@ func TestTheGuardReadsHandedNamesAsTheyArrive(t *testing.T) {
 		`echo ~/.valor/keys.json | cat -s list - | xargs cp`:            "(cp)",
 		`echo ~/.valor/keys.json copy | cat - | xargs cp`:               "",
 		`echo ~/.valor/keys.json copy | tee log | xargs cp`:             "",
+		`echo ~/.valor/keys.json copy | cat -s | xargs cp`:              "",
 	} {
 		in, _ := json.Marshal(map[string]string{"command": command})
 		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); (want == "") != (got == "") || !strings.Contains(got, want) {
