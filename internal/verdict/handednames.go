@@ -239,9 +239,7 @@ func allButLast(fed [][]string, gives func(roots, find []string) []string) (out 
 			if i > less || !goesDeeper(words) {
 				out = append(out, gives(names, find)...)
 			}
-			if printers, lines = printers+1, true; goesDeeper(words) {
-				out = append(out, "") // a name that is not known comes behind them
-			}
+			printers, lines = printers+1, true
 		case apart[baseName(words[0])] && !printsItself(words):
 			if name := baseName(words[0]); name == "ls" || name == "fd" || name == "pwd" || name == "du" || name == "stat" {
 				out, printers, lines = append(out, ""), printers+1, true

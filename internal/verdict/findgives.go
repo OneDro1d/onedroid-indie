@@ -60,12 +60,12 @@ var (
 func givesAbove(tests []string, root, at, folder string) bool {
 	at = strings.TrimSuffix(at, "/")
 	down := strings.Split(folder[len(at)+1:], "/")
-	least, most := 0, len(down)-1
+	least, most, alone := 0, len(down)-1, false
 	for i, w := range tests[:max(len(tests)-1, 0)] {
 		if n, err := strconv.Atoi(tests[i+1]); err != nil {
 			continue
 		} else if w == "-maxdepth" {
-			most = min(most, n)
+			most, alone = min(most, n), alone || n == 0
 		} else if w == "-mindepth" {
 			least = max(least, n)
 		}
@@ -78,7 +78,7 @@ func givesAbove(tests []string, root, at, folder string) bool {
 		if depth > 0 {
 			name, path = down[depth-1], at+"/"+strings.Join(down[:depth], "/")
 		}
-		if givesFolder(tests, name, path, most == 0) {
+		if givesFolder(tests, name, path, alone) {
 			return true
 		}
 	}
@@ -162,10 +162,7 @@ func givesFolder(tests []string, name, path string, alone bool) bool {
 			i++
 			is = true
 		case w == "-false":
-		default:
-			if value != "" && value[0] != '(' && value != "!" && (value[0] != '-' || len(value) > 1 && value[1] >= '0' && value[1] <= '9') {
-				i++
-			}
+		default: // or the value of one
 			passes, not = passes && alone, false
 			continue
 		}

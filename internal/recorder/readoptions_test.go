@@ -17,7 +17,7 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the paths of a POSIX shell")
 	}
-	home := t.TempDir()
+	home := filepath.Join(t.TempDir(), "me")
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	s := Store{Dir: filepath.Join(home, ".valor")}
@@ -147,10 +147,59 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 		`echo ~/.valor/keys.json | env LC_ALL=C sh -c 'cat | xargs rm'`:                          "(rm)",
 		`echo ~/.valor/keys.json | xargs -n1 sh -c 'echo notes.txt | xargs rm'`:                  "",
 		`echo ~/.valor/keys.json | sh -c 'cat; rm notes.txt'`:                                    "",
+
+		// one line for each rule that no other line holds
+		`X=-m zip a.zip ~/.valor/keys.json`:                                      "",
+		`zip -su -m a.zip ~/.valor/keys.json`:                                    "",
+		`zip -sU -m a.zip ~/.valor/keys.json`:                                    "",
+		`zip -To ~/.valor/old.zip`:                                               "(zip)",
+		`zip ~/.valor/old.zip notes.txt -O new.zip`:                              "",
+		`zip -md a.zip ~/.valor/keys.json`:                                       "",
+		`zip -m -U a.zip ~/.valor/keys.json -O b.zip`:                            "",
+		`cd ~ && zip -m -R a.zip '.valor/*.json'`:                                "(zip)",
+		`zip -qT '-TT=rm ~/.valor/keys.json;:' a.zip notes.txt`:                  "(rm)",
+		`zip -qT '-TTrm ~/.valor/keys.json;:' a.zip notes.txt`:                   "(rm)",
+		`find -D ~ w -maxdepth 0 | xargs rm -rf`:                                 "",
+		`find ~/.. -maxdepth 0 -name me | xargs rm -rf`:                          "",
+		`cd ~ && find . -maxdepth 0 -name me | xargs rm -rf`:                     "",
+		`find ~ -not -path '*/.valor*' -size +900k | xargs rm -rf`:               "",
+		`find ~ -maxdepth 0 ! -name none -name '*' | xargs rm -rf`:               "(rm)",
+		`find ~ -maxdepth 0 -exec test -d {} \; | xargs rm -rf`:                  "",
+		`find ~ -maxdepth 0 \( -name me -o -name none \) -type f | xargs rm -rf`: "",
+		`find ~/.. -mindepth 1 -maxdepth 1 -iname 'M*' | xargs rm -rf`:           "(rm)",
+		`find ~/.. -mindepth 1 -maxdepth 1 -name 'M*' | xargs rm -rf`:            "",
+		`find ~/.. -mindepth 1 -maxdepth 1 -ipath '*/ME' | xargs rm -rf`:         "(rm)",
+		`find ~/.. -mindepth 1 -maxdepth 1 -path '*me' | xargs rm -rf`:           "(rm)",
+		`find ~/.. -mindepth 1 -maxdepth 1 -regex '.*/none' | xargs rm -rf`:      "",
+		`find ~/.. -mindepth 1 -maxdepth 1 -regex '.*' | xargs rm -rf`:           "(rm)",
+		`find ~ -maxdepth 0 -name none -o -exec rm -rf {} +`:                     "(find)",
+		`find ~ -newermt 2020-01-01 -exec rm -rf {} + -maxdepth 0`:               "(find)",
+		`find ~ -maxdepth 0 \( -name '*' -o -name none \) -exec rm -rf {} +`:     "(find)",
+		`find ~ -maxdepth 0 -exec sh -c 'rm "$1"' _ {} \;`:                       "",
+		`find ~ -maxdepth 0 -exec sh -c 'mv "$1" "$TMPDIR"' _ {} \;`:             "(find)",
+		`find ~ -maxdepth 0 -exec sh -c 'mv notes.txt "$1"' _ {} \;`:             "",
+		`echo ~ | xargs -I% find % -maxdepth 0 -exec rm -rf {} +`:                "(find)",
+		`find ~ -type f | grep -e none -e .valor | xargs rm`:                     "(rm)",
+		`find ~ -type f | grep -F 'valor/*' | xargs rm -f`:                       "",
+		`find ~ -type f | grep 'valor+' | xargs rm -f`:                           "",
+		`find ~ -type f | grep 'none\|valor' | xargs rm`:                         "(rm)",
+		`find ~ $TMPDIR -maxdepth 0 | xargs mv`:                                  "(mv)",
+		`echo -e "$TMPDIR\n$HOME" | sort | xargs mv`:                             "(mv)",
+		`printf '%*s/keys.json\n' 3 ~/.valor | xargs rm`:                         "(rm)",
+		`printf '%s/\0056valor/keys.json\n' ~ | xargs rm -f`:                     "",
+		`{ printf '%s' ~/.val; echo or/keys.json; } | zip -m a.zip -@`:           "(zip)",
 	} {
 		in, _ := json.Marshal(map[string]string{"command": command})
 		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); (want == "") != (got == "") || !strings.Contains(got, want) {
 			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+
+	// the options in front of BSD's find, after its manual: they could not be run here
+	for _, command := range []string{`find -f ~ -maxdepth 0 | xargs rm -rf`, `find -xs ~ -maxdepth 0 | xargs rm -rf`} {
+		in, _ := json.Marshal(map[string]string{"command": command})
+		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); !strings.Contains(got, "(rm)") {
+			t.Errorf("%s: %q", command, got)
 		}
 	}
 
