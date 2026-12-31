@@ -25,7 +25,7 @@ func TestWhatIsMadeOfAName(t *testing.T) {
 		{"/a/b/c", "QQ", "/a/b/c"}, {"/a/b/c", "$1", "/a/b/c"}, {"/a/b/c", "${1}/x", "/a/b/c/x"}, {"/a/b/c", "$@", "/a/b/c"}, {"/a/b/c", "x", "x"}, {"/a/b/c", "$HOME/x", "$HOME/x"},
 		{"/a/b/c", "$(dirname QQ)", "/a/b"}, {"/a/b/c", `$(dirname "$1")/x`, "/a/b/x"}, {"/a/b/c", `"$(dirname -- "$1")"`, `"/a/b"`}, {"/a/b/c", "$(dirname $(dirname QQ))", "/a"}, {"/a/b/c", "$(dirname `dirname QQ`)", "/a"},
 		{"/a/b/c", "`dirname QQ`", "/a/b"}, {"/a/b/c", "$(/usr/bin/dirname QQ)", "/a/b"}, {"/a/b/c", "$(command dirname QQ)", "/a/b"}, {"/a/b/c", "$(dirname QQ 2>/dev/null)", "/a/b"}, {"/a/b/c", "$(dirname $HOME/x)", "$HOME"},
-		{"/a/b/c", "$(dirname ~/x)", "~"}, {"/a/b/c", "$(pwd)", "/w"}, {"/a/b/c", "$(basename QQ)", "c"}, {"/a/b.c", "$(basename QQ .c)", "b"}, {"/a/b/", "$(basename QQ)", "b"}, {"/a/b-old", "$(basename QQ -old)", "b"}, {"/a/b/c", "$(echo QQ)", "/a/b/c"},
+		{"/a/b/c", "$(dirname ~/x)", "~"}, {"/a/b/c", "$(pwd)", "/w"}, {"/a/b/c", "$(foo /x)", "$(foo /x)"}, {"/a/b/c", "$(basename QQ)", "c"}, {"/a/b.c", "$(basename QQ .c)", "b"}, {"/a/b/", "$(basename QQ)", "b"}, {"/a/b-old", "$(basename QQ -old)", "b"}, {"/a/b/c", "$(echo QQ)", "/a/b/c"},
 		{"/a/b/c", "$(echo -n QQ)", "/a/b/c"}, {"/a/b/c", "$(printf %s QQ)", "/a/b/c"}, {"/a/b/c", "$(printf '%s\\n' QQ)", "/a/b/c"}, {"b", "$(realpath QQ)", "/w/b"}, {"b", "$(realpath -m -- QQ)", "/w/b"}, {"b", "$(readlink -f QQ)", "/w/b"},
 		{"b", "$(cd QQ && pwd)", "/w/b"}, {"b", "$(cd QQ; pwd -P)", "/w/b"}, {"b", "$(cd $(dirname QQ) && pwd)", "/w"}, {"b", "$(dirname QQ)", "."}, {"/a/b/", "$(dirname QQ)", "/a"},
 		{"/a/b/c", "{//}", "/a/b"}, {"/a/b/c", "{1//}", "/a/b"}, {"/a/b/c", "{/}", "c"}, {"/a/b/", "{/}", ""}, {"/a/b.c.d", "{.}", "/a/b.c"}, {"/a/b.c.d", "{1.}", "/a/b.c"}, {"/a/b.c.d", "{..}", "/a/b"}, {"/a/b.c", "{..}", "/a/b.c"},
@@ -38,7 +38,7 @@ func TestWhatIsMadeOfAName(t *testing.T) {
 		}
 	}
 	for _, w := range []string{"$(foo QQ)", "$(git -C QQ rev-parse --show-toplevel)", "$(dirname QQ | cat)", "$(dirname QQ x)", "$(dirname -z QQ)", "$(basename -s .c QQ)", "$(echo -e QQ)", "$(realpath --relative-to=/a QQ)", "$(readlink QQ)", "$(dirname QQ >x)",
-		"$(d=QQ; echo $d)", "$(cd QQ && ls)", "$(cd QQ || pwd)", "$(echo QQ && pwd && ls)", "$(echo QQ/*)", "$(dirname $d)", "$d", "${d}", "${1/a/b}", "${1%[a]}", "${1%$2}", "${1:-x}", "${1^}", "{= s:a:b: =}", "{=1=}", "{+.}", "{#}", "{a}",
+		"$(d=QQ; echo $d)", "$(HOME=/x; echo $HOME)", "$(printf x%s QQ)", "$(cd QQ && ls)", "$(cd QQ || pwd)", "$(echo QQ && pwd && ls)", "$(echo QQ/*)", "$(dirname $d)", "$d", "${d}", "${1/a/b}", "${1%[a]}", "${1%$2}", "${1:-x}", "${1^}", "{= s:a:b: =}", "{=1=}", "{+.}", "{#}", "{a}",
 		"$(foo QQ", "`foo QQ", strings.Repeat("$(dirname ", 12) + "QQ" + strings.Repeat(")", 12), strings.Repeat("x", maxWorkedOut+1)} {
 		if got, exact := p.Folders(w, "b/c", fromW); exact || strings.Join(got, " ") != "b/c /w/b/c c /w/b b /w w /" {
 			t.Errorf("%.50s: %q (exact %v)", w, got, exact)

@@ -47,7 +47,10 @@ func TestTheGuardFollowsWhatIsMadeOfAName(t *testing.T) {
 
 		"echo ~/.valor/keys.json | xargs parallel -a notes.txt 'cat {}; rm'": "(rm)",
 		"parallel cp {} /tmp/a ::: ~/.valor/keys.json":                       "",
-		"fd -x cp {} /tmp/a": "",
+		"echo ~/.valor/keys.json | xargs fd notes . -x cp {}":                "(cp)",
+		"echo ~/.valor/keys.json | xargs -I X fd notes . -x cp {} X":         "(cp)",
+		"echo ~/.valor/keys.json | xargs -I X fd notes X -x cp {} /tmp/a":    "",
+		"parallel -k cp notes.txt ::: ~/.valor/keys.json":                    "(cp)",
 
 		// a variable that the line sets is read with its text
 		`echo ~/docs/a.txt | xargs bash -c 'd=$(dirname "$1"); cd "$d" && chmod -R u+w .' _`:                         "",
@@ -95,6 +98,11 @@ func TestTheGuardFollowsWhatIsMadeOfAName(t *testing.T) {
 		`parallel 'tar cf {.}.tar {}' ::: ~/docs/a.txt`:                          "",
 
 		// a path in two pieces, and a substitution that needs no name
+		`echo ~/x | xargs -I X bash -c 'mkdir -p $(dirname X)/.valor'`:             "",
+		`echo ~/notes.txt | xargs -I X bash -c 'rm -rf $(dirname X)'`:              "(rm)",
+		`echo ~/notes.txt | xargs -I X bash -c 'rm -f $(dirname X)'`:               "",
+		`echo ~/docs/a.txt | xargs -I X bash -c 'rm -rf $(foo X)'`:                 "",
+		`parallel 'cd /tmp && rm {}.json; cd ~ && rm {}.json' ::: .valor/keys`:     "(rm)",
 		`echo .valor/keys.json | xargs -I% bash -c 'rm ~/%'`:                       "(rm)",
 		`echo ~/notes.txt | xargs -I X bash -c 'rm $(dirname X)/.valor/keys.json'`: "(rm)",
 		`echo ~/docs/a.txt | xargs -I X bash -c 'rm -f $(dirname X)/b.txt'`:        "",
