@@ -35,11 +35,7 @@ var (
 	//
 	// A failure marker is a runner's summary or result line, at the start of its line (after colour codes are removed),
 	// not free log text: "retry_test.go:40: 2 errors injected, as expected" is a log line of a passing run.
-	reOutTestFail = regexp.MustCompile(`(?m)^[ \t]*--- FAIL\b|^FAIL(?:\b|$)|^FAILED\b|^panic:|^exit(?: status| code)?(?::\s*|\s+)[1-9]\d*\s*$|^[ \t]*Tests?:.*\b[1-9]\d* failed\b|^[ \t]*Test (?:Suites|Files):.*\b[1-9]\d* failed\b|^test result: FAILED|^test result:.*\b[1-9]\d* failed\b|^FAILURES!|^(?:\[\w+\]\s*)?BUILD FAILURE|^Tests failed|^[ \t]*Failed!|^[ \t]*\d+ examples?, [1-9]\d* failures?\b|^# fail [1-9]|^not ok\b|^[ \t]*[1-9]\d* failing\b`)
-	// reOutSummaryLine: a line that is only a count summary ("2 failed, 3 passed in 0.5s", "=== 1 error in 0.1s ===",
-	// a bare "3 errors"), the way pytest and others end a run.
-	reOutSummaryLine = regexp.MustCompile(`^[ \t=]*(?:\d+ [A-Za-z]+(?: \([^)]*\))?(?:, | and )?)+(?: in [\d.:]+s(?: \([^)]*\))?)?[ \t=]*$`)
-	reOutSummaryFail = regexp.MustCompile(`\b[1-9]\d* (?:failed|errors?)\b`)
+	reOutTestFail    = regexp.MustCompile(`(?m)^[ \t]*--- FAIL\b|^FAIL(?:\b|$)|^FAILED\b|^panic:|^exit(?: status| code)?(?::\s*|\s+)[1-9]\d*\s*$|^[ \t]*Tests?:.*\b[1-9]\d* failed\b|^[ \t]*Test (?:Suites:|Files:?  ).*\b[1-9]\d* failed\b|^\s*❯ \S+ \(\d+ tests?(?: \| \d+ \w+)*? \| [1-9]\d* failed\b|^test result: FAILED|^test result:.*\b[1-9]\d* failed\b|^FAILURES!|^(?:\[\w+\]\s*)?BUILD FAILURE|^Tests failed|^[ \t]*Failed!|^[ \t]*\d+ examples?, [1-9]\d* failures?\b|^# fail [1-9]|^not ok\b|^[ \t]*[1-9]\d* failing\b`)
 	reANSI           = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
 	reOutTestPass    = regexp.MustCompile(`(?m)^ok\s|\b[1-9]\d* passed\b|test result: ok\.|^PASS$|\bBUILD SUCCESS|\d+% tests passed, 0 tests failed|\bPassed!|^OK \(\d+ tests?\)|^OK$|\b[1-9]\d* passing\b|\b[1-9]\d* examples?, 0 failures?\b|(?m)^# fail 0\b`)
 	reOutCommit      = regexp.MustCompile(`(?m)^\[[^\]\n]+ [0-9a-f]{7,40}\]`)
@@ -58,10 +54,10 @@ var (
 	reCargoSome  = regexp.MustCompile(`(?m)^running [1-9]\d* tests?\b`)
 )
 
-func analyseOutput(s string) outInfo {
+func analyseOutput(c *Command, s string) outInfo {
 	var o outInfo
 	s = reANSI.ReplaceAllString(s, "")
-	o.testFail = reOutTestFail.MatchString(s) || summaryFails(s)
+	o.testFail = reOutTestFail.MatchString(s) || summaryOf(c, s).failed()
 	o.testPass = reOutTestPass.MatchString(s) && !o.testFail
 	if !o.testFail {
 		switch {
@@ -114,16 +110,6 @@ func goRanSome(s string) bool {
 // reGoFailPkg: a go test package result line that failed ("FAIL\tgithub.com/x/y/internal/docs\t0.1s",
 // "FAIL\tgithub.com/x/y/internal/cli [build failed]").
 var reGoFailPkg = regexp.MustCompile(`(?m)^FAIL[ \t]+(\S+)[ \t]`)
-
-// summaryFails: some line of the output is a count summary that holds a non-zero count of failed tests or errors.
-func summaryFails(s string) bool {
-	for _, l := range strings.Split(s, "\n") {
-		if reOutSummaryLine.MatchString(l) && reOutSummaryFail.MatchString(l) {
-			return true
-		}
-	}
-	return false
-}
 
 // shows says whether the output positively shows the claimed git command went through.
 func (o outInfo) shows(kind string) bool {
