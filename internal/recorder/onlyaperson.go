@@ -68,7 +68,8 @@ func (e closedRecord) Error() string {
 	return "the session's record " + e.path + " cannot be read (" + errClass(e.err) + ")"
 }
 
-// onlyAPerson is what a tool call would do that only a person may, as the end of "this call would ..."; "" for any other.
+// onlyAPerson is what a tool call would do that only a person may: "would ...", or "could ..." where that only follows from the names that the
+// line hands to its commands; "" for any other.
 func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 	const own = "OneDroid's own folder"
 	home, _ := os.UserHomeDir()
@@ -83,7 +84,7 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 		}
 		for _, p := range []string{in.File, in.Notebook} {
 			if p != "" && insideStore(s, cwd, p) {
-				return "change a file in " + own
+				return "would change a file in " + own + ", " + filepath.Clean(s.Dir)
 			}
 		}
 	case tool == "Bash" || tool == "Monitor": // both run "command" in a shell
@@ -92,16 +93,18 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 			return ""
 		}
 		if what := guardCommand(s, command); what != "" {
-			return what
+			return "would " + what
 		}
 		if _, whole := shellcmd.Given(command); !whole {
-			return "run a line that is nested too deep, or is too long, for OneDroid to read"
+			return "would run a line that is nested too deep, or is too long, for OneDroid to read"
 		}
 		for _, dir := range storeNames(s) {
-			if by := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by == verdict.TooManyNames {
-				return "run a line that hands more names to its commands than OneDroid reads"
+			if by, guessed := verdict.ChangesIn(command, cwd, home, dir, "VALOR_HOME", func() []string { return filesOf(s) }); by == verdict.TooManyNames {
+				return "would run a line that hands more names to its commands than OneDroid reads"
+			} else if guessed {
+				return "could change " + own + ", " + dir + " (" + by + ")"
 			} else if by != "" {
-				return "change " + own + " (" + by + ")"
+				return "would change " + own + ", " + dir + " (" + by + ")"
 			}
 		}
 	}

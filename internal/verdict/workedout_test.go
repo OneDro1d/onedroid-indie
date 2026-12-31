@@ -28,7 +28,7 @@ func TestChangesInReadsNotTooManyPiecedPaths(t *testing.T) {
 	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames, "parallel 'cp a /x/{}' ::: " + names: "", "parallel '" + text + "' ::: a/b": "",
 		"parallel '" + cds + "rm x' ::: " + strings.Repeat("a/b/c/d/e/f/g/h ", 1000): TooManyNames, "parallel '" + cds + "rm x' ::: " + strings.Repeat("a ", 1000): ""} {
 		start := time.Now()
-		if by := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != want {
+		if by, _ := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != want {
 			t.Errorf("%.40s: %q, want %q", line, by, want)
 		}
 		if d := time.Since(start); d > 20*time.Second {

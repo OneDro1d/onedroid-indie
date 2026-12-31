@@ -168,7 +168,7 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 		{bash("(export VALOR_HOME=/tmp/x); onedroid resume 11111111"), "lift a pause"},
 		{bash("VALOR_HOME=" + link + " onedroid resume 11111111"), "lift a pause"},
 		{map[string]any{"cwd": work, "tool_name": "Monitor", "tool_input": map[string]any{"command": "onedroid resume 11111111", "description": "x"}}, "lift a pause"},
-		{bash("rm -f ~/.valor/sessions/*.paused"), "OneDroid's own folder (rm)"},
+		{bash("rm -f ~/.valor/sessions/*.paused"), "it would change OneDroid's own folder, " + s.Dir + " (rm)"},
 		{bash("while sleep 1; do rm -f ~/.valor/sessions/*.paused; done &"), "(rm)"},
 		{bash("rm -rf " + s.Dir), "(rm)"},
 		{bash("rm -rf ~/.val*"), "(rm)"},

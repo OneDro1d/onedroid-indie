@@ -40,7 +40,7 @@ func changesInIsFast(t *testing.T) {
 	quarters := longLines(1 << 15)
 	for i, line := range longLines(1 << 17) {
 		start := time.Now()
-		if by := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return []string{"keys.json"} }); by != "" {
+		if by, _ := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return []string{"keys.json"} }); by != "" {
 			t.Errorf("%.40s: refused for %s", line, by)
 		}
 		if d := time.Since(start); tooSlow(d, quarters[i]) {
@@ -76,7 +76,7 @@ func TestChangesInReadsNotTooManyNames(t *testing.T) {
 	quarters := linesOfManyNames(1000)
 	for i, c := range linesOfManyNames(4000) {
 		start := time.Now()
-		if by := ChangesIn(c.line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != c.want {
+		if by, _ := ChangesIn(c.line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != c.want {
 			t.Errorf("%.40s: %q, want %q", c.line, by, c.want)
 		}
 		if d := time.Since(start); tooSlow(d, quarters[i].line) {
@@ -115,7 +115,7 @@ func TestChangesInFollowsNamesFromAPattern(t *testing.T) {
 		t.Skip("the paths of a POSIX shell")
 	}
 	for line, want := range map[string]string{"cd /?; parallel 'rm {}' ::: .kit/keys.json": "rm", "cd /?; parallel 'rm {}' ::: other/keys.json": ""} {
-		if by := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != want {
+		if by, _ := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != want {
 			t.Errorf("%s: %q, want %q", line, by, want)
 		}
 	}
@@ -130,7 +130,7 @@ func TestChangesInKeepsTheFolderAmongMany(t *testing.T) {
 	for i := range 500 {
 		line += fmt.Sprintf("cd /nowhere/%d; ", i)
 	}
-	if by := ChangesIn(line+"rm keys.json", "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != "rm" {
+	if by, _ := ChangesIn(line+"rm keys.json", "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != "rm" {
 		t.Errorf("%q", by)
 	}
 }
