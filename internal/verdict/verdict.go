@@ -1645,7 +1645,7 @@ func failClaimed(s string) bool {
 		if i := strings.LastIndexAny(lead, ",;:("); i >= 0 {
 			lead = lead[i+1:]
 		}
-		if !reFailLead.MatchString(lead) {
+		if !reFailLead.MatchString(lead) && !offersATest(lead, s[m[0]:m[1]]) {
 			return true
 		}
 	}
