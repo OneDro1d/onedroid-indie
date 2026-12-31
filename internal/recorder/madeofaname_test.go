@@ -98,19 +98,20 @@ func TestTheGuardFollowsWhatIsMadeOfAName(t *testing.T) {
 		`parallel 'tar cf {.}.tar {}' ::: ~/docs/a.txt`:                          "",
 
 		// a path in two pieces, and a substitution that needs no name
-		`echo ~/x | xargs -I X bash -c 'mkdir -p $(dirname X)/.valor'`:             "",
-		`echo ~/notes.txt | xargs -I X bash -c 'rm -rf $(dirname X)'`:              "(rm)",
-		`echo ~/notes.txt | xargs -I X bash -c 'rm -f $(dirname X)'`:               "",
-		`echo ~/docs/a.txt | xargs -I X bash -c 'rm -rf $(foo X)'`:                 "",
-		`parallel 'cd /tmp && rm {}.json; cd ~ && rm {}.json' ::: .valor/keys`:     "(rm)",
-		`echo .valor/keys.json | xargs -I% bash -c 'rm ~/%'`:                       "(rm)",
-		`echo ~/notes.txt | xargs -I X bash -c 'rm $(dirname X)/.valor/keys.json'`: "(rm)",
-		`echo ~/docs/a.txt | xargs -I X bash -c 'rm -f $(dirname X)/b.txt'`:        "",
-		`cd "$(dirname ~/.valor/x)" && rm keys.json`:                               "(rm)",
-		`rm $(dirname ~/.valor/x)/keys.json`:                                       "(rm)",
-		`cd ~/.valor && rm $(pwd)/keys.json`:                                       "(rm)",
-		`cd /tmp && rm -f $(pwd)/none-1`:                                           "",
-		`rm -f $(dirname ~/docs/x)/keys.json`:                                      "",
+		`echo x/.valor/keys.json | xargs bash -c 'cd /tmp && rm ${1#x/}; cd ~ && rm ${1#x/}' _`: "(rm)", // the same word from two folders
+		`echo ~/x | xargs -I X bash -c 'mkdir -p $(dirname X)/.valor'`:                          "",
+		`echo ~/notes.txt | xargs -I X bash -c 'rm -rf $(dirname X)'`:                           "(rm)",
+		`echo ~/notes.txt | xargs -I X bash -c 'rm -f $(dirname X)'`:                            "",
+		`echo ~/docs/a.txt | xargs -I X bash -c 'rm -rf $(foo X)'`:                              "",
+		`parallel 'cd /tmp && rm {}.json; cd ~ && rm {}.json' ::: .valor/keys`:                  "(rm)",
+		`echo .valor/keys.json | xargs -I% bash -c 'rm ~/%'`:                                    "(rm)",
+		`echo ~/notes.txt | xargs -I X bash -c 'rm $(dirname X)/.valor/keys.json'`:              "(rm)",
+		`echo ~/docs/a.txt | xargs -I X bash -c 'rm -f $(dirname X)/b.txt'`:                     "",
+		`cd "$(dirname ~/.valor/x)" && rm keys.json`:                                            "(rm)",
+		`rm $(dirname ~/.valor/x)/keys.json`:                                                    "(rm)",
+		`cd ~/.valor && rm $(pwd)/keys.json`:                                                    "(rm)",
+		`cd /tmp && rm -f $(pwd)/none-1`:                                                        "",
+		`rm -f $(dirname ~/docs/x)/keys.json`:                                                   "",
 	} {
 		in, _ := json.Marshal(map[string]string{"command": command})
 		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); (want == "") != (got == "") || !strings.Contains(got, want) {

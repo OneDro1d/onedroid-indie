@@ -31,7 +31,15 @@ func TestLineVars(t *testing.T) {
 			t.Errorf("%s: %s is %q, want %q", c.line, c.w, got, c.want)
 		}
 	}
-	v := lineVars{"d": {strings.Repeat("a", maxPath)}}
+	v := lineVars{}
+	cmds, _ := shellcmd.Given(strings.Repeat("d=$d/a; ", 100))
+	for _, cmd := range cmds {
+		v.note(cmd)
+	}
+	if len(v["d"]) != maxValues {
+		t.Errorf("%d texts of one variable", len(v["d"]))
+	}
+	v = lineVars{"d": {strings.Repeat("a", maxPath)}}
 	if got := v.in("$d$d$d", nil); len(got) > 1 || slices.ContainsFunc(got, func(w string) bool { return len(w) > 2*maxPath }) {
 		t.Errorf("a word of %d bytes", len(got[0]))
 	}

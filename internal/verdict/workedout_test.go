@@ -3,6 +3,7 @@
 package verdict
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -10,6 +11,27 @@ import (
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
+
+// Very many paths that are put together from a folder and a name are not all looked at: the line counts as one that changes something.
+func TestChangesInReadsNotTooManyPiecedPaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	text := ""
+	for i := range 3000 {
+		text += fmt.Sprintf("cp a /x%d/{}; ", i) // cp: only what it writes to is looked at
+	}
+	names := strings.Repeat("a/b ", 3000)
+	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames, "parallel 'cp a /x/{}' ::: " + names: "", "parallel '" + text + "' ::: a/b": ""} {
+		start := time.Now()
+		if by := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != want {
+			t.Errorf("%.40s: %q, want %q", line, by, want)
+		}
+		if d := time.Since(start); d > 20*time.Second {
+			t.Errorf("%.40s: %v", line, d)
+		}
+	}
+}
 
 // Reading a line both ways, the options that name a place, and the folders that are worked out of a name take time that grows with the length.
 func TestChangesInWorksOutFoldersFast(t *testing.T) {

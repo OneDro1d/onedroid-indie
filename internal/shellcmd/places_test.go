@@ -73,6 +73,9 @@ func TestPlacesThatOptionsOfParallelName(t *testing.T) {
 		{nil, "{}", "{+/} {..} {%.txt} {:3} zz", ""},
 	} {
 		o := (*Options)(nil).and("parallel", c.options)
+		if o.only { // unlike xargs, it adds the name at the end when the text lacks the place
+			t.Errorf("%q: nothing comes at the end", c.options)
+		}
 		for _, w := range strings.Fields(c.take) {
 			if !o.takes(w) {
 				t.Errorf("%q: %s is no place", c.options, w)
