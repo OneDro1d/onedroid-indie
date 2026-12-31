@@ -146,6 +146,8 @@ func TestTheGuardFollowsWhatIsMadeOfAName(t *testing.T) {
 		`echo ~/.valor/keys.json | xargs bash -c 'd=/tmp; export d; env d="$(dirname "$1")" bash -c "cd \"\$d\" && rm keys.json"' _`:                   "(rm)",
 		`echo ~/.valor/keys.json | xargs bash -c 'd=/tmp; echo "d=$(dirname "$1")" >f; source ./f; cd "$d" && rm keys.json' _`:                         "(rm)",
 		`echo ~/.valor/keys.json | xargs bash -c 'd=/tmp; echo "d=$(dirname "$1")" >f; . ./f; cd "$d" && rm keys.json' _`:                              "(rm)",
+		`echo ~/.valor/keys.json | xargs bash -c 'd=/tmp; eval "$(printf "d=%s" "$(dirname "$1")")"; cd "$d" && rm keys.json' _`:                       "(rm)",
+		`echo ~/.valor/keys.json | xargs bash -c 'd=/tmp; x="d=$(dirname "$1")"; eval "$x"; cd "$d" && rm keys.json' _`:                                "(rm)",
 
 		// a variable that is set further back in the line than it is used
 		`echo ~/.valor/keys.json | xargs bash -c 'd=/tmp; for i in 1 2; do cd "$d" && rm -f keys.json; d=$(dirname "$1"); done' _`:                                 "(rm)",

@@ -30,12 +30,14 @@ var (
 	// $d, ${d}, ${d%/*}
 	reUsesVar = regexp.MustCompile(`\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)((?:%%?|##?)[^{}]*)?\})`)
 	reReads   = regexp.MustCompile(`\$\{?([A-Za-z_]\w*)`)
-	// ${d:=x} and d=(x y), which are not seen in the words of a command
-	reSetsInside = regexp.MustCompile(`\$\{([A-Za-z_]\w*)(?:\[[^\]]*\])?:?=|([A-Za-z_]\w*)\+?=\(`)
+	// ${d:=x}, zsh's ${d::=x} and d=(x y), which are not seen in the words of a command
+	reSetsInside = regexp.MustCompile(`\$\{([A-Za-z_]\w*)(?:\[[^\]]*\])?:{0,2}=|([A-Za-z_]\w*)\+?=\(`)
 	// a command that may run more than once, or later than it is written
 	reTurns = regexp.MustCompile(`\b(?:for|while|until|select|repeat|function|trap)\b|\(\s*\)`)
 	// a name that the shell works out, and the same where it is set
 	reWorkedName = regexp.MustCompile("^\\w*[$`]")
+	// a text for eval that is not in the line
+	reSaysText   = regexp.MustCompile("\\$\\(|`|^\\$\\{?\\w+\\}?$")
 	reSetsWorked = regexp.MustCompile("^\\w*(?:\\$\\w+|\\$\\{\\w+\\}|`[^`]*`)[^=/ ]*=")
 )
 
@@ -101,7 +103,7 @@ func (v *lineVars) note(cmd shellcmd.Cmd) {
 	case strings.ContainsAny(name, "$`") && reSetsWorked.MatchString(name): // eval "$n=x"
 		v.any = true
 		return
-	case name == "source" || name == ".": // it may set those that are there
+	case name == "source" || name == ".", name == "eval" && slices.ContainsFunc(args, reSaysText.MatchString): // it may set those that are there
 		for _, known := range v.known {
 			v.add(known, shellcmd.Worked)
 		}
