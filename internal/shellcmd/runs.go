@@ -98,13 +98,15 @@ strip:
 			r.forShell(args[0], g, true, r.plain)
 		}
 	case name == "find" || name == "gfind" || name == "fd" || name == "fdfind":
-		g.by, g.grows = g.by.and(name, nil), name[1] == 'd'
+		outer, fd := g.grows, name[1] == 'd'
+		g.by, g.grows = g.by.and(name, nil), false
 		for i := 0; i < len(args); i++ {
 			switch w := args[i]; {
-			case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir", g.grows && reRunsFd.MatchString(w):
+			case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir", fd && reRunsFd.MatchString(w):
 				from := i + 1
 				for i++; i < len(args) && args[i] != ";" && args[i] != "+"; i++ {
 				}
+				g.grows = fd && (outer || g.by.ends(args[from:i]))
 				r.run(args[from:i], g)
 			}
 		}
@@ -172,7 +174,7 @@ func (o *Options) takes(w string) bool {
 
 // AtEnd: the names in Fed come behind the words of the command.
 func (c Cmd) AtEnd() bool {
-	return c.Grows && len(c.Fed) > 0 && !c.By.only && !slices.ContainsFunc(c.Words[1:], c.By.takes)
+	return c.Grows && len(c.Fed) > 0
 }
 
 // reOwnValue is a variable whose value the shell has of its own: no name was put into it.
@@ -200,9 +202,7 @@ func (p Places) holds(w string, fits func(w, place string) bool) bool {
 	return slices.ContainsFunc(p.own, func(m string) bool { return fits(w, m) }) || slices.ContainsFunc(p.made, func(m madePlace) bool { return fits(w, m.from) })
 }
 
-// reDirname is the folder of a name, as a shell works it out.
-var reDirname = regexp.MustCompile("(?:\\$\\(|`)\\s*dirname\\s+(?:--\\s+)?([^)`]*?)\\s*[)`]")
-
+// dirname is what the program of that name, and {//} of parallel, make of a name.
 func dirname(name string) string {
 	name = strings.TrimRight(name, "/")
 	switch at := strings.LastIndexByte(name, '/'); {
@@ -349,7 +349,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		}
 	}
 	option := false
-	adds, by := name == "xargs" || name == "gxargs" || name == "parallel", g.by
+	adds, by, outer := name == "xargs" || name == "gxargs" || name == "parallel", g.by, g.grows // the names of an outer one stay at the end
 	for i, w := range args {
 		switch {
 		case r.cut:
@@ -383,7 +383,8 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		}
 		if adds {
 			r.words += i
-			g.by, g.grows = by.and(name, args[:i]), true
+			g.by = by.and(name, args[:i])
+			g.grows = outer || g.by.ends(args[i:])
 		}
 		switch {
 		case name == "parallel" && strings.HasPrefix(w, ":::"): // no command: each of the words behind it is one
@@ -398,9 +399,9 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 				to = len(args) - i
 			}
 			text, in := g.by.plain(strings.Join(args[i:i+to], " ")), g
-			in.grows = !g.by.takes(text)
+			in.grows = outer || !g.by.takes(text)
 			r.forAnyShell(text, in)
-			if in.grows && g.by.may(text) {
+			if in.grows && !outer && g.by.may(text) {
 				in.grows = false
 				r.forAnyShell(text, in)
 			}
@@ -408,7 +409,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			r.forAnyShell(strings.Join(args[i:], " "), g)
 		}
 		r.run(args[i:], g)
-		if adds && slices.ContainsFunc(args[i:], g.by.may) { // read both ways: with the names in that place, and at the end
+		if g.grows && adds && !outer && slices.ContainsFunc(args[i:], g.by.may) { // read both ways: with the names in that place, and at the end
 			in := g
 			in.grows = false
 			r.run(args[i:], in)

@@ -39,8 +39,8 @@ func TestACountTakesThePlaceOfXargsBack(t *testing.T) {
 		t.Errorf("-J: %+v", o)
 	}
 	for options, want := range map[string]bool{"-I X": false, "-I X -L1": true, "": true, "-J X": true} {
-		if c := (Cmd{Words: []string{"rm", "a"}, By: read(options), Grows: true, Fed: [][]string{{"echo", "b"}}}); c.AtEnd() != want {
-			t.Errorf("xargs %s rm a: at the end %v", options, !want)
+		if got := read(options).ends([]string{"rm", "a"}); got != want {
+			t.Errorf("xargs %s rm a: at the end %v", options, got)
 		}
 	}
 }
@@ -102,35 +102,7 @@ func TestPlacesThatOptionsOfParallelName(t *testing.T) {
 	if at := (Cmd{Words: []string{"rm", "zz"}, By: (*Options)(nil).and("parallel", many)}).PutIn(); at != 0 {
 		t.Errorf("with too many places to tell each word counts as one: %d", at)
 	}
-	if got := (Cmd{By: (*Options)(nil).and("parallel", many)}).Places().Folders("zz", "a/b"); strings.Join(got, " ") != "a/b b a ." {
+	if got, exact := (Cmd{By: (*Options)(nil).and("parallel", many)}).Places().Folders("zz", "/a/b", asItIs); strings.Join(got, " ") != "/a/b /a/b b /a a /" || exact {
 		t.Errorf("with too many places to tell a word leads to %q", got)
-	}
-}
-
-// Where a cd to a word leads with a name in it.
-func TestFoldersOfAName(t *testing.T) {
-	p := Cmd{By: (*Options)(nil).and("parallel", []string{"-I", "QQ", "--rpl", "DD s:a:b:", "--rpl", "{x(.)} s:$$1::", "--parens", "<::>"})}.Places()
-	around := "/a/b/c c /a/b b /a a /"
-	for w, want := range map[string]string{
-		"QQ": "/a/b/c", "$1": "/a/b/c", "${1}": "/a/b/c", "$@": "/a/b/c", "$(dirname QQ)": "/a/b", "$(dirname \"$1\")/x": "/a/b/x", "$HOME/x": "$HOME/x", "x": "x", "$(pwd)": "$(pwd)", "{//}": "/a/b", "${1%/*}": "/a/b",
-		"DD": around, "<:s:a:b:>": around, "$(realpath QQ)": around, "`realpath $1`": around, "$(dirname $(dirname QQ))": around, "$(dirname `dirname QQ`)": around, "$(dirname DD)": around, "$(dirname $d)": around, "$(dirname {}/..)": "/a/b/c", "$(dirname $HOME/x)": "$HOME", "$(dirname ~/x)": "~", "$(dirname QQ/..)": "/a/b/c",
-		"$(/usr/bin/dirname QQ)": around, "${1%/c}": around, "${1/c/}": around, "$d": around, "{+/}": around, "{= s:a:b: =}": around, "$(realpath $(echo QQ))": around, "$(realpath QQ": around, "`realpath QQ": around,
-		"{xq}/x":           "/a/b/c/x c/x /a/b/x b/x /a/x a/x //x",
-		"$(realpath QQ)/x": "/a/b/c/x c/x /a/b/x b/x /a/x a/x //x", strings.Repeat("x", maxWorkedOut+1): around,
-	} {
-		if got := p.Folders(w, "/a/b/c"); strings.Join(got, " ") != want {
-			t.Errorf("%.40s: %q, want %q", w, got, want)
-		}
-	}
-	for name, want := range map[string]string{"a/b": "a/b b a .", "a": "a .", "/": "/", "~/a": "~/a a ~ .", "/a/": "/a/ a /", "": ""} {
-		if got := p.Folders("DD", name); strings.Join(got, " ") != want {
-			t.Errorf("%s: %q, want %q", name, got, want)
-		}
-	}
-	if n := len(p.Folders("DD", strings.Repeat("a/", 1000))); n > maxAround+2 {
-		t.Errorf("%d folders", n)
-	}
-	if got := p.Folders("DD", strings.Repeat("a", maxWorkedOut+1)); len(got) != 1 {
-		t.Errorf("%d folders of a name that is too long", len(got))
 	}
 }

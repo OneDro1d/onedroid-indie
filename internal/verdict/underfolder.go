@@ -29,7 +29,11 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	}
 	folder = shellcmd.FileName(filepath.Clean(folder))
 	files = sync.OnceValue(files)
-	path := func(dir, w string) string {
+	var path func(dir, w string) string
+	path = func(dir, w string) string {
+		if known, ok := shellcmd.Literal(w, func(w string) string { return path(dir, w) }); ok {
+			w = known
+		}
 		w = strings.ReplaceAll(strings.ReplaceAll(w, `"`, ""), "'", "")
 		if home != "" {
 			for _, h := range []string{"${HOME}", "$HOME", "~"} {
@@ -146,12 +150,15 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		w, d string
 	}
 	led := map[leading][]string{}
+	vars := lineVars{}
 	leads := func(c shellcmd.Cmd, w, d string) (out []string, placed bool) {
 		places := c.Places()
 		if len(c.Fed) == 0 || !places.In(w) && !strings.ContainsAny(w, "{`") {
 			return nil, false
 		}
-		for _, words := range c.Fed {
+		asked := vars.in(w, places.Whole)
+		for i := range len(c.Fed) * len(asked) {
+			words, w := c.Fed[i/len(asked)], asked[i%len(asked)]
 			if looked++; len(words) == 0 || looked > maxNames {
 				continue
 			}
@@ -163,7 +170,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					if looked += 64; looked > maxNames {
 						break
 					}
-					for _, f := range places.Folders(w, name) {
+					folders, _ := places.Folders(w, name, func(w string) string { return path(d, w) })
+					for _, f := range folders {
 						looked += 64
 						if p := path(d, f); in(p) || holds(p) {
 							to = append(to, p)
@@ -188,6 +196,42 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			}
 		}
 		return out, true
+	}
+
+	// put is what a word that a command writes to is with these names in it: something in folder, folder itself, or a folder above it.
+	type puts struct{ below, self, above bool }
+	placed := map[leading]puts{}
+	put := func(c shellcmd.Cmd, w, d string) (all puts) {
+		places := c.Places()
+		if !places.Has(w) || places.Whole(w) {
+			return all
+		}
+		asked := vars.in(w, places.Whole)
+		for i := range len(c.Fed) * len(asked) {
+			words, w := c.Fed[i/len(asked)], asked[i%len(asked)]
+			if looked++; len(words) == 0 || looked > maxNames {
+				continue
+			}
+			key := leading{&words[0], w, d}
+			is, ok := placed[key]
+			if !ok {
+				names, _ := printsNames(words)
+				for _, name := range names {
+					if looked += 64; looked > maxNames {
+						break
+					}
+					paths, exact := places.Folders(w, name, func(w string) string { return path(d, w) })
+					for _, f := range paths {
+						looked += 64
+						p := path(d, f)
+						is.self, is.below, is.above = is.self || p == folder, is.below || p != folder && in(p), is.above || exact && holds(p)
+					}
+				}
+				placed[key] = is
+			}
+			all.self, all.below, all.above = all.self || is.self, all.below || is.below, all.above || is.above
+		}
+		return all
 	}
 
 	// add puts new folders before the ones that were possible. Of very many the newest stay, and those around or in folder.
@@ -218,6 +262,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	var got judged
 	cmds, _ := shellcmd.Given(command)
 	for _, cmd := range cmds {
+		vars.note(cmd)
 		switch {
 		case cmd.Op == "(":
 			outer = append(outer, at)
@@ -381,6 +426,18 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			case got.below, got.found, got.self && name != "mkdir": // a folder that is there is not made again
 				return name
 			case looked > maxNames:
+				return TooManyNames
+			}
+		}
+		if len(cmd.Fed) > 0 {
+			for _, d := range at.may {
+				for _, a := range hit {
+					if is := put(cmd, a, d); is.below || is.self && name != "mkdir" || is.above && slices.Contains(whole, a) {
+						return name
+					}
+				}
+			}
+			if looked > maxNames {
 				return TooManyNames
 			}
 		}
