@@ -45,6 +45,10 @@ func TestTheGuardFollowsWhatIsMadeOfAName(t *testing.T) {
 		`parallel 'echo a | xargs -I X echo X' ::: ~/.valor/keys.json`:                "",
 		`parallel 'echo a | xargs -I X cp X /tmp/none-1; cat' ::: ~/.valor/keys.json`: "",
 
+		"echo ~/.valor/keys.json | xargs parallel -a notes.txt 'cat {}; rm'": "(rm)",
+		"parallel cp {} /tmp/a ::: ~/.valor/keys.json":                       "",
+		"fd -x cp {} /tmp/a": "",
+
 		// a variable that the line sets is read with its text
 		`echo ~/docs/a.txt | xargs bash -c 'd=$(dirname "$1"); cd "$d" && chmod -R u+w .' _`:                         "",
 		`echo ~/docs/a.txt | xargs bash -c 'd=$(dirname "$1"); cd "$d" && rm -f ./*' _`:                              "",

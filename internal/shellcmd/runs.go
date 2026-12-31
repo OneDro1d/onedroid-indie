@@ -381,10 +381,14 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			option = false // the value of -I or -j, never the program
 			continue
 		}
+		words := args[i:] // of the command, without the list of parallel
+		if to := slices.IndexFunc(words, func(a string) bool { return strings.HasPrefix(a, ":::") }); name == "parallel" && to > 0 {
+			words = words[:to]
+		}
 		if adds {
 			r.words += i
 			g.by = by.and(name, args[:i])
-			g.grows = outer || g.by.ends(args[i:])
+			g.grows = outer || g.by.ends(words)
 		}
 		switch {
 		case name == "parallel" && strings.HasPrefix(w, ":::"): // no command: each of the words behind it is one
@@ -394,11 +398,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			}
 			return
 		case name == "parallel":
-			to := slices.IndexFunc(args[i:], func(a string) bool { return strings.HasPrefix(a, ":::") })
-			if to < 0 {
-				to = len(args) - i
-			}
-			text, in := g.by.plain(strings.Join(args[i:i+to], " ")), g
+			text, in := g.by.plain(strings.Join(words, " ")), g
 			in.grows = outer || !g.by.takes(text)
 			r.forAnyShell(text, in)
 			if in.grows && !outer && g.by.may(text) {
@@ -408,11 +408,11 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 		case name == "watch":
 			r.forAnyShell(strings.Join(args[i:], " "), g)
 		}
-		r.run(args[i:], g)
-		if g.grows && adds && !outer && slices.ContainsFunc(args[i:], g.by.may) { // read both ways: with the names in that place, and at the end
+		r.run(words, g)
+		if g.grows && adds && !outer && slices.ContainsFunc(words, g.by.may) { // read both ways: with the names in that place, and at the end
 			in := g
 			in.grows = false
-			r.run(args[i:], in)
+			r.run(words, in)
 		}
 		if option {
 			option = false
