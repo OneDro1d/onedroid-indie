@@ -29,6 +29,17 @@ A test run is read from its runner's own summary.
 - **A failure in the summary stays a failure**, whatever is logged after it ("0 failed"), and a failed Vitest run is seen when its exit status is lost
   (`npx vitest run | tail`): "All tests pass." was 🟢 there.
 
+Four true reports are no longer sent back.
+
+- **"The unit tests pass, but the integration suite still has one error."** was 🔴, and with "still fails" 🟠. Each half is now read against the
+  last run of its own suite. When one failed run was of both, the sentence is 🟠 and only shown.
+- **A submitted claim on a file by its path from the repository's top folder** was 🔴 "file not found" when the shell stood in a folder below.
+- **"The tests passed after the repair of X"** with the run of that moment stays 🟢 when the code changes again later, and the reason says so.
+  "The tests pass" stays 🟠 then.
+- **"I can write a failing test for it"** was read as a claim that tests fail.
+- **What you may notice**: a number of errors that the output does not show is 🟠 in such a sentence, and a run of one file of a suite no longer
+  proves "the unit tests pass" in a report that names another suite as failing.
+
 ## v0.6.48 (31 Dec 2026)
 
 The guard of OneDroid's own folder reads what a line prints into `tar`, `zip` and `curl`, and knows `zip`.
