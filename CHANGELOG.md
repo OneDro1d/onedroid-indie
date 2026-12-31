@@ -2,6 +2,24 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.47 (31 Dec 2026)
+
+The guard of OneDroid's own folder reads what `printf` prints, and knows more of what `tar`, `patch` and `curl` write.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key and can lift a pause,
+and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **Names that a line hands to a command are read as they arrive**: what `printf` makes with its format (`printf 'of=%s' FILE | xargs dd`), every name
+  but the last for `mv` (`echo ~ DIR | xargs mv`), and the ones that a `cat` in a group prints behind others.
+- **`tar` that takes away what it packs is refused in OneDroid's folder** (`tar --remove-files -cf a.tar FILE`, also with `-C`), and so are the other
+  files it writes there: a snapshot (`-g FILE`), `--index-file` and `--volno-file`.
+- **More options are read as the program reads them**: `unzip -PPASSWORD`, `chmod -w,u-r FILE`, the prefixes for the backups of `patch` (`-B`, `-Y`),
+  and a file in the text of `curl -w` (`%output{FILE}`).
+- **`rsync` out of the folder with a list as the last word goes through** (`rsync -a a copy --exclude-from FILE`). It was refused before.
+- **What you may notice**: refused although it changes nothing there are a file of the folder that comes first of two printed names with a `cat` behind them
+  (`{ echo FILE; echo copy; } | cat | xargs cp`: write `cp FILE copy`), and `patch -B` with a prefix in the folder without `-b`.
+- **Not tried**: the BSD programs of macOS, whose options differ in places. The limits we know are in PRODUCT.md D3.
+
 ## v0.6.46 (31 Dec 2026)
 
 The guard reads the options of a command where the program reads them, and a refusal says how sure it is.
