@@ -90,6 +90,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	type judged struct {
 		self, below bool // the folder itself, something in it
 		found       bool // a find begins above it and may come to it
+		above       bool // a folder above it, that is printed itself
 	}
 	type printed struct {
 		by   *string // the first word of the command that prints them
@@ -106,6 +107,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			looked += 8 + (len(a)+len(d))/16
 			if p := path(d, a); in(p) {
 				j.self, j.below = j.self || p == folder, j.below || p != folder
+			} else if find == nil && holds(p) {
+				j.above = true
 			}
 		}
 		j.found = find != nil && reaches(d, list, find)
@@ -140,6 +143,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		j := look(d, list, n.find)
 		j.self, j.below, j.found = j.self || n.whole.self, j.below || n.whole.below, j.found || n.whole.found
+		j.above = (j.above || n.whole.above) && printsItself(words)
 		known[key] = j
 		return j
 	}
@@ -185,6 +189,28 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			all.self, all.below, all.found = all.self || j.self, all.below || j.below, all.found || j.found
 		}
 		return all
+	}
+
+	// aimed: these names hold an option that gives the program folder, or one in it, to write to.
+	aimed := func(fed [][]string, d, program string) bool {
+		for _, words := range fed {
+			if looked++; len(words) == 0 || looked > maxNames {
+				continue
+			}
+			key := printed{&words[0], "-t" + program + "\x00" + d}
+			j, ok := last[key]
+			if !ok {
+				names, _ := printsNames(words)
+				looked += len(names)
+				_, values := given(program, names)
+				j = look(d, values["target-directory"], nil)
+				last[key] = j
+			}
+			if j.self || j.below {
+				return true
+			}
+		}
+		return false
 	}
 
 	// leads are the folders at folder, above and in it, to which a cd to w may lead when these commands print the names in it. placed: w has a
@@ -502,15 +528,19 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					j := judge(cmd.Fed[i], d)
 					got.self, got.below = got.self || j.self, got.below || j.below
 					got.found = got.found || j.found && !slices.ContainsFunc(cmd.Fed[i+1:], picks)
+					got.above = got.above || j.above && !slices.ContainsFunc(cmd.Fed[i+1:], rewrites)
 				}
 			}
 			fed = len(cmd.Fed)
-			if got.below || got.found || got.self && name != "mkdir" { // a folder that is there is not made again
+			if got.below || got.found || got.self && name != "mkdir" || got.above && slices.ContainsFunc(whole, places.Whole) { // a folder that is there is not made again
 				return name, true
 			}
 		}
 		if len(cmd.Fed) > 0 {
 			for _, d := range at.may {
+				if (name == "cp" || name == "mv" || name == "ln" || name == "install") && slices.ContainsFunc(args, places.Whole) && aimed(cmd.Fed, d, name) {
+					return name, true
+				}
 				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
 					if to := aims(cmd.Fed, d, of, name == "sed" || name == "perl" || name == "rsync"); to.self || to.below || to.found {
 						return name, true
@@ -612,6 +642,27 @@ func printsNames(words []string) (named, find []string) {
 		return named, nil
 	}
 	return nil, nil
+}
+
+// printsItself: this command prints the names it is given, not what is in them.
+func printsItself(words []string) bool {
+	switch baseName(shellcmd.FileName(words[0])) {
+	case "echo", "printf", "realpath", "readlink", "for", "select":
+		return true
+	}
+	return false
+}
+
+// rewrites: behind this command of a pipe a name may be another one.
+func rewrites(words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	switch baseName(words[0]) {
+	case "cat", "tee", "sort", "uniq", "head", "tail", "tac", "cd":
+		return false
+	}
+	return !printsItself(words)
 }
 
 // isList: here a list of parallel begins.

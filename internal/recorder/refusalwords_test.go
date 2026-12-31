@@ -20,7 +20,7 @@ func TestTheWordsOfARefusal(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	s := Store{Dir: filepath.Join(home, ".valor")}
-	const person, on = ", and only a person may do that, in a terminal of their own.", " OneDroid tells that from the names that the line hands to its commands. If it changes something else, write the file and the folder out in the command itself."
+	const person, on = ", and only a person may do that, in a terminal of their own.", " OneDroid tells that from the names that the line hands to its commands. If it only reads there, or changes something else, write the file and the folder out in the command itself."
 	would := func(by string) string {
 		return "onedroid: this call was refused: it would change OneDroid's own folder, " + s.Dir + " (" + by + ")" + person
 	}

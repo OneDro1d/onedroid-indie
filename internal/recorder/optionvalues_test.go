@@ -73,6 +73,43 @@ func TestTheGuardReadsTheValuesOfOptions(t *testing.T) {
 		`rsync -at ~/.valor/keys.json copy`:                    "",
 		`rsync -a ~/.valor/ copies --exclude x --log-file log`: "",
 
+		// an option among the names that are handed over
+		`echo -t$HOME/.valor notes.txt | xargs cp`:                                   "(cp)",
+		`echo -t $HOME/.valor notes.txt | xargs cp`:                                  "(cp)",
+		`echo --target-directory=$HOME/.valor notes.txt | xargs cp`:                  "(cp)",
+		`echo -rt$HOME/.valor notes.txt | xargs cp`:                                  "(cp)",
+		`echo -t$HOME/.valor notes.txt | xargs mv`:                                   "(mv)",
+		`echo -m600 -t$HOME/.valor notes.txt | xargs install`:                        "(install)",
+		`echo -st$HOME/.valor $PWD/notes.txt | xargs ln`:                             "(ln)",
+		`printf '%s\n' -t$HOME/.valor notes.txt | xargs cp`:                          "(cp)",
+		`echo -t$HOME/.valor | xargs -I% cp % notes.txt`:                             "(cp)",
+		`cd ~; echo -t.valor notes.txt | xargs cp`:                                   "(cp)",
+		`echo -t. ~/.valor/keys.json | xargs cp`:                                     "",
+		`mkdir copies; echo --target-directory=copies ~/.valor/keys.json | xargs cp`: "",
+		`echo -t$HOME notes.txt | xargs cp`:                                          "",
+		`echo -t$HOME/.valor notes.txt | xargs ls`:                                   "",
+
+		// a folder around the store that is handed over goes with everything in it
+		`echo ~ | xargs rm -rf`:                       "(rm)",
+		`echo $HOME | xargs rm -r -f`:                 "(rm)",
+		`printf '%s\n' ~ | xargs rm -rf`:              "(rm)",
+		`echo ~ | xargs -I% rm -rf %`:                 "(rm)",
+		`echo ~ | xargs chmod -R u-w`:                 "(chmod)",
+		`realpath ~ | xargs rm -rf`:                   "(rm)",
+		`echo ~ | cat | xargs rm -rf`:                 "(rm)",
+		`echo ~ | xargs -I% mv % /tmp/none-1`:         "(mv)",
+		`echo ~ | xargs sh -c 'rm -rf "$1"' _`:        "(rm)",
+		`for d in ~; do echo $d; done | xargs rm -rf`: "(rm)",
+		`echo ~ | xargs rm -f`:                        "",
+		`echo ~ | xargs chmod u+w`:                    "",
+		`echo ~/w | xargs rm -rf`:                     "",
+		`ls ~ | xargs rm -rf`:                         "", // it prints what is in the home, not the home; from w these are other files
+		`echo ~ | xargs mv notes.txt`:                 "",
+		`echo ~ | xargs cp notes.txt`:                 "",
+		`find ~ -name none | xargs rm -rf`:            "",
+		`echo ~ | sed 's,$,/w/none,' | xargs rm -rf`:  "",
+		`echo ~ | xargs -I% rm -rf %/w/none`:          "",
+
 		// a letter in the value of another option
 		`cp -b -S.t notes.txt ~/.valor/keys.json`:                 "(cp)",
 		`cp -bS.tmp notes.txt ~/.valor/keys.json`:                 "(cp)",
