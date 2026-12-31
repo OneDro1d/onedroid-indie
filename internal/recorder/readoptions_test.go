@@ -149,6 +149,7 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 		`echo ~/.valor/keys.json | sh -c 'cat; rm notes.txt'`:                                    "",
 
 		// one line for each rule that no other line holds
+		`zip -m a.zip notes.txt --exclude ~/.valor/keys.json`:                    "",
 		`X=-m zip a.zip ~/.valor/keys.json`:                                      "",
 		`zip -su -m a.zip ~/.valor/keys.json`:                                    "",
 		`zip -sU -m a.zip ~/.valor/keys.json`:                                    "",
