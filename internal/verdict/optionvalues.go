@@ -48,8 +48,20 @@ func longOnly(names ...string) (out []option) {
 // given reads what a program of withValue is given as the program does: its names, and by the long name of each option the values it got. A GNU
 // program knows a long option by its beginning, rsync does not.
 func given(program string, words []string) (names []string, values map[string][]string) {
-	options := withValue[program]
 	values = map[string][]string{}
+	inTurn(program, words, func(option, w string) {
+		if option == "" {
+			names = append(names, w)
+		} else {
+			values[option] = append(values[option], w)
+		}
+	})
+	return names, values
+}
+
+// inTurn calls take with each name, and with each value and the long name of its option, in the order of the line.
+func inTurn(program string, words []string, take func(option, w string)) {
+	options := withValue[program]
 	for i := 0; i < len(words); i++ {
 		w := words[i]
 		var is func(option) bool
@@ -57,7 +69,10 @@ func given(program string, words []string) (names []string, values map[string][]
 		var joined bool
 		switch {
 		case w == "--":
-			return append(names, words[i+1:]...), values
+			for _, name := range words[i+1:] {
+				take("", name)
+			}
+			return
 		case strings.HasPrefix(w, "--"):
 			var long string
 			long, value, joined = strings.Cut(w[2:], "=")
@@ -74,7 +89,7 @@ func given(program string, words []string) (names []string, values map[string][]
 			value, joined = w[at+1:], at+1 < len(w)
 			is = func(o option) bool { return o.letter == w[at] }
 		default:
-			names = append(names, w)
+			take("", w)
 			continue
 		}
 		o := slices.IndexFunc(options, is)
@@ -87,9 +102,8 @@ func given(program string, words []string) (names []string, values map[string][]
 			}
 			value = words[i]
 		}
-		values[options[o].long] = append(values[options[o].long], value)
+		take(options[o].long, value)
 	}
-	return names, values
 }
 
 // maxGroup is how many letters of a group are looked at for one that takes a value.
@@ -159,19 +173,23 @@ func tarWords(words []string) []string {
 	return slices.Concat([]string{first}, out, rest)
 }
 
-// tarTakes are the paths that tar takes away once they are in its archive (--remove-files), for these arguments as tarWords gives them. A name
-// may be meant from each of its folders.
+// tarTakes are the paths that tar takes away once they are in its archive (--remove-files), for these arguments as tarWords gives them. A name is
+// meant from the folders of the -C before it, one in the other.
 func tarTakes(words []string) (out []string) {
 	if !slices.ContainsFunc(words, func(w string) bool { return len(w) > 4 && strings.HasPrefix("--remove-files", w) }) {
 		return nil
 	}
-	names, values := given("tar", words)
-	for _, name := range append(slices.Clip(names), values["add-file"]...) {
-		out = append(out, name)
-		for _, dir := range values["directory"] {
-			out = append(out, inFolder(dir, name))
+	dir := "."
+	inTurn("tar", words, func(option, w string) {
+		switch option {
+		case "directory":
+			if dir = inFolder(dir, w); len(dir) > maxPath { // there is no such folder
+				dir = w
+			}
+		case "", "add-file":
+			out = append(out, inFolder(dir, w))
 		}
-	}
+	})
 	return out
 }
 
