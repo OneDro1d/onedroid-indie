@@ -276,7 +276,7 @@ func handle(s Store, event string, in io.Reader, now time.Time, notice *string) 
 			if what := onlyAPerson(s, h.ToolName, h.Cwd, h.ToolInput); what != "" {
 				why := "onedroid: this call was refused: it " + what + ", and only a person may do that, in a terminal of their own."
 				if strings.HasPrefix(what, "could ") { // the guard reads a name that is written out as it is, and need not guess
-					why += " OneDroid tells that from the names that the line hands to its commands. If it changes something else, write the file and the folder out in the command itself."
+					why += " OneDroid tells that from the names that the line hands to its commands. If it only reads there, or changes something else, write the file and the folder out in the command itself."
 				}
 				answer = refusal(event, why)
 			}

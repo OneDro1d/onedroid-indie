@@ -90,6 +90,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	type judged struct {
 		self, below bool // the folder itself, something in it
 		found       bool // a find begins above it and may come to it
+		above       bool // a folder above it, that is printed itself
 	}
 	type printed struct {
 		by   *string // the first word of the command that prints them
@@ -106,6 +107,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			looked += 8 + (len(a)+len(d))/16
 			if p := path(d, a); in(p) {
 				j.self, j.below = j.self || p == folder, j.below || p != folder
+			} else if find == nil && holds(p) {
+				j.above = true
 			}
 		}
 		j.found = find != nil && reaches(d, list, find)
@@ -140,6 +143,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		j := look(d, list, n.find)
 		j.self, j.below, j.found = j.self || n.whole.self, j.below || n.whole.below, j.found || n.whole.found
+		j.above = (j.above || n.whole.above) && printsItself(words)
 		known[key] = j
 		return j
 	}
@@ -185,6 +189,28 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			all.self, all.below, all.found = all.self || j.self, all.below || j.below, all.found || j.found
 		}
 		return all
+	}
+
+	// aimed: these names hold an option that gives the program folder, or one in it, to write to.
+	aimed := func(fed [][]string, d, program string) bool {
+		for _, words := range fed {
+			if looked++; len(words) == 0 || looked > maxNames {
+				continue
+			}
+			key := printed{&words[0], "-t" + program + "\x00" + d}
+			j, ok := last[key]
+			if !ok {
+				names, _ := printsNames(words)
+				looked += len(names)
+				_, values := given(program, names)
+				j = look(d, values["target-directory"], nil)
+				last[key] = j
+			}
+			if j.self || j.below {
+				return true
+			}
+		}
+		return false
 	}
 
 	// leads are the folders at folder, above and in it, to which a cd to w may lead when these commands print the names in it. placed: w has a
@@ -398,13 +424,13 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		switch name {
 		case "a redirection":
 			hit = cmd.Words
-		case "rm", "rmdir", "unlink", "shred", "truncate", "tee", "touch":
+		case "rm", "rmdir", "unlink", "shred", "tee":
 			hit = args
 			if name == "rm" && strings.ContainsAny(flags, "rR") {
 				whole = args
 			}
 		case "mkdir", "mkfifo", "mknod": // a folder or a pipe where a file of folder goes keeps that file from being written
-			hit = without(args, optionValues(cmd.Words[1:], 'm', "mode"))
+			hit, _ = given(name, cmd.Words[1:])
 			if name == "mknod" && len(hit) > 1 {
 				hit = hit[:1] // then come its kind and its numbers
 			}
@@ -413,29 +439,45 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if len(args) > 1 {
 				whole = args[:len(args)-1]
 			}
+			if names, values := given(name, cmd.Words[1:]); len(values["target-directory"]) > 0 {
+				hit, whole = slices.Concat(args, values["target-directory"]), names
+			}
 		case "chmod", "chown", "chgrp":
 			if len(args) > 1 {
 				hit = args[1:]
-				if strings.Contains(flags, "R") || strings.Contains(flags, "recursive") {
-					whole = hit
-				}
 			}
-		case "cp", "ln", "install", "rsync":
-			if len(args) > 1 {
-				hit = args[len(args)-1:]
-			}
-			if name == "install" && slices.ContainsFunc(cmd.Words[1:], makesFolders) {
+			if names, values := given(name, cmd.Words[1:]); len(values["reference"]) > 0 {
+				hit = names
+			} else if name == "chmod" && slices.ContainsFunc(cmd.Words[1:], modeWord) {
 				hit = args
-				for short, long := range map[byte]string{'m': "mode", 'o': "owner", 'g': "group"} {
-					hit = without(hit, optionValues(cmd.Words[1:], short, long))
+			}
+			if strings.Contains(flags, "R") || strings.Contains(flags, "recursive") {
+				whole = hit
+			}
+		case "touch", "truncate", "sort", "split", "patch", "unzip":
+			hit = writes(name, cmd.Words[1:])
+		case "cp", "ln", "install", "rsync":
+			names, values := given(name, cmd.Words[1:])
+			if len(args) > 1 {
+				hit = args[len(args)-1:] // also where it is the value of an option: BSD's cp has a -S without one
+			}
+			if n := len(names) - 1; n > 0 && names[n] != args[len(args)-1] {
+				hit = append(slices.Clip(hit), names[n])
+			}
+			one := len(names) == 1
+			if name == "install" && slices.ContainsFunc(cmd.Words[1:], makesFolders) {
+				hit, one = slices.Concat(names, values["suffix"]), false
+			}
+			if to := values["target-directory"]; len(to) > 0 {
+				hit, one = to, false
+			}
+			if named = one || len(hit) == 0 && len(args) == 1; named {
+				if !one {
+					names = args
 				}
-			}
-			if to := optionValues(cmd.Words[1:], 't', "target-directory"); len(to) > 0 && name != "rsync" { // rsync -t: times
-				hit = to
-			}
-			named = len(hit) == 0 && len(args) == 1
-			if named && strings.ContainsAny(args[0], "*?[") { // cp *.json: the last of them is written over
-				hit, several = args, true
+				if strings.ContainsAny(names[0], "*?[") { // cp *.json: the last of them is written over
+					hit, several = append(slices.Clip(hit), names[0]), true
+				}
 			}
 			if named && name == "ln" { // with one name the link comes into the folder where the shell stands
 				hit = append(slices.Clip(hit), "./link")
@@ -443,13 +485,27 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if name == "rsync" && strings.Contains(flags, "--remove-s") { // --remove-source-files, --remove-sent-files: it moves them
 				hit, whole, named = args, args[:max(len(args)-1, 0)], false
 			}
+			for _, o := range []string{"log-file", "backup-dir", "partial-dir", "temp-dir", "write-batch", "only-write-batch"} { // rsync's
+				hit = append(slices.Clip(hit), values[o]...)
+			}
 		case "curl":
-			hit = append(optionValues(cmd.Words[1:], 'o', "output"), optionValues(cmd.Words[1:], 0, "output-dir")...)
+			hit = append(writtenFiles(cmd.Words[1:], option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
+				option{0, "stderr"}, option{0, "etag-save"}, option{0, "libcurl"}, option{0, "hsts"}, option{0, "alt-svc"}), optionValues(cmd.Words[1:], 0, "output-dir")...)
 		case "wget":
-			hit = append(optionValues(cmd.Words[1:], 'O', "output-document"), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
+			hit = append(writtenFiles(cmd.Words[1:], option{'O', "output-document"}, option{'o', "output-file"}, option{'a', "append-output"}, option{0, "save-cookies"},
+				option{0, "rejected-log"}), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
 		case "tar":
+			words := tarWords(cmd.Words[1:])
 			if unpacks(cmd.Words[1:]) {
-				hit = optionValues(cmd.Words[1:], 'C', "directory")
+				if hit = optionValues(words, 'C', "directory"); len(hit) == 0 {
+					hit = []string{"."}
+				}
+				if slices.ContainsFunc(words, func(w string) bool { return hasLetter(w, tarValues, "O") || w == "--to-stdout" }) {
+					hit = nil
+				}
+			}
+			if packs(words) {
+				hit = append(hit, writtenFiles(words, option{'f', "file"})...)
 			}
 		case "sed", "perl":
 			hit = editedInPlace(cmd.Words)
@@ -462,10 +518,18 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 		case "find", "gfind":
+			hit = foundLists(cmd.Words[1:])
 			if findChanges(cmd.Words[1:]) {
-				hit = findRoots(cmd.Words[1:])
+				hit = append(hit, findRoots(cmd.Words[1:])...)
 				around = findRoots(cmd.Words[1:])
 				search = cmd.Words[1:]
+			}
+		default:
+			if packers[name] {
+				var deep bool
+				if hit, deep = packed(cmd.Words[1:], args); deep {
+					whole = hit
+				}
 			}
 		}
 		var places shellcmd.Places
@@ -484,15 +548,19 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					j := judge(cmd.Fed[i], d)
 					got.self, got.below = got.self || j.self, got.below || j.below
 					got.found = got.found || j.found && !slices.ContainsFunc(cmd.Fed[i+1:], picks)
+					got.above = got.above || j.above && !slices.ContainsFunc(cmd.Fed[i+1:], rewrites)
 				}
 			}
 			fed = len(cmd.Fed)
-			if got.below || got.found || got.self && name != "mkdir" { // a folder that is there is not made again
+			if got.below || got.found || got.self && name != "mkdir" || got.above && slices.ContainsFunc(whole, places.Whole) { // a folder that is there is not made again
 				return name, true
 			}
 		}
 		if len(cmd.Fed) > 0 {
 			for _, d := range at.may {
+				if (name == "cp" || name == "mv" || name == "ln" || name == "install") && slices.ContainsFunc(args, places.Whole) && aimed(cmd.Fed, d, name) {
+					return name, true
+				}
 				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
 					if to := aims(cmd.Fed, d, of, name == "sed" || name == "perl" || name == "rsync"); to.self || to.below || to.found {
 						return name, true
@@ -594,6 +662,27 @@ func printsNames(words []string) (named, find []string) {
 		return named, nil
 	}
 	return nil, nil
+}
+
+// printsItself: this command prints the names it is given, not what is in them.
+func printsItself(words []string) bool {
+	switch baseName(shellcmd.FileName(words[0])) {
+	case "echo", "printf", "realpath", "readlink", "for", "select":
+		return true
+	}
+	return false
+}
+
+// rewrites: behind this command of a pipe a name may be another one.
+func rewrites(words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	switch baseName(words[0]) {
+	case "cat", "tee", "sort", "uniq", "head", "tail", "tac", "cd":
+		return false
+	}
+	return !printsItself(words)
 }
 
 // isList: here a list of parallel begins.
@@ -720,62 +809,12 @@ func findReaches(args []string, root, folder string, files func() []string) bool
 }
 
 // changesNamed are the programs that change every file they are given.
-var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "truncate": true, "tee": true, "touch": true, "mv": true,
+var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "tee": true, "mv": true,
 	"chmod": true, "chown": true, "chgrp": true, "mkdir": true, "mkfifo": true}
 
 // makesFolders: this word of install's has it make a folder of each name (-d).
 func makesFolders(w string) bool {
 	return strings.HasPrefix(w, "--d") || len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.Contains(w, "d")
-}
-
-// without is words less one of each in out.
-func without(words, out []string) []string {
-	left := slices.Clone(words)
-	for _, w := range out {
-		if i := slices.Index(left, w); i >= 0 {
-			left = slices.Delete(left, i, i+1)
-		}
-	}
-	return left
-}
-
-// optionValues are the values given to an option: `-t DIR`, `-vt DIR`, `-tDIR`, `--long DIR` and `--long=DIR`. short is 0
-// for an option without a short form.
-func optionValues(words []string, short byte, long string) []string {
-	var out []string
-	for i, w := range words {
-		next := func() {
-			if i+1 < len(words) {
-				out = append(out, words[i+1])
-			}
-		}
-		if v, ok := strings.CutPrefix(w, "--"+long+"="); ok {
-			out = append(out, v)
-			continue
-		}
-		if w == "--"+long {
-			next()
-			continue
-		}
-		if name, v, given := strings.Cut(w, "="); long == "target-directory" && len(name) > 2 && strings.HasPrefix("--"+long, name) { // GNU knows it by its beginning
-			if given {
-				out = append(out, v)
-			} else {
-				next()
-			}
-			continue
-		}
-		if short == 0 || len(w) < 2 || w[0] != '-' || w[1] == '-' {
-			continue
-		}
-		switch at := strings.IndexByte(w, short); {
-		case at == len(w)-1:
-			next()
-		case at == 1:
-			out = append(out, w[2:])
-		}
-	}
-	return out
 }
 
 // unpacks: these arguments have tar write files out of an archive.
@@ -798,7 +837,7 @@ func unpacks(words []string) bool {
 func findChanges(words []string) bool {
 	for i := 0; i < len(words); i++ {
 		switch w := words[i]; {
-		case w == "-delete" || strings.HasPrefix(w, "-fprint") || w == "-fls":
+		case w == "-delete":
 			return true
 		case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir":
 			var run []string

@@ -64,7 +64,10 @@ func longLines(size int) []string {
 		many("echo a | xargs rm; "), "echo a" + many(" | xargs rm"), "echo a | xargs " + many("-I b ") + "sh -c '" + many("rm c; ") + "'",
 		"parallel '" + many("true | xargs rm {}; ") + "' ::: " + many("nN "), "parallel '" + many("rm {}; ") + "' ::: " + many("nN "), "parallel '" + many("(echo {}) | xargs rm; ") + "' ::: " + many("nN "),
 		"parallel '" + many("cd {//}; ") + "' ::: " + many("nN "), "parallel 'cd {//}; rm {/}' ::: " + many("nN "),
-		"(" + many("echo aN; ") + ") | xargs rm", many("(echo aN | ") + "cat" + many(")"), many("{ echo aN | ") + "cat;" + many(" }; "), many("find / / / -name xN; "), "find" + many(" /") + many(" -name xN") + " -delete", "cd a; cd b; cd c; rm" + many(" xN"), many("find /h -name xN -delete; ")}
+		"(" + many("echo aN; ") + ") | xargs rm", many("(echo aN | ") + "cat" + many(")"), many("{ echo aN | ") + "cat;" + many(" }; "), many("find / / / -name xN; "), "find" + many(" /") + many(" -name xN") + " -delete", "cd a; cd b; cd c; rm" + many(" xN"), many("find /h -name xN -delete; "),
+		"cp a b" + many(" -S x"), "cp a b -" + many("v"), "rsync a b" + many(" --exclude xN"), many("mv -vtdN a; "), "curl x" + many(" -soN"), "curl -" + many("o"), "tar xf a" + many(" -CdN"),
+		"tar " + many("C") + many(" dN"), "tar c" + many("f") + many(" dN"),
+		"sort a" + many(" -o bN"), "patch a -d b" + many(" -r cN"), "gzip" + many(" aN"), "gzip a" + many(" -S x"), "find a" + many(" -fprint bN"), "chmod" + many(" -w"), "touch a" + many(" -r bN")}
 }
 
 // A line that hands very many names to commands in very many folders is not read to its end: it counts as one that changes something,
