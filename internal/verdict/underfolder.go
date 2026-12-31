@@ -422,11 +422,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 			fed = len(cmd.Fed)
-			switch {
-			case got.below, got.found, got.self && name != "mkdir": // a folder that is there is not made again
+			if got.below || got.found || got.self && name != "mkdir" { // a folder that is there is not made again
 				return name
-			case looked > maxNames:
-				return TooManyNames
 			}
 		}
 		if len(cmd.Fed) > 0 {
