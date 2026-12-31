@@ -2,6 +2,28 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.46 (31 Dec 2026)
+
+The guard reads the options of a command where the program reads them, and a refusal says how sure it is.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key and can lift a pause,
+and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **A folder or file in an option is seen however it is written**: `mv -tDIR a`, `cp -rtDIR a`, `mv --target-directory=DIR a`, `wget -qOFILE URL`. So is the
+  place a command writes to when options stand behind the names (`cp a FILE -S .bak`, `rsync a DIR --exclude b`), and the other files that `curl`, `wget`
+  and `rsync` write, such as a log or a cookie file. A command that changes OneDroid's own folder that way is refused.
+- **`tar` that writes an archive into the folder is refused**, and so is one that unpacks there with its options in one word (`tar xfC a.tar DIR`).
+- **More programs that write are known**: `sort -o`, `find -fprint`, `gzip`, `xz` and `bzip2` on a file there, `split`, `patch`, `unzip`, `tar xf` in the
+  folder, and `chmod -w FILE`.
+- **A folder around OneDroid's own that a line hands to `rm -r`, `mv` or `chmod -R` counts** (`echo ~ | xargs rm -rf`), and so does an option among
+  the names (`echo -tDIR a | xargs cp`).
+- **A refusal about OneDroid's own folder names it**, says "would" when the line itself names what it changes and "could" when that only follows from
+  the names the line hands over or from a pattern, and says then what to do if the command changes nothing there: write the file and the folder out.
+- **What you may notice**: a dry run of `rsync` into the folder with options behind the names (`rsync -n a DIR --exclude b`) is refused like the real one.
+  Copies out of the folder and archives of it go through (`tar czf copy.tgz ~/.valor`), and so do `gzip -c FILE`, `mv -t ~ a`, `wget -O -`
+  and `touch -r FILE a`, of which the last three were refused before in some places.
+- **Not tried**: the BSD programs of macOS, whose options differ in places. The limits we know are in PRODUCT.md D3.
+
 ## v0.6.45 (31 Dec 2026)
 
 The guard follows a file's name through what a command line makes of it, and knows what a command writes to when it gets two names.
