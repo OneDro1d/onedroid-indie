@@ -9,15 +9,32 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
 
 // The options of zip and find as these programs read them, and what printf, grep and a shell make of names on their way. Each line was run with
 // the GNU programs, zip 3.0 and bash.
 func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
+	inBothCases(t, readsOptionsAsTheProgramDoes)
+}
+
+// inBothCases runs a test where names have a case and where they have none, as on macOS, whose homes begin with a capital: /Users.
+func inBothCases(t *testing.T, test func(t *testing.T, home string)) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the paths of a POSIX shell")
 	}
-	home := filepath.Join(t.TempDir(), "me")
+	was := shellcmd.NamesHaveNoCase
+	t.Cleanup(func() { shellcmd.NamesHaveNoCase = was })
+	for _, noCase := range []bool{false, true} {
+		t.Run(fmt.Sprintf("no case %t", noCase), func(t *testing.T) {
+			shellcmd.NamesHaveNoCase = noCase
+			test(t, filepath.Join(t.TempDir(), "Users", "me"))
+		})
+	}
+}
+
+func readsOptionsAsTheProgramDoes(t *testing.T, home string) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	s := Store{Dir: filepath.Join(home, ".valor")}
@@ -69,6 +86,14 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 
 		// find: which of the folders from where it begins down to ours it gives
 		`find ~ -maxdepth 0 -name '*' | xargs rm -rf`:                          "(rm)",
+		`find ~/../.. -mindepth 1 -maxdepth 1 -name Users | xargs rm -rf`:      "(rm)", // a name with the letters it has
+		`find ~/../.. -mindepth 1 -maxdepth 1 -name users | xargs rm -rf`:      "",
+		`find ~/../.. -mindepth 1 -maxdepth 1 -iname users | xargs rm -rf`:     "(rm)",
+		`find ~ -type f | grep Users | xargs rm -f`:                            "(rm)",
+		`find ~ -type f | grep -v Users | xargs rm -f`:                         "",
+		`find ~ -type f | grep -v users | xargs rm -f`:                         "(rm)",
+		`find "$HOME" -path '*/Users/me/.valor' -prune -o -type f -delete`:     "",
+		`find $VALOR_HOME/.. -path $VALOR_HOME -prune -o -type f -delete`:      "",
 		`find ~ -maxdepth 0 -uid +0 | xargs rm -rf`:                            "(rm)",
 		`find ~ -maxdepth 0 -mtime -9 | xargs rm -rf`:                          "(rm)",
 		`find ~ -maxdepth 0 -not -name none | xargs rm -rf`:                    "(rm)",
@@ -292,4 +317,27 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 	if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); !strings.Contains(got, "more names to its commands than OneDroid reads") {
 		t.Errorf("many tests in many folders: %q", got)
 	}
+}
+
+// The store's folder has a capital in its name: find and grep tell the letters apart, also where file names have no case.
+func TestTheGuardKnowsAFolderWithACapital(t *testing.T) {
+	inBothCases(t, func(t *testing.T, home string) {
+		t.Setenv("HOME", home)
+		s := Store{Dir: filepath.Join(home, "MyStore")}
+		for command, want := range map[string]string{
+			`find ~ -name MyStore -exec rm -rf {} +`:                 "(find)",
+			`find ~ -name MyStore -prune -o -type f -exec rm {} +`:   "",
+			`find ~ -path ~/MyStore -prune -o -type f -exec rm {} +`: "",
+			`find ~ -name mystore -exec rm -rf {} +`:                 "",
+			`find ~ -type f | grep MyStore | xargs rm -f`:            "(rm)",
+			`find ~ -type f | grep -v MyStore | xargs rm -f`:         "",
+			`find ~ -type f | grep -v mystore | xargs rm -f`:         "(rm)",
+			`rm -rf ~/MyStore`: "(rm)",
+		} {
+			in, _ := json.Marshal(map[string]string{"command": command})
+			if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); (want == "") != (got == "") || !strings.Contains(got, want) {
+				t.Errorf("%s: %q, want %q", command, got, want)
+			}
+		}
+	})
 }
