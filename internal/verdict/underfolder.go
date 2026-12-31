@@ -476,10 +476,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			hit = writes(name, cmd.Words[1:])
 		case "cp", "ln", "install", "rsync":
 			names, values := given(name, cmd.Words[1:])
-			if len(args) > 1 {
+			if len(args) > 1 && name != "rsync" {
 				hit = args[len(args)-1:] // also where it is the value of an option: BSD's cp has a -S without one
 			}
-			if n := len(names) - 1; n > 0 && names[n] != args[len(args)-1] {
+			if n := len(names) - 1; n > 0 && (hit == nil || names[n] != args[len(args)-1]) {
 				hit = append(slices.Clip(hit), names[n])
 			}
 			one := len(names) == 1
@@ -507,8 +507,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				hit = append(slices.Clip(hit), values[o]...)
 			}
 		case "curl":
-			hit = append(writtenFiles(cmd.Words[1:], option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
-				option{0, "stderr"}, option{0, "etag-save"}, option{0, "libcurl"}, option{0, "hsts"}, option{0, "alt-svc"}), optionValues(cmd.Words[1:], 0, "output-dir")...)
+			hit = append(textFiles(cmd.Words[1:]), writtenFiles(cmd.Words[1:], option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
+				option{0, "stderr"}, option{0, "etag-save"}, option{0, "libcurl"}, option{0, "hsts"}, option{0, "alt-svc"})...)
+			hit = append(hit, optionValues(cmd.Words[1:], 0, "output-dir")...)
 		case "wget":
 			hit = append(writtenFiles(cmd.Words[1:], option{'O', "output-document"}, option{'o', "output-file"}, option{'a', "append-output"}, option{0, "save-cookies"},
 				option{0, "rejected-log"}), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
@@ -523,8 +524,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 			if packs(words) {
-				hit = append(hit, writtenFiles(words, option{'f', "file"})...)
+				whole = tarTakes(words)
+				hit = slices.Concat(hit, whole, writtenFiles(words, option{'f', "file"}, option{'g', "listed-incremental"}, option{0, "volno-file"}))
 			}
+			hit = append(hit, writtenFiles(words, option{0, "index-file"})...)
 		case "sed", "perl":
 			hit = editedInPlace(cmd.Words)
 			named = len(hit) == 0 && len(args) == 1 && len(editedInPlace(append(slices.Clip(cmd.Words), "x"))) > 0 // the first name is the script

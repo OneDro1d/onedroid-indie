@@ -44,24 +44,44 @@ func writes(program string, words []string) (hit []string) {
 			hit = []string{dir}
 		}
 		for _, f := range slices.Concat(files, values["reject-file"]) {
-			if from := strings.TrimLeft(f, `"'`); f == "-" {
+			if f == "-" {
 				continue
-			} else if dir != "." && (from == "" || !strings.Contains("/~$", from[:1])) {
-				f = filepath.Join(dir, f)
 			}
-			hit = append(hit, f)
+			hit = append(hit, inFolder(dir, f))
+		}
+		for _, before := range slices.Concat(values["prefix"], values["basename-prefix"]) { // of the names of its backups
+			hit = append(hit, inFolder(dir, before+"x"))
 		}
 		return hit
 	case "unzip":
-		if hit = optionValues(words, 'd', ""); len(hit) == 0 {
+		if hit = values["folder"]; len(hit) == 0 {
 			hit = []string{"."}
 		}
-		if slices.ContainsFunc(words, func(w string) bool { return hasLetter(w, "d", "lptvzZ") }) {
+		if slices.ContainsFunc(words, func(w string) bool { return hasLetter(w, "dP", "lptvzZ") }) {
 			return nil
 		}
 		return hit
 	}
 	return nil
+}
+
+// inFolder is what this name is for a program that works in dir.
+func inFolder(dir, name string) string {
+	if from := strings.TrimLeft(name, `"'`); dir == "." || from != "" && strings.Contains("/~$", from[:1]) {
+		return name
+	}
+	return filepath.Join(dir, name)
+}
+
+// textFiles are the files that curl's text for its output (-w) names.
+func textFiles(words []string) (out []string) {
+	for _, text := range optionValues(words, 'w', "write-out") {
+		for _, part := range strings.Split(text, "%output{")[1:] {
+			f, _, _ := strings.Cut(part, "}")
+			out = append(out, strings.TrimPrefix(f, ">>"))
+		}
+	}
+	return out
 }
 
 // packers are the programs that put a packed file, or an unpacked one, beside the file they are given or in its place.
@@ -102,9 +122,9 @@ func hasLetter(w, valued, letters string) bool {
 	return strings.ContainsAny(w, letters)
 }
 
-// modeWord: chmod is given what to take away as an option, as in -w, so its first name is a file.
+// modeWord: chmod is given what to take away as an option, as in -w or -w,u-r, so its first name is a file.
 func modeWord(w string) bool {
-	return len(w) > 1 && w[0] == '-' && strings.Trim(w[1:], "rwxXstugo") == ""
+	return len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.Trim(w[1:], "rwxXstugoa,+-=") == ""
 }
 
 // foundLists are the files that find writes its list to.

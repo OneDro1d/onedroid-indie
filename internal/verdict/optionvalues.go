@@ -25,6 +25,11 @@ var withValue = map[string][]option{
 	"split": {{'a', "suffix-length"}, {'b', "bytes"}, {'C', "line-bytes"}, {'l', "lines"}, {'n', "number"}, {'t', "separator"}, {0, "additional-suffix"}, {0, "filter"}},
 	"patch": append([]option{{'o', "output"}, {'r', "reject-file"}, {'d', "directory"}, {'i', "input"}, {'p', "strip"}, {'F', "fuzz"}, {'D', "ifdef"},
 		{'V', "version-control"}, {'B', "prefix"}, {'Y', "basename-prefix"}, {'z', "suffix"}, {'g', "get"}}, longOnly("quoting-style", "reject-format", "read-only")...),
+	"unzip": {{'d', "folder"}, {'P', "password"}}, // it has no long names
+	"tar": append([]option{{'b', "blocking-factor"}, {'C', "directory"}, {'f', "file"}, {'F', "info-script"}, {'g', "listed-incremental"}, {'H', "format"},
+		{'I', "use-compress-program"}, {'K', "starting-file"}, {'L', "tape-length"}, {'N', "newer"}, {'T', "files-from"}, {'V', "label"}, {'X', "exclude-from"}},
+		longOnly("add-file", "exclude", "exclude-tag", "exclude-ignore", "group", "owner", "mode", "mtime", "index-file", "level", "newer-mtime", "owner-map",
+			"group-map", "pax-option", "record-size", "rmt-command", "rsh-command", "sort", "strip-components", "suffix", "transform", "volno-file", "xform")...),
 	"rsync": append([]option{{'B', "block-size"}, {'e', "rsh"}, {'f', "filter"}, {'M', "remote-option"}, {'T', "temp-dir"}, {'@', "modify-window"}},
 		longOnly("info", "debug", "stderr", "backup-dir", "suffix", "chmod", "checksum-choice", "cc", "rsync-path", "max-delete", "max-size", "min-size", "max-alloc",
 			"partial-dir", "usermap", "groupmap", "chown", "timeout", "contimeout", "compare-dest", "copy-dest", "link-dest", "compress-choice", "zc", "compress-level",
@@ -152,6 +157,22 @@ func tarWords(words []string) []string {
 		}
 	}
 	return slices.Concat([]string{first}, out, rest)
+}
+
+// tarTakes are the paths that tar takes away once they are in its archive (--remove-files), for these arguments as tarWords gives them. A name
+// may be meant from each of its folders.
+func tarTakes(words []string) (out []string) {
+	if !slices.ContainsFunc(words, func(w string) bool { return len(w) > 4 && strings.HasPrefix("--remove-files", w) }) {
+		return nil
+	}
+	names, values := given("tar", words)
+	for _, name := range append(slices.Clip(names), values["add-file"]...) {
+		out = append(out, name)
+		for _, dir := range values["directory"] {
+			out = append(out, inFolder(dir, name))
+		}
+	}
+	return out
 }
 
 // packs: these arguments, as tarWords gives them, have tar write to its archive.
