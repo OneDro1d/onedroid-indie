@@ -424,7 +424,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		switch name {
 		case "a redirection":
 			hit = cmd.Words
-		case "rm", "rmdir", "unlink", "shred", "truncate", "tee", "touch":
+		case "rm", "rmdir", "unlink", "shred", "tee":
 			hit = args
 			if name == "rm" && strings.ContainsAny(flags, "rR") {
 				whole = args
@@ -445,10 +445,17 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		case "chmod", "chown", "chgrp":
 			if len(args) > 1 {
 				hit = args[1:]
-				if strings.Contains(flags, "R") || strings.Contains(flags, "recursive") {
-					whole = hit
-				}
 			}
+			if names, values := given(name, cmd.Words[1:]); len(values["reference"]) > 0 {
+				hit = names
+			} else if name == "chmod" && slices.ContainsFunc(cmd.Words[1:], modeWord) {
+				hit = args
+			}
+			if strings.Contains(flags, "R") || strings.Contains(flags, "recursive") {
+				whole = hit
+			}
+		case "touch", "truncate", "sort", "split", "patch", "unzip":
+			hit = writes(name, cmd.Words[1:])
 		case "cp", "ln", "install", "rsync":
 			names, values := given(name, cmd.Words[1:])
 			if len(args) > 1 {
@@ -490,7 +497,12 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		case "tar":
 			words := tarWords(cmd.Words[1:])
 			if unpacks(cmd.Words[1:]) {
-				hit = optionValues(words, 'C', "directory")
+				if hit = optionValues(words, 'C', "directory"); len(hit) == 0 {
+					hit = []string{"."}
+				}
+				if slices.ContainsFunc(words, func(w string) bool { return hasLetter(w, tarValues, "O") || w == "--to-stdout" }) {
+					hit = nil
+				}
 			}
 			if packs(words) {
 				hit = append(hit, writtenFiles(words, option{'f', "file"})...)
@@ -506,10 +518,18 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 		case "find", "gfind":
+			hit = foundLists(cmd.Words[1:])
 			if findChanges(cmd.Words[1:]) {
-				hit = findRoots(cmd.Words[1:])
+				hit = append(hit, findRoots(cmd.Words[1:])...)
 				around = findRoots(cmd.Words[1:])
 				search = cmd.Words[1:]
+			}
+		default:
+			if packers[name] {
+				var deep bool
+				if hit, deep = packed(cmd.Words[1:], args); deep {
+					whole = hit
+				}
 			}
 		}
 		var places shellcmd.Places
@@ -789,7 +809,7 @@ func findReaches(args []string, root, folder string, files func() []string) bool
 }
 
 // changesNamed are the programs that change every file they are given.
-var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "truncate": true, "tee": true, "touch": true, "mv": true,
+var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true, "tee": true, "mv": true,
 	"chmod": true, "chown": true, "chgrp": true, "mkdir": true, "mkfifo": true}
 
 // makesFolders: this word of install's has it make a folder of each name (-d).
@@ -817,7 +837,7 @@ func unpacks(words []string) bool {
 func findChanges(words []string) bool {
 	for i := 0; i < len(words); i++ {
 		switch w := words[i]; {
-		case w == "-delete" || strings.HasPrefix(w, "-fprint") || w == "-fls":
+		case w == "-delete":
 			return true
 		case w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir":
 			var run []string
