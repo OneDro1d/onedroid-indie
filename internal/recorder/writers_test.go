@@ -91,6 +91,7 @@ func TestTheGuardKnowsMoreProgramsThatWrite(t *testing.T) {
 		`chown --reference=notes.txt ~/.valor/keys.json`:          "(chown)",
 		`chmod --reference ~/.valor/keys.json notes.txt`:          "",
 		`chmod --reference=$HOME/.valor/keys.json notes.txt`:      "",
+		`cd ~/.valor && chmod -v u+w ~/w/notes.txt`:               "",
 		`chmod -w notes.txt`:                                      "",
 		`chmod -R -w ~/w`:                                         "",
 		`touch ~/.valor/new`:                                      "(touch)",

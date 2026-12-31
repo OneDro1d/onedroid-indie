@@ -83,6 +83,7 @@ func TestTheGuardReadsTheValuesOfOptions(t *testing.T) {
 		`echo -st$HOME/.valor $PWD/notes.txt | xargs ln`:                             "(ln)",
 		`printf '%s\n' -t$HOME/.valor notes.txt | xargs cp`:                          "(cp)",
 		`echo -t$HOME/.valor | xargs -I% cp % notes.txt`:                             "(cp)",
+		`cd ~; cd none-1; echo -t.valor notes.txt | xargs cp`:                        "(cp)",
 		`cd ~; echo -t.valor notes.txt | xargs cp`:                                   "(cp)",
 		`echo -t. ~/.valor/keys.json | xargs cp`:                                     "",
 		`mkdir copies; echo --target-directory=copies ~/.valor/keys.json | xargs cp`: "",
@@ -123,11 +124,18 @@ func TestTheGuardReadsTheValuesOfOptions(t *testing.T) {
 		`cd ~/.valor && mkdir -m 700 /tmp/none-1`:                 "",
 		`cd ~/.valor && install -d -m 700 -g us -o me /tmp/none1`: "",
 
-		// BSD's cp and install have a -S that takes no value
+		// BSD's cp and install have a -S that takes no value, and their options end at the first name
+		`cp notes.txt b -S ~/.valor`:         "(cp)",
 		`cp -S notes.txt ~/.valor/keys.json`: "(cp)",
 		`install -d -S ~/.valor/new`:         "(install)",
 
+		// --compress is an option of its own, not the beginning of --compress-level
+		`rsync --compress notes.txt ~/.valor/keys.json --exclude x`: "(rsync)",
+		`rsync -a notes.txt ~/.valor/keys.json -f 'merge rules'`:    "(rsync)",
+
 		// behind -- there are only names
+		`touch -- -r ~/.valor/new`:              "(touch)",
+		`wget -q -- ~/.valor/keys.json`:         "",
 		`cp -- notes.txt -S ~/.valor/keys.json`: "(cp)",
 		`cp -- ~/.valor/keys.json -t`:           "",
 

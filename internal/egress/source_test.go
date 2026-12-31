@@ -102,7 +102,7 @@ var (
 	// hosts a command names, the git subcommand a claim cites, the folder a command writes to). In exchange they may not import a package that runs a
 	// program or opens a connection, and the dialer check below still applies to them (talos, #212 follow-up).
 	readOnly = map[string]bool{filepath.Join("internal", "recorder", "hosts.go"): true, filepath.Join("internal", "verdict", "gitcmd.go"): true, filepath.Join("internal", "witnesson", "commands.go"): true,
-		filepath.Join("internal", "verdict", "underfolder.go"): true}
+		filepath.Join("internal", "verdict", "underfolder.go"): true, filepath.Join("internal", "verdict", "optionvalues.go"): true}
 	readOnlyBans = map[string]bool{"os/exec": true, "net/http": true, "crypto/tls": true, "net/rpc": true, "net/smtp": true, "syscall": true}
 	gitRemote    = map[string]bool{"fetch": true, "pull": true, "push": true, "clone": true, "ls-remote": true, "archive": true, "remote-https": true, "submodule": true}
 )
