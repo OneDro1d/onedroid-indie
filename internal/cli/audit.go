@@ -237,17 +237,21 @@ func pointerMark(raw json.RawMessage, entries []recordEntry, upTo int64, dir str
 	}
 	switch {
 	case p.File != "":
-		got := clean(fileLine(dir, p.File, p.Line))
+		from, path := citedFrom(dir, p.File, p.Line)
+		got := clean(fileLine(from, path, p.Line))
 		// a file inside the project is named from it: the whole folder, repeated per pointer, would crowd out what is
 		// wrong; and the agent writes the name, so it is bounded
-		why := shortenMiddle(dropProjectDir(dir, got), 400)
+		why := shortenMiddle(dropProjectDir(from, got), 400)
 		switch {
 		case strings.HasPrefix(got, "file not found"), strings.Contains(got, " line(s), no line "):
 			return markRed, why, "point to a file and line that exist"
 		case strings.HasPrefix(got, "not read"):
 			return markOrange, why, "point to a file inside the repository"
 		}
-		return markGreen, shortLine(dir, got), ""
+		if from == dir {
+			return markGreen, shortLine(dir, got) + clean(otherOfThatName(dir, p.File, p.Line)), ""
+		}
+		return markGreen, shortLine(from, got), ""
 	case p.Command != "":
 		return commandMark(p, entries, upTo, outs, dir, clean)
 	case p.Record != "":

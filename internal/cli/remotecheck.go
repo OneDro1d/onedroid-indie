@@ -825,11 +825,12 @@ func recordedOutput(p pointer, entries []recordEntry, upTo int64, dir string, ou
 func remoteEvidence(p pointer, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput, red func(string) string) (claimcheck.Evidence, bool) {
 	switch {
 	case p.File != "":
-		rel, ok := claimrecord.Resolve(dir, p.File)
+		from, path := citedFrom(dir, p.File, p.Line)
+		rel, ok := claimrecord.Resolve(from, path)
 		if !ok {
 			return claimcheck.Evidence{}, false
 		}
-		b, err := claimrecord.ReadInside(dir, rel)
+		b, err := claimrecord.ReadInside(from, rel)
 		if err != nil {
 			return claimcheck.Evidence{}, false
 		}
