@@ -179,6 +179,9 @@ func readSummary(out string, alone, passed bool) runSummary {
 			if !strings.Contains(l, " failed") {
 				fail = s.fail
 			}
+			if of != nil || !reLoosePair.MatchString(l) && !reLooseLine.MatchString(l) { // it may be about something else: "5 files removed, 0 failed"
+				fail = max(s.fail, fail)
+			}
 			s.counted, s.pass, s.fail = true, pass, fail
 			continue
 		}

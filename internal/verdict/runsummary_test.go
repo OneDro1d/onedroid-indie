@@ -133,6 +133,15 @@ func TestReadSummary(t *testing.T) {
 		{"a script, failed out of all", "Result: 2 failed out of 28 checks.", 0, 2, true},
 		{"a script, some of all failed", "2 of 28 failed", 0, 2, true},
 		{"a script, none of all failed", "0 of 28 failed", 0, 0, false},
+		{"a cleanup after the counts", "26 passed\n2 failed\ncleanup: 5 files removed, 0 failed", 26, 2, true},
+		{"a cleanup after one line of counts", "Results: 26 passed, 2 failed\n5 files removed, 0 failed", 26, 2, true},
+		{"none of all after a failure", "2 failed\n0 of 5 failed", 0, 2, true},
+		{"a cleanup after what ran and what failed", "Ran 28 checks, 2 failed\ncleanup: 5 files removed, 0 failed", 0, 2, true},
+		{"a cleanup after the same turned round", "28 checks run, 2 failed\n0 failed of 5", 0, 2, true},
+		{"a cleanup after failed of all", "2 failed of 28\ncleanup: 5 files removed, 0 failed", 0, 2, true},
+		{"more failures in a later line", "1 failed\nRan 28 checks, 3 failed", 0, 3, true},
+		{"a log before the counts of a script", "3 tries made, 1 failed\nResults: 28 passed, 0 failed", 28, 0, false},
+		{"failed of all in a log before them", "1 of 3 failed\n28 passed, 0 failed", 28, 0, false},
 		{"such counts before a runner's summary", "Ran 28 checks, 2 failed\n2 failed of 28\n4 passed in 0.10s", 4, 0, false},
 		{"text that only looks like it", "try 2 of 3 failed\nHTTP 500 failed\nafter 28 tries, 2 failed\n2 failed of the 28 were retried", no, 0, false},
 		{"errors before a runner's summary", "3 errors\n4 passed in 0.10s", 4, 0, false},
@@ -207,7 +216,8 @@ func TestVitestsLinesOfFilesShowAFailure(t *testing.T) {
 
 // A submitted claim that all tests pass and cites a run whose exit status is lost: a failure that the run's last lines count makes it unproven.
 func TestARowOnARunBehindAPipeSeesTheFailure(t *testing.T) {
-	for _, out := range []string{"28 tests completed, 2 failed\n\nBUILD FAILED in 3s", "Ran 28 checks, 2 failed", "28 checks run, 2 failed", "2 failed of 28", "2 of 28 failed"} {
+	for _, out := range []string{"28 tests completed, 2 failed\n\nBUILD FAILED in 3s", "Ran 28 checks, 2 failed", "28 checks run, 2 failed", "2 failed of 28", "2 of 28 failed",
+		"26 passed\n2 failed\ncleanup: 5 files removed, 0 failed", "2 failed of 28\n0 of 5 failed"} {
 		x := newTx(repo(t))
 		id := x.bash("./gradlew test 2>&1 | tail -40", 0, out)
 		x.say(sayTests)
