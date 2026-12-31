@@ -55,16 +55,16 @@ var (
 	findPassesWith = []string{"-user", "-group", "-uid", "-gid", "-regextype", "-fstype"}
 )
 
-// depths are how deep below its paths a find with these tests gives something: from, and down to, -1 for no end.
+// depths are how deep below its paths a find with these tests gives something: from, and down to, -1 for no end. The last of each counts.
 func depths(tests []string) (least, most int) {
 	most = -1
 	for i, w := range tests[:max(len(tests)-1, 0)] {
 		if n, err := strconv.Atoi(tests[i+1]); err != nil {
 			continue
-		} else if w == "-maxdepth" && (most < 0 || n < most) {
+		} else if w == "-maxdepth" {
 			most = n
 		} else if w == "-mindepth" {
-			least = max(least, n)
+			least = n
 		}
 	}
 	return least, most

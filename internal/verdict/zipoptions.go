@@ -51,9 +51,9 @@ func zipLong(name string) (option string) {
 }
 
 // inZip calls take with each name that zip is given, and with each option and its value, in the order of the line. An option of two letters comes
-// before one of one letter, a value may be joined to its option with or without a =, and -x and -i take every word up to the next option or an @.
+// before one of one letter, a value may be joined to its option with or without a =, and -x and -i take every word up to the next option, an @ or a -, which may be their first.
 func inZip(words []string, take func(option, w string)) {
-	list := ""
+	list, first := "", 0 // the option whose list this is, and where that begins
 	for i := 0; i < len(words); i++ {
 		w := words[i]
 		next := func() (value string) {
@@ -66,11 +66,11 @@ func inZip(words []string, take func(option, w string)) {
 		case w == "@" && list != "":
 			list = ""
 			continue
-		case w == "-": // its output or its input, and the end of a list
+		case w == "-" && (list == "" || i > first): // its output or its input, and the end of a list
 			list = ""
 			take("", w)
 			continue
-		case w == "" || w[0] != '-':
+		case w == "" || w == "-" || w[0] != '-':
 			take(list, w)
 			continue
 		case w == "--":
@@ -86,7 +86,7 @@ func inZip(words []string, take func(option, w string)) {
 			case zipValued[o] && !joined:
 				take(o, next())
 			case (o == "x" || o == "i") && !joined:
-				list = o
+				list, first = o, i+1
 			default:
 				take(o, value)
 			}
@@ -105,7 +105,7 @@ func inZip(words []string, take func(option, w string)) {
 				take(o, rest)
 				at = len(w)
 			case (o == "x" || o == "i") && at == len(w):
-				list = o
+				list, first = o, i+1
 			case o == "x" || o == "i":
 				take(o, rest)
 				at = len(w)

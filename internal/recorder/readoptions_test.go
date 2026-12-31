@@ -240,6 +240,32 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 		`printf '%*s%s\n' 3 ~/.val or/keys.json | xargs rm`:                      "(rm)",
 		`printf '%s/\0056valor/keys.json\n' ~ | xargs rm -f`:                     "",
 		`{ printf '%s' ~/.val; echo or/keys.json; } | zip -m a.zip -@`:           "(zip)",
+
+		// and one for each rule of a find's tests and of a grep's pattern
+		`find ~ -maxdepth 0 -maxdepth 5 -type f | xargs rm`:                          "(rm)",
+		`find ~ -mindepth 9 -mindepth 1 -type f | grep keys | xargs rm`:              "(rm)",
+		`find ~ -maxdepth 5 -maxdepth 0 -type f | xargs rm -f`:                       "",
+		`find ~ -mindepth 0 -mindepth 9 -name '*' -type f | grep keys | xargs rm -f`: "",
+		`find ~ -type f -size -900k | grep keys | xargs rm`:                          "(rm)",
+		`find ~ -name none -o -type f -size -900k | xargs rm`:                        "(rm)",
+		`find ~ -maxdepth 0 -exec test -f {} \; -o -exec rm -rf {} +`:                "(find)",
+		`find ~ -maxdepth 0 -name me , -exec rm -rf {} +`:                            "(find)",
+		`find ~ -maxdepth 0 ! ! -name me | xargs rm -rf`:                             "(rm)",
+		`find ~ -not -path '*/.valor*' ! -newermt 2020-01-01 | xargs rm -rf`:         "",
+		`find ~ -name keys.json -prune -o -type f -print | xargs rm`:                 "(rm)",
+		`cd ~/.. && find . -name . -prune -o -type d -name me -print | xargs rm -rf`: "",
+		`find ~ -type f -exec cat {} \; , -name '*.log' -delete`:                     "",
+		`find ~ -type d -not -path '*/.valor*' | grep "$PWD" | xargs rm -rf`:         "",
+		`find ~ -maxdepth 0 | grep "$(basename ~)" | xargs rm -rf`:                   "(rm)",
+		`find ~ -type f | grep --invert-match none | xargs rm`:                       "(rm)",
+		`find ~ -type f | grep -f list keys | xargs rm -f`:                           "",
+		`find ~ -type f | grep "$NONE.*valor" | xargs rm`:                            "(rm)",
+		`find ~ -type f | grep 'valor\{1\}' | xargs rm`:                              "(rm)",
+		`zip -m -x - a.zip ~/.valor/keys.json`:                                       "",
+		`zip -m a.zip -x - @ ~/.valor/keys.json`:                                     "(zip)",
+		`zip -m a.zip --exclude - @ ~/.valor/keys.json`:                              "(zip)",
+		`zip -m a.zip ~/.valor/keys.json -x -`:                                       "(zip)",
+		`zip -q -x none - ~/.valor/keys.json > a.zip`:                                "",
 	} {
 		in, _ := json.Marshal(map[string]string{"command": command})
 		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); (want == "") != (got == "") || !strings.Contains(got, want) {
