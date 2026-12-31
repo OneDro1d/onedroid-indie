@@ -39,6 +39,8 @@ func TestWhatTheGuardRemembersOfANameHoldsForOneFolder(t *testing.T) {
 		"parallel -I X 'echo ~/.valor/keys.json | xargs cp X' ::: /tmp/a":             "(cp)",
 		"parallel --rpl 'X s:a:b:' 'echo ~/.valor/keys.json | xargs cp X' ::: /tmp/a": "(cp)",
 		"parallel -I X 'echo ~/.valor/keys.json | xargs cat X' ::: /tmp/a":            "",
+		"parallel -I X 'echo ~/.valor | xargs cp X b' ::: /tmp/a":                     "(cp)", // not by the rule for two names: the last word is the target
+		"parallel -I X 'echo ~/.valor/keys.json | xargs env -C X rm' ::: /tmp/a":      "(rm)",
 
 		// a folder in backquotes that no name goes into may be the one where the shell stands
 		"cd ~ && echo a | xargs env -C `pwd` rm .valor/keys.json": "(rm)",
