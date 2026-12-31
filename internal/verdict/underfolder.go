@@ -146,6 +146,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	// aims is what those of the names are that a command with nothing but names may write to: every one but the first, which it copies.
 	last := map[printed]judged{}
 	aims := func(fed [][]string, d string) (all judged) {
+		if looked += len(fed); looked > maxNames {
+			return all
+		}
 		first := firstName(fed)
 		for i, words := range fed {
 			if looked++; len(words) == 0 || looked > maxNames {

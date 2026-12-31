@@ -17,6 +17,7 @@ import (
 type lineVars struct {
 	texts map[string][]string
 	used  map[string]bool // those that the line reads; no other is kept
+	known []string        // those that got a text since the last source
 	any   bool            // the line sets one whose name it works out, so each may have another text
 }
 
@@ -33,10 +34,6 @@ var (
 	reSetsInside = regexp.MustCompile(`\$\{([A-Za-z_]\w*)(?:\[[^\]]*\])?:?=|([A-Za-z_]\w*)\+?=\(`)
 	// a command that may run more than once, or later than it is written
 	reTurns = regexp.MustCompile(`\b(?:for|while|until|select|repeat|function|trap)\b|\(\s*\)`)
-	// read -ad, printf -vd
-	reNameInFlag = regexp.MustCompile(`^-[A-Za-z]*?[avp]([A-Za-z_]\w*)$`)
-	// a whole word that names a variable: d, d[0]
-	reNamesVar = regexp.MustCompile(`^([A-Za-z_]\w*)(?:\[[^\]]*\])?$`)
 	// a name that the shell works out, and the same where it is set
 	reWorkedName = regexp.MustCompile("^\\w*[$`]")
 	reSetsWorked = regexp.MustCompile("^\\w*(?:\\$\\w+|\\$\\{\\w+\\}|`[^`]*`)[^=/ ]*=")
@@ -101,13 +98,14 @@ func (v *lineVars) note(cmd shellcmd.Cmd) {
 	name, args := cmd.Words[0], cmd.Words[1:]
 	implied, reads := readsVars[name]
 	switch {
-	case reSetsWorked.MatchString(name): // eval "$n=x"
+	case strings.ContainsAny(name, "$`") && reSetsWorked.MatchString(name): // eval "$n=x"
 		v.any = true
 		return
 	case name == "source" || name == ".": // it may set those that are there
-		for known := range v.texts {
+		for _, known := range v.known {
 			v.add(known, shellcmd.Worked)
 		}
+		v.known = nil
 		return
 	case slices.Contains(setsVars, name):
 		v.declared(args)
@@ -125,14 +123,27 @@ func (v *lineVars) note(cmd shellcmd.Cmd) {
 		v.any = v.any || slices.ContainsFunc(args, reWorkedName.MatchString)
 	}
 	for _, w := range args { // any program or function may set the one that is named to it
-		if m := reNamesVar.FindStringSubmatch(w); m != nil {
-			v.add(m[1], shellcmd.Worked)
-		} else if m := reNameInFlag.FindStringSubmatch(w); m != nil {
-			v.add(m[1], shellcmd.Worked)
+		if d := namesVar(w); d != "" {
+			v.add(d, shellcmd.Worked)
 		} else if strings.HasSuffix(name, "env") || name == "sudo" || name == "doas" {
 			v.set(w, false)
 		}
 	}
+}
+
+// namesVar is the variable that a whole word names: d, d[0], and behind an option read -ad, printf -vd.
+func namesVar(w string) string {
+	if w != "" && w[0] == '-' {
+		w = w[strings.IndexAny(w, "avp")+1:]
+	}
+	n := 0
+	for n < len(w) && (w[n] == '_' || w[n]|0x20 >= 'a' && w[n]|0x20 <= 'z' || n > 0 && w[n] >= '0' && w[n] <= '9') {
+		n++
+	}
+	if n < len(w) && (w[n] != '[' || w[len(w)-1] != ']') {
+		return ""
+	}
+	return w[:n]
 }
 
 // declared takes in the arguments of export, declare and the like.
@@ -175,6 +186,9 @@ func (v *lineVars) set(set string, plain bool) {
 func (v *lineVars) add(name, text string) {
 	if !v.used[name] {
 		return
+	}
+	if text != shellcmd.Worked {
+		v.known = append(v.known, name)
 	}
 	texts := append([]string{text}, slices.DeleteFunc(slices.Clone(v.texts[name]), func(old string) bool { return old == text })...)
 	if len(texts) > maxValues {

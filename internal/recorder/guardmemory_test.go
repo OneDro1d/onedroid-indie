@@ -29,6 +29,12 @@ func TestWhatTheGuardRemembersOfANameHoldsForOneFolder(t *testing.T) {
 		"parallel 'cd {}; cd ~ && cd {} && rm keys.json' ::: .valor":    "(rm)",
 		"parallel 'cd {}; cd /tmp && cd {} && rm keys.json' ::: .valor": "",
 
+		// the same two names, from two folders, and turned round further on in one pipe
+		"parallel 'cp {}; cd ~/.valor && cp {}' ::: notes.txt ::: keys.json":                         "(cp)",
+		"parallel 'cp {}; cd /tmp && cp {}' ::: notes.txt ::: keys.json":                             "",
+		`echo ~/.valor/keys.json copy | xargs sh -c 'cp "$@"; printf "%s\n" "$2" "$1"' _ | xargs cp`: "(cp)",
+		`echo ~/.valor/keys.json copy | xargs sh -c 'cp "$@"; cat "$1"' _`:                           "",
+
 		// a place of the outer program is a word like any other for the inner one, which adds its names at the end
 		"parallel -I X 'echo ~/.valor/keys.json | xargs cp X' ::: /tmp/a":             "(cp)",
 		"parallel --rpl 'X s:a:b:' 'echo ~/.valor/keys.json | xargs cp X' ::: /tmp/a": "(cp)",

@@ -331,7 +331,7 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 	g.fed = g.fed || name == "xargs" || name == "gxargs" || name == "parallel"
 	g.then = g.then && (name == "time" || name == "command" || name == "builtin") // for a cd: the others start a process
 	g.assign = handedOn(name, args, g.assign)
-	if to := slices.IndexFunc(args, func(a string) bool { return strings.HasPrefix(a, ":::") }); name == "parallel" && to >= 0 {
+	if to := slices.IndexFunc(args, isList); name == "parallel" && to >= 0 {
 		list := args[to+1:] // as if a pipe brought it
 		if slices.ContainsFunc(args[:to], reNamesFile.MatchString) {
 			list = args[to:] // the names in the file come first
@@ -448,8 +448,24 @@ var reNamesFile = regexp.MustCompile(`^(?:-[A-Za-z0-9]*a|--a)`)
 // reSeveral are the options with which parallel may put more than one name into a command.
 var reSeveral = regexp.MustCompile(`^(?:-[A-Za-z0-9]*[nNXmLlC]|--(?:max-|col|xa))`)
 
-// reOneName are the options with which xargs hands over one name at a time.
-var reOneName = regexp.MustCompile(`(?:^| )(?:-[0rtpxo]*n ?|--max-args[= ])1(?: |$)`)
+// oneName: with these options xargs hands over one name at a time. The last count is the one that is taken.
+func oneName(options []string) bool {
+	one := false
+	for i, w := range options {
+		value, long := strings.CutPrefix(w, "--max-args")
+		value = strings.TrimPrefix(value, "=")
+		if at := strings.IndexByte(w, 'n'); !long && (at < 1 || w[0] != '-' || strings.Trim(w[1:at], "0rtpxo") != "") {
+			continue
+		} else if !long {
+			value = w[at+1:]
+		}
+		if value == "" && i+1 < len(options) {
+			value = options[i+1]
+		}
+		one = value == "1"
+	}
+	return one
+}
 
 // several: with these options a command may get two names or more.
 func (o *Options) several(name string, options []string) bool {
@@ -457,7 +473,7 @@ func (o *Options) several(name string, options []string) bool {
 	case name == "parallel":
 		return slices.ContainsFunc(options, reSeveral.MatchString)
 	case o.xargs:
-		return !o.only && !reOneName.MatchString(strings.Join(options, " "))
+		return !o.only && !oneName(options)
 	}
 	return true
 }
@@ -465,8 +481,8 @@ func (o *Options) several(name string, options []string) bool {
 // ManyNames: the command may get two names or more of those in Fed.
 func (c Cmd) ManyNames() bool { return c.By != nil && c.By.many }
 
-// withList are the words of a command of parallel with the names of its lists in them, all at once, for what an option or a word like of=FILE
-// in a list says to the program. nil when there is no list, or no place for it.
+// withList are the words of a command of parallel with the names of its lists in them, all of them where the first place is, for what an
+// option or a word like of=FILE in a list says to the program. nil when there is no list, or no place for it.
 func (o *Options) withList(words, list []string, grows bool) []string {
 	if len(words) == 0 || len(list) == 0 {
 		return nil
@@ -475,10 +491,11 @@ func (o *Options) withList(words, list []string, grows bool) []string {
 	var out []string
 	put := false
 	for _, w := range words {
-		if (Places{o.own, o.made}).Whole(w) {
-			out, put = append(out, names...), true
-		} else {
+		switch whole := (Places{o.own, o.made}).Whole(w); {
+		case !whole:
 			out = append(out, w)
+		case !put:
+			out, put = append(out, names...), true
 		}
 	}
 	if grows && !put {
