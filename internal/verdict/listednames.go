@@ -103,12 +103,12 @@ func curlWords(words []string, pipe [][]string) (out []string, looked int) {
 	}
 	for _, line := range strings.Split(printed, "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || line[0] == '#' {
+		if line == "" {
 			continue
 		}
 		option, value := line, ""
 		if at := strings.IndexAny(line, " \t=:"); at > 0 {
-			option, value = line[:at], strings.Trim(line[at:], " \t=:\"'")
+			option, value = line[:at], strings.Trim(line[at:], " \t=:")
 		}
 		if option[0] != '-' {
 			option = "--" + option

@@ -20,7 +20,7 @@ func formatted(words []string) []string {
 	if len(args) == 0 {
 		return nil
 	}
-	format, _ := unescaped(args[0])
+	format, _ := unescaped(args[0], false)
 	parts := strings.Fields(format)
 	if !slices.ContainsFunc(parts, func(w string) bool { return strings.Contains(w, "%") && w != "%s" }) {
 		apart := strings.TrimSpace(format) != format // what one turn of the format prints, from the next
@@ -51,9 +51,6 @@ func formattedText(words []string) string {
 			switch format[i] {
 			case '\\':
 				text, n := escape(format[i:])
-				if n == 0 { // \c: nothing comes behind it
-					return out.String()
-				}
 				out.WriteString(text)
 				i += n - 1
 				continue
@@ -77,7 +74,7 @@ func formattedText(words []string) string {
 				w := next()
 				if format[i] == 'b' {
 					var ended bool
-					if w, ended = unescaped(w); ended {
+					if w, ended = unescaped(w, true); ended {
 						return out.String() + w
 					}
 				}
@@ -90,33 +87,32 @@ func formattedText(words []string) string {
 	}
 }
 
-// unescaped is this text with what its backslashes stand for, and whether a \c ends it.
-func unescaped(s string) (text string, ended bool) {
+// unescaped is this text with what its backslashes stand for, and whether a \c ends it. ends: it does, as in a word for %b. In a format it is two
+// letters to bash.
+func unescaped(s string, ends bool) (text string, ended bool) {
 	var out strings.Builder
 	for i := 0; i < len(s); i++ {
 		if s[i] != '\\' {
 			out.WriteByte(s[i])
 			continue
 		}
-		text, n := escape(s[i:])
-		if n == 0 {
+		if ends && strings.HasPrefix(s[i:], `\c`) {
 			return out.String(), true
 		}
+		text, n := escape(s[i:])
 		out.WriteString(text)
 		i += n - 1
 	}
 	return out.String(), false
 }
 
-// escape is what the backslash that s begins with stands for, and how long it is; 0 for \c. A zero byte ends a name, as a line does.
+// escape is what the backslash that s begins with stands for, and how long it is. A zero byte ends a name, as a line does.
 func escape(s string) (text string, n int) {
 	if len(s) < 2 {
 		return s, len(s)
 	}
 	digits, base, most := s[1:], 8, 3
 	switch s[1] {
-	case 'c':
-		return "", 0
 	case 'a', 'b', 'e', 'E', 'f', 'n', 'r', 't', 'v':
 		return map[byte]string{'a': "\a", 'b': "\b", 'e': "\x1b", 'E': "\x1b", 'f': "\f", 'n': "\n", 'r': "\r", 't': "\t", 'v': "\v"}[s[1]], 2
 	case '\\', '"', '\'':
@@ -166,8 +162,11 @@ func allButLast(fed [][]string) (out []string) {
 	for _, words := range fed {
 		switch {
 		case len(words) == 0:
+		case beginsAbove(words):
+			names, _ := printsNames(words)
+			out, printers, lines = append(out, names...), printers+1, true
 		case rewrites(words):
-			out, known, printers, lines = nil, true, 0, false
+			out, known, printers, lines = nil, true, 1, true // what it prints is not known
 		case turns(words):
 			known = known && printers < 2 && !lines
 		case printsItself(words):
@@ -188,10 +187,28 @@ func allButLast(fed [][]string) (out []string) {
 	return out[:len(out)-1]
 }
 
-// turns: this command of a pipe may give the lines it gets on in another order.
+// beginsAbove: this find prints the paths that it begins at.
+func beginsAbove(words []string) bool {
+	_, find := printsNames(words)
+	return find != nil && printsRoots(find)
+}
+
+// leavesOut: this grep gives on some of the lines it gets, as they are.
+func leavesOut(words []string) bool {
+	switch baseName(words[0]) {
+	case "grep", "egrep", "fgrep":
+		named, _ := printsNames(words) // of the files it looks into
+		return named == nil && !slices.ContainsFunc(words[1:], func(w string) bool {
+			return hasLetter(w, "efmABC", "oc") || strings.HasPrefix(w, "--o") || strings.HasPrefix(w, "--c")
+		})
+	}
+	return false
+}
+
+// turns: this command of a pipe may give the lines it gets on in another order, or not the last one.
 func turns(words []string) bool {
 	switch baseName(words[0]) {
-	case "sort", "tac", "shuf":
+	case "sort", "tac", "shuf", "grep", "egrep", "fgrep":
 		return true
 	case "tail": // BSD's -r
 		return slices.ContainsFunc(words[1:], func(w string) bool { return hasLetter(w, "bcn", "r") })

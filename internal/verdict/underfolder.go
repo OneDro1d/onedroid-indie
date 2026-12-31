@@ -100,7 +100,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		whole     judged   // what those are that name the same file from everywhere
 		up, plain []string // the others, with a .. in them and without
 		find      []string
-		any       bool // it prints some
+		any       bool     // it prints some
+		made      []string // what a printf made of them with its format
 	}
 	known, read, looked := map[printed]judged{}, map[*string]names{}, 0
 	look := func(d string, list, find []string) (j judged) {
@@ -108,7 +109,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			looked += 8 + (len(a)+len(d))/16
 			if p := path(d, a); in(p) {
 				j.self, j.below = j.self || p == folder, j.below || p != folder
-			} else if find == nil && holds(p) {
+			} else if (find == nil || printsRoots(find)) && holds(p) {
 				j.above = true
 			}
 		}
@@ -135,6 +136,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					n.plain = append(n.plain, a)
 				}
 			}
+			n.made = formatted(words)
 			n.find, n.whole, n.any = find, look("", whole, find), len(all) > 0
 			read[key.by] = n
 		}
@@ -144,7 +146,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		j := look(d, list, n.find)
 		j.self, j.below, j.found = j.self || n.whole.self, j.below || n.whole.below, j.found || n.whole.found
-		j.above = (j.above || n.whole.above) && printsItself(words)
+		j.above = (j.above || n.whole.above) && (n.find != nil || printsItself(words))
+		if j.above && n.made != nil { // printf '%s/copy' ~ prints no folder above it
+			j.above = look(d, n.made, nil).above
+		}
 		known[key] = j
 		return j
 	}
@@ -751,7 +756,7 @@ func rewrites(words []string) bool {
 	case "cat", "tee", "sort", "uniq", "head", "tail", "tac", "shuf", "cd":
 		return false
 	}
-	return !printsItself(words)
+	return !printsItself(words) && !leavesOut(words)
 }
 
 // isList: here a list of parallel begins.
@@ -828,6 +833,24 @@ func findRoots(args []string) []string {
 		return []string{"."}
 	}
 	return out
+}
+
+// printsRoots: a find with these arguments prints the paths that it begins at, too: nothing in them asks for less.
+func printsRoots(args []string) bool {
+	for i := len(findRoots(args)); i < len(args); i++ {
+		switch args[i] {
+		case "-maxdepth":
+			i++
+		case "-H", "-L", "-P", "-print", "-print0", "-xdev", "-mount", "-depth", "-d":
+		case "-type":
+			if i++; i < len(args) && args[i] != "d" {
+				return false
+			}
+		default:
+			return slices.Contains(findRoots(args), args[i]) // behind -H, -L or -P
+		}
+	}
+	return true
 }
 
 // findReaches: a find that begins at root, above folder, may come to a file of folder, or to folder itself: nothing in its
