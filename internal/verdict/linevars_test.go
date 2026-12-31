@@ -35,6 +35,9 @@ func TestLineVars(t *testing.T) {
 		// a name that the line works out may be any
 		{`d=/a; declare "$n=x"`, "$d", "/a ?"}, {`d=/a; export ${n}=x`, "$d", "/a ?"}, {`d=/a; printf -v "$n" x`, "$d", "/a ?"}, {`d=/a; printf %s "$n"`, "$d", "/a"}, {`d=/a; eval "$n=x"`, "$d", "/a ?"}, {`d=/a; read $n`, "$d", "/a ?"}, {`d=/a; $n x`, "$d", "/a"},
 
+		// a loop that makes one text longer and longer says nothing of the other variables
+		{"e=/c; while x; do " + strings.Repeat("d=$d/b; ", 514) + "done", "$e", "/c"},
+
 		// what runs again, or later than it is written
 		{"d=/a; for i in 1; do ls; d=/b; done", "$d", "/b /a"}, {"d=/a; for i in 1; do d=$d/b; done", "$d", "/a/b /a/b/b ?/b/b ?"}, {"a=/a; b=/a; c=/a; while x; do a=$b; b=$c; c=/b; done", "$a", "/a /b ?"},
 	} {

@@ -21,8 +21,12 @@ func TestChangesInReadsNotTooManyPiecedPaths(t *testing.T) {
 	for i := range 3000 {
 		text += fmt.Sprintf("cp a /x%d/{}; ", i) // cp: only what it writes to is looked at
 	}
-	names := strings.Repeat("a/b ", 3000)
-	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames, "parallel 'cp a /x/{}' ::: " + names: "", "parallel '" + text + "' ::: a/b": ""} {
+	names, cds := strings.Repeat("a/b ", 3000), ""
+	for i := range 20 {
+		cds += fmt.Sprintf("cd $(git -C {} rev-parse x%d); ", i) // to each folder around a name
+	}
+	for line, want := range map[string]string{"parallel '" + text + "' ::: " + names: TooManyNames, "parallel 'cp a /x/{}' ::: " + names: "", "parallel '" + text + "' ::: a/b": "",
+		"parallel '" + cds + "rm x' ::: " + strings.Repeat("a/b/c/d/e/f/g/h ", 1000): TooManyNames, "parallel '" + cds + "rm x' ::: " + strings.Repeat("a ", 1000): ""} {
 		start := time.Now()
 		if by := ChangesIn(line, "/w", "/h", "/h/.kit", "", func() []string { return nil }); by != want {
 			t.Errorf("%.40s: %q, want %q", line, by, want)
