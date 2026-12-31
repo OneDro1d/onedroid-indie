@@ -89,7 +89,7 @@ func mixedSuites(text string) (mixed bool, failing []string) {
 				continue
 			}
 			ps, fl := outcomeWords(p)
-			if reSuiteTrouble.MatchString(plain) && !rePosNone.MatchString(plain) {
+			if reSuiteTrouble.MatchString(plain) {
 				ps, fl = false, true
 			}
 			pass = pass || (ps && !fl)

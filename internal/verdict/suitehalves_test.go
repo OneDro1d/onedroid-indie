@@ -85,6 +85,10 @@ func TestASentenceWithTwoSuitesIsReadHalfByHalf(t *testing.T) {
 		{"one file is not the suite", []step{{"pytest tests/unit/test_a.py", 0, "1 passed in 0.10s"}, integErr}, fails, "P? F+"},
 		{"false: the failing suite is said to pass too", []step{unitOK, integErr}, "The unit tests pass; the integration suite too.", "P-"},
 		{"false: and said to have no errors", []step{unitOK, integErr}, "The unit tests pass, but the integration suite has no errors.", "P-"},
+		{"two sentences, an error and no failures", []step{unitOK, integErr}, "The unit tests pass. The integration suite has one error and no failures.", "P+"},
+		{"no failures, and no error told", []step{integErr}, "The integration suite has no failures.", "P-"},
+		{"two suites pass, both do", []step{{"npm run test:unit", 0, jestOK}, {"npm run test:integration", 0, jestOK}}, "The unit tests pass; the integration tests pass.", "P+"},
+		{"one passed run of both", []step{{"npm run test:unit && npm run test:integration", 0, jestOK}}, fails, "P+ F-"},
 		{"no failure told: one failed run of everything disproves", []step{allBad}, "All tests pass.", "P-"},
 		{"no failure told: the unit run failed", []step{unitBad}, "The unit tests pass.", "P-"},
 		{"several suites pass, none is said to fail", []step{bothBad}, "The unit and integration tests pass.", "P-"},
@@ -120,6 +124,9 @@ func TestOnlyTwoPlainHalvesAreReadApart(t *testing.T) {
 		"The unit tests pass, but the build fails.",
 		"The unit tests pass, the integration tests fail, and the e2e tests pass.",
 		"The unit tests pass, but one unit test fails.",
+		"The unit tests pass, but the unit tests fail.",
+		"The parser tests pass, but the lexer tests fail.",
+		"The unit tests pass, but the integration suite fails because the database is down and nobody looked.",
 		"The unit tests pass, but the integration tests fail because the unit tests broke them.",
 	} {
 		for _, c := range claimsSeq(t, runs, say) {

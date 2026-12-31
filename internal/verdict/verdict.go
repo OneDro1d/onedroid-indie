@@ -1822,7 +1822,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		}
 		out = append(append(out, c), gitClaimsBesidePass(shown, gitS, v)...)
 		return out
-	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !failClaimed(tFail):
+	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !failClaimed(tFail) && !reSuiteTrouble.MatchString(plainOf(shown)): // not "one error and no failures"
 		// "no tests fail": the same as saying the tests pass, and checked as that
 		out = append(out, testsPassClaim(shown, v, ""))
 		return out
