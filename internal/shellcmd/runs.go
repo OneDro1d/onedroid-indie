@@ -448,15 +448,29 @@ var reNamesFile = regexp.MustCompile(`^(?:-[A-Za-z0-9]*a|--a)`)
 // reSeveral are the options with which parallel may put more than one name into a command.
 var reSeveral = regexp.MustCompile(`^(?:-[A-Za-z0-9]*[nNXmLlC]|--(?:max-|col|xa))`)
 
-// oneName: with these options xargs hands over one name at a time. The last count is the one that is taken.
+// reLines are the options with which xargs hands over lines, and reTakesWord those that take the next word, whatever it looks like.
+var (
+	reLines     = regexp.MustCompile(`^(?:-[0rtpxo]*[Ll]|--max-l)`)
+	reTakesWord = regexp.MustCompile(`^-[0rtpxo]*[EJ]$`)
+)
+
+// oneName: with these options xargs hands over one name at a time. The last count is the one that is taken, and a count of lines is one too.
 func oneName(options []string) bool {
 	one := false
 	for i, w := range options {
-		value, long := strings.CutPrefix(w, "--max-args")
-		value = strings.TrimPrefix(value, "=")
-		if at := strings.IndexByte(w, 'n'); !long && (at < 1 || w[0] != '-' || strings.Trim(w[1:at], "0rtpxo") != "") {
+		if i > 0 && reTakesWord.MatchString(options[i-1]) {
 			continue
-		} else if !long {
+		}
+		if reLines.MatchString(w) {
+			one = false
+			continue
+		}
+		value := ""
+		if strings.HasPrefix(w, "--max-a") { // xargs knows a long name by its beginning
+			_, value, _ = strings.Cut(w, "=")
+		} else if at := strings.IndexByte(w, 'n'); at < 1 || w[0] != '-' || strings.Trim(w[1:at], "0rtpxo") != "" {
+			continue
+		} else {
 			value = w[at+1:]
 		}
 		if value == "" && i+1 < len(options) {

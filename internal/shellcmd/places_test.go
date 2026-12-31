@@ -109,3 +109,24 @@ func TestPlacesThatOptionsOfParallelName(t *testing.T) {
 		t.Errorf("with too many places to tell a word leads to %q", got)
 	}
 }
+
+// The words of a command of parallel with its lists in them: once, where the first place is, and at the end only without a place.
+func TestWordsWithTheList(t *testing.T) {
+	for _, c := range []struct {
+		words, list string
+		grows       bool
+		want        string
+	}{
+		{"cp {} -f", "::: a b", false, "cp a b -f"},
+		{"cp {1} -f {2} {}", "::: a ::: b", false, "cp a b -f"},
+		{"cp -f", "::: a ::: b", true, "cp -f a b"},
+		{"cp {} -f", "::: a", true, "cp a -f"},
+		{"cp -f", "::: a", false, ""},
+		{"cp x{}", "::: a", false, ""},
+		{"cp {}", "", true, ""},
+	} {
+		if got := strings.Join((*Options)(nil).and("parallel", nil).withList(strings.Fields(c.words), strings.Fields(c.list), c.grows), " "); got != c.want {
+			t.Errorf("%s %s (%v): %q, want %q", c.words, c.list, c.grows, got, c.want)
+		}
+	}
+}
