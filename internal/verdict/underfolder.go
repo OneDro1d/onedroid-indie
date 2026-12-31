@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -1043,12 +1042,10 @@ func picks(words []string) bool {
 func findReaches(args []string, root, folder string, files func() []string) bool {
 	below := strings.Split(strings.TrimPrefix(folder[len(strings.TrimSuffix(root, "/")):], "/"), "/")
 	own := below[len(below)-1]
-	if i := slices.Index(args, "-maxdepth"); i >= 0 && i+1 < len(args) {
-		if n, err := strconv.Atoi(args[i+1]); err == nil && n < len(below) {
-			return false
-		} else if err == nil && n == len(below) {
-			files = func() []string { return nil } // it comes to folder and no deeper
-		}
+	if _, most := depths(args); most >= 0 && most < len(below) {
+		return false
+	} else if most == len(below) {
+		files = func() []string { return nil } // it comes to folder and no deeper
 	}
 	filtered, reaches, not := false, false, false
 	for i, w := range args {
