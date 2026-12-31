@@ -143,9 +143,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return j
 	}
 
-	// aims is what those of the names are that a command with nothing but names may write to: every one but the first, which it copies.
+	// aims is what those of the names are that a command with nothing but names may write to: every one but the first, which it copies. of: only
+	// those that begin with this, as in of=FILE.
 	last := map[printed]judged{}
-	aims := func(fed [][]string, d string) (all judged) {
+	aims := func(fed [][]string, d, of string) (all judged) {
 		if looked += len(fed); looked > maxNames {
 			return all
 		}
@@ -154,14 +155,22 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if looked++; len(words) == 0 || looked > maxNames {
 				continue
 			}
-			key := printed{&words[0], d}
+			key := printed{&words[0], of + d}
 			if i == first {
-				key.from = "\x00" + d
+				key.from = "\x00" + of + d
 			}
 			j, ok := last[key]
 			if !ok {
-				names, find := printsNames(words)
-				if list := slices.IndexFunc(names, isList); list >= 0 {
+				whole, find := printsNames(words)
+				names := whole
+				if list := slices.IndexFunc(names, isList); of != "" {
+					names, find = nil, nil
+					for _, name := range whole {
+						if to, ok := strings.CutPrefix(name, of); ok {
+							names = append(names, to)
+						}
+					}
+				} else if list >= 0 {
 					names = slices.DeleteFunc(slices.Clone(names[list:]), isList)
 				} else if i == first {
 					names = names[min(len(names), copied(words)):]
@@ -374,7 +383,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		var hit, whole []string     // the paths it changes, and those of them it changes with everything below
 		var around, search []string // where a find that changes files begins, and its arguments
-		named := false              // what it writes to stands among the names, if anywhere
+		named, of := false, ""      // what it writes to stands among the names, if anywhere, and how it begins there
 		switch name {
 		case "a redirection":
 			hit = cmd.Words
@@ -426,8 +435,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			hit = editedInPlace(cmd.Words)
 			named = len(hit) == 0 && len(args) == 1 && len(editedInPlace(append(slices.Clip(cmd.Words), "x"))) > 0 // the first name is the script
 		case "dd":
+			named, of = true, "of="
 			for _, a := range args {
-				if f, ok := strings.CutPrefix(a, "of="); ok {
+				if f, ok := strings.CutPrefix(a, of); ok {
 					hit = append(hit, f)
 				}
 			}
@@ -463,8 +473,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		if len(cmd.Fed) > 0 {
 			for _, d := range at.may {
-				if named && cmd.ManyNames() && places.Whole(args[0]) {
-					if to := aims(cmd.Fed, d); to.self || to.below || to.found {
+				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
+					if to := aims(cmd.Fed, d, of); to.self || to.below || to.found {
 						return name
 					}
 				}

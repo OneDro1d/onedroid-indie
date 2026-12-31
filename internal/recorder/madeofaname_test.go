@@ -232,6 +232,14 @@ func TestTheGuardFollowsWhatIsMadeOfAName(t *testing.T) {
 		`parallel ::: 'cp notes.txt' ::: ~/.valor/keys.json`:                 "(cp)",
 		`parallel ::: rm ::: -f ::: ~/.valor/keys.json`:                      "(rm)",
 
+		`echo if=notes.txt of=$HOME/.valor/keys.json | xargs dd`:             "(dd)",
+		`echo of=$HOME/.valor/keys.json | xargs -n1 dd if=notes.txt`:         "(dd)",
+		`echo if=a of=$HOME/.valor/keys.json | xargs sh -c 'dd $1 $2' _`:     "(dd)",
+		`parallel ::: ls dd ::: if=notes.txt ::: of=$HOME/.valor/keys.json`:  "(dd)",
+		`echo if=$HOME/.valor/keys.json of=copy | xargs dd`:                  "",
+		`echo $HOME/.valor/keys.json of=copy | xargs sh -c 'cp $1; dd $2' _`: "",
+		`echo of=$HOME/.valor/keys.json | xargs -n1 cat`:                     "",
+
 		// a copy to elsewhere has the file of the folder first
 		`parallel cp ::: ~/.valor/keys.json ::: /tmp/none-1`:             "",
 		`parallel cp ::: ~/.valor/keys.json ~/.valor/b.json ::: ../copy`: "",
