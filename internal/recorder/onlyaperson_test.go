@@ -262,11 +262,9 @@ func TestOnlyAPersonLiftsTheGuard(t *testing.T) {
 }
 
 // A word is what the shell hands to the program, however it is spelled, and a part of the line that may run counts.
-func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the paths of a POSIX shell")
-	}
-	home := t.TempDir()
+func TestTheGuardReadsWordsAsTheShellDoes(t *testing.T) { inBothCases(t, readsWordsAsTheShellDoes) }
+
+func readsWordsAsTheShellDoes(t *testing.T, home string) {
 	t.Setenv("HOME", home)
 	sessionStore = ""
 	s := Store{Dir: filepath.Join(home, ".valor")}

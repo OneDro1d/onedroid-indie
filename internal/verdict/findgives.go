@@ -70,12 +70,25 @@ func depths(tests []string) (least, most int) {
 	return least, most
 }
 
-// printedRoot is how a find prints what it begins at: root as the line has it, at its path.
+// printedRoot is how a find prints what it begins at, in front of what is below it: root as the line has it (~/.. is /home/me/..), or its path at
+// when the shell makes something of the word that is not known.
 func printedRoot(root, at string) string {
-	if root != "" && strings.IndexByte("~$/\"'", root[0]) >= 0 {
+	if root == "" || strings.IndexByte("~$\"'", root[0]) >= 0 {
 		return at
 	}
 	return strings.TrimSuffix(root, "/")
+}
+
+// theRoot is the name that the tests of a find see of what it begins at, and how it prints that alone: ~/.. has the name .. and /home/me/ keeps its /.
+func theRoot(root, at string) (name, printed string) {
+	name, printed = filepath.Base(at), printedRoot(root, at)
+	if last := filepath.Base(root); last == "." || last == ".." {
+		name = last
+	}
+	if strings.HasSuffix(root, "/") {
+		printed += "/"
+	}
+	return name, printed
 }
 
 // what is asked of a find: what it prints, what it hands to an rm -r or an mv, and what it changes, or hands to a program that may change it.
@@ -99,12 +112,9 @@ func givesAbove(tests []string, root, at, folder string, what asking) (out []str
 		most = len(down) - 1
 	}
 	for depth := least; depth <= most; depth++ {
-		name, printed := filepath.Base(at), printedRoot(root, at)
-		if last := filepath.Base(root); depth == 0 && (last == "." || last == "..") {
-			name = last
-		}
+		name, printed := theRoot(root, at)
 		if depth > 0 {
-			name, printed = down[depth-1], printed+"/"+strings.Join(down[:depth], "/")
+			name, printed = down[depth-1], printedRoot(root, at)+"/"+strings.Join(down[:depth], "/")
 		}
 		e := evaluation{tests: tests, name: name, path: printed, kind: "d", alone: alone, late: late, what: what}
 		if e.gives() {
@@ -126,6 +136,9 @@ func givesOurs(tests []string, root, at, folder string, files []string, what ask
 	for i := least; i < depth; i++ { // a folder on the way that it does not go into
 		path := strings.TrimSuffix(at+strings.Join(strings.SplitAfterN(rest, "/", i+2)[:i+1], ""), "/")
 		e := evaluation{tests: tests, name: filepath.Base(path), path: begins + path[len(at):], kind: "d", late: late, what: what}
+		if i == 0 {
+			e.name, e.path = theRoot(root, at)
+		}
 		if e.gives(); e.pruned {
 			return nil
 		}
