@@ -846,8 +846,10 @@ func printsRoots(args []string) bool {
 			if i++; i < len(args) && args[i] != "d" {
 				return false
 			}
-		default:
-			return slices.Contains(findRoots(args), args[i]) // behind -H, -L or -P
+		default: // behind -H, -L or -P a path that it begins at
+			if !slices.Contains(findRoots(args), args[i]) && !strings.HasPrefix(args[i], "-O") {
+				return false
+			}
 		}
 	}
 	return true

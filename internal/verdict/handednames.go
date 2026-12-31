@@ -155,7 +155,7 @@ func printedWords(words []string) []string {
 	return words[1:]
 }
 
-// allButLast are the names that these commands print themselves, in their order, less the one that comes last of all. Where a cat puts the names
+// allButLast are the names that these commands print themselves, in their order, less the one that comes last of all. Where a cat or a grep puts the names
 // it is given is not known when more than one command prints some, so then none is left out.
 func allButLast(fed [][]string) (out []string) {
 	known, printers, lines := true, 0, false
@@ -166,7 +166,7 @@ func allButLast(fed [][]string) (out []string) {
 			names, _ := printsNames(words)
 			out, printers, lines = append(out, names...), printers+1, true
 		case rewrites(words):
-			out, known, printers, lines = nil, true, 1, true // what it prints is not known
+			out, known, printers, lines = nil, true, 1, false // what it prints is not known
 		case turns(words):
 			known = known && printers < 2 && !lines
 		case printsItself(words):
@@ -177,7 +177,7 @@ func allButLast(fed [][]string) (out []string) {
 				names, _ = printsNames(words)
 			}
 			out = append(out, names...)
-		case passesOn(words):
+		case passesOn(words), leavesOut(words):
 			known = known && printers < 2
 		}
 	}
@@ -205,10 +205,10 @@ func leavesOut(words []string) bool {
 	return false
 }
 
-// turns: this command of a pipe may give the lines it gets on in another order, or not the last one.
+// turns: this command of a pipe may give the lines it gets on in another order.
 func turns(words []string) bool {
 	switch baseName(words[0]) {
-	case "sort", "tac", "shuf", "grep", "egrep", "fgrep":
+	case "sort", "tac", "shuf":
 		return true
 	case "tail": // BSD's -r
 		return slices.ContainsFunc(words[1:], func(w string) bool { return hasLetter(w, "bcn", "r") })
