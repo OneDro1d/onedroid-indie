@@ -191,6 +191,24 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return all
 	}
 
+	// taken: a folder above it is among the names that an mv with nothing but names takes away.
+	var carried map[string]bool
+	var carriedOf *[]string
+	var carriedLen int
+	taken := func(fed [][]string, d string) bool {
+		if carriedOf != &fed[0] || carriedLen != len(fed) {
+			carried, carriedOf, carriedLen = map[string]bool{}, &fed[0], len(fed)
+		}
+		is, ok := carried[d]
+		if !ok && looked <= maxNames {
+			names := allButLast(fed)
+			looked += len(fed) + len(names)
+			is = look(d, names, nil).above
+			carried[d] = is
+		}
+		return is
+	}
+
 	// aimed: these names hold an option that gives the program folder, or one in it, to write to.
 	aimed := func(fed [][]string, d, program string) bool {
 		for _, words := range fed {
@@ -561,6 +579,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				if (name == "cp" || name == "mv" || name == "ln" || name == "install") && slices.ContainsFunc(args, places.Whole) && aimed(cmd.Fed, d, name) {
 					return name, true
 				}
+				if name == "mv" && cmd.ManyNames() && len(whole) == 0 && len(args) == 1 && places.Whole(args[0]) && taken(cmd.Fed, d) {
+					return name, true
+				}
 				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
 					if to := aims(cmd.Fed, d, of, name == "sed" || name == "perl" || name == "rsync"); to.self || to.below || to.found {
 						return name, true
@@ -630,10 +651,10 @@ func printsNames(words []string) (named, find []string) {
 		args := words[i+1:]
 		switch baseName(shellcmd.FileName(w)) {
 		case "echo", "printf":
-			for _, a := range args {
+			for _, a := range printedWords(words[i:]) {
 				named = append(named, strings.Fields(strings.ReplaceAll(a, `\n`, " "))...)
 			}
-			return named, nil
+			return append(named, formatted(words[i:])...), nil
 		case "for", "select": // what its list prints is most likely made of these words
 			if len(args) > 2 && args[1] == "in" {
 				return args[2:], nil
@@ -690,10 +711,15 @@ func isList(w string) bool { return strings.HasPrefix(w, ":::") }
 
 // firstName is which of these commands prints the name that comes first, -1 when that is not known.
 func firstName(fed [][]string) int {
-	first := -1
+	first, printers := -1, 0
 	for i, words := range fed {
 		if len(words) == 0 {
 			continue
+		}
+		if printsItself(words) {
+			printers++
+		} else if passesOn(words) && (printers > 1 || readsFiles(words)) { // the names it is given come behind others
+			return -1
 		}
 		switch name := baseName(words[0]); {
 		case first < 0 && name == "cd":
@@ -709,7 +735,7 @@ func firstName(fed [][]string) int {
 // copied is how many of the words that this echo or printf prints come before the second name.
 func copied(words []string) int {
 	n := 1
-	for _, w := range words[1:] {
+	for _, w := range printedWords(words) {
 		if w == "" || w[0] != '-' {
 			if baseName(words[0]) == "printf" && strings.Trim(w, `\n0 `) == "%s" {
 				n++
