@@ -2,6 +2,24 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+The guard of OneDroid's own folder reads the options of `zip` and `find` as these programs do.
+
+- **`zip`**: options of two letters, values joined to their option (`-OFILE`, `--output-file=FILE`), long names cut short, `-R`, and a `ZIPOPT` in front
+  of the command. The command of `zip -TT` is read like any other.
+- **`find`**: which of the folders around OneDroid's it prints, or hands to `rm -r` or `mv`, is worked out from its tests
+  (`find DIR -maxdepth 0 -name x | xargs rm -rf`), also where a `sh -c` stands between (`-exec sh -c 'rm -rf "$1"' _ {} \;`).
+- **A `grep` that asks for OneDroid's folder by its name** no longer hides what the `find` in front of it comes to (`find ~ | grep valor | xargs rm`).
+- **Commands beside each other in a group** leave each other's names alone (`{ echo DIR; ls; } | xargs rm -rf`), and a name that two of them print
+  together is read as one (`{ printf %s DIR/; echo FILE; } | xargs rm`).
+- **A text for a shell gets what the pipe in front of it prints** (`echo FILE | sh -c 'xargs rm'`), and a list for `tar` may hold a folder joined to its
+  option (`-CDIR`).
+- **`printf`** cuts a word where its format says so (`%c`, `%.6s`).
+- **Goes through now**: a `zip` that only shows what it would do (`-sf`), one that only tests an archive (`zip -T FILE`), and packing with a password, a
+  split size or a pattern that has an `m` in it.
+- **Faster**: a `find` with thousands of paths in front of a pipe.
+
 ## v0.6.48 (31 Dec 2026)
 
 The guard of OneDroid's own folder reads what a line prints into `tar`, `zip` and `curl`, and knows `zip`.
