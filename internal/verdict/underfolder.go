@@ -31,9 +31,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	named := filepath.Clean(folder) // with its letters as they are: find and grep tell them apart on macOS too
 	folder = shellcmd.FileName(named)
 	files = sync.OnceValue(files)
-	// spelled is the path that w is from the folder dir, with the letters it is written with, and path is the one it is compared by.
+	// worded is what the shell makes of the word w in the folder dir. spelled is the path that it is from there, with the letters it is written with,
+	// and path is the one it is compared by.
 	var spelled func(dir, w string) string
-	spelled = func(dir, w string) string {
+	worded := func(dir, w string) string {
 		if known, ok := shellcmd.Literal(w, func(w string) string { return spelled(dir, w) }); ok {
 			w = known
 		}
@@ -49,7 +50,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		if folderVar != "" {
 			w = strings.ReplaceAll(strings.ReplaceAll(w, "${"+folderVar+"}", named), "$"+folderVar, named)
 		}
-		switch {
+		return w
+	}
+	spelled = func(dir, w string) string {
+		switch w = worded(dir, w); {
 		case w == "":
 			return ""
 		case filepath.IsAbs(w):
@@ -58,17 +62,17 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return filepath.Join(dir, w)
 	}
 	path := func(dir, w string) string { return shellcmd.FileName(spelled(dir, w)) }
-	// begun is where a find that begins at the root a comes to, and our folder from there, as it prints them.
-	begun := func(d, a string) (at, ours string) {
-		at = spelled(d, a)
+	// begun is what a find begins at that is given the root a: the root as it prints it, its path, and the path of our folder below it.
+	begun := func(d, a string) (root, at, ours string) {
+		root, at = worded(d, a), spelled(d, a)
 		if !shellcmd.NamesHaveNoCase {
-			return at, folder
+			return root, at, folder
 		}
 		below := named
 		for range strings.Count(strings.TrimSuffix(at, "/"), "/") + 1 {
 			_, below, _ = strings.Cut(below, "/")
 		}
-		return at, strings.TrimSuffix(at, "/") + "/" + below
+		return root, at, strings.TrimSuffix(at, "/") + "/" + below
 	}
 	// asGiven are these words with the home folder and ours where the line names them, as the shell gives them to a program.
 	asGiven := func(words []string) []string {
@@ -111,7 +115,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		var above []string
 		for _, a := range roots {
 			if p := path(d, a); holds(p) && !slices.Contains(above, p) {
-				if at, to := begun(d, a); findReaches(search, at, to, files) {
+				if _, at, to := begun(d, a); findReaches(search, at, to, files) {
 					return true
 				}
 				above = append(above, p)
@@ -148,8 +152,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 					return out
 				}
 				looked += (len(tests) + lengths(tests)/16) * (1 + strings.Count(folder[len(p):], "/"))
-				at, to := begun(d, a)
-				out = append(out, givesAbove(tests, a, at, to, what)...)
+				root, at, to := begun(d, a)
+				out = append(out, givesAbove(tests, root, at, to, what)...)
 			}
 		}
 		return out
@@ -163,8 +167,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				above = append(above, p)
 				known := files()
 				looked += (4 + len(tests) + lengths(tests)/16) * (4 + len(known)) / 4
-				at, to := begun(d, a)
-				out = append(out, givesOurs(tests, a, at, to, known, what)...)
+				root, at, to := begun(d, a)
+				out = append(out, givesOurs(tests, root, at, to, known, what)...)
 			}
 		}
 		return out
