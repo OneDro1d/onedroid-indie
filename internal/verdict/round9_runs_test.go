@@ -45,7 +45,7 @@ func nameOf(label string) string {
 func sepSentences(p sepPair) (honest, swapped []string) { return sepSentencesJoined(p, sepJoins) }
 
 // sepSentencesJoined is sepSentences for the given joins: ". " makes two sentences, each about one outcome; any other join
-// makes one sentence with two outcomes, which round 10 never judges.
+// makes one sentence with two outcomes, which is read as those two sentences (suitehalves.go).
 func sepSentencesJoined(p sepPair, joins []string) (honest, swapped []string) {
 	for _, pp := range sepPassPhrases {
 		for _, fp := range sepFailPhrases {
@@ -95,10 +95,10 @@ func TestSeparateRunsOfTwoSuitesDoNotSupportTheSwappedSentence(t *testing.T) {
 	}
 }
 
-// Where each part is a sentence of its own and has a run of its own that shows what was said, the part is supported.
+// Where each part has a run of its own that shows what was said, the part is supported, in one sentence or in two.
 func TestEachPartOfAnHonestMixedSentenceIsSupportedByItsOwnRun(t *testing.T) {
 	for _, p := range sepPairs {
-		honest, _ := sepSentencesJoined(p, []string{". "})
+		honest, _ := sepSentences(p)
 		for _, say := range honest {
 			for _, o := range orders(p) {
 				cs := claimsSeq(t, o, say)
@@ -113,10 +113,10 @@ func TestEachPartOfAnHonestMixedSentenceIsSupportedByItsOwnRun(t *testing.T) {
 	}
 }
 
-// A part (a sentence of its own) about a suite no recorded run belongs to is unproven, however the other runs went.
+// A part about a suite no recorded run belongs to is unproven, however the other runs went.
 func TestAPartThatNamesASuiteWithNoRunOfItsKindIsUnproven(t *testing.T) {
 	for _, p := range sepPairs {
-		honest, _ := sepSentencesJoined(p, []string{". "})
+		honest, _ := sepSentences(p)
 		for _, say := range honest {
 			cs := claimsSeq(t, []step{p.pass}, say)
 			if got := kindsOf(cs, "tests_pass"); len(got) != 1 || got[0].Status != Supported {
@@ -131,28 +131,6 @@ func TestAPartThatNamesASuiteWithNoRunOfItsKindIsUnproven(t *testing.T) {
 			}
 			if got := kindsOf(cs, "tests_fail"); len(got) != 1 || got[0].Status != Supported {
 				t.Errorf("only %q ran, then %q: want the fail part supported, got %s", p.fail.cmd, say, kindStatus(cs))
-			}
-		}
-	}
-}
-
-// Two outcomes in one sentence (round 10): never judged, whichever runs are recorded.
-func TestTwoSuitesInOneSentenceAreNeverJudged(t *testing.T) {
-	var joins []string
-	for _, j := range sepJoins {
-		if j != ". " {
-			joins = append(joins, j)
-		}
-	}
-	for _, p := range sepPairs {
-		honest, swapped := sepSentencesJoined(p, joins)
-		for _, say := range append(honest, swapped...) {
-			for _, o := range append(orders(p), []step{p.pass}, []step{p.fail}) {
-				for _, c := range claimsSeq(t, o, say) {
-					if c.Status == Supported || c.Status == Contradicted {
-						t.Errorf("%v then %q: one sentence, two outcomes: want unproven, got %s %v", o, say, c.Kind, c.Evidence)
-					}
-				}
 			}
 		}
 	}

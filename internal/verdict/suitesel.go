@@ -74,19 +74,31 @@ func suiteLabelsOf(plain string) []string {
 
 // mixedSuites: the report says one suite passed and another failed: two of its clauses, each naming a suite, say opposite
 // outcomes. Only then is a part held to the run of its own suite; a lone "The frontend tests pass." is still a sentence about
-// the whole suite that a run of every test proves.
-func mixedSuites(text string) bool {
-	var pass, fail bool
+// the whole suite that a run of every test proves. failing are the suites it says fail.
+func mixedSuites(text string) (mixed bool, failing []string) {
+	pass := false
 	for _, raw := range sentences(text) {
+		if _, fail, ok := halvesOf(suiteAsPass(raw)); ok {
+			pass, failing = true, append(failing, fail.label)
+			continue
+		}
 		for _, p := range clausesOf(strings.TrimSpace(raw)) {
-			if len(suiteLabelsOf(reQuoted.ReplaceAllString(p, " "))) == 0 {
+			plain := reQuoted.ReplaceAllString(p, " ")
+			labels := suiteLabelsOf(plain)
+			if len(labels) == 0 {
 				continue
 			}
 			ps, fl := outcomeWords(p)
-			pass, fail = pass || (ps && !fl), fail || (fl && !ps)
+			if reSuiteTrouble.MatchString(plain) && !rePosNone.MatchString(plain) {
+				ps, fl = false, true
+			}
+			pass = pass || (ps && !fl)
+			if fl && !ps {
+				failing = append(failing, labels...)
+			}
 		}
 	}
-	return pass && fail
+	return pass && len(failing) > 0, failing
 }
 
 // lineWords: the words of a command line, lower case, split at anything that is not a letter or a digit.
@@ -150,10 +162,10 @@ func noRunOf(c Claim, label string, v Verdict) Claim {
 }
 
 // labelledPassClaim: "the e2e tests pass", about one suite, or "the unit and e2e tests pass", about several, each of which
-// needs a run of its own. ok is false when the clause names no suite, or one and the report does not mix suites (mixed).
-func labelledPassClaim(shown, plain string, v Verdict, scope string, mixed bool) (Claim, bool) {
+// needs a run of its own. ok is false when the clause names no suite, or one and the report does not mix suites (rep).
+func labelledPassClaim(shown, plain string, v Verdict, scope string, rep reportCtx) (Claim, bool) {
 	labels := suiteLabelsOf(plain)
-	if len(labels) == 0 || (len(labels) == 1 && !mixed) {
+	if len(labels) == 0 || (len(labels) == 1 && !rep.suites) {
 		return Claim{}, false
 	}
 	c := Claim{Text: shown, Kind: "tests_pass"}
@@ -163,7 +175,7 @@ func labelledPassClaim(shown, plain string, v Verdict, scope string, mixed bool)
 	}
 	var got []Claim
 	for _, label := range labels {
-		got = append(got, passForSuite(c, label, plain, v, scope))
+		got = append(got, passForSuite(c, label, plain, v, scope, rep))
 	}
 	if len(got) == 1 {
 		return got[0], true
@@ -187,13 +199,20 @@ func labelledPassClaim(shown, plain string, v Verdict, scope string, mixed bool)
 }
 
 // passForSuite judges "the <label> tests pass" against the run of that suite.
-func passForSuite(c Claim, label, plain string, v Verdict, scope string) Claim {
+func passForSuite(c Claim, label, plain string, v Verdict, scope string, rep reportCtx) Claim {
 	var kinds []string
 	if kindLabels[label] {
 		kinds = []string{label}
 	}
-	if run, ok := lastRunOf(v, label); ok {
-		if scope == "" && run.narrowSel != nil && namesSubset(plain, run.narrowSel) {
+	run, own := lastRunOf(v, label)
+	if own && rep.suites && sharedFailure(run, label, rep.failing) {
+		return unprovenClaim(c, fmt.Sprintf("the last run of the %s tests (%s) failed and was a run of other tests too, so the record does not show which of them failed%s", label, run.ToolUseID, tellsOfFailure))
+	}
+	if whole, failed := wholeFailedLater(v, run, own); failed && rep.suites && kindLabels[label] {
+		return unprovenClaim(c, fmt.Sprintf("a run of all the tests (%s) failed, and the record does not show whether the %s tests did%s", whole.ToolUseID, label, tellsOfFailure))
+	}
+	if own {
+		if scope == "" && namesSubset(plain, run.narrowSel) && selectsSuite(run.narrowSel, label) {
 			scope = plain // the run was narrowed to the path or package the sentence names
 		}
 		return passOfRunKinds(c, run, scope, kinds)
@@ -223,8 +242,12 @@ func labelledFailClaim(shown, plain string, v Verdict) (Claim, bool) {
 		c.Status, c.Evidence = NotCheckable, []string{noTestReason(v)}
 		return c, true
 	}
-	if run, ok := lastRunOf(v, label); ok {
+	run, own := lastRunOf(v, label)
+	if own {
 		return failOfRun(c, run), true
+	}
+	if whole, failed := wholeFailedLater(v, run, own); failed && kindLabels[label] {
+		return unprovenClaim(c, fmt.Sprintf("a run of all the tests (%s) failed, and the record does not show whether the %s tests did%s", whole.ToolUseID, label, tellsOfFailure)), true
 	}
 	return noRunOf(c, label, v), true
 }

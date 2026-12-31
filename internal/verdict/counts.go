@@ -18,13 +18,15 @@ import (
 
 // reportCtx is what the whole report says, which a clause is read in.
 type reportCtx struct {
-	suites    bool // one suite is said to pass and another to fail (see mixedSuites)
-	partial   bool // some clause counts the tests that pass out of more ("57 of 58 tests pass")
-	failCount bool // some clause counts the tests that fail ("one fails", "3 tests failed")
+	suites    bool     // one suite is said to pass and another to fail (see mixedSuites)
+	failing   []string // the suites that are said to fail
+	partial   bool     // some clause counts the tests that pass out of more ("57 of 58 tests pass")
+	failCount bool     // some clause counts the tests that fail ("one fails", "3 tests failed")
 }
 
 func scanReport(text string) reportCtx {
-	rep := reportCtx{suites: mixedSuites(text)}
+	var rep reportCtx
+	rep.suites, rep.failing = mixedSuites(text)
 	for _, raw := range sentences(text) {
 		for _, p := range clausesOf(strings.TrimSpace(raw)) {
 			plain := reQuoted.ReplaceAllString(p, " ")

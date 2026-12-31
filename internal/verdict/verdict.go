@@ -1444,6 +1444,12 @@ func readClaims(text string, v Verdict, red Redact) []Claim {
 			}
 			s = strings.TrimSpace(rest)
 		}
+		if got, ok := suiteHalvesClaims(s, shown, v); ok {
+			// one suite passes and another fails, and nothing else: read as two sentences (suitehalves.go)
+			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
+			out = append(out, got...)
+			continue
+		}
 		if why := conservativeWhy(s); why != "" {
 			// a story, several outcomes or a loose quantity: set aside whole, every claim unproven (shapes.go)
 			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
@@ -1802,7 +1808,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		}
 		// a part that names a suite is judged against a run of that suite when the report mixes suites, and always when
 		// it names several (each needs a run of its own)
-		c, named := labelledPassClaim(shown, passS, v, scope, rep.suites)
+		c, named := labelledPassClaim(shown, passS, v, scope, rep)
 		if !named {
 			c = allCount(testsPassClaim(shown, v, scope), passS, v)
 		}
