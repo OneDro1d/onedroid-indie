@@ -80,6 +80,7 @@ func TestTheGuardFollowsWhatIsWorkedOutOfAName(t *testing.T) {
 		"parallel --er EE 'ls {.}; rm' ::: K":                                          "(rm)",
 		"parallel --dnr EE 'ls {//}; rm' ::: K":                                        "(rm)",
 		"parallel --plus 'cd {+/} && rm keys.json; ls {}' ::: K":                       "(rm)",
+		"parallel --plus 'cp {+/}/a K' ::: /tmp/x":                                     "(cp)", // --plus has a place there, and the name does not come at the end
 		"parallel --parens ,,,, 'cd ,,s:/[^/]*$::,, && rm keys.json; ls {}' ::: K":     "(rm)",
 		"parallel --parens '@()@' 'cd @(s:/[^/]*$::)@ && rm keys.json' ::: K":          "(rm)",
 		"parallel --parens ,,,, 'ls {=s:a:a:=}; rm' ::: K":                             "(rm)",

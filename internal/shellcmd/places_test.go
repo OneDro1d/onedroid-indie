@@ -24,10 +24,13 @@ func TestACountTakesThePlaceOfXargsBack(t *testing.T) {
 			}
 		}
 	}
-	for _, other := range []string{"-n 1", "-n1", "-n 01", "-n +1", "--max-args=1", "-P 2", "-s 999", "-x", "-t", "-r", "-E e", "-e", "-a f", "-d n"} {
+	for _, other := range []string{"-n 1", "-n1", "-n 01", "-n +1", "--max-args=1", "-P 2", "-s 999", "-x", "-t", "-r", "-E e", "-e", "-a f", "-d n", "-an2", "-dn"} {
 		if o := read("-I X " + other); !o.takes("aX") || !o.only {
 			t.Errorf("-I X %s: %+v", other, o)
 		}
+	}
+	if o := read("-I a -n 2 -I X"); o.may("a") || !o.takes("X") { // the first one is gone for good
+		t.Errorf("two places: %+v", o)
 	}
 	if o := read("-n 2"); o.only || o.may("X") {
 		t.Errorf("no place: %+v", o)
@@ -103,12 +106,13 @@ func TestPlacesThatOptionsOfParallelName(t *testing.T) {
 
 // Where a cd to a word leads with a name in it.
 func TestFoldersOfAName(t *testing.T) {
-	p := Cmd{By: (*Options)(nil).and("parallel", []string{"-I", "QQ", "--rpl", "DD s:a:b:", "--parens", "<::>"})}.Places()
+	p := Cmd{By: (*Options)(nil).and("parallel", []string{"-I", "QQ", "--rpl", "DD s:a:b:", "--rpl", "{x(.)} s:$$1::", "--parens", "<::>"})}.Places()
 	around := "/a/b/c c /a/b b /a a /"
 	for w, want := range map[string]string{
 		"QQ": "/a/b/c", "$1": "/a/b/c", "${1}": "/a/b/c", "$@": "/a/b/c", "$(dirname QQ)": "/a/b", "$(dirname \"$1\")/x": "/a/b/x", "$HOME/x": "$HOME/x", "x": "x", "$(pwd)": "$(pwd)", "{//}": "/a/b", "${1%/*}": "/a/b",
 		"DD": around, "<:s:a:b:>": around, "$(realpath QQ)": around, "`realpath $1`": around, "$(dirname $(dirname QQ))": around, "$(dirname `dirname QQ`)": around, "$(dirname DD)": around, "$(dirname QQ/..)": around,
 		"$(/usr/bin/dirname QQ)": around, "${1%/c}": around, "${1/c/}": around, "$d": around, "{+/}": around, "{= s:a:b: =}": around, "$(realpath $(echo QQ))": around, "$(realpath QQ": around, "`realpath QQ": around,
+		"{xq}/x":           "/a/b/c/x c/x /a/b/x b/x /a/x a/x //x",
 		"$(realpath QQ)/x": "/a/b/c/x c/x /a/b/x b/x /a/x a/x //x", strings.Repeat("x", maxWorkedOut+1): around,
 	} {
 		if got := p.Folders(w, "/a/b/c"); strings.Join(got, " ") != want {

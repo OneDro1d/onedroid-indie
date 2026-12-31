@@ -35,6 +35,8 @@ func TestWhatTheGuardRemembersOfANameHoldsForOneFolder(t *testing.T) {
 		"parallel -I X 'echo ~/.valor/keys.json | xargs cat X' ::: /tmp/a":            "",
 
 		// a folder in backquotes that no name goes into may be the one where the shell stands
+		"cd ~ && echo a | xargs env -C `pwd` rm .valor/keys.json": "(rm)",
+		"cd ~ && echo a | xargs env -C `pwd` rm notes.txt":        "",
 		"cd ~/.valor && echo a | xargs env -C `pwd` rm keys.json": "(rm)",
 		"cd /tmp && echo a | xargs env -C `pwd` rm keys.json":     "",
 	} {
