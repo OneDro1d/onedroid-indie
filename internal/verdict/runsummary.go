@@ -19,11 +19,11 @@ import (
 //     line after it.
 //   - the end of a run whose numbers are not read here ("OK", "ok  example.com/a  0.1s", "3 passing"): what loose lines
 //     said before it came from the program.
-//   - a loose line: one that holds counts and nothing else ("2 failed", "Results: 10 passed, 2 failed"), as scripts
-//     print them. A program can log the same, so it counts only when no runner's summary comes after it. Behind a
-//     summary it counts too, for a script that ran after the tests; but not when the test run is all that prints in the
-//     call and it exited 0, or it is unittest's: Python holds back what a program prints until it ends, so the log of
-//     the tests stands behind "OK".
+//   - a loose line: one that holds counts and nothing else ("2 failed", "Results: 10 passed, 2 failed", "Ran 28 checks,
+//     2 failed", "2 failed of 28"), as scripts print them. A program can log the same, so it counts only when no runner's
+//     summary comes after it. Behind a summary it counts too, for a script that ran after the tests; but not when the test
+//     run is all that prints in the call and it exited 0, or it is unittest's: Python holds back what a program prints
+//     until it ends, so the log of the tests stands behind "OK".
 //
 // Any other text with a number before "failed" is no count.
 
@@ -43,6 +43,8 @@ const (
 	oneCount = `\d+ [A-Za-z]+(?: [a-z]+)?`
 	// the service or task a line comes from: "web-1  | ", "web:test: "
 	linePrefix = `(?:[\w@./-]+\s+\| ?|[\w@./-]+:[\w@./:-]+: ?)?`
+	// what stands in front of the counts of a script: "Results: ", "Total | "
+	looseLabel = `(?:[a-z][a-z ]{0,30}[:|]\W*)?`
 )
 
 var (
@@ -53,15 +55,21 @@ var (
 	reSumCargo = regexp.MustCompile(`\btest result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed\b`)
 	// cargo nextest: "     Summary [   0.5s] 10 tests run: 9 passed, 1 failed, 0 skipped"; deno: "ok | 5 passed | 0 failed (12ms)"
 	reSumOther = regexp.MustCompile(`^\s*Summary \[[^\]]*\]\s+\S+ tests? run: \d+ passed\b|^(?:ok|FAILED) \| \d+ passed\b.*\| \d+ failed\b`)
+	// Gradle, of a run with a failure: "28 tests completed, 2 failed, 1 skipped"
+	reSumGradle = regexp.MustCompile(`^\s*(\d+) tests? completed, (\d+) failed(?:, (\d+) skipped)?\s*$`)
 	// Playwright: "  1 failed", the failed tests one step further in, and "  2 passed (884ms)"
 	reSumPlayFail = regexp.MustCompile(`^  \d+ failed$`)
 	reSumPlayPass = regexp.MustCompile(`^  \d+ passed \([\d.]+(?:ms|s|m|h)\)$`)
 
-	// The end of a run whose counts are not read: go, unittest, Mocha, node:test, AVA, RSpec, Maven, ctest, .NET, PHPUnit.
-	reRunEnd = regexp.MustCompile(`^(?:ok|FAIL)\s+\S+\s+(?:\(cached\)|[\d.]+s)|^PASS$|^Ran \d+ tests? in |^OK(?: \([^)]*\))?$|^\s+\d+ passing(?: \([\d.]+\w+\))?$|^(?:#|ℹ) (?:pass|fail) \d+$|^\s*\d+ tests? passed$|^\d+ examples?, \d+ failures?\b|\bBUILD SUCCESS\b|\d+% tests passed, \d+ tests? failed|^\s*Passed!\s`)
+	// The end of a run whose counts are not read: go, unittest, Mocha, node:test, AVA, RSpec, Maven, Gradle, ctest, .NET, PHPUnit.
+	reRunEnd = regexp.MustCompile(`^(?:ok|FAIL)\s+\S+\s+(?:\(cached\)|[\d.]+s)|^PASS$|^Ran \d+ tests? in |^OK(?: \([^)]*\))?$|^\s+\d+ passing(?: \([\d.]+\w+\))?$|^(?:#|ℹ) (?:pass|fail) \d+$|^\s*\d+ tests? passed$|^\d+ examples?, \d+ failures?\b|\bBUILD SUCCESS(?:FUL)?\b|\d+% tests passed, \d+ tests? failed|^\s*Passed!\s`)
 
-	reLoosePair   = regexp.MustCompile(`\b\d+ (?:passed(?: and |\W{1,5})(?:\d+ \w+\W{1,5})*\d+ failed|failed(?: and |\W{1,5})(?:\d+ \w+\W{1,5})*\d+ passed)\b`)
-	reLooseLine   = regexp.MustCompile(`^\W*(?:[A-Za-z][A-Za-z ]{0,30}[:|]\W*)?(?:\d+(?: [A-Za-z]+)?\W+)*\d+ (?:passed|failed)\b\W*(?:\d+(?: [A-Za-z]+)?\W*)*$`)
+	reLoosePair = regexp.MustCompile(`\b\d+ (?:passed(?: and |\W{1,5})(?:\d+ \w+\W{1,5})*\d+ failed|failed(?: and |\W{1,5})(?:\d+ \w+\W{1,5})*\d+ passed)\b`)
+	reLooseLine = regexp.MustCompile(`^\W*(?:[A-Za-z][A-Za-z ]{0,30}[:|]\W*)?(?:\d+(?: [A-Za-z]+)?\W+)*\d+ (?:passed|failed)\b\W*(?:\d+(?: [A-Za-z]+)?\W*)*$`)
+	// what ran, and what of it failed: "Ran 28 checks, 2 failed", "28 checks run, 2 failed, 1 skipped"
+	reLooseRan = regexp.MustCompile(`(?i)^\W*` + looseLabel + `(?:(?:ran|run|executed|finished|completed) )?\d+ [a-z]+(?: [a-z]+)?(?:\W{1,5}\d+ [a-z]+)*\W{1,5}\d+ failed(?:\W{1,5}\d+ [a-z]+)*\W*$`)
+	// "2 failed of 28", "2 failed out of 28 checks", "2 of 28 failed"
+	reLooseOf     = regexp.MustCompile(`(?i)^\W*` + looseLabel + `(\d+) (?:failed (?:out )?of \d+(?: [a-z]+)?|(?:out )?of \d+ failed)\W*$`)
 	reLooseErrors = regexp.MustCompile(`^[ \t=]*[1-9]\d* errors?[ \t=]*$`)
 	reSumErrors   = regexp.MustCompile(`\b[1-9]\d* errors?\b`)
 )
@@ -132,12 +140,22 @@ func readSummary(out string, alone, passed bool) runSummary {
 			continue
 		}
 		pass, fail := countsIn(l)
+		of := reLooseOf.FindStringSubmatch(l)
+		if of != nil {
+			fail, _ = strconv.Atoi(of[1])
+		}
 		switch {
 		case reSumCargo.MatchString(l): // one for each crate: together
 			if cargo {
 				pass, fail = pass+s.pass, fail+s.fail
 			}
 			own, cargo, play = true, true, false
+		case reSumGradle.MatchString(l): // it counts what completed, not what passed
+			m := reSumGradle.FindStringSubmatch(l)
+			all, _ := strconv.Atoi(m[1])
+			skipped, _ := strconv.Atoi(m[3])
+			pass = max(all-fail-skipped, 0)
+			own, cargo, play = true, false, false
 		case reSumPlayFail.MatchString(l) && i+1 < len(lines) && strings.HasPrefix(lines[i+1], "    "):
 			own, cargo, play = true, false, true
 		case reSumPlayPass.MatchString(l):
@@ -148,7 +166,7 @@ func readSummary(out string, alone, passed bool) runSummary {
 		case reSumPytest.MatchString(l), reSumTests.MatchString(l), reSumOther.MatchString(l):
 			own, cargo, play = true, false, false
 			s.ownFail = s.ownFail || reSumErrors.MatchString(l)
-		case done || !reLoosePair.MatchString(l) && !reLooseLine.MatchString(l):
+		case done || of == nil && !reLoosePair.MatchString(l) && !reLooseLine.MatchString(l) && !reLooseRan.MatchString(l):
 			continue
 		case own: // the runner's numbers stand; what a script prints after it can only add a failure
 			s.fail, s.after = max(s.fail, fail), true

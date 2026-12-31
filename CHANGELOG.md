@@ -35,6 +35,7 @@ A test run is read from its runner's own summary.
   test runner, or in a line of nothing but counts with no summary after it.
 - **A failure in the summary stays a failure**, whatever is logged after it ("0 failed"), and a failed Vitest run is seen when its exit status is lost
   (`npx vitest run | tail`): "All tests pass." was 🟢 there.
+- **"0 of 28 failed"** from a script was read as 28 failing tests.
 
 ## v0.6.48 (31 Dec 2026)
 

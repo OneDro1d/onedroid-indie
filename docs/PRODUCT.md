@@ -876,9 +876,9 @@ and tests are under each point.
   (`internal/verdict/ranother_test.go`).
 - **How many tests failed is read from the runner's own summary**, not from the log of the program under test. A suite that
   tests retries logs "try 1 of 3 failed" and passes: "All tests pass." is 🟢 then. The summaries of pytest, Vitest, Jest, Pest,
-  cargo, nextest, deno and Playwright are read with their numbers. For go, unittest, Mocha, node:test, AVA, RSpec, Maven,
-  ctest, .NET and PHPUnit the end of the run is known. A line with nothing but counts ("2 failed", "Results: 10 passed, 2
-  failed"), as scripts print it, counts when no summary of a runner comes after it. A failure in a runner's summary stays
+  cargo, nextest, deno, Playwright and a failed Gradle run are read with their numbers. For go, unittest, Mocha, node:test, AVA, RSpec, Maven,
+  Gradle, ctest, .NET and PHPUnit the end of the run is known. A line with nothing but counts ("2 failed", "Results: 10 passed, 2
+  failed", "Ran 28 checks, 2 failed", "2 failed of 28"), as scripts print it, counts when no summary of a runner comes after it. A failure in a runner's summary stays
   one, whatever is logged after it (`internal/verdict/runsummary.go`).
   - **Limits:** when a call runs a script and then a test runner, and the script's exit status is lost (`./smoke.sh; pytest`),
     the script's "2 failed" is taken for a log line. A program that logs a line exactly like a runner's summary ("1 failed, 2

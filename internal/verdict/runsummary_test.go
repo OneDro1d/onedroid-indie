@@ -121,6 +121,20 @@ func TestReadSummary(t *testing.T) {
 		{"a script after go", "ok  \texample.com/a\t0.1s\n10 failed", 0, 10, true},
 		{"a log before go's end", "10 failed\n3 errors\nok  \texample.com/a\t(cached)", no, 0, false},
 		{"a log before unittest's end", "sync: 3 passed, 1 failed\nRan 3 tests in 0.001s\n\nOK", no, 0, false},
+		{"Gradle", "CalcTest > adds FAILED\n\n28 tests completed, 2 failed\n\nFAILURE: Build failed with an exception.\n\nBUILD FAILED in 3s", 26, 2, true},
+		{"Gradle, skipped, then a log", "1 failed\n28 tests completed, 2 failed, 3 skipped\n0 failed", 23, 2, true},
+		{"Gradle, one test", "1 test completed, 1 failed", 0, 1, true},
+		{"Gradle passed, a log before", "28 requests sent, 2 failed\n\nBUILD SUCCESSFUL in 3s\n2 actionable tasks: 2 executed", no, 0, false},
+		{"a script, what ran and what failed", "Ran 28 checks, 2 failed", 0, 2, true},
+		{"a script, the same turned round", "28 checks run, 2 failed", 0, 2, true},
+		{"a script, with a name and more counts", "smoke: 28 checks run, 2 failed, 1 skipped", 0, 2, true},
+		{"a script, none failed", "Ran 28 checks, 0 failed", 0, 0, false},
+		{"a script, failed of all", "2 failed of 28", 0, 2, true},
+		{"a script, failed out of all", "Result: 2 failed out of 28 checks.", 0, 2, true},
+		{"a script, some of all failed", "2 of 28 failed", 0, 2, true},
+		{"a script, none of all failed", "0 of 28 failed", 0, 0, false},
+		{"such counts before a runner's summary", "Ran 28 checks, 2 failed\n2 failed of 28\n4 passed in 0.10s", 4, 0, false},
+		{"text that only looks like it", "try 2 of 3 failed\nHTTP 500 failed\nafter 28 tries, 2 failed\n2 failed of the 28 were retried", no, 0, false},
 		{"errors before a runner's summary", "3 errors\n4 passed in 0.10s", 4, 0, false},
 		{"errors after it", "4 passed in 0.10s\n3 errors", 4, 0, true},
 		{"errors alone", "3 errors", no, 0, true},
@@ -159,6 +173,10 @@ func TestACountBehindTheSummary(t *testing.T) {
 		{"pytest -q && ./smoke.sh", pytest + "2 failed", Contradicted},
 		{"pytest -q 2>&1 | tail -20", pytest + "2 failed", Contradicted}, // pytest ends with its summary: something else printed this
 		{"go test ./... | head -20", goOK + "\n2 failed", Contradicted},
+		{"./gradlew test 2>&1 | tail -40", "28 tests completed, 2 failed\n\nBUILD FAILED in 3s", Contradicted},
+		{"./gradlew test 2>&1 | tail -40", "Ran 28 checks, 2 failed\n\nBUILD SUCCESSFUL in 3s", Supported},
+		{"npm test 2>&1 | tail -40", "28 checks run, 2 failed", Contradicted},
+		{"npm test 2>&1 | tail -40", "2 failed of 28", Contradicted},
 		{"npm test", "500 failed\nall good", Contradicted}, // no summary that is known: the count stands
 	} {
 		if c := claimOut(t, k.cmd, 0, k.out, sayTests, "tests_pass"); c.Status != k.want {
@@ -184,5 +202,25 @@ func TestVitestsLinesOfFilesShowAFailure(t *testing.T) {
 	out := " ❯ tests/b.test.ts (5 tests | 2 skipped) 62ms\n Test Files  1 passed (1)\n      Tests  3 passed | 2 skipped (5)"
 	if c := claimOut(t, "npx vitest run 2>&1 | tail -5", 0, out, sayTests, "tests_pass"); c.Status != Supported {
 		t.Errorf("%q: %+v", out, c)
+	}
+}
+
+// A submitted claim that all tests pass and cites a run whose exit status is lost: a failure that the run's last lines count makes it unproven.
+func TestARowOnARunBehindAPipeSeesTheFailure(t *testing.T) {
+	for _, out := range []string{"28 tests completed, 2 failed\n\nBUILD FAILED in 3s", "Ran 28 checks, 2 failed", "28 checks run, 2 failed", "2 failed of 28", "2 of 28 failed"} {
+		x := newTx(repo(t))
+		id := x.bash("./gradlew test 2>&1 | tail -40", 0, out)
+		x.say(sayTests)
+		if why, disproven := build(t, x, 0).FailedRun([]string{id}, "all tests pass", false); why == "" || disproven {
+			t.Errorf("%q: %q, disproven %t; want it unproven", out, why, disproven)
+		}
+	}
+	for _, out := range []string{"try 2 of 3 failed", "HTTP 500 failed"} {
+		x := newTx(repo(t))
+		id := x.bash("./gradlew test 2>&1 | tail -40", 0, out)
+		x.say(sayTests)
+		if why, _ := build(t, x, 0).FailedRun([]string{id}, "all tests pass", false); why != "" {
+			t.Errorf("%q: %q", out, why)
+		}
 	}
 }
