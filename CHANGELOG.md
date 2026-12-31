@@ -2,6 +2,30 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.48 (31 Dec 2026)
+
+The guard of OneDroid's own folder reads what a line prints into `tar`, `zip` and `curl`, and knows `zip`.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key and can lift a pause,
+and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **`tar --remove-files` with a list on its input is refused for files of OneDroid's folder** (`find DIR | tar --remove-files -cf a.tar -T -`), also when
+  the names are meant from a `-C` before the list. A list that is not known counts when `tar` takes its names from that folder.
+- **`zip` is known**: an archive in the folder, and with `-m` the files that it takes away, named in the line or on its input (`-@`). Packing files of the
+  folder into an archive elsewhere goes through, as before.
+- **`curl` with its text or its options on its input** (`-w @-`, `-K -`) is read as if they stood in the line.
+- **`mv` with names that were turned round** by `sort`, `tac` or `shuf`, or with names of its own in front of the ones it is handed.
+- **A folder around OneDroid's** counts for `rm -r` and `mv` when a `grep` gave its name on (`echo DIR | grep . | xargs rm -rf`) and when a `find` prints
+  the folder that it begins at (`find DIR -maxdepth 0 | xargs rm -rf`).
+- **More is read as the program reads it**: a `printf` that puts nothing between two words, its escapes with a number and a width that is a word of its
+  own, the prefix of `patch -Y` for a file in another folder, and `--log-format` and `--time-limit` of `rsync`.
+- **Goes through now**: `printf '%s\n%s\n' FILE copy | xargs cp`. It was refused before although it only reads FILE.
+  So does a `printf` that only begins with the home folder (`printf '%s/copy' ~ | xargs rm -rf`).
+- **What you may notice**: refused although it changes nothing there is an `xargs zip` that gets its archive together with a file of the folder
+  (`echo a.zip FILE | xargs zip`: write `zip a.zip FILE`).
+- **Not tried**: the BSD programs of macOS, whose options differ in places. The limits we know are in PRODUCT.md D3.
+- **The install check of this repository** takes a release that came out while one of its jobs waited for a machine (#325).
+
 ## v0.6.47 (31 Dec 2026)
 
 The guard of OneDroid's own folder reads what `printf` prints, and knows more of what `tar`, `patch` and `curl` write.
