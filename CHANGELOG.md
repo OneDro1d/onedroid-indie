@@ -2,6 +2,25 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.45 (31 Dec 2026)
+
+The guard follows a file's name through what a command line makes of it, and knows what a command writes to when it gets two names.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key and can lift a pause,
+and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+- **The guard works out what a line makes of a file's name**: the folder of a folder, `$(dirname "$(realpath %)")`, `env -C {//}`, or a path put together from
+  a folder and a name (`xargs -I% rm ~/%`). A command that changes OneDroid's own folder that way is refused, as `echo FILE | xargs rm` was before.
+- **A command that gets two names or more writes to the last one**, so `echo a FILE | xargs cp` is refused when FILE is in OneDroid's own folder, and so is
+  `parallel ::: rm ::: FILE`. The first name counts too when it is a pattern (`cp DIR/*.json` writes over the last file), when `sed -i` or `perl -i` has its
+  script in an option, and when `rsync --remove-source-files` takes the file away. `ln -s ../x` counts as a change of the folder where it runs.
+- **What you may notice**: a copy of a file out of the folder still goes through (`echo FILE copy | xargs cp`), and `parallel cp {} copy ::: FILE` does now too.
+  A harmless copy is refused when `xargs` or `parallel` copies several files at once and one of OneDroid's is not the first (`echo a FILE DIR | xargs cp`;
+  `echo a FILE | xargs cp -t DIR` goes through), when a pattern stands alone, even if it gives one file, and when `sort`, `tac` or a loop may turn the
+  names round. A dry run of `rsync --remove-source-files` is refused like the real one.
+- **Not every way is read**: not a name in a variable of a loop, the target of a link, a list that stands in a file, a name that a function prints, or a file that
+  a script for `sed` writes to itself (PRODUCT.md D3 has the limits we know).
+
 ## v0.6.44 (30 Dec 2026)
 
 `onedroid init --claude` says in a few lines what it did and what is kept, and the guard follows a file's name into more

@@ -190,7 +190,7 @@ func guardCommand(s Store, command string) string {
 			continue
 		case words[1] == "resume":
 			return "lift a pause (`onedroid resume`)"
-		case strings.HasPrefix(args, "checkpoints prune") && (!dryRun(words[3:]) || cmd.Grows):
+		case strings.HasPrefix(args, "checkpoints prune") && (!dryRun(words[3:]) || cmd.Grows || cmd.PutIn() > 0):
 			return "delete the checkpoints of sessions (`onedroid checkpoints prune`)"
 		case strings.HasPrefix(args, "key rotate"):
 			return "replace the signing key (`onedroid key rotate`)"

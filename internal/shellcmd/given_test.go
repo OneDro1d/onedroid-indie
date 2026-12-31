@@ -239,12 +239,12 @@ func TestPlacesWithAName(t *testing.T) {
 		"{}": "/a/b.c", "{1}": "/a/b.c", "{//}": "/a", "{1//}": "/a", "{/}": "b.c", "x/{/}": "x/b.c", "QQ": "/a/b.c", "QQ/..": "/a/b.c/..", "$1": "/a/b.c", "${1}/x": "/a/b.c/x",
 		"$@": "/a/b.c", "${1%/*}": "/a", "${1##*/}": "b.c", "$(dirname $1)": "/a", `$(dirname -- "$1")/x`: "/a/x", "`dirname QQ`": "/a", "$HOME/x": "$HOME/x", "$(dirname {})": "/a", "x": "x",
 	} {
-		if got := p.With(w, "/a/b.c"); got != want {
+		if got := p.with(w, putting{name: "/a/b.c", abs: asItIs}); got != want {
 			t.Errorf("%s: %s, want %s", w, got, want)
 		}
 	}
 	for name, want := range map[string]string{"a": ".", "/a": "/", "/": "/", "a/b": "a", "a/b/": "a", "$HOME/a": "$HOME"} {
-		if got := p.With("{//}", name); got != want {
+		if got := p.with("{//}", putting{name: name, abs: asItIs}); got != want {
 			t.Errorf("the folder of %s: %s, want %s", name, got, want)
 		}
 	}

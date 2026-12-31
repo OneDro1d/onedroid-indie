@@ -384,3 +384,17 @@ func TestAStaleRunBehindACountAPipeAndAList(t *testing.T) {
 		}
 	}
 }
+
+// The files that sed -i and perl -i are given: the script is none of them, wherever it stands.
+func TestEditedInPlace(t *testing.T) {
+	for line, want := range map[string]string{
+		"sed -i s/a/b/ x y": "x y", "sed -i -e s/a/b/ x": "x", "sed -i -es/a/b/ x": "x", "sed -es/a/b/ -i x": "x", "sed -ne s/a/b/ -i x": "x", "sed -nes/a/b/ -i x": "x", "sed -i -f s x": "x", "sed -i -fs x": "x",
+		"sed -i --expression s/a/b/ x": "x", "sed -i --expression=s/a/b/ x": "x", "sed -i --e=s/a/b/ x": "x", "sed --in-place=.bak --file s x": "x", "sed --i --fi=s x": "x", "sed -i --fo s/a/b/ x": "x", "sed -i s/a/b/ x --fo y": "x y", "sed -i.bak s/a/b/ x": "x", "sed -Ei s/a/b/ x": "x",
+		"sed -ie s/a/b/ x": "x", "sed -i --debug s/a/b/ x": "x", "sed -n s/a/b/p x": "", "sed -es/a/b/ x": "", "sed s/i/b/ x": "",
+		"perl -pi -e s/a/b/ x": "x", "perl -pie s/a/b/ x": "x", "perl -i -pe s/a/b/ x": "x", "perl -i -pes/a/b/ x": "x", "perl -pi -Es/a/b/ x": "x", "perl -Mbase -pi -e s/a/b/ x": "x", "perl -Ilib s x": "", "perl -fpi s x": "x", "perl -Mire s x": "", "perl -i s x": "x", "perl -F: -i s x": "x",
+	} {
+		if got := strings.Join(editedInPlace(strings.Fields(line)), " "); got != want {
+			t.Errorf("%s: %q, want %q", line, got, want)
+		}
+	}
+}
