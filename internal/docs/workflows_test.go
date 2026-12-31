@@ -177,4 +177,14 @@ func TestInstallCheckTakesTheReleaseThatCameWhileItWaited(t *testing.T) {
 	if strings.Contains(s, `onedroid ${EXPECTED}`) {
 		t.Error("a job still compares only with the release of the plan")
 	}
+	for _, step := range reStep.Split(s, -1) { // without it a job quietly takes the release of the plan only
+		if strings.Contains(step, "expected-now.sh \"$EXPECTED\"") && !strings.Contains(step, "\n          ATTEMPTS: ${{ needs.expected.outputs.attempts }}\n") {
+			t.Errorf("a step asks for the newest release and does not say how many tries the run has:\n%s", step)
+		}
+	}
+	for _, script := range []string{"doc-blocks.sh", "expected-now.sh"} {
+		if n := strings.Count(s, "\n      - .github/scripts/"+script+"\n"); n != 2 {
+			t.Errorf("a change of %s starts the check in %d of 2 cases (a pull request, a push)", script, n)
+		}
+	}
 }
