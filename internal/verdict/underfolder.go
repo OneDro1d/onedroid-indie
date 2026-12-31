@@ -143,6 +143,34 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return j
 	}
 
+	// aims is what those of the names are that a command with nothing but names may write to: every one but the first, which it copies.
+	last := map[printed]judged{}
+	aims := func(fed [][]string, d string) (all judged) {
+		first := firstName(fed)
+		for i, words := range fed {
+			if looked++; len(words) == 0 || looked > maxNames {
+				continue
+			}
+			key := printed{&words[0], d}
+			if i == first {
+				key.from = "\x00" + d
+			}
+			j, ok := last[key]
+			if !ok {
+				names, find := printsNames(words)
+				if list := slices.IndexFunc(names, isList); list >= 0 {
+					names = slices.DeleteFunc(slices.Clone(names[list:]), isList)
+				} else if i == first {
+					names = names[min(len(names), copied(words)):]
+				}
+				j = look(d, names, find)
+				last[key] = j
+			}
+			all.self, all.below, all.found = all.self || j.self, all.below || j.below, all.found || j.found
+		}
+		return all
+	}
+
 	// leads are the folders at folder, above and in it, to which a cd to w may lead when these commands print the names in it. placed: w has a
 	// place for a name.
 	type leading struct {
@@ -150,7 +178,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		w, d string
 	}
 	led := map[leading][]string{}
-	vars := lineVars{}
+	vars := newLineVars(command)
 	leads := func(c shellcmd.Cmd, w, d string) (out []string, placed bool) {
 		places := c.Places()
 		if len(c.Fed) == 0 || !places.In(w) && !strings.ContainsAny(w, "{`") {
@@ -261,6 +289,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	var from []string
 	var got judged
 	cmds, _ := shellcmd.Given(command)
+	vars.ahead(command, cmds)
 	for _, cmd := range cmds {
 		vars.note(cmd)
 		switch {
@@ -342,6 +371,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		var hit, whole []string     // the paths it changes, and those of them it changes with everything below
 		var around, search []string // where a find that changes files begins, and its arguments
+		named := false              // what it writes to stands among the names, if anywhere
 		switch name {
 		case "a redirection":
 			hit = cmd.Words
@@ -380,6 +410,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if to := optionValues(cmd.Words[1:], 't', "target-directory"); len(to) > 0 && name != "rsync" { // rsync -t: times
 				hit = to
 			}
+			named = len(hit) == 0 && len(args) == 1
 		case "curl":
 			hit = append(optionValues(cmd.Words[1:], 'o', "output"), optionValues(cmd.Words[1:], 0, "output-dir")...)
 		case "wget":
@@ -390,6 +421,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			}
 		case "sed", "perl":
 			hit = editedInPlace(cmd.Words)
+			named = len(hit) == 0 && len(args) == 1 && len(editedInPlace(append(slices.Clip(cmd.Words), "x"))) > 0 // the first name is the script
 		case "dd":
 			for _, a := range args {
 				if f, ok := strings.CutPrefix(a, "of="); ok {
@@ -428,6 +460,11 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		if len(cmd.Fed) > 0 {
 			for _, d := range at.may {
+				if named && cmd.ManyNames() && places.Whole(args[0]) {
+					if to := aims(cmd.Fed, d); to.self || to.below || to.found {
+						return name
+					}
+				}
 				for _, a := range hit {
 					if is := put(cmd, a, d); is.below || is.self && name != "mkdir" || is.above && slices.Contains(whole, a) {
 						return name
@@ -526,6 +563,42 @@ func printsNames(words []string) (named, find []string) {
 		return named, nil
 	}
 	return nil, nil
+}
+
+// isList: here a list of parallel begins.
+func isList(w string) bool { return strings.HasPrefix(w, ":::") }
+
+// firstName is which of these commands prints the name that comes first, -1 when that is not known.
+func firstName(fed [][]string) int {
+	first := -1
+	for i, words := range fed {
+		if len(words) == 0 {
+			continue
+		}
+		switch name := baseName(words[0]); {
+		case first < 0 && name == "cd":
+		case first < 0 && (name == "echo" || name == "printf"):
+			first = i
+		case first < 0 || name != "echo" && name != "printf" && name != "cat" && name != "tee": // it may turn them round
+			return -1
+		}
+	}
+	return first
+}
+
+// copied is how many of the words that this echo or printf prints come before the second name.
+func copied(words []string) int {
+	n := 1
+	for _, w := range words[1:] {
+		if w == "" || w[0] != '-' {
+			if baseName(words[0]) == "printf" && strings.Trim(w, `\n0 `) == "%s" {
+				n++
+			}
+			return n
+		}
+		n += len(strings.Fields(w))
+	}
+	return n
 }
 
 // picks: this command of a pipe may leave out lines, so what comes behind it is not known.

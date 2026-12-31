@@ -246,6 +246,7 @@ type Options struct {
 	plus   bool        // parallel --plus
 	parens *madePlace  // what parallel has instead of {= and =}
 	only   bool        // xargs -I: the names come in that place or nowhere
+	many   bool        // one command may get two names or more
 }
 
 // maxMarks is how many different places a line may name. With more of them every word counts as one.
@@ -258,6 +259,7 @@ func (o *Options) and(name string, options []string) *Options {
 		out.own, out.made = slices.Clip(o.own), slices.Clip(o.made)
 	}
 	out.read(options)
+	out.many = o != nil || out.several(name, options)
 	for i, w := range options {
 		mark, long := "", strings.HasPrefix(w, "--")
 		at := strings.IndexAny(w, "IJi") // in a group of short options too: -rI X, -0IX. -J is of BSD and macOS
@@ -330,7 +332,11 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 	g.then = g.then && (name == "time" || name == "command" || name == "builtin") // for a cd: the others start a process
 	g.assign = handedOn(name, args, g.assign)
 	if to := slices.IndexFunc(args, func(a string) bool { return strings.HasPrefix(a, ":::") }); name == "parallel" && to >= 0 {
-		g.pipe = append(slices.Clip(g.pipe), append([]string{"echo"}, args[to+1:]...)) // its list, as if a pipe brought it
+		list := args[to+1:] // as if a pipe brought it
+		if slices.ContainsFunc(args[:to], reNamesFile.MatchString) {
+			list = args[to:] // the names in the file come first
+		}
+		g.pipe = append(slices.Clip(g.pipe), append([]string{"echo"}, list...))
 	}
 	if dirs := folders(name, args); len(dirs) > 0 {
 		r.cmds = append(r.cmds, Cmd{Op: "("})
@@ -378,19 +384,26 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			option = false // the value of -I or -j, never the program
 			continue
 		}
-		words := args[i:] // of the command, without the list of parallel
-		if to := slices.IndexFunc(words, func(a string) bool { return strings.HasPrefix(a, ":::") }); name == "parallel" && to > 0 {
-			words = words[:to]
+		words, list := args[i:], []string(nil) // of the command, and the list of parallel
+		if to := slices.IndexFunc(words, isList); name == "parallel" && to >= 0 {
+			words, list = words[:to], words[to:]
 		}
 		if adds {
 			r.words += i
 			g.by = by.and(name, args[:i])
 			g.grows = outer || g.by.ends(words)
+			g.by.many = g.by.many || slices.ContainsFunc(list[min(len(list), 1):], isList) || len(list) > 0 && slices.ContainsFunc(args[:i], reNamesFile.MatchString)
 		}
 		switch {
 		case name == "parallel" && strings.HasPrefix(w, ":::"): // no command: each of the words behind it is one
-			g.grows = false
-			for _, text := range args[i+1:] {
+			next := slices.IndexFunc(list[1:], isList)
+			if g.grows = next >= 0; g.grows { // what the lists behind this one name comes behind it
+				g.pipe = append(slices.Clip(g.pipe[:len(g.pipe)-1]), append([]string{"echo"}, list[next+2:]...))
+			}
+			for _, text := range list[1:] {
+				if isList(text) {
+					g.grows = false
+				}
 				r.forAnyShell(text, g)
 			}
 			return
@@ -411,6 +424,11 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			in.grows = false
 			r.run(words, in)
 		}
+		if all := g.by.withList(words, list, g.grows); all != nil {
+			in := g
+			in.grows = false
+			r.run(all, in)
+		}
 		if option {
 			option = false
 			continue
@@ -419,6 +437,57 @@ func (r *reader) started(name string, args []string, plain int, g given) {
 			return
 		}
 	}
+}
+
+// isList: here a list of parallel begins: :::, ::::, :::+.
+func isList(w string) bool { return strings.HasPrefix(w, ":::") }
+
+// reNamesFile are the options of parallel that name a file with a list.
+var reNamesFile = regexp.MustCompile(`^(?:-[A-Za-z0-9]*a|--a)`)
+
+// reSeveral are the options with which parallel may put more than one name into a command.
+var reSeveral = regexp.MustCompile(`^(?:-[A-Za-z0-9]*[nNXmLlC]|--(?:max-|col|xa))`)
+
+// reOneName are the options with which xargs hands over one name at a time.
+var reOneName = regexp.MustCompile(`(?:^| )(?:-[0rtpxo]*n ?|--max-args[= ])1(?: |$)`)
+
+// several: with these options a command may get two names or more.
+func (o *Options) several(name string, options []string) bool {
+	switch {
+	case name == "parallel":
+		return slices.ContainsFunc(options, reSeveral.MatchString)
+	case o.xargs:
+		return !o.only && !reOneName.MatchString(strings.Join(options, " "))
+	}
+	return true
+}
+
+// ManyNames: the command may get two names or more of those in Fed.
+func (c Cmd) ManyNames() bool { return c.By != nil && c.By.many }
+
+// withList are the words of a command of parallel with the names of its lists in them, all at once, for what an option or a word like of=FILE
+// in a list says to the program. nil when there is no list, or no place for it.
+func (o *Options) withList(words, list []string, grows bool) []string {
+	if len(words) == 0 || len(list) == 0 {
+		return nil
+	}
+	names := slices.DeleteFunc(slices.Clone(list), isList)
+	var out []string
+	put := false
+	for _, w := range words {
+		if (Places{o.own, o.made}).Whole(w) {
+			out, put = append(out, names...), true
+		} else {
+			out = append(out, w)
+		}
+	}
+	if grows && !put {
+		out, put = append(out, names...), true
+	}
+	if !put {
+		return nil
+	}
+	return out
 }
 
 // handedOn are the assignments in front of a starter that its program still gets. One that the starter may set, take back or
