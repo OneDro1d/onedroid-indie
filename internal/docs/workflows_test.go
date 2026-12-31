@@ -132,3 +132,49 @@ func TestInstallCheckTakesReleaseVersionsOnly(t *testing.T) {
 		}
 	}
 }
+
+// A run that was not started for a named release may wait for its machine while the next release comes out. Then it
+// takes the release it was planned with or the newest one, and nothing else. A run for a named release takes only that.
+func TestInstallCheckTakesTheReleaseThatCameWhileItWaited(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil || os.PathSeparator == '\\' {
+		t.Skip("needs bash")
+	}
+	script := filepath.Join("..", "..", ".github", "scripts", "expected-now.sh")
+	for _, c := range []struct {
+		name, attempts, gh, want string
+	}{
+		{"no new release", "1", "echo v0.6.46", `0\.6\.46`},
+		{"a new release", "1", "echo v0.6.47", `0\.6\.46|0\.6\.47`},
+		{"a named release", "15", "echo v0.6.47", `0\.6\.46`},
+		{"attempts not known", "", "echo v0.6.47", `0\.6\.46`},
+		{"the newest cannot be read", "1", "echo v0.6.47; exit 1", `0\.6\.46`},
+		{"nothing is said", "1", "true", `0\.6\.46`},
+		{"not a release version", "1", "echo 'v0.6.47|.*'", `0\.6\.46`},
+		{"two numbers", "1", "echo v0.7", `0\.6\.46`},
+		{"four numbers", "1", "echo v0.6.47.1", `0\.6\.46`},
+		{"two lines", "1", "echo v0.6.47; echo v0.6.48", `0\.6\.46`},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\n"+c.gh+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(bash, script, "0.6.46")
+		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
+			"ATTEMPTS="+c.attempts, "GITHUB_REPOSITORY=OneDro1d/onedroid-indie")
+		out, err := cmd.Output()
+		if err != nil || string(out) != c.want+"\n" {
+			t.Errorf("%s: %q %v, want %q", c.name, out, err, c.want)
+		}
+	}
+
+	s := workflows(t)["install-check.yml"]
+	asks := strings.Count(s, `sh .github/scripts/expected-now.sh "$EXPECTED"`)
+	compares := strings.Count(s, `grep -Eq \"^onedroid (${WANT}) \"`)
+	if asks != 4 || compares != 4 {
+		t.Errorf("%d jobs ask for the newest release and %d compare with it, want 4 and 4", asks, compares)
+	}
+	if strings.Contains(s, `onedroid ${EXPECTED}`) {
+		t.Error("a job still compares only with the release of the plan")
+	}
+}
