@@ -166,9 +166,6 @@ var reCount = regexp.MustCompile(`^\d+%?$`)
 
 // takes: the starter that comes last is sure to put a name into w, so it adds none at the end.
 func (o *Options) takes(w string) bool {
-	if len(o.sure) > maxMarks { // too many to tell
-		return false
-	}
 	return containsAny(w, o.sure) || !o.xargs && (o.has(w) || !slices.ContainsFunc(o.sure, func(p string) bool { return p != "{}" }) && rePlainPlace.MatchString(w))
 }
 

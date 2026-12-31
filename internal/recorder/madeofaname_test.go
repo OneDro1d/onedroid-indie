@@ -98,6 +98,7 @@ func TestTheGuardFollowsWhatIsMadeOfAName(t *testing.T) {
 		`parallel 'tar cf {.}.tar {}' ::: ~/docs/a.txt`:                          "",
 
 		// a path in two pieces, and a substitution that needs no name
+		`find ~/.valor -name keys.json | parallel 'cd {//} && rm keys.json'`:                    "(rm)", // the files below the root have it for their folder
 		`echo x/.valor/keys.json | xargs bash -c 'cd /tmp && rm ${1#x/}; cd ~ && rm ${1#x/}' _`: "(rm)", // the same word from two folders
 		`echo ~/x | xargs -I X bash -c 'mkdir -p $(dirname X)/.valor'`:                          "",
 		`echo ~/notes.txt | xargs -I X bash -c 'rm -rf $(dirname X)'`:                           "(rm)",
