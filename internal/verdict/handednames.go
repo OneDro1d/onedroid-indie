@@ -90,7 +90,8 @@ func passesOn(words []string) bool {
 	return len(words) > 0 && (baseName(words[0]) == "cat" || baseName(words[0]) == "tee")
 }
 
-// readsFiles: this cat prints a file, too.
+// readsFiles: this cat prints a file, and what it is given not before it.
 func readsFiles(words []string) bool {
-	return baseName(words[0]) == "cat" && slices.ContainsFunc(words[1:], func(w string) bool { return !strings.HasPrefix(w, "-") })
+	at := slices.IndexFunc(words, func(w string) bool { return w == "-" || !isOption(w) && w != words[0] })
+	return baseName(words[0]) == "cat" && at > 0 && words[at] != "-"
 }

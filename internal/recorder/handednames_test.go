@@ -65,6 +65,8 @@ func TestTheGuardReadsHandedNamesAsTheyArrive(t *testing.T) {
 		`echo ~/.valor/keys.json | cat list - | xargs cp`:               "(cp)",
 		`echo ~/.valor/keys.json | { cat; echo copy; } | xargs cp`:      "",
 		`echo ~/.valor/keys.json copy | cat | xargs cp`:                 "",
+		`echo ~/.valor/keys.json | cat - list | xargs cp`:               "",
+		`echo ~/.valor/keys.json | cat -s list - | xargs cp`:            "(cp)",
 		`echo ~/.valor/keys.json copy | cat - | xargs cp`:               "",
 		`echo ~/.valor/keys.json copy | tee log | xargs cp`:             "",
 	} {
