@@ -25,6 +25,11 @@ var withValue = map[string][]option{
 	"split": {{'a', "suffix-length"}, {'b', "bytes"}, {'C', "line-bytes"}, {'l', "lines"}, {'n', "number"}, {'t', "separator"}, {0, "additional-suffix"}, {0, "filter"}},
 	"patch": append([]option{{'o', "output"}, {'r', "reject-file"}, {'d', "directory"}, {'i', "input"}, {'p', "strip"}, {'F', "fuzz"}, {'D', "ifdef"},
 		{'V', "version-control"}, {'B', "prefix"}, {'Y', "basename-prefix"}, {'z', "suffix"}, {'g', "get"}}, longOnly("quoting-style", "reject-format", "read-only")...),
+	"unzip": {{'d', "folder"}, {'P', "password"}}, // it has no long names
+	"tar": append([]option{{'b', "blocking-factor"}, {'C', "directory"}, {'f', "file"}, {'F', "info-script"}, {'g', "listed-incremental"}, {'H', "format"},
+		{'I', "use-compress-program"}, {'K', "starting-file"}, {'L', "tape-length"}, {'N', "newer"}, {'T', "files-from"}, {'V', "label"}, {'X', "exclude-from"}},
+		longOnly("add-file", "exclude", "exclude-tag", "exclude-ignore", "group", "owner", "mode", "mtime", "index-file", "level", "newer-mtime", "owner-map",
+			"group-map", "pax-option", "record-size", "rmt-command", "rsh-command", "sort", "strip-components", "suffix", "transform", "volno-file", "xform")...),
 	"rsync": append([]option{{'B', "block-size"}, {'e', "rsh"}, {'f', "filter"}, {'M', "remote-option"}, {'T', "temp-dir"}, {'@', "modify-window"}},
 		longOnly("info", "debug", "stderr", "backup-dir", "suffix", "chmod", "checksum-choice", "cc", "rsync-path", "max-delete", "max-size", "min-size", "max-alloc",
 			"partial-dir", "usermap", "groupmap", "chown", "timeout", "contimeout", "compare-dest", "copy-dest", "link-dest", "compress-choice", "zc", "compress-level",
@@ -43,8 +48,20 @@ func longOnly(names ...string) (out []option) {
 // given reads what a program of withValue is given as the program does: its names, and by the long name of each option the values it got. A GNU
 // program knows a long option by its beginning, rsync does not.
 func given(program string, words []string) (names []string, values map[string][]string) {
-	options := withValue[program]
 	values = map[string][]string{}
+	inTurn(program, words, func(option, w string) {
+		if option == "" {
+			names = append(names, w)
+		} else {
+			values[option] = append(values[option], w)
+		}
+	})
+	return names, values
+}
+
+// inTurn calls take with each name, and with each value and the long name of its option, in the order of the line.
+func inTurn(program string, words []string, take func(option, w string)) {
+	options := withValue[program]
 	for i := 0; i < len(words); i++ {
 		w := words[i]
 		var is func(option) bool
@@ -52,7 +69,10 @@ func given(program string, words []string) (names []string, values map[string][]
 		var joined bool
 		switch {
 		case w == "--":
-			return append(names, words[i+1:]...), values
+			for _, name := range words[i+1:] {
+				take("", name)
+			}
+			return
 		case strings.HasPrefix(w, "--"):
 			var long string
 			long, value, joined = strings.Cut(w[2:], "=")
@@ -69,7 +89,7 @@ func given(program string, words []string) (names []string, values map[string][]
 			value, joined = w[at+1:], at+1 < len(w)
 			is = func(o option) bool { return o.letter == w[at] }
 		default:
-			names = append(names, w)
+			take("", w)
 			continue
 		}
 		o := slices.IndexFunc(options, is)
@@ -82,9 +102,8 @@ func given(program string, words []string) (names []string, values map[string][]
 			}
 			value = words[i]
 		}
-		values[options[o].long] = append(values[options[o].long], value)
+		take(options[o].long, value)
 	}
-	return names, values
 }
 
 // maxGroup is how many letters of a group are looked at for one that takes a value.
@@ -152,6 +171,26 @@ func tarWords(words []string) []string {
 		}
 	}
 	return slices.Concat([]string{first}, out, rest)
+}
+
+// tarTakes are the paths that tar takes away once they are in its archive (--remove-files), for these arguments as tarWords gives them. A name is
+// meant from the folders of the -C before it, one in the other.
+func tarTakes(words []string) (out []string) {
+	if !slices.ContainsFunc(words, func(w string) bool { return len(w) > 4 && strings.HasPrefix("--remove-files", w) }) {
+		return nil
+	}
+	dir := "."
+	inTurn("tar", words, func(option, w string) {
+		switch option {
+		case "directory":
+			if dir = inFolder(dir, w); len(dir) > maxPath { // there is no such folder
+				dir = w
+			}
+		case "", "add-file":
+			out = append(out, inFolder(dir, w))
+		}
+	})
+	return out
 }
 
 // packs: these arguments, as tarWords gives them, have tar write to its archive.

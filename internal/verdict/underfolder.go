@@ -191,6 +191,24 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return all
 	}
 
+	// taken: a folder above it is among the names that an mv with nothing but names takes away.
+	var carried map[string]bool
+	var carriedOf *[]string
+	var carriedLen int
+	taken := func(fed [][]string, d string) bool {
+		if carriedOf != &fed[0] || carriedLen != len(fed) {
+			carried, carriedOf, carriedLen = map[string]bool{}, &fed[0], len(fed)
+		}
+		is, ok := carried[d]
+		if !ok && looked <= maxNames {
+			names := allButLast(fed)
+			looked += len(fed) + len(names)
+			is = look(d, names, nil).above
+			carried[d] = is
+		}
+		return is
+	}
+
 	// aimed: these names hold an option that gives the program folder, or one in it, to write to.
 	aimed := func(fed [][]string, d, program string) bool {
 		for _, words := range fed {
@@ -458,10 +476,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			hit = writes(name, cmd.Words[1:])
 		case "cp", "ln", "install", "rsync":
 			names, values := given(name, cmd.Words[1:])
-			if len(args) > 1 {
+			if len(args) > 1 && name != "rsync" {
 				hit = args[len(args)-1:] // also where it is the value of an option: BSD's cp has a -S without one
 			}
-			if n := len(names) - 1; n > 0 && names[n] != args[len(args)-1] {
+			if n := len(names) - 1; n > 0 && (hit == nil || names[n] != args[len(args)-1]) {
 				hit = append(slices.Clip(hit), names[n])
 			}
 			one := len(names) == 1
@@ -489,8 +507,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				hit = append(slices.Clip(hit), values[o]...)
 			}
 		case "curl":
-			hit = append(writtenFiles(cmd.Words[1:], option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
-				option{0, "stderr"}, option{0, "etag-save"}, option{0, "libcurl"}, option{0, "hsts"}, option{0, "alt-svc"}), optionValues(cmd.Words[1:], 0, "output-dir")...)
+			hit = append(textFiles(cmd.Words[1:]), writtenFiles(cmd.Words[1:], option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
+				option{0, "stderr"}, option{0, "etag-save"}, option{0, "libcurl"}, option{0, "hsts"}, option{0, "alt-svc"})...)
+			hit = append(hit, optionValues(cmd.Words[1:], 0, "output-dir")...)
 		case "wget":
 			hit = append(writtenFiles(cmd.Words[1:], option{'O', "output-document"}, option{'o', "output-file"}, option{'a', "append-output"}, option{0, "save-cookies"},
 				option{0, "rejected-log"}), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
@@ -505,8 +524,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 			if packs(words) {
-				hit = append(hit, writtenFiles(words, option{'f', "file"})...)
+				whole = tarTakes(words)
+				hit = slices.Concat(hit, whole, writtenFiles(words, option{'f', "file"}, option{'g', "listed-incremental"}, option{0, "volno-file"}))
 			}
+			hit = append(hit, writtenFiles(words, option{0, "index-file"})...)
 		case "sed", "perl":
 			hit = editedInPlace(cmd.Words)
 			named = len(hit) == 0 && len(args) == 1 && len(editedInPlace(append(slices.Clip(cmd.Words), "x"))) > 0 // the first name is the script
@@ -559,6 +580,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		if len(cmd.Fed) > 0 {
 			for _, d := range at.may {
 				if (name == "cp" || name == "mv" || name == "ln" || name == "install") && slices.ContainsFunc(args, places.Whole) && aimed(cmd.Fed, d, name) {
+					return name, true
+				}
+				if name == "mv" && cmd.ManyNames() && len(whole) == 0 && len(args) == 1 && places.Whole(args[0]) && taken(cmd.Fed, d) {
 					return name, true
 				}
 				if named && (of != "" || cmd.ManyNames()) && slices.ContainsFunc(args, places.Whole) {
@@ -630,10 +654,10 @@ func printsNames(words []string) (named, find []string) {
 		args := words[i+1:]
 		switch baseName(shellcmd.FileName(w)) {
 		case "echo", "printf":
-			for _, a := range args {
+			for _, a := range printedWords(words[i:]) {
 				named = append(named, strings.Fields(strings.ReplaceAll(a, `\n`, " "))...)
 			}
-			return named, nil
+			return append(named, formatted(words[i:])...), nil
 		case "for", "select": // what its list prints is most likely made of these words
 			if len(args) > 2 && args[1] == "in" {
 				return args[2:], nil
@@ -690,10 +714,15 @@ func isList(w string) bool { return strings.HasPrefix(w, ":::") }
 
 // firstName is which of these commands prints the name that comes first, -1 when that is not known.
 func firstName(fed [][]string) int {
-	first := -1
+	first, printers := -1, 0
 	for i, words := range fed {
 		if len(words) == 0 {
 			continue
+		}
+		if printsItself(words) {
+			printers++
+		} else if passesOn(words) && (printers > 1 || readsFiles(words)) { // the names it is given come behind others
+			return -1
 		}
 		switch name := baseName(words[0]); {
 		case first < 0 && name == "cd":
@@ -709,7 +738,7 @@ func firstName(fed [][]string) int {
 // copied is how many of the words that this echo or printf prints come before the second name.
 func copied(words []string) int {
 	n := 1
-	for _, w := range words[1:] {
+	for _, w := range printedWords(words) {
 		if w == "" || w[0] != '-' {
 			if baseName(words[0]) == "printf" && strings.Trim(w, `\n0 `) == "%s" {
 				n++
