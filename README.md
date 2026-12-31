@@ -1,7 +1,9 @@
 # OneDroid Indie
 
-See which of your agent's claims its session record proves and which it disproves; the disproven and unproven ones go
-back to the agent to fix before the turn ends.
+OneDroid Indie verifies what a Claude Code agent claims about its own work, such as "all tests pass", against evidence:
+the signed record that its hooks keep of the session. Claims that the record disproves or does not prove go back to the
+agent to fix before the turn ends, at most twice per prompt. It checks the claims the agent hands over and the sentences
+of its reply that it can read, not everything the agent says.
 
 OneDroid Indie is the free, open-source (Apache-2.0) edition of OneDroid, for testing agentic
 systems. It is one binary, `onedroid`, for developers and small teams who use Claude Code and want
