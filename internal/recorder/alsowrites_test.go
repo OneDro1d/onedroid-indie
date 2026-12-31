@@ -76,6 +76,13 @@ func TestTheGuardKnowsWhatElseAProgramWrites(t *testing.T) {
 		`gzip -- -c ~/.valor/keys.json`:                                  "(gzip)",
 		`patch -d w ~/.valor/keys.json p`:                                "(patch)",
 		`patch -d . $HOME/.valor/keys.json p`:                            "(patch)",
+		`pigz ~/.valor/keys.json`:                                        "(pigz)",
+		`pigz -c ~/.valor/keys.json`:                                     "",
+		`patch -Y ../.valor/ -b notes.txt p`:                             "(patch)",
+		`patch -Y old. -b notes.txt p`:                                   "",
+		`cd ~ && patch -Y .valor/ -b notes.txt p`:                        "(patch)",
+		`tar -cf a.tar --volno-file=$HOME/.valor/new notes.txt`:          "(tar)",
+		`chmod -- -w ~/.valor/keys.json`:                                 "(chmod)",
 
 		// a password with the letter d is no folder
 		`cd ~/.valor && unzip -Pabcd ../w/a.zip`:                               "(unzip)",
