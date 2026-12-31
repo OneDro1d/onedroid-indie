@@ -38,6 +38,7 @@ on:
     paths:
       - .github/workflows/install-check.yml
       - .github/scripts/doc-blocks.sh
+      - .github/scripts/expected-now.sh
       - docs/PRODUCT.md
       - README.md
   # A push to a branch with a pull request has the pull_request run; a push run beside it did the same work twice. A
@@ -48,6 +49,7 @@ on:
     paths:
       - .github/workflows/install-check.yml
       - .github/scripts/doc-blocks.sh
+      - .github/scripts/expected-now.sh
       - docs/PRODUCT.md
       - README.md
 
@@ -69,6 +71,8 @@ env:
 jobs:
   # The release the install must name: the dispatched version, or the latest. A run for a named release (release.yml's
   # dispatch, or one by hand) tries the install up to 15 times, because the module proxy and the tap may not show it yet.
+  # Any other run may wait for a machine while the next release comes out, so each job asks for the newest one again
+  # when it starts, and takes either (.github/scripts/expected-now.sh).
   expected:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -140,10 +144,12 @@ jobs:
       - name: Take the commands out of docs/PRODUCT.md
         env:
           EXPECTED: ${{ needs.expected.outputs.version }}
+          ATTEMPTS: ${{ needs.expected.outputs.attempts }}
         run: |
+          WANT=$(sh .github/scripts/expected-now.sh "$EXPECTED")
           mkdir -p "$RUNNER_TEMP/blocks"
           sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > "$RUNNER_TEMP/blocks/run.sh"
-          echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> "$RUNNER_TEMP/blocks/run.sh"
+          echo "onedroid version | grep -Eq \"^onedroid (${WANT}) \"" >> "$RUNNER_TEMP/blocks/run.sh"
           cat > "$RUNNER_TEMP/blocks/setup.sh" <<'EOF'
           set -e
           apt-get update -qq
@@ -193,8 +199,9 @@ jobs:
           EXPECTED: ${{ needs.expected.outputs.version }}
           ATTEMPTS: ${{ needs.expected.outputs.attempts }}
         run: |
+          WANT=$(sh .github/scripts/expected-now.sh "$EXPECTED")
           sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > "$RUNNER_TEMP/run.sh"
-          echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> "$RUNNER_TEMP/run.sh"
+          echo "onedroid version | grep -Eq \"^onedroid (${WANT}) \"" >> "$RUNNER_TEMP/run.sh"
           cat "$RUNNER_TEMP/run.sh"
           attempts=${ATTEMPTS:-1}
           n=1
@@ -235,16 +242,25 @@ jobs:
         with:
           distribution: Ubuntu-24.04
 
-      - name: Install in WSL (${{ matrix.method }}), commands from docs/PRODUCT.md
-        shell: wsl-bash {0}
+      # Here and not in WSL: there the documented commands install gh first.
+      - name: Read which release the install may name
+        shell: bash
         env:
           EXPECTED: ${{ needs.expected.outputs.version }}
           ATTEMPTS: ${{ needs.expected.outputs.attempts }}
-          WSLENV: GH_TOKEN/u:EXPECTED/u:ATTEMPTS/u
+        run: |
+          WANT=$(sh .github/scripts/expected-now.sh "$EXPECTED")
+          echo "WANT=$WANT" >> "$GITHUB_ENV"
+
+      - name: Install in WSL (${{ matrix.method }}), commands from docs/PRODUCT.md
+        shell: wsl-bash {0}
+        env:
+          ATTEMPTS: ${{ needs.expected.outputs.attempts }}
+          WSLENV: GH_TOKEN/u:WANT/u:ATTEMPTS/u
         run: |
           id
           sh .github/scripts/doc-blocks.sh ${{ matrix.blocks }} version > /tmp/run.sh
-          echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \"" >> /tmp/run.sh
+          echo "onedroid version | grep -Eq \"^onedroid (${WANT}) \"" >> /tmp/run.sh
           cat /tmp/run.sh
           attempts=${ATTEMPTS:-1}
           n=1
@@ -285,8 +301,10 @@ jobs:
         env:
           EXPECTED: ${{ needs.expected.outputs.version }}
           PREVIOUS: ${{ needs.expected.outputs.previous }}
+          ATTEMPTS: ${{ needs.expected.outputs.attempts }}
         run: |
           test -n "$PREVIOUS" || { echo "no previous release to upgrade from" >&2; exit 1; }
+          WANT=$(sh .github/scripts/expected-now.sh "$EXPECTED")
           mkdir -p "$RUNNER_TEMP/blocks"
           {
             echo "export TAG=$PREVIOUS"
@@ -294,7 +312,7 @@ jobs:
             echo "onedroid version | grep -q \"^onedroid ${PREVIOUS#v} \""
             echo "unset TAG"
             sh .github/scripts/doc-blocks.sh ${{ matrix.again }}
-            echo "onedroid version | grep -q \"^onedroid ${EXPECTED} \""
+            echo "onedroid version | grep -Eq \"^onedroid (${WANT}) \""
           } > "$RUNNER_TEMP/blocks/run.sh"
           cat > "$RUNNER_TEMP/blocks/setup.sh" <<'EOF'
           set -e
