@@ -69,7 +69,9 @@ var (
 	// what ran, and what of it failed: "Ran 28 checks, 2 failed", "28 checks run, 2 failed, 1 skipped"
 	reLooseRan = regexp.MustCompile(`(?i)^\W*` + looseLabel + `(?:(?:ran|run|executed|finished|completed) )?\d+ [a-z]+(?: [a-z]+)?(?:\W{1,5}\d+ [a-z]+)*\W{1,5}\d+ failed(?:\W{1,5}\d+ [a-z]+)*\W*$`)
 	// "2 failed of 28", "2 failed out of 28 checks", "2 of 28 failed"
-	reLooseOf     = regexp.MustCompile(`(?i)^\W*` + looseLabel + `(\d+) (?:failed (?:out )?of \d+(?: [a-z]+)?|(?:out )?of \d+ failed)\W*$`)
+	reLooseOf = regexp.MustCompile(`(?i)^\W*` + looseLabel + `(\d+) (?:failed (?:out )?of \d+(?: [a-z]+)?|(?:out )?of \d+ failed)\W*$`)
+	// failures and nothing else: "2 failed", "unit: 2 failed"
+	reLooseFailed = regexp.MustCompile(`(?i)^\W*` + looseLabel + `\d+ failed\W*$`)
 	reLooseErrors = regexp.MustCompile(`^[ \t=]*[1-9]\d* errors?[ \t=]*$`)
 	reSumErrors   = regexp.MustCompile(`\b[1-9]\d* errors?\b`)
 )
@@ -121,12 +123,13 @@ func readSummary(out string, alone, passed bool) runSummary {
 	var s runSummary
 	ended, done := false, false             // a summary came before this line; and no line after it counts, unless it is one
 	own, cargo, play := false, false, false // what the counts so far come from
+	beside, bare := false, false            // the failures of loose lines so far: counted beside passes; each counted in a line with nothing else
 	lines := strings.Split(strings.ReplaceAll(reANSI.ReplaceAllString(out, ""), "\r", "\n"), "\n")
 	for i, l := range lines {
 		if reRunEnd.MatchString(l) {
 			ended, done = true, done || alone && (passed || strings.HasPrefix(l, "Ran "))
 			if !own {
-				s = runSummary{}
+				s, beside, bare = runSummary{}, false, false
 			}
 			continue
 		}
@@ -179,9 +182,17 @@ func readSummary(out string, alone, passed bool) runSummary {
 			if !strings.Contains(l, " failed") {
 				fail = s.fail
 			}
-			if of != nil || !reLoosePair.MatchString(l) && !reLooseLine.MatchString(l) { // it may be about something else: "5 files removed, 0 failed"
-				fail = max(s.fail, fail)
+			// Failures beside passes are those of tests, so they stay: "10 passed, 2 failed", then the next package's "12 passed, 0 failed". Others may
+			// be a log's. A line of passes and failures takes them back, and "0 failed" takes back "1 failed"; "5 files, 0 failed" is about something else.
+			only := reLooseFailed.MatchString(l)
+			stays := fail < s.fail && (beside || !reLoosePair.MatchString(l) && !(only && bare))
+			if strings.Contains(l, " failed") && fail > 0 {
+				bare = only && (bare || s.fail == 0)
 			}
+			if stays {
+				fail = s.fail
+			}
+			beside = fail > 0 && (beside || pass > 0)
 			s.counted, s.pass, s.fail = true, pass, fail
 			continue
 		}
