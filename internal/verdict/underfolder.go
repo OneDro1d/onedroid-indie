@@ -404,7 +404,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				whole = args
 			}
 		case "mkdir", "mkfifo", "mknod": // a folder or a pipe where a file of folder goes keeps that file from being written
-			hit = without(args, optionValues(cmd.Words[1:], 'm', "mode"))
+			hit, _ = given(name, cmd.Words[1:])
 			if name == "mknod" && len(hit) > 1 {
 				hit = hit[:1] // then come its kind and its numbers
 			}
@@ -412,6 +412,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			hit = args
 			if len(args) > 1 {
 				whole = args[:len(args)-1]
+			}
+			if names, values := given(name, cmd.Words[1:]); len(values["target-directory"]) > 0 {
+				hit, whole = slices.Concat(args, values["target-directory"]), names
 			}
 		case "chmod", "chown", "chgrp":
 			if len(args) > 1 {
@@ -421,21 +424,27 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				}
 			}
 		case "cp", "ln", "install", "rsync":
+			names, values := given(name, cmd.Words[1:])
 			if len(args) > 1 {
-				hit = args[len(args)-1:]
+				hit = args[len(args)-1:] // also where it is the value of an option: BSD's cp has a -S without one
 			}
+			if n := len(names) - 1; n > 0 && names[n] != args[len(args)-1] {
+				hit = append(slices.Clip(hit), names[n])
+			}
+			one := len(names) == 1
 			if name == "install" && slices.ContainsFunc(cmd.Words[1:], makesFolders) {
-				hit = args
-				for short, long := range map[byte]string{'m': "mode", 'o': "owner", 'g': "group"} {
-					hit = without(hit, optionValues(cmd.Words[1:], short, long))
+				hit, one = slices.Concat(names, values["suffix"]), false
+			}
+			if to := values["target-directory"]; len(to) > 0 {
+				hit, one = to, false
+			}
+			if named = one || len(hit) == 0 && len(args) == 1; named {
+				if !one {
+					names = args
 				}
-			}
-			if to := optionValues(cmd.Words[1:], 't', "target-directory"); len(to) > 0 && name != "rsync" { // rsync -t: times
-				hit = to
-			}
-			named = len(hit) == 0 && len(args) == 1
-			if named && strings.ContainsAny(args[0], "*?[") { // cp *.json: the last of them is written over
-				hit, several = args, true
+				if strings.ContainsAny(names[0], "*?[") { // cp *.json: the last of them is written over
+					hit, several = append(slices.Clip(hit), names[0]), true
+				}
 			}
 			if named && name == "ln" { // with one name the link comes into the folder where the shell stands
 				hit = append(slices.Clip(hit), "./link")
@@ -443,13 +452,22 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if name == "rsync" && strings.Contains(flags, "--remove-s") { // --remove-source-files, --remove-sent-files: it moves them
 				hit, whole, named = args, args[:max(len(args)-1, 0)], false
 			}
+			for _, o := range []string{"log-file", "backup-dir", "partial-dir", "temp-dir", "write-batch", "only-write-batch"} { // rsync's
+				hit = append(slices.Clip(hit), values[o]...)
+			}
 		case "curl":
-			hit = append(optionValues(cmd.Words[1:], 'o', "output"), optionValues(cmd.Words[1:], 0, "output-dir")...)
+			hit = append(writtenFiles(cmd.Words[1:], option{'o', "output"}, option{'D', "dump-header"}, option{'c', "cookie-jar"}, option{0, "trace"}, option{0, "trace-ascii"},
+				option{0, "stderr"}, option{0, "etag-save"}, option{0, "libcurl"}, option{0, "hsts"}, option{0, "alt-svc"}), optionValues(cmd.Words[1:], 0, "output-dir")...)
 		case "wget":
-			hit = append(optionValues(cmd.Words[1:], 'O', "output-document"), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
+			hit = append(writtenFiles(cmd.Words[1:], option{'O', "output-document"}, option{'o', "output-file"}, option{'a', "append-output"}, option{0, "save-cookies"},
+				option{0, "rejected-log"}), optionValues(cmd.Words[1:], 'P', "directory-prefix")...)
 		case "tar":
+			words := tarWords(cmd.Words[1:])
 			if unpacks(cmd.Words[1:]) {
-				hit = optionValues(cmd.Words[1:], 'C', "directory")
+				hit = optionValues(words, 'C', "directory")
+			}
+			if packs(words) {
+				hit = append(hit, writtenFiles(words, option{'f', "file"})...)
 			}
 		case "sed", "perl":
 			hit = editedInPlace(cmd.Words)
@@ -726,56 +744,6 @@ var changesNamed = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "s
 // makesFolders: this word of install's has it make a folder of each name (-d).
 func makesFolders(w string) bool {
 	return strings.HasPrefix(w, "--d") || len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.Contains(w, "d")
-}
-
-// without is words less one of each in out.
-func without(words, out []string) []string {
-	left := slices.Clone(words)
-	for _, w := range out {
-		if i := slices.Index(left, w); i >= 0 {
-			left = slices.Delete(left, i, i+1)
-		}
-	}
-	return left
-}
-
-// optionValues are the values given to an option: `-t DIR`, `-vt DIR`, `-tDIR`, `--long DIR` and `--long=DIR`. short is 0
-// for an option without a short form.
-func optionValues(words []string, short byte, long string) []string {
-	var out []string
-	for i, w := range words {
-		next := func() {
-			if i+1 < len(words) {
-				out = append(out, words[i+1])
-			}
-		}
-		if v, ok := strings.CutPrefix(w, "--"+long+"="); ok {
-			out = append(out, v)
-			continue
-		}
-		if w == "--"+long {
-			next()
-			continue
-		}
-		if name, v, given := strings.Cut(w, "="); long == "target-directory" && len(name) > 2 && strings.HasPrefix("--"+long, name) { // GNU knows it by its beginning
-			if given {
-				out = append(out, v)
-			} else {
-				next()
-			}
-			continue
-		}
-		if short == 0 || len(w) < 2 || w[0] != '-' || w[1] == '-' {
-			continue
-		}
-		switch at := strings.IndexByte(w, short); {
-		case at == len(w)-1:
-			next()
-		case at == 1:
-			out = append(out, w[2:])
-		}
-	}
-	return out
 }
 
 // unpacks: these arguments have tar write files out of an archive.
