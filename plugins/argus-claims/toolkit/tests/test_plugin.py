@@ -34,7 +34,8 @@ BREAKER_MODEL = "claude-sonnet-5-5"  # D104 A: another model than the graders an
 PLUGIN_FILES = (".claude-plugin/plugin.json", "agents/lister.md", "agents/ranker.md", "agents/splitter.md", "agents/prover.md",
                 "agents/disprover.md", "agents/holdout.md", "agents/breaker.md", "agents/reviser.md", "skills/run/SKILL.md", "hooks/hooks.json")
 DESCRIPTION = ("Argus Claims, the session door: grade a publisher's claims against its own public pages in your own "
-               "Claude Code session.")
+               "Claude Code session. It starts many agents there, which count towards your own usage. Its last two steps need "
+               "the onedroid program and a OneDroid claim witness account.")
 LAUNCHER = ["-I", "${CLAUDE_PLUGIN_ROOT}/toolkit/plugin_launch.py", "--data", "${CLAUDE_PLUGIN_DATA}"]
 
 #
