@@ -261,6 +261,7 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 		`find ~ -type f | grep -f list keys | xargs rm -f`:                           "",
 		`find ~ -type f | grep "$NONE.*valor" | xargs rm`:                            "(rm)",
 		`find ~ -type f | grep 'valor\{1\}' | xargs rm`:                              "(rm)",
+		`zip -m --exclude - a.zip ~/.valor/keys.json`:                                "",
 		`zip -m -x - a.zip ~/.valor/keys.json`:                                       "",
 		`zip -m a.zip -x - @ ~/.valor/keys.json`:                                     "(zip)",
 		`zip -m a.zip --exclude - @ ~/.valor/keys.json`:                              "(zip)",
