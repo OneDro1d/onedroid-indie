@@ -148,7 +148,58 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 		`echo ~/.valor/keys.json | xargs -n1 sh -c 'echo notes.txt | xargs rm'`:                  "",
 		`echo ~/.valor/keys.json | sh -c 'cat; rm notes.txt'`:                                    "",
 
+		// which lines a grep gives on is worked out from its pattern, for the folders above ours and for the files in it
+		`find ~ | grep -v valor | xargs rm -rf`:                     "(rm)",
+		`find ~ -type d | grep me | xargs rm -rf`:                   "(rm)",
+		`find ~ -type f | grep keys | xargs rm`:                     "(rm)",
+		`find ~ -type f | grep sessions/ | xargs rm`:                "(rm)",
+		`find ~ -type f | grep -v '\.log$' | xargs rm`:              "(rm)",
+		`find ~ -type f | grep valor | grep -v none | xargs rm`:     "(rm)",
+		`find ~ -type f | grep valor | sort | grep json | xargs rm`: "(rm)",
+		`cd ~ && find . -type f | grep '^./.valor' | xargs rm`:      "(rm)",
+		`find ~ -type f | grep -w keys | xargs rm`:                  "(rm)",
+		`find ~ | grep -v me | xargs rm -rf`:                        "",
+		`find ~ -type d | grep keys | xargs rm -rf`:                 "",
+		`find ~ -type f | grep '\.log$' | xargs rm -f`:              "",
+		`find ~ -type f | grep keys | grep -v json | xargs rm -f`:   "",
+		`find ~ -type f | grep -x keys.json | xargs rm -f`:          "",
+		`find ~ -type f | grep -w valo | xargs rm -f`:               "",
+		`cd ~ && find . -type f | grep '^/' | xargs rm -f`:          "",
+		`find ~ -maxdepth 0 | grep none | xargs rm -rf`:             "",
+		`find ~ -type f | grep "$PWD" | xargs rm -f`:                "",
+
+		// a find goes through its tests in turn, and what one decides is not asked of the next
+		`find ~ -maxdepth 0 -print -name none | xargs rm -rf`:                  "(rm)",
+		`find ~ -maxdepth 0 ! -print | xargs rm -rf`:                           "(rm)",
+		`find ~ -maxdepth 0 \( -name none -o -name me \) -exec rm -rf {} +`:    "(find)",
+		`find ~ -maxdepth 0 ! \( -name none -o -name w \) -exec rm -rf {} +`:   "(find)",
+		`find ~ -maxdepth 0 -name none , -exec rm -rf {} +`:                    "(find)",
+		`find ~ -maxdepth 0 -name me -a -exec rm -rf {} +`:                     "(find)",
+		`find ~ -maxdepth 0 -name me -o -name none -exec rm -rf {} +`:          "",
+		`find ~ -maxdepth 0 \( -name none -o -name me \) -o -exec rm -rf {} +`: "",
+		`find ~ -maxdepth 0 ! \( -name none -o -name me \) -exec rm -rf {} +`:  "",
+		`find ~ -name '*.log' -o -type f | xargs rm`:                           "(rm)",
+		`find ~ -name '*.log' -o -type f -exec rm {} +`:                        "(find)",
+		`find ~ -name '*.log' -o -type f -delete`:                              "(find)",
+		`find ~/.. -mindepth 1 -maxdepth 1 ! -empty | xargs rm -rf`:            "(rm)",
+		`find ~ -name w -prune -o -type f -print | xargs rm`:                   "(rm)",
+		`find ~ -depth -name .valor -prune -o -type f -print | xargs rm`:       "(rm)",
+		`find ~ -path ~/.valor -prune -o -type f -print | xargs rm -f`:         "",
+		`find ~ -path "$HOME/.valor" -prune -o -type f -print | xargs rm -f`:   "",
+		`cd ~ && find . -path ./.valor -prune -o -type f -print | xargs rm -f`: "",
+		`cd ~ && find . -path ~/.valor -prune -o -type f -print | xargs rm`:    "(rm)",
+		`find ~ -type f | grep "$HOME/.valor" | xargs rm`:                      "(rm)",
+		`find ~ -type f | grep -v "^$HOME/.valor/" | xargs rm -f`:              "",
+		`find ~ -name .valor -prune -o -type f -print | xargs rm -f`:           "",
+		`find ~ -name .valor -prune -o -type f -exec rm {} +`:                  "",
+		`find ~ -name 'none*' -o -type f -name '*.log' | xargs rm -f`:          "",
+		`find ~ -name '*.log' -o -type f -exec grep -c mine {} +`:              "",
+		`find ~/.. -mindepth 1 -maxdepth 1 -empty | xargs rm -rf`:              "",
+		`find ~/.. -name me -prune -o -type f -print | xargs rm -f`:            "",
+		`find ~ -maxdepth 0 -name none -print | xargs rm -rf`:                  "",
+
 		// one line for each rule that no other line holds
+		`zip -qm -x none - ~/.valor/keys.json notes.txt > a.zip`:                 "(zip)",
 		`zip -m a.zip notes.txt --exclude ~/.valor/keys.json`:                    "",
 		`X=-m zip a.zip ~/.valor/keys.json`:                                      "",
 		`zip -su -m a.zip ~/.valor/keys.json`:                                    "",
@@ -186,7 +237,7 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 		`find ~ -type f | grep 'none\|valor' | xargs rm`:                         "(rm)",
 		`find ~ $TMPDIR -maxdepth 0 | xargs mv`:                                  "(mv)",
 		`echo -e "$TMPDIR\n$HOME" | sort | xargs mv`:                             "(mv)",
-		`printf '%*s/keys.json\n' 3 ~/.valor | xargs rm`:                         "(rm)",
+		`printf '%*s%s\n' 3 ~/.val or/keys.json | xargs rm`:                      "(rm)",
 		`printf '%s/\0056valor/keys.json\n' ~ | xargs rm -f`:                     "",
 		`{ printf '%s' ~/.val; echo or/keys.json; } | zip -m a.zip -@`:           "(zip)",
 	} {
@@ -209,7 +260,7 @@ func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
 	for i := range 16 {
 		cds += fmt.Sprintf("cd a%d; ", i)
 	}
-	command := cds + "find .. " + strings.Repeat("-name x -exec rm -rf {} + ", 8000) + "; rm ~/w/x"
+	command := cds + "find / " + strings.Repeat("-true ", 400000) + "-name x -exec rm -rf {} +; rm ~/w/x"
 	in, _ := json.Marshal(map[string]string{"command": command})
 	if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); !strings.Contains(got, "more names to its commands than OneDroid reads") {
 		t.Errorf("many tests in many folders: %q", got)

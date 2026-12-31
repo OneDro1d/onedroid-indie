@@ -4,6 +4,7 @@ package verdict
 
 import (
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,6 +56,24 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		return shellcmd.FileName(filepath.Join(dir, w))
 	}
+	// asGiven are these words with the home folder and ours where the line names them, as the shell gives them to a program.
+	asGiven := func(words []string) []string {
+		if home == "" || !slices.ContainsFunc(words, func(w string) bool { return strings.ContainsAny(w, "~$") }) {
+			return words
+		}
+		out := make([]string, len(words))
+		for i, w := range words {
+			if w == "~" || strings.HasPrefix(w, "~/") {
+				w = home + w[1:]
+			}
+			w = strings.ReplaceAll(reHome.ReplaceAllLiteralString(w, home), "${HOME}", home)
+			if folderVar != "" {
+				w = strings.ReplaceAll(strings.ReplaceAll(w, "${"+folderVar+"}", folder), "$"+folderVar, folder)
+			}
+			out[i] = w
+		}
+		return out
+	}
 	// in: the path is the folder, or something in it, or a pattern that may name one of the two
 	in := func(p string) bool {
 		if fixed := strings.IndexAny(p, "*?["); fixed >= 0 {
@@ -88,9 +107,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	}
 	// judged is what the names that one command prints are, seen from one folder.
 	type judged struct {
-		self, below bool // the folder itself, something in it
-		found       bool // a find begins above it and may come to it
-		above       bool // a folder above it, that is printed itself
+		self, below bool     // the folder itself, something in it
+		found       bool     // a find begins above it and may come to it
+		above       bool     // a folder above it, that is printed itself
+		lines       []string // for a find: those folders, as it prints them
 	}
 	type printed struct {
 		by   *string // the first word of the command that prints them
@@ -104,22 +124,34 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		made      []string // what a printf made of them with its format
 	}
 	known, read, looked := map[printed]judged{}, map[*string]names{}, 0
-	// gives: a find with these tests that begins at one of these roots gives a folder above ours, itself or one on the way down.
-	gives := func(d string, roots, tests []string) bool {
+	// gives are the folders above ours that a find with these tests and roots prints or, hands, gives to an rm -r or an mv.
+	gives := func(d string, roots, tests []string, what asking) (out []string) {
 		var above []string
 		for _, a := range roots {
 			looked += 8
 			if p := path(d, a); holds(p) && !slices.Contains(above, p) {
 				if above = append(above, p); looked+len(tests) > maxNames {
-					return false
+					return out
 				}
-				looked += len(tests) * (1 + strings.Count(folder[len(p):], "/"))
-				if givesAbove(tests, a, p, folder) {
-					return true
-				}
+				looked += (len(tests) + lengths(tests)/16) * (1 + strings.Count(folder[len(p):], "/"))
+				out = append(out, givesAbove(tests, a, p, folder, what)...)
 			}
 		}
-		return false
+		return out
+	}
+	// ours are the lines with our folder, or a file in it, that a find with these tests and roots above it prints, hands on or changes.
+	ours := func(d string, roots, tests []string, what asking) (out []string) {
+		var above []string
+		for _, a := range roots {
+			looked += 8
+			if p := path(d, a); holds(p) && !slices.Contains(above, p) && looked <= maxNames {
+				above = append(above, p)
+				known := files()
+				looked += (4 + len(tests) + lengths(tests)/16) * (4 + len(known)) / 4
+				out = append(out, givesOurs(tests, a, p, folder, known, what)...)
+			}
+		}
+		return out
 	}
 	look := func(d string, list, find []string) (j judged) {
 		for _, a := range list {
@@ -130,8 +162,11 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				j.above = true
 			}
 		}
-		j.above = j.above || find != nil && gives(d, list, findTests(find))
-		j.found = find != nil && reaches(d, list, find)
+		if find != nil {
+			tests := asGiven(findTests(find))
+			j.lines = gives(d, list, tests, prints)
+			j.above, j.found = len(j.lines) > 0, reaches(d, list, find) || len(ours(d, list, tests, prints)) > 0
+		}
 		return j
 	}
 	judge := func(words []string, d string) judged {
@@ -166,6 +201,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		j := look(d, list, n.find)
 		j.self, j.below, j.found = j.self || n.whole.self, j.below || n.whole.below, j.found || n.whole.found
 		j.above = (j.above || n.whole.above) && (n.find != nil || printsItself(words))
+		j.lines = append(slices.Clip(j.lines), n.whole.lines...)
 		if j.above && n.made != nil { // printf '%s/copy' ~ prints no folder above it
 			j.above = look(d, n.made, nil).above
 		}
@@ -216,6 +252,70 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		return all
 	}
 
+	// ruled is the rule of a grep, worked out once.
+	rules := map[*string]*rule{}
+	ruled := func(words []string) *rule {
+		r, ok := rules[&words[0]]
+		if !ok {
+			looked += 64 + len(words)
+			r = ruleOf(asGiven(words), filepath.Base(folder))
+			rules[&words[0]] = r
+		}
+		return r
+	}
+	// keptAbove: one of these folders, printed by this find, comes through the greps behind it. A grep whose rule is not known is taken to leave
+	// them out of a find that prints more.
+	keptAbove := func(find, lines []string, later [][]string) bool {
+		left := slices.Clone(lines)
+		for _, words := range later {
+			if looked++; len(left) == 0 || looked > maxNames {
+				break
+			}
+			if len(words) == 0 || !leavesOut(words) {
+				continue
+			}
+			if r := ruled(words); r != nil {
+				looked += 16 * len(left)
+				left = slices.DeleteFunc(left, func(l string) bool { return !r.keeps(l) })
+			} else if _, most := depths(findTests(find)); most != 0 {
+				return false
+			}
+		}
+		return len(left) > 0
+	}
+	// keptOurs: a line with our folder, or a file in it, that this find comes to from d may come through what stands behind it.
+	comes := map[printed][]string{}
+	keptOurs := func(find []string, d string, later [][]string) bool {
+		var left []string
+		begun := false
+		for _, words := range later {
+			if looked++; looked > maxNames {
+				return false
+			}
+			if len(words) == 0 || !picks(words) {
+				continue
+			}
+			r := ruled(words)
+			if r == nil {
+				return false
+			}
+			if !begun {
+				key := printed{&find[0], d}
+				lines, ok := comes[key]
+				if !ok {
+					lines = ours(d, findRoots(find), asGiven(findTests(find)), prints)
+					comes[key] = lines
+				}
+				left, begun = slices.Clone(lines), true
+			}
+			looked += 16 * len(left)
+			if left = slices.DeleteFunc(left, func(l string) bool { return !r.keeps(l) }); len(left) == 0 {
+				return false
+			}
+		}
+		return true
+	}
+
 	// taken: a folder above it is among the names that an mv with nothing but names takes away.
 	var carried map[string]bool
 	var carriedOf *[]string
@@ -226,9 +326,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		is, ok := carried[d]
 		if !ok && looked <= maxNames {
-			names := allButLast(fed, func(roots, find []string) (out []string) {
+			names := allButLast(fed, func(roots, find []string, later [][]string) (out []string) {
 				for _, a := range roots {
-					if looked += len(find); looked <= maxNames && gives(d, []string{a}, findTests(find)) {
+					if looked += len(find); looked <= maxNames && keptAbove(find, gives(d, []string{a}, asGiven(findTests(find)), prints), later) {
 						out = append(out, a)
 					} else {
 						out = append(out, "") // it is none of ours, and still the last one
@@ -241,21 +341,6 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			carried[d] = is
 		}
 		return is
-	}
-
-	// drops: this command of a pipe may leave out lines, and does not ask for our folder.
-	asked := map[*string]bool{}
-	drops := func(words []string) bool {
-		if !picks(words) {
-			return false
-		}
-		asks, ok := asked[&words[0]]
-		if !ok {
-			looked += 64 + len(words)
-			asks = asksFor(words, folder, files)
-			asked[&words[0]] = asks
-		}
-		return !asks
 	}
 
 	// inParts are the names that two or more of the commands of this pipe print together. A pipe keeps its place as it grows.
@@ -292,7 +377,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	// takesAway: one of the names that these commands of a pipe print, meant from the folder d, is folder, something in it or a folder above it. When
 	// none prints any, what the list names is not known, and it counts from folder.
 	takesAway := func(pipe [][]string, d string) bool {
-		some, picked, rewritten, less := false, false, false, false
+		some, rewritten := false, false
 		for _, names := range inParts(pipe) {
 			if looked++; looked > maxNames {
 				return false
@@ -301,7 +386,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				return true
 			}
 		}
-		for _, words := range slices.Backward(pipe) {
+		for i, words := range slices.Backward(pipe) {
 			if looked++; len(words) == 0 || looked > maxNames {
 				continue
 			}
@@ -310,11 +395,11 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				is := look(d, options, nil)
 				j.self, j.below = j.self || is.self, j.below || is.below
 			}
-			if j.self || j.below || j.found && !picked || j.above && !rewritten && !(less && goesDeeper(words)) {
+			n := read[&words[0]]
+			if j.self || j.below || j.found && keptOurs(n.find, d, pipe[i+1:]) || j.above && !rewritten && (n.find == nil || keptAbove(n.find, j.lines, pipe[i+1:])) {
 				return true
 			}
-			less = less || leavesOut(words)
-			some, picked, rewritten = some || read[&words[0]].any, picked || drops(words), rewritten || rewrites(words)
+			some, rewritten = some || n.any, rewritten || rewrites(words)
 		}
 		return !some && in(d)
 	}
@@ -484,7 +569,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			cmd.Words = append(slices.Clip(cmd.Words), "{}") // where the names come: for cp the last one is what it writes
 		}
 		var args []string
-		flags, over := "", false // over: behind "--", where a word with a dash is a name too
+		var options strings.Builder // of its options; put together word by word they took 100 seconds for 400,000
+		over := false               // over: behind "--", where a word with a dash is a name too
 		for _, w := range cmd.Words[1:] {
 			switch {
 			case over || !strings.HasPrefix(w, "-"):
@@ -492,9 +578,10 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			case w == "--":
 				over = true
 			default:
-				flags += w + " "
+				options.WriteString(w + " ")
 			}
 		}
+		flags := options.String()
 		if name == "cd" || name == "pushd" || name == "popd" {
 			var to []string
 			back := slices.Contains(cmd.Words[1:], "-")
@@ -673,21 +760,18 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				hit = append(hit, findRoots(cmd.Words[1:])...)
 				around = findRoots(cmd.Words[1:])
 				search = cmd.Words[1:]
-				handsOn(findTests(search), func(tests []string) bool { // to an rm -r or an mv
-					if slices.ContainsFunc(at.may, func(d string) bool { return gives(d, around, tests) }) {
-						whole = append(whole, "/")
+				tests := asGiven(findTests(search))
+				if slices.ContainsFunc(at.may, func(d string) bool { return len(gives(d, around, tests, hands)) > 0 }) { // to an rm -r or an mv
+					whole = []string{"/"}
+				}
+				for _, a := range around { // a name that xargs or parallel puts there
+					if len(cmd.Fed) == 0 || looked > maxNames {
+						break
 					}
-					for _, a := range around { // a name that xargs or parallel puts there
-						if len(cmd.Fed) == 0 || looked > maxNames {
-							break
-						}
-						if looked += len(tests); givesAbove(tests, a, "/given", "/given/ours") {
-							whole = append(whole, a)
-						}
+					if looked += len(tests); len(givesAbove(tests, a, "/given", "/given/ours", hands)) > 0 {
+						whole = append(whole, a)
 					}
-					looked += len(tests)
-					return len(whole) == 0 && looked <= maxNames
-				})
+				}
 				if looked > maxNames {
 					return TooManyNames, true
 				}
@@ -721,8 +805,9 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 				for _, d := range at.may {
 					j := judge(cmd.Fed[i], d)
 					got.self, got.below = got.self || j.self, got.below || j.below
-					got.found = got.found || j.found && !slices.ContainsFunc(cmd.Fed[i+1:], drops)
-					got.above = got.above || j.above && !slices.ContainsFunc(cmd.Fed[i+1:], rewrites) && !(goesDeeper(cmd.Fed[i]) && slices.ContainsFunc(cmd.Fed[i+1:], leavesOut))
+					find := read[&cmd.Fed[i][0]].find
+					got.found = got.found || j.found && keptOurs(find, d, cmd.Fed[i+1:])
+					got.above = got.above || j.above && !slices.ContainsFunc(cmd.Fed[i+1:], rewrites) && (find == nil || keptAbove(find, j.lines, cmd.Fed[i+1:]))
 				}
 			}
 			fed = len(cmd.Fed)
@@ -771,7 +856,8 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 			if slices.ContainsFunc(hit, func(a string) bool {
 				p := path(d, a)
 				return in(p) && (name != "mkdir" || p != folder)
-			}) || slices.ContainsFunc(whole, func(a string) bool { return holds(path(d, a)) }) || reaches(d, around, search) {
+			}) || slices.ContainsFunc(whole, func(a string) bool { return holds(path(d, a)) }) || reaches(d, around, search) ||
+				(name == "find" || name == "gfind") && len(ours(d, around, asGiven(findTests(search)), changes)) > 0 {
 				if by = name; !worked[d] && (!several || name == "ln" && in(d)) { // ln makes its link in d, however many there are
 					return name, false
 				}
@@ -786,6 +872,17 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	}
 	return "", false
 }
+
+// lengths is how much text these words are.
+func lengths(words []string) (n int) {
+	for _, w := range words {
+		n += len(w)
+	}
+	return n
+}
+
+// reHome is the home folder in a word, and no other variable whose name begins so.
+var reHome = regexp.MustCompile(`\$HOME\b`)
 
 // maxFolders is how many folders the shell may stand in, as far as they are kept, and maxPath how long the path of one is: a
 // longer one is no folder that a cd comes to.
@@ -939,13 +1036,6 @@ func isOption(w string) bool { return len(w) > 1 && w[0] == '-' }
 // picks: this command of a pipe may leave out lines, so what comes behind it is not known.
 func picks(words []string) bool {
 	return len(words) > 0 && !slices.Contains([]string{"sort", "uniq", "cat", "tee"}, baseName(words[0])) && !apart[baseName(words[0])]
-}
-
-// goesDeeper: this find prints more than the paths that it begins at. What a grep behind it is asked for is most likely below them.
-func goesDeeper(words []string) bool {
-	_, find := printsNames(words)
-	at := slices.Index(find, "-maxdepth")
-	return find != nil && (at < 0 || at+1 == len(find) || find[at+1] != "0")
 }
 
 // findReaches: a find that begins at root, above folder, may come to a file of folder, or to folder itself: nothing in its

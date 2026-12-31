@@ -8,9 +8,10 @@ The guard of OneDroid's own folder reads the options of `zip` and `find` as thes
 
 - **`zip`**: options of two letters, values joined to their option (`-OFILE`, `--output-file=FILE`), long names cut short, `-R`, and a `ZIPOPT` in front
   of the command. The command of `zip -TT` is read like any other.
-- **`find`**: which of the folders around OneDroid's it prints, or hands to `rm -r` or `mv`, is worked out from its tests
+- **`find`**: what it prints, deletes or hands on is worked out from its tests, with `-o`, `!`, brackets and `-prune`, for the folders around OneDroid's too
   (`find DIR -maxdepth 0 -name x | xargs rm -rf`), also where a `sh -c` stands between (`-exec sh -c 'rm -rf "$1"' _ {} \;`).
-- **A `grep` that asks for OneDroid's folder by its name** no longer hides what the `find` in front of it comes to (`find ~ | grep valor | xargs rm`).
+- **A `grep` between a `find` and `rm`** no longer hides what the `find` comes to: which lines it gives on is worked out from its pattern
+  (`find ~ | grep valor | xargs rm`, `find ~ -type f | grep -v '\.log$' | xargs rm`).
 - **Commands beside each other in a group** leave each other's names alone (`{ echo DIR; ls; } | xargs rm -rf`), and a name that two of them print
   together is read as one (`{ printf %s DIR/; echo FILE; } | xargs rm`).
 - **A text for a shell gets what the pipe in front of it prints** (`echo FILE | sh -c 'xargs rm'`), and a list for `tar` may hold a folder joined to its

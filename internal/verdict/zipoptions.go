@@ -66,7 +66,11 @@ func inZip(words []string, take func(option, w string)) {
 		case w == "@" && list != "":
 			list = ""
 			continue
-		case len(w) < 2 || w[0] != '-':
+		case w == "-": // its output or its input, and the end of a list
+			list = ""
+			take("", w)
+			continue
+		case w == "" || w[0] != '-':
 			take(list, w)
 			continue
 		case w == "--":

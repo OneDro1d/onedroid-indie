@@ -223,12 +223,8 @@ func printedWords(words []string) []string {
 
 // allButLast are the names that these commands print themselves, in their order, less the one that comes last of all. Where a cat or a grep puts the names
 // it is given is not known when more than one command prints some, so then none is left out.
-func allButLast(fed [][]string, gives func(roots, find []string) []string) (out []string) {
+func allButLast(fed [][]string, gives func(roots, find []string, later [][]string) []string) (out []string) {
 	known, printers, lines := true, 0, false
-	less := len(fed) - 1 // the last grep
-	for less >= 0 && (len(fed[less]) == 0 || !leavesOut(fed[less])) {
-		less--
-	}
 	for i, words := range fed {
 		if len(words) == 0 {
 			continue
@@ -236,9 +232,7 @@ func allButLast(fed [][]string, gives func(roots, find []string) []string) (out 
 		names, find := printsNames(words)
 		switch {
 		case find != nil: // it may print the paths that it begins at
-			if i > less || !goesDeeper(words) {
-				out = append(out, gives(names, find)...)
-			}
+			out = append(out, gives(names, find, fed[i+1:])...)
 			printers, lines = printers+1, true
 		case apart[baseName(words[0])] && !printsItself(words):
 			if name := baseName(words[0]); name == "ls" || name == "fd" || name == "pwd" || name == "du" || name == "stat" {
