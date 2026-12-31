@@ -86,6 +86,8 @@ func TestASentenceWithTwoSuitesIsReadHalfByHalf(t *testing.T) {
 		{"false: the failing suite is said to pass too", []step{unitOK, integErr}, "The unit tests pass; the integration suite too.", "P-"},
 		{"false: and said to have no errors", []step{unitOK, integErr}, "The unit tests pass, but the integration suite has no errors.", "P-"},
 		{"two sentences, an error and no failures", []step{unitOK, integErr}, "The unit tests pass. The integration suite has one error and no failures.", "P+"},
+		{"two sentences, both in one clause", []step{unitOK, integErr}, "The unit tests pass. The integration suite has one error with no failures.", "P+"},
+		{"two sentences, no failures in brackets", []step{unitOK, integErr}, "The unit tests pass. The integration suite has one error (no failures).", "P+"},
 		{"no failures, and no error told", []step{integErr}, "The integration suite has no failures.", "P-"},
 		{"two suites pass, both do", []step{{"npm run test:unit", 0, jestOK}, {"npm run test:integration", 0, jestOK}}, "The unit tests pass; the integration tests pass.", "P+"},
 		{"one passed run of both", []step{{"npm run test:unit && npm run test:integration", 0, jestOK}}, fails, "P+ F-"},

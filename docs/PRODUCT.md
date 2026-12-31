@@ -905,8 +905,9 @@ and tests are under each point.
     last run alone.
   - Source: `internal/verdict/suitehalves.go`, `internal/verdict/suitesel.go`. Tests: `TestASentenceWithTwoSuitesIsReadHalfByHalf`,
     `TestOnlyTwoPlainHalvesAreReadApart`, `TestAHalfThatTheCodeOutranIsHeldBack` (`internal/verdict/suitehalves_test.go`).
-- **An offer to write a failing test is no claim that tests fail:** "I can write a failing test for it" gets no mark. "I'll fix the failing
-  test" speaks of one that is there and is read as before (`internal/verdict/failoffer.go`; tests in `internal/verdict/failoffer_test.go`).
+- **An offer to write a failing test is no claim that tests fail:** "I can write a failing test for it" gets no mark, nor does a
+  word on making one ("before writing a failing test"). "I'll fix the failing test" speaks of one that is there
+  and is read as before (`internal/verdict/failoffer.go`; tests in `internal/verdict/failoffer_test.go`).
 - **A file that a submitted row cites is looked for from the repository's top folder too**, when the shell stands in a folder below it and
   the file or the line is not there. When both folders have a file by that name, the one in the shell's folder counts and the reason names
   the other. A home folder kept in git is not taken for such a top folder (`internal/cli/citedfile.go`; tests in
