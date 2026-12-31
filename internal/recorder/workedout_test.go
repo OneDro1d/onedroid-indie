@@ -70,26 +70,28 @@ func TestTheGuardFollowsWhatIsWorkedOutOfAName(t *testing.T) {
 		"echo ~/docs/a/b.txt | xargs -I X sh -c 'cd $(dirname $(dirname X)) && rm keys.json'":              "",
 
 		// the places that options of parallel name, and those that are letters then
-		"parallel --rpl 'DD s:/[^/]*$::' 'cd DD && rm keys.json; ls {}' ::: K":         "(rm)",
-		"parallel --rpl='{d} s:/[^/]*$::' 'cd {d} && rm keys.json; ls {}' ::: K":       "(rm)",
-		"parallel --rpl '{x(.)} s:$$1::' 'rm {xq}; ls {}' ::: K":                       "(rm)",
-		"parallel --rpl 'DD s:/[^/]*$::' 'cd DD && rm .valor/keys.json' ::: ~/a":       "(rm)",
-		"parallel --dnr DD 'cd DD && rm keys.json; ls {}' ::: K":                       "(rm)",
-		"parallel --dirname DD 'cd DD && rm keys.json; ls {}' ::: K":                   "(rm)",
-		"parallel --er EE 'rm EE.json; ls {}' ::: ~/.valor/keys.txt":                   "(rm)",
-		"parallel --er EE 'ls {.}; rm' ::: K":                                          "(rm)",
-		"parallel --dnr EE 'ls {//}; rm' ::: K":                                        "(rm)",
-		"parallel --plus 'cd {+/} && rm keys.json; ls {}' ::: K":                       "(rm)",
-		"parallel --plus 'cp {+/}/a K' ::: /tmp/x":                                     "(cp)", // --plus has a place there, and the name does not come at the end
-		"parallel --parens ,,,, 'cd ,,s:/[^/]*$::,, && rm keys.json; ls {}' ::: K":     "(rm)",
-		"parallel --parens '@()@' 'cd @(s:/[^/]*$::)@ && rm keys.json' ::: K":          "(rm)",
-		"parallel --parens ,,,, 'ls {=s:a:a:=}; rm' ::: K":                             "(rm)",
-		"parallel 'cd {=s:/[^/]*$::=} && rm keys.json' ::: K":                          "(rm)",
-		"parallel 'cd {= s:/[^/]*$::; =} && rm keys.json' ::: K":                       "(rm)",
-		"parallel --rpl 'DD s:/[^/]*$::' 'cd DD && cat keys.json; rm -f /tmp/a' ::: K": "",
-		"parallel --rpl 'DD s:a:b:' 'cp DD /tmp/a' ::: K":                              "",
-		"parallel --dnr DD 'cp DD/keys.json /tmp/a' ::: K":                             "",
-		"parallel --parens ,,,, 'cp ,,s:a:b:,, /tmp/a' ::: K":                          "",
+		"parallel --rpl 'DD s:/[^/]*$::' 'cd DD && rm keys.json; ls {}' ::: K":                      "(rm)",
+		"parallel --rpl='{d} s:/[^/]*$::' 'cd {d} && rm keys.json; ls {}' ::: K":                    "(rm)",
+		"parallel --rpl '{x(.)} s:$$1::' 'rm {xq}; ls {}' ::: K":                                    "(rm)",
+		"parallel --rpl 'DD s:/[^/]*$::' 'cd DD && rm .valor/keys.json' ::: ~/a":                    "(rm)",
+		"parallel --dnr DD 'cd DD && rm keys.json; ls {}' ::: K":                                    "(rm)",
+		"parallel --dirname DD 'cd DD && rm keys.json; ls {}' ::: K":                                "(rm)",
+		"parallel --er EE 'rm EE.json; ls {}' ::: ~/.valor/keys.txt":                                "(rm)",
+		"parallel --er EE 'ls {.}; rm' ::: K":                                                       "(rm)",
+		"parallel --dnr EE 'ls {//}; rm' ::: K":                                                     "(rm)",
+		"parallel --plus 'cd {+/} && rm keys.json; ls {}' ::: K":                                    "(rm)",
+		`parallel --rpl 'DD s:/[^/]*$::' 'echo a | xargs -I X sh -c "cd DD && rm keys.json"' ::: K`: "(rm)", // a place of the outer program
+		"echo x | xargs sh -c 'cd $(dirname $HOME/x) && rm .valor/keys.json; ls $1' _":              "(rm)",
+		"parallel --plus 'cp {+/}/a K' ::: /tmp/x":                                                  "(cp)", // --plus has a place there, and the name does not come at the end
+		"parallel --parens ,,,, 'cd ,,s:/[^/]*$::,, && rm keys.json; ls {}' ::: K":                  "(rm)",
+		"parallel --parens '@()@' 'cd @(s:/[^/]*$::)@ && rm keys.json' ::: K":                       "(rm)",
+		"parallel --parens ,,,, 'ls {=s:a:a:=}; rm' ::: K":                                          "(rm)",
+		"parallel 'cd {=s:/[^/]*$::=} && rm keys.json' ::: K":                                       "(rm)",
+		"parallel 'cd {= s:/[^/]*$::; =} && rm keys.json' ::: K":                                    "(rm)",
+		"parallel --rpl 'DD s:/[^/]*$::' 'cd DD && cat keys.json; rm -f /tmp/a' ::: K":              "",
+		"parallel --rpl 'DD s:a:b:' 'cp DD /tmp/a' ::: K":                                           "",
+		"parallel --dnr DD 'cp DD/keys.json /tmp/a' ::: K":                                          "",
+		"parallel --parens ,,,, 'cp ,,s:a:b:,, /tmp/a' ::: K":                                       "",
 	} {
 		command = strings.ReplaceAll(command, "K", K)
 		in, _ := json.Marshal(map[string]string{"command": command})

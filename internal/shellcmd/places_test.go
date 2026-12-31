@@ -102,6 +102,9 @@ func TestPlacesThatOptionsOfParallelName(t *testing.T) {
 	if at := (Cmd{Words: []string{"rm", "zz"}, By: (*Options)(nil).and("parallel", many)}).PutIn(); at != 0 {
 		t.Errorf("with too many places to tell each word counts as one: %d", at)
 	}
+	if got := (Cmd{By: (*Options)(nil).and("parallel", many)}).Places().Folders("zz", "a/b"); strings.Join(got, " ") != "a/b b a ." {
+		t.Errorf("with too many places to tell a word leads to %q", got)
+	}
 }
 
 // Where a cd to a word leads with a name in it.
@@ -110,7 +113,7 @@ func TestFoldersOfAName(t *testing.T) {
 	around := "/a/b/c c /a/b b /a a /"
 	for w, want := range map[string]string{
 		"QQ": "/a/b/c", "$1": "/a/b/c", "${1}": "/a/b/c", "$@": "/a/b/c", "$(dirname QQ)": "/a/b", "$(dirname \"$1\")/x": "/a/b/x", "$HOME/x": "$HOME/x", "x": "x", "$(pwd)": "$(pwd)", "{//}": "/a/b", "${1%/*}": "/a/b",
-		"DD": around, "<:s:a:b:>": around, "$(realpath QQ)": around, "`realpath $1`": around, "$(dirname $(dirname QQ))": around, "$(dirname `dirname QQ`)": around, "$(dirname DD)": around, "$(dirname QQ/..)": around,
+		"DD": around, "<:s:a:b:>": around, "$(realpath QQ)": around, "`realpath $1`": around, "$(dirname $(dirname QQ))": around, "$(dirname `dirname QQ`)": around, "$(dirname DD)": around, "$(dirname $d)": around, "$(dirname {}/..)": "/a/b/c", "$(dirname $HOME/x)": "$HOME", "$(dirname ~/x)": "~", "$(dirname QQ/..)": "/a/b/c",
 		"$(/usr/bin/dirname QQ)": around, "${1%/c}": around, "${1/c/}": around, "$d": around, "{+/}": around, "{= s:a:b: =}": around, "$(realpath $(echo QQ))": around, "$(realpath QQ": around, "`realpath QQ": around,
 		"{xq}/x":           "/a/b/c/x c/x /a/b/x b/x /a/x a/x //x",
 		"$(realpath QQ)/x": "/a/b/c/x c/x /a/b/x b/x /a/x a/x //x", strings.Repeat("x", maxWorkedOut+1): around,

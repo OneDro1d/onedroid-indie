@@ -365,15 +365,13 @@ func putInto(part, name string) string {
 	case reItsLast.MatchString(part):
 		return name[strings.LastIndexByte(name, '/')+1:]
 	case part[0] == '`' || strings.HasPrefix(part, "$("):
+		if m := reDirname.FindStringSubmatch(part); m != nil && m[0] == part {
+			if arg := (Places{}).With(strings.Trim(m[1], `"'`), name); !strings.Contains(arg, worked) {
+				return dirname(arg)
+			}
+		}
 		if !strings.ContainsAny(part, "\x00"+worked+"{") && !strings.Contains(part[1:], "$") {
 			return part // no name goes into it
-		}
-		if m := reDirname.FindStringSubmatch(part); m != nil && m[0] == part {
-			if arg := strings.Trim(m[1], `"'`); arg != "" && partEnd(arg, 0) == len(arg) && !strings.HasPrefix(arg, "$(") {
-				if arg = putInto(arg, name); arg != worked {
-					return dirname(arg)
-				}
-			}
 		}
 	}
 	return worked
