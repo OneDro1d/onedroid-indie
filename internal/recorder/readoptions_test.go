@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package recorder
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// The options of zip and find as these programs read them, and what printf, grep and a shell make of names on their way. Each line was run with
+// the GNU programs, zip 3.0 and bash.
+func TestTheGuardReadsOptionsAsTheProgramDoes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the paths of a POSIX shell")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s := Store{Dir: filepath.Join(home, ".valor")}
+	for command, want := range map[string]string{
+		// zip: an option of two letters, a value joined to its option, a long name cut short
+		`zip -nwm a.zip ~/.valor/keys.json`:                         "(zip)",
+		`zip -wsm a.zip ~/.valor/keys.json`:                         "(zip)",
+		`zip -qdb-m a.zip ~/.valor/keys.json`:                       "(zip)",
+		`zip -X-m a.zip ~/.valor/keys.json`:                         "(zip)",
+		`zip -MMm a.zip ~/.valor/keys.json`:                         "(zip)",
+		`zip --mov a.zip ~/.valor/keys.json`:                        "(zip)",
+		`zip -m --recurse-path a.zip ~`:                             "(zip)",
+		`echo ~/.valor/keys.json | zip -m a.zip --names`:            "(zip)",
+		`zip a.zip notes.txt --output-file=$HOME/.valor/new.zip`:    "(zip)",
+		`zip a.zip notes.txt -O$HOME/.valor/new.zip`:                "(zip)",
+		`zip a.zip notes.txt -O=$HOME/.valor/new.zip`:               "(zip)",
+		`zip -qlf$HOME/.valor/keys.json a.zip notes.txt`:            "(zip)",
+		`zip --logfile-path=$HOME/.valor/keys.json a.zip notes.txt`: "(zip)",
+		`zip --logfile ~/.valor/keys.json a.zip notes.txt`:          "(zip)",
+		`zip -m a.zip -x=none ~/.valor/keys.json`:                   "(zip)",
+		`zip -m a.zip -xnone ~/.valor/keys.json`:                    "(zip)",
+		`zip -m a.zip -- ~/.valor/keys.json`:                        "(zip)",
+		`ZIPOPT=-m zip a.zip ~/.valor/keys.json`:                    "(zip)",
+		`ZIP="-q -m" zip a.zip ~/.valor/keys.json`:                  "(zip)",
+		`cd ~/.valor && zip -mR ../a.zip '*.json'`:                  "(zip)",
+		`cd ~ && zip -m -R a.zip '*.json'`:                          "(zip)",
+		`zip -qT -TT 'rm ~/.valor/keys.json;:' a.zip notes.txt`:     "(rm)",
+		`zip -qT --unzip-command='rm ~/.valor/keys.json;:' a.zip notes.txt`: "(rm)",
+		`cd ~ && zip -m -R a.zip '*.log'`:                           "",
+		`zip -m a.zip notes.txt -x~/.valor/keys.json`:               "",
+		`zip -Pmy a.zip ~/.valor/keys.json`:                         "",
+		`zip -qPm a.zip ~/.valor/keys.json`:                         "",
+		`zip -s10m a.zip ~/.valor/keys.json`:                        "",
+		`zip -s=10m a.zip ~/.valor/keys.json`:                       "",
+		`zip -ds10m a.zip ~/.valor/keys.json`:                       "",
+		`zip -r a.zip ~/.valor -x*.tmp`:                             "",
+		`zip -P -m a.zip ~/.valor/keys.json`:                        "",
+		`zip --password -m a.zip ~/.valor/keys.json`:                "",
+		`zip --must a.zip ~/.valor/keys.json`:                       "",
+		`zip a.zip -- -m ~/.valor/keys.json`:                        "",
+		`zip -sf -m a.zip ~/.valor/keys.json`:                       "",
+		`zip -m a.zip ~/.valor/keys.json -sf`:                       "",
+		`zip -m --show-files a.zip ~/.valor/keys.json`:              "",
+		`zip -sf ~/.valor/old.zip`:                                  "",
+		`zip -T ~/.valor/old.zip`:                                   "",
+		`zip -T ~/.valor/old.zip notes.txt`:                         "(zip)",
+		`zip -sf -lf ~/.valor/keys.json a.zip notes.txt`:            "(zip)",
+		`ZIPOPT=-q zip a.zip ~/.valor/keys.json`:                    "",
+
+		// find: which of the folders from where it begins down to ours it gives
+		`find ~ -maxdepth 0 -name '*' | xargs rm -rf`:                          "(rm)",
+		`find ~ -maxdepth 0 -uid +0 | xargs rm -rf`:                           "(rm)",
+		`find ~ -maxdepth 0 -mtime -9 | xargs rm -rf`:                          "(rm)",
+		`find ~ -maxdepth 0 -not -name none | xargs rm -rf`:                    "(rm)",
+		`find ~ -maxdepth 0 ! -empty | xargs rm -rf`:                           "(rm)",
+		`find ~ -maxdepth 0 -printf '%p\n' | xargs rm -rf`:                     "(rm)",
+		`find ~ -mindepth 0 -maxdepth 0 | xargs rm -rf`:                        "(rm)",
+		`find ~ -maxdepth 0 -type f,d | xargs rm -rf`:                          "(rm)",
+		`find -D tree ~ -maxdepth 0 | xargs rm -rf`:                            "(rm)",
+		`find ~ -maxdepth 0 -exec echo {} \; | xargs rm -rf`:                   "(rm)",
+		`find ~ -maxdepth 0 -name '*' -exec rm -rf {} +`:                       "(find)",
+		`find ~ -maxdepth 0 -exec mv -vt $TMPDIR {} +`:                            "(find)",
+		`find ~ -maxdepth 0 -exec sh -c 'rm -rf "$1"' _ {} \;`:                 "(find)",
+		`find ~ -maxdepth 0 -exec bash -c 'for d; do rm -r "$d"; done' _ {} +`: "(find)",
+		`find ~ -maxdepth 0 -exec sh -c 'rm -rf "$@"' _ {} +`:                  "(find)",
+		`find ~/.. -mindepth 1 -maxdepth 1 | xargs rm -rf`:                     "(rm)",
+		`find ~/.. -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +`:          "(find)",
+		`find ~ -name .valor -prune -o -print | xargs rm -rf`:                  "(rm)",
+		`find ~ -not -path '*/.valor*' | xargs rm -rf`:                         "(rm)",
+		`find ~ -maxdepth 0 -type f | xargs rm -rf`:                            "",
+		`find ~ -maxdepth 0 -name none | xargs rm -rf`:                         "",
+		`find ~ -maxdepth 0 -printf '%f\n' | xargs rm -rf`:                     "",
+		`find ~ -maxdepth 0 -exec sh -c 'ls "$1"; rm -rf w' _ {} \;`:           "",
+		`find ~ -maxdepth 0 -exec sh -c 'du -s "$1"' _ {} \;`:                  "",
+		`find ~/.. -mindepth 1 -maxdepth 1 -name none | xargs rm -rf`:          "",
+		`find ~/.. -mindepth 1 -maxdepth 1 -type f | xargs rm -rf`:             "",
+		`find ~ -name node_modules -prune | xargs rm -rf`:                      "",
+		`find ~ -type d -name node_modules -prune -exec rm -rf {} +`:           "",
+		`find ~ -name .valor -prune -o -name '*.log' -print | xargs rm -rf`:    "",
+		`find ~ -mindepth 1 -not -path '*/.valor*' | xargs rm -rf`:             "",
+		`find ~ -not -path '*/.valor*' -type f | xargs rm -f`:                  "",
+		`find ~ -maxdepth 1 -name '*.log' | xargs rm -rf`:                      "",
+		`find . -maxdepth 1 -name 'w*' | xargs rm -rf`:                         "",
+
+		// a grep that asks for our folder, and commands that do not read what comes in front of them
+		`find ~ | grep valor | xargs rm -rf`:                      "(rm)",
+		`find ~ -type d | grep '\.valor$' | xargs rm -rf`:         "(rm)",
+		`find ~ -type f | grep -E 'valor/.*json' | xargs rm`:      "(rm)",
+		`find ~ | grep -iF .VALOR | xargs rm -rf`:                 "(rm)",
+		`find ~ -type f | grep -e .valor -e none | xargs rm`:      "(rm)",
+		`{ find ~ -type f; ls ~/w; } | xargs rm`:                  "(rm)",
+		`{ find ~ -type f; echo notes.txt; } | xargs rm`:          "(rm)",
+		`{ echo ~; find ~/w; } | xargs rm -rf`:                    "(rm)",
+		`{ echo ~; ls ~/w; } | xargs rm -rf`:                      "(rm)",
+		`{ echo ~; ls ~/w; } | xargs mv -t $TMPDIR`:                  "(mv)",
+		`{ echo ~; ls -d $TMPDIR; } | xargs mv`:                          "(mv)",
+		`find ~ | grep -v valor | xargs rm -f`:                    "",
+		`find ~ | grep valor-notes | xargs rm -rf`:                "",
+		`find ~ | grep node_modules | xargs rm -rf`:               "",
+		`find ~/w | grep valor | xargs rm -rf`:                    "",
+		`find ~ -type f -name '*.log' | grep valor | xargs rm -f`: "",
+		`{ echo notes.txt; find ~/w; } | xargs rm -rf`:            "",
+
+		// tar: a folder joined to its option in the list
+		`printf '%s\n' "-C$HOME/.valor" keys.json | tar --remove-files -cf a.tar -T -`:           "(tar)",
+		`printf '%s\n' "--directory=$HOME/.valor" keys.json | tar --remove-files -cf a.tar -T -`: "(tar)",
+		`echo "--add-file=$HOME/.valor/keys.json" | tar --remove-files -cf a.tar -T -`:           "(tar)",
+		`printf '%s\n' "-C$HOME/w" keys.json | tar --remove-files -cf a.tar -T -`:                "",
+
+		// printf and echo: a part of a word, a name in two parts, lines from one echo
+		`printf '%s%c%s\n' ~/. valor alor/keys.json | xargs rm`:                   "(rm)",
+		`printf '%.6s\n' .valorize | (cd ~ && xargs rm -rf)`:                      "(rm)",
+		`printf '%.*s\n' 6 .valorize | (cd ~ && xargs rm -rf)`:                    "(rm)",
+		`printf '%b\n' '\0176' '~/\0056valor/keys.json' | xargs -I% sh -c 'rm %'`: "(rm)",
+		`printf '%-2s/w\n' ~ | xargs rm -rf`:                                      "",
+		`{ printf '%s' ~/.val; echo or/keys.json; } | xargs rm`:                   "(rm)",
+		`{ echo -n ~/.val; echo or/keys.json; } | xargs rm`:                       "(rm)",
+		`{ printf %s ~/w; echo /notes.txt; } | xargs rm`:                          "",
+		`echo -e "$HOME/.valor\n$HOME/w" | sort | xargs mv`:                     "(mv)",
+
+		// what comes to the input of a text for a shell
+		`echo ~/.valor/keys.json | sh -c 'zip -m a.zip -@'`:                     "(zip)",
+		`echo ~/.valor/keys.json | bash -c 'tar --remove-files -cf a.tar -T -'`: "(tar)",
+		`echo ~/.valor/keys.json | sh -c 'xargs rm'`:                            "(rm)",
+		`echo ~/.valor/keys.json | eval 'xargs rm'`:                             "(rm)",
+		`echo "output = $HOME/.valor/keys.json" | sh -c 'curl -s -K - file://$HOME/w/notes.txt'`:       "(curl)",
+		`echo ~/.valor/keys.json | env LC_ALL=C sh -c 'cat | xargs rm'`:                 "(rm)",
+		`echo ~/.valor/keys.json | xargs -n1 sh -c 'echo notes.txt | xargs rm'`: "",
+		`echo ~/.valor/keys.json | sh -c 'cat; rm notes.txt'`:                   "",
+	} {
+		in, _ := json.Marshal(map[string]string{"command": command})
+		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+}
