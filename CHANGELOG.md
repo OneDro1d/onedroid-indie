@@ -15,7 +15,9 @@ and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1)
   `parallel ::: rm ::: FILE`. The first name counts too when it is a pattern (`cp DIR/*.json` writes over the last file), when `sed -i` or `perl -i` has its
   script in an option, and when `rsync --remove-source-files` takes the file away. `ln -s ../x` counts as a change of the folder where it runs.
 - **What you may notice**: a copy of a file out of the folder still goes through (`echo FILE copy | xargs cp`), and `parallel cp {} copy ::: FILE` does now too.
-  A harmless copy is refused when a pattern stands alone, even if it gives one file, and when `sort`, `tac` or a loop may turn the names round.
+  A harmless copy is refused when `xargs` or `parallel` copies several files at once and one of OneDroid's is not the first (`echo a FILE DIR | xargs cp`;
+  `echo a FILE | xargs cp -t DIR` goes through), when a pattern stands alone, even if it gives one file, and when `sort`, `tac` or a loop may turn the
+  names round. A dry run of `rsync --remove-source-files` is refused like the real one.
 - **Not every way is read**: not a name in a variable of a loop, the target of a link, a list that stands in a file, a name that a function prints, or a file that
   a script for `sed` writes to itself (PRODUCT.md D3 has the limits we know).
 
