@@ -44,6 +44,8 @@ func TestTheGuardReadsWhatAProgramGetsOnItsInput(t *testing.T) {
 		`echo ~/.valor/keys.json | (tar --remove-files -cf a.tar -T -)`:                             "(tar)",
 		`{ echo notes.txt; echo ~/.valor/keys.json; } | tar --remove-files -cf a.tar -T -`:          "(tar)",
 		`echo keys.json | tar --remove-files -cf a.tar -T - -C ~/.valor`:                            "",
+		`find ~ -type d | grep node_modules | tar --remove-files -cf a.tar -T -`:                    "",
+		`find ~ -maxdepth 0 | grep . | tar --remove-files -cf a.tar -T -`:                           "(tar)",
 		`find ~ -type f | grep w/ | tar --remove-files -cf a.tar -T -`:                              "",
 		`echo ~/.valor/keys.json | xargs -I% tar --remove-files -cf a.tar -T - notes.txt`:           "",
 		`echo ~/.valor/keys.json | tar --remove-files -cf a.tar -T list`:                            "",
