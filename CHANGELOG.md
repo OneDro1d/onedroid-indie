@@ -16,7 +16,7 @@ and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1)
 - **`curl` with its text or its options on its input** (`-w @-`, `-K -`) is read as if they stood in the line.
 - **`mv` with names that were turned round** by `sort`, `tac` or `shuf`, or with names of its own in front of the ones it is handed.
 - **A folder around OneDroid's** counts for `rm -r` and `mv` when a `grep` gave its name on (`echo DIR | grep . | xargs rm -rf`) and when a `find` prints
-  the folder that it begins at (`find DIR -maxdepth 0 | xargs rm -rf`).
+  the folder that it begins at (`find DIR -maxdepth 0 | xargs rm -rf`) or hands it on (`find DIR -maxdepth 0 -exec rm -rf {} +`).
 - **More is read as the program reads it**: a `printf` that puts nothing between two words, its escapes with a number and a width that is a word of its
   own, the prefix of `patch -Y` for a file in another folder, and `--log-format` and `--time-limit` of `rsync`.
 - **Goes through now**: `printf '%s\n%s\n' FILE copy | xargs cp`. It was refused before although it only reads FILE.

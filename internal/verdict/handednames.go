@@ -159,12 +159,21 @@ func printedWords(words []string) []string {
 // it is given is not known when more than one command prints some, so then none is left out.
 func allButLast(fed [][]string) (out []string) {
 	known, printers, lines := true, 0, false
-	for _, words := range fed {
+	less := len(fed) - 1 // the last grep
+	for less >= 0 && (len(fed[less]) == 0 || !leavesOut(fed[less])) {
+		less--
+	}
+	for i, words := range fed {
+		if len(words) == 0 {
+			continue
+		}
+		names, find := printsNames(words)
 		switch {
-		case len(words) == 0:
-		case beginsAbove(words):
-			names, _ := printsNames(words)
-			out, printers, lines = append(out, names...), printers+1, true
+		case find != nil && printsRoots(find): // it prints the paths that it begins at
+			if i > less || !goesDeeper(words) {
+				out = append(out, names...)
+			}
+			printers, lines = printers+1, true
 		case rewrites(words):
 			out, known, printers, lines = nil, true, 1, false // what it prints is not known
 		case turns(words):
@@ -172,9 +181,8 @@ func allButLast(fed [][]string) (out []string) {
 		case printsItself(words):
 			printers++
 			lines = lines || baseName(words[0]) != "echo" // more than one, or not known how many
-			names := formatted(words)
-			if names == nil {
-				names, _ = printsNames(words)
+			if made := formatted(words); made != nil {
+				names = made
 			}
 			out = append(out, names...)
 		case passesOn(words), leavesOut(words):
@@ -187,19 +195,13 @@ func allButLast(fed [][]string) (out []string) {
 	return out[:len(out)-1]
 }
 
-// beginsAbove: this find prints the paths that it begins at.
-func beginsAbove(words []string) bool {
-	_, find := printsNames(words)
-	return find != nil && printsRoots(find)
-}
-
 // leavesOut: this grep gives on some of the lines it gets, as they are.
 func leavesOut(words []string) bool {
 	switch baseName(words[0]) {
 	case "grep", "egrep", "fgrep":
 		named, _ := printsNames(words) // of the files it looks into
 		return named == nil && !slices.ContainsFunc(words[1:], func(w string) bool {
-			return hasLetter(w, "efmABC", "oc") || strings.HasPrefix(w, "--o") || strings.HasPrefix(w, "--c")
+			return hasLetter(w, "efmABC", "oc") || strings.HasPrefix(w, "--o") || strings.HasPrefix(w, "--cou")
 		})
 	}
 	return false

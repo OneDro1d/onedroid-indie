@@ -4,6 +4,7 @@ package recorder
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -68,41 +69,49 @@ func TestTheGuardReadsWhatAProgramGetsOnItsInput(t *testing.T) {
 		`tar --remove-files -cf a.tar -C ` + strings.Repeat("a", 600) + ` -C ` + strings.Repeat("b", 600) + ` -C ../../../.valor keys.json`: "",
 
 		// zip: the archive, and what it takes away
-		`zip -qm a.zip ~/.valor/keys.json`:                  "(zip)",
-		`zip -m a ~/.valor/keys.json notes.txt`:             "(zip)",
-		`zip -qrm a.zip ~`:                                  "(zip)",
-		`zip -rqm a.zip ~/.valor`:                           "(zip)",
-		`zip --move a.zip ~/.valor/keys.json`:               "(zip)",
-		`zip -m -b /tmp a.zip ~/.valor/keys.json`:           "(zip)",
-		`zip -m a.zip -x '*.log' @ ~/.valor/keys.json`:      "(zip)",
-		`echo ~/.valor/keys.json | zip -m a.zip -@`:         "(zip)",
-		`echo ~/.valor/keys.json | zip -qm@ a.zip`:          "(zip)",
-		`echo ~/.valor/keys.json | xargs zip -m a.zip`:      "(zip)",
-		`cd ~/.valor && cat ../w/list | zip -m ../a.zip -@`: "(zip)",
-		`zip ~/.valor/new notes.txt`:                        "(zip)",
-		`zip -q $HOME/.valor/new.zip notes.txt`:             "(zip)",
-		`cd ~/.valor && zip new ../w/notes.txt`:             "(zip)",
-		`zip a.zip notes.txt -O ~/.valor/new.zip`:           "(zip)",
-		`zip a.zip notes.txt --out ~/.valor/new.zip`:        "(zip)",
-		`zip -lf ~/.valor/keys.json a.zip notes.txt`:        "(zip)",
-		`zip -n .log ~/.valor/new notes.txt`:                "(zip)",
-		`zip -P mine ~/.valor/new notes.txt`:                "(zip)",
-		`zip a.zip notes.txt -lf ~/.valor/keys.json`:        "(zip)",
-		`zip -qm a.zip ~`:                                   "",
-		`zip -qrm ~ notes.txt`:                              "",
-		`zip -q a.zip ~/.valor/keys.json`:                   "",
-		`zip -qr a.zip ~/.valor`:                            "",
-		`zip -P mine a.zip ~/.valor/keys.json`:              "",
-		`zip -qm a.zip notes.txt`:                           "",
-		`zip -qrm a.zip notes.txt -x ~/.valor/keys.json`:    "",
-		`zip -qrm a.zip notes.txt -x ~/.valor/keys.json -q`: "",
-		`echo ~/.valor/keys.json | zip a.zip -@`:            "",
-		`echo ~/.valor/keys.json | zip -m a.zip notes.txt`:  "",
-		`echo notes.txt | zip -m a.zip -@`:                  "",
-		`zip -r - ~/.valor > a.zip`:                         "",
-		`cd ~/.valor && zip -r ../a.zip .`:                  "",
-		`cd ~/.valor && zip -r - . > ../a.zip`:              "",
-		`echo ~/.valor/keys.json | xargs zip a.zip`:         "",
+		`zip -qm a.zip ~/.valor/keys.json`:                      "(zip)",
+		`zip -m a ~/.valor/keys.json notes.txt`:                 "(zip)",
+		`zip -qrm a.zip ~`:                                      "(zip)",
+		`zip -rqm a.zip ~/.valor`:                               "(zip)",
+		`zip --move a.zip ~/.valor/keys.json`:                   "(zip)",
+		`zip -m -b /tmp a.zip ~/.valor/keys.json`:               "(zip)",
+		`zip -m a.zip -x '*.log' @ ~/.valor/keys.json`:          "(zip)",
+		`echo ~/.valor/keys.json | zip -m a.zip -@`:             "(zip)",
+		`echo ~/.valor/keys.json | zip -qm@ a.zip`:              "(zip)",
+		`echo ~/.valor/keys.json | xargs zip -m a.zip`:          "(zip)",
+		`cd ~/.valor && cat ../w/list | zip -m ../a.zip -@`:     "(zip)",
+		`zip ~/.valor/new notes.txt`:                            "(zip)",
+		`zip -q $HOME/.valor/new.zip notes.txt`:                 "(zip)",
+		`cd ~/.valor && zip new ../w/notes.txt`:                 "(zip)",
+		`zip a.zip notes.txt -O ~/.valor/new.zip`:               "(zip)",
+		`zip a.zip notes.txt --out ~/.valor/new.zip`:            "(zip)",
+		`zip -lf ~/.valor/keys.json a.zip notes.txt`:            "(zip)",
+		`zip -n .log ~/.valor/new notes.txt`:                    "(zip)",
+		`zip -P mine ~/.valor/new notes.txt`:                    "(zip)",
+		`zip a.zip notes.txt -lf ~/.valor/keys.json`:            "(zip)",
+		`zip -qPmine a.zip ~/.valor/keys.json`:                  "",
+		`zip -qs10m a.zip ~/.valor/keys.json`:                   "",
+		`zip -qr a.zip ~/.valor '-x*.md'`:                       "",
+		`zip -qnr -m a.zip ~`:                                   "",
+		`zip -qmPmine a.zip ~/.valor/keys.json`:                 "(zip)",
+		`zip -qmZstore a.zip ~/.valor/keys.json`:                "(zip)",
+		`zip -qTm a.zip ~/.valor/keys.json`:                     "(zip)",
+		`echo ~/.valor/keys.json | zip -qm a.zip notes.txt -P@`: "",
+		`zip -qm a.zip ~`:                                       "",
+		`zip -qrm ~ notes.txt`:                                  "",
+		`zip -q a.zip ~/.valor/keys.json`:                       "",
+		`zip -qr a.zip ~/.valor`:                                "",
+		`zip -P mine a.zip ~/.valor/keys.json`:                  "",
+		`zip -qm a.zip notes.txt`:                               "",
+		`zip -qrm a.zip notes.txt -x ~/.valor/keys.json`:        "",
+		`zip -qrm a.zip notes.txt -x ~/.valor/keys.json -q`:     "",
+		`echo ~/.valor/keys.json | zip a.zip -@`:                "",
+		`echo ~/.valor/keys.json | zip -m a.zip notes.txt`:      "",
+		`echo notes.txt | zip -m a.zip -@`:                      "",
+		`zip -r - ~/.valor > a.zip`:                             "",
+		`cd ~/.valor && zip -r ../a.zip .`:                      "",
+		`cd ~/.valor && zip -r - . > ../a.zip`:                  "",
+		`echo ~/.valor/keys.json | xargs zip a.zip`:             "",
 
 		// curl: its text and its options from its input
 		`echo "%output{$HOME/.valor/keys.json}x" | curl -s -w @- file://$HOME/w/notes.txt`:           "(curl)",
@@ -140,6 +149,25 @@ func TestTheGuardReadsWhatAProgramGetsOnItsInput(t *testing.T) {
 		in, _ := json.Marshal(map[string]string{"command": command})
 		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); (want == "") != (got == "") || !strings.Contains(got, want) {
 			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+
+	// what is looked at once more from each folder counts for each: these took 13 seconds and more
+	options, names, curls, tars := "", "", "", ""
+	for i := range 100 {
+		curls += fmt.Sprintf("cd d%d; curl -K - x; ", i)
+		tars += fmt.Sprintf("cd d%d; tar --remove-files -cf a -T -; cd e%d; tar --remove-files -cf a -T -; ", i, i)
+	}
+	for i := range 400 {
+		options += fmt.Sprintf("echo o=a%d; ", i)
+	}
+	for i := range 1000 {
+		names += fmt.Sprintf("echo a%d; ", i)
+	}
+	for _, command := range []string{"{ " + options + "} | { " + curls + "}", "{ " + names + "} | { " + tars + "}"} {
+		in, _ := json.Marshal(map[string]string{"command": command})
+		if got := onlyAPerson(s, "Bash", filepath.Join(home, "w"), in); !strings.Contains(got, "more names to its commands than OneDroid reads") {
+			t.Errorf("%.40s…: %q", command[len(command)-60:], got)
 		}
 	}
 }

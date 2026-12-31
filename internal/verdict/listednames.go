@@ -26,6 +26,9 @@ var (
 		"--password", "--split-size", "--unzip-command", "--unicode", "--compression-method", "--dot-size"}
 )
 
+// zipJoined are the letters behind which the rest of an option of zip is a value, as in -Pmine.
+const zipJoined = "binPstxOZ"
+
 // zipped are the files that zip writes, those that it takes away once they are in its archive (-m), and whether with everything below. fed: it
 // takes away those that its input names, too.
 func zipped(words []string) (hit, taken []string, deep, fed bool) {
@@ -53,9 +56,9 @@ func zipped(words []string) (hit, taken []string, deep, fed bool) {
 			i++
 		default:
 			listing = false
-			moves = moves || w == "--move" || !long && strings.Contains(w, "m")
-			deep = deep || w == "--recurse-paths" || !long && strings.Contains(w, "r")
-			fed = fed || w == "--names-stdin" || !long && strings.Contains(w, "@")
+			moves = moves || w == "--move" || hasLetter(w, zipJoined, "m")
+			deep = deep || w == "--recurse-paths" || hasLetter(w, zipJoined, "r")
+			fed = fed || w == "--names-stdin" || hasLetter(w, zipJoined, "@")
 		}
 	}
 	if len(names) > 0 && names[0] != "-" {
