@@ -20,7 +20,9 @@ var (
 	// one change: not "after my last edit", "after all the fixes", which a later change makes false
 	reOneChange  = regexp.MustCompile(`(?i)\b(?:` + changedVerb + `|repaired|patched|wrote|implemented|introduced|edit|change|modification|fix|correction|rewrite|refactor(?:ing)?|update|rebase|repair|patch|implementation|addition|removal|` + changing + `|repairing|patching|writing|implementing)\b`)
 	reManyOrLast = regexp.MustCompile(`(?i)\b(?:last|latest|final|finally|most\s+recent|newest|current|all|every|everything|each|both|any|these|those|edits|changes|modifications|fixes|corrections|updates|repairs|patches|and|but|or|so|then|also|since|now|still|no|not|nothing|none|never|only|without|until|before)\b|n['’]t\b|[,;:]`)
-	reNotThen    = regexp.MustCompile(`(?i)\b(?:now|still|currently|always|everything|everywhere|not|never|no|nothing|but|since)\b|n['’]t\b|[;:]`)
+	// behind "passed", beside the change: not "passed lint", and not "passed in CI", which the cited run does not show
+	reThenOnly = regexp.MustCompile(`(?i)^(?:\s+(?:(?:when|as|once|twice|again|too|all|also|together|alone|individually|locally|cleanly|successfully|right|directly|immediately|shortly|straight|I|it|them|they|was|were|ran|run|rerun|re-ran|re-run|on\s+the\s+first\s+(?:try|run)|with\s+(?:0|zero)\s+failures|with)|\(?\d+(?:/\d+|\s+of\s+\d+)?(?:\s+tests?)?\)?),?)*\s+$`)
+	reNotThen  = regexp.MustCompile(`(?i)\b(?:now|still|currently|always|everything|everywhere|not|never|no|nothing|but|since)\b|n['’]t\b|[;:]`)
 )
 
 // namedChange is the one change after which the claim, one sentence in the past tense, says that tests passed.
@@ -38,13 +40,13 @@ func namedChange(text string) (change string, ok bool) {
 	byName := false
 	if at[0] == 0 { // "After the repair of parse() the tests passed"
 		tests := subjectBehind(s, at[1])
-		if tests < 0 || tests > passed[0][0] {
+		if tests < 0 || tests > passed[0][0] || !reThenOnly.MatchString(s[passed[0][1]:]+" ") {
 			return "", false
 		}
 		change, said = strings.TrimRight(s[at[1]:tests], ", "), s[tests:]
 		byName = reNamedSubject.MatchString(s[tests:passed[0][0]])
 	} else {
-		if at[0] < passed[0][1] || len(strings.Fields(s[passed[0][1]:at[0]])) > 2 {
+		if at[0] < passed[0][1] || !reThenOnly.MatchString(s[passed[0][1]:at[0]]) {
 			return "", false
 		}
 		change, said = s[at[1]:], s[:at[0]]
