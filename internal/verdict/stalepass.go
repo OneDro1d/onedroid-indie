@@ -49,6 +49,7 @@ func markStale(v *Verdict) {
 			changes = append(changes, bashChanges(c)...)
 		}
 	}
+	stale := false
 	for i := range v.Tests {
 		t := &v.Tests[i]
 		var roots []string
@@ -67,12 +68,13 @@ func markStale(v *Verdict) {
 		}
 		if where != "" {
 			t.TestStale = fmt.Sprintf("%s after that run (%s)", where, last.id)
-			for _, ch := range changes {
-				if _, ok := ch.in(roots); ok && ch.order < t.order {
-					t.TestAfterChange = true
-					break
-				}
-			}
+			t.TestAt = &RunPlace{Order: t.order, Roots: roots}
+			stale = true
+		}
+	}
+	if stale {
+		for _, ch := range changes {
+			v.Changes = append(v.Changes, CodeChange{Path: ch.path, Dir: ch.dir, Call: ch.id, Order: ch.order})
 		}
 	}
 }

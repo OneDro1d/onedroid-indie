@@ -619,9 +619,12 @@ afterwards" is only shown too; no wording makes such a sentence 🟢.
 - **A submitted row that names its moment stays 🟢:** "The tests passed after the repair of parse()", with the run of that moment as its
   evidence, is true however the code changed later. The record has to show a change before the cited run, and the reason tells of the
   later one: `later calc.py was changed after that run (toolu_4)`. The row says "passed", names one change and says no more: "The tests
-  pass", "after my last edit", "after all the fixes" and "after the repair, and ..." stay 🟠. Not checked: that the change before the run
-  is the one the row names. A sentence of the reply cites no run, so it is not read this way (`internal/verdict/namedmoment.go`). Tests:
-  `TestAClaimThatNamesItsMoment`, `TestAPassAfterANamedChangeNeedsThatChangeInTheRecord` (`internal/verdict/namedmoment_test.go`).
+  pass", "after my last edit", "after all the fixes" and "after the repair, and ..." stay 🟠. So does a row whose
+  change came only after the cited run, as far as the record shows: it names a file that was first changed then ("after the fix in login.py"), its words
+  fit such a file and none that was changed before ("after the fix of login"), or it counts more changes than there were ("after the second fix").
+  **Limit:** where the record does not tell ("after the refactoring", or a `git apply` before the run), the row stays 🟢. A sentence of the reply cites no run, so it is not read this way (`internal/verdict/namedmoment.go`). Tests:
+  `TestAClaimThatNamesItsMoment`, `TestAPassAfterANamedChangeNeedsThatChangeInTheRecord`, `TestTheNamedChangeCameBeforeTheRun`
+  (`internal/verdict/namedmoment_test.go`).
 - **What counts as a change:** a file written by Edit, Write, MultiEdit or NotebookEdit; and in a Bash call that exited 0, `sed -i`,
   `perl -i`, output redirected to a file, `tee`, `git checkout -- <file>`, `git checkout <file>` when git
   prints that it updated a path, `git restore`, `git reset --hard`, `git stash` (also

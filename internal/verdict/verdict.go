@@ -172,8 +172,8 @@ type Command struct {
 	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
 	// TestStale: the code changed after this run, and how (stalepass.go).
 	TestStale string `json:"test_stale,omitempty"`
-	// TestAfterChange: the code had changed before this run too; noted only beside TestStale (namedmoment.go).
-	TestAfterChange bool `json:"test_after_change,omitempty"`
+	// TestAt: the place of this run among the code's changes (Verdict.Changes); noted only beside TestStale (namedmoment.go).
+	TestAt *RunPlace `json:"test_at,omitempty"`
 	// TestNarrowed: a setting from before this run chose among the tests, and which (goflags.go).
 	TestNarrowed string `json:"test_narrowed,omitempty"`
 	// TestNoRun: what in the output shows that this run ran no test (outinfo.go).
@@ -271,10 +271,10 @@ type Verdict struct {
 	Unplaced       int            `json:"unplaced_lines,omitempty"` // with --seq: transcript lines with no readable time, left out
 	Claims         []Claim        `json:"claims"`
 	BlindSpots     []string       `json:"blind_spots"`
-
-	recorded *Recorded    // the signed record the calls were held against; nil: none was consulted
-	hidden   []hiddenCall // the calls it holds that the transcript lacks or shows otherwise, oldest first
-	unseen   []hiddenCall // those of them whose command is not known
+	Changes        []CodeChange   `json:"code_changes,omitempty"` // kept when a test run is older than one of them (namedmoment.go)
+	recorded       *Recorded      // the signed record the calls were held against; nil: none was consulted
+	hidden         []hiddenCall   // the calls it holds that the transcript lacks or shows otherwise, oldest first
+	unseen         []hiddenCall   // those of them whose command is not known
 }
 
 // TranscriptPath finds Claude Code's transcript for a session: <config>/projects/*/<id>.jsonl,

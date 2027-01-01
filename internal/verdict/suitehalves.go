@@ -23,10 +23,12 @@ const (
 	halfEnd  = `(?:\s+(?:now|again|too|yet|either|though))?\s*[.!]*\s*$`
 	// why it fails: "because the database is down", "with a connection error"
 	halfWhy = `(\s+(?:because|since|as|with|due\s+to|owing\s+to)\s+[^,;:()]+?)?`
-	// how many errors: a number, or a word that gives none ("some errors")
-	troubleCount = `(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|some|several|a\s+few|a\s+couple\s+of)`
+	// how many errors: a number above 0, or a word that gives none ("some errors")
+	troubleCount = `([1-9]\d*|an?|one|two|three|four|five|six|seven|eight|nine|ten|some|several|a\s+few|a\s+couple\s+of)`
 	troubleNoun  = `(?:(?:failing|failed|broken)\s+(?:tests?|specs?|cases?)|(?:test\s+)?(?:errors?|failures?))`
 	hasTrouble   = `(?:has|have|had|shows?|showed|reports?|reported)\s+` + halfAdv + `(?:` + troubleCount + `\s+)?` + troubleNoun
+	// none of the one kind, and some of the other: "no errors and 3 failures"
+	otherTrouble = `(?:has|have|had|shows?|showed|reports?|reported)\s+` + halfAdv + `(?:no|0|zero)\s+` + troubleNoun + `\s*,?\s*(?:(?:and|but)\s+)?` + troubleCount + `\s+` + troubleNoun
 	notPassing   = `(?:(?:do|does|did)(?:\s+not|n['’]t)(?:\s+` + halfAdv + `pass)?|(?:is|are|was|were)(?:\s+not|n['’]t)\s+` + halfAdv + `(?:passing|green))`
 )
 
@@ -35,7 +37,7 @@ var (
 	reHalfFail = regexp.MustCompile(`(?i)` + halfLead + halfNoun + halfAdv + `(?:fail(?:s|ed)?|(?:is|are)\s+` + halfAdv + `(?:failing|red|broken)|` + hasTrouble + `|` + notPassing + `)` + halfWhy + halfEnd)
 	reHalfPast = regexp.MustCompile(`(?i)\b(?:passed|failed|had|showed|reported|did)\b`)
 	// a suite in trouble, inside any clause: "the integration suite still has one error, see below", "but not the e2e tests"
-	reSuiteTrouble = regexp.MustCompile(`(?i)\b(?:tests?|specs?|suite)\s+` + halfAdv + `(?:` + hasTrouble + `\b|` + notPassing + `(?:\s+(?:yet|either|though|now))?\s*(?:[.!,]|$)|errors?\s*(?:[.!,]|$))|` +
+	reSuiteTrouble = regexp.MustCompile(`(?i)\b(?:tests?|specs?|suite)\s+` + halfAdv + `(?:` + hasTrouble + `\b|` + otherTrouble + `\b|` + notPassing + `(?:\s+(?:yet|either|though|now))?\s*(?:[.!,]|$)|errors?\s*(?:[.!,]|$))|` +
 		`\b(?:tests?|specs?|suite)\s*:\s*[1-9]\d*\s+errors?\b|^\s*not\s+(?:yet\s+)?(?:the\s+)?[\w-]+\s+(?:tests?|specs?|suite)\s*[.!]*\s*$`)
 )
 
