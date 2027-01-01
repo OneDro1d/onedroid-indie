@@ -61,10 +61,24 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 		}
 		return filepath.Join(dir, w)
 	}
-	path := func(dir, w string) string { return shellcmd.FileName(spelled(dir, w)) }
+	// aboveOurs is the path p, or the folder above ours that it is a pattern of: the shell makes that folder of it (~/../* is the home too).
+	aboveOurs := func(p string) string {
+		if !strings.ContainsAny(p, "*?[") {
+			return p
+		}
+		return matchedAbove(p, named)
+	}
+	path := func(dir, w string) string { return shellcmd.FileName(aboveOurs(spelled(dir, w))) }
 	// begun is what a find begins at that is given the root a: the root as it prints it, its path, and the path of our folder below it.
 	begun := func(d, a string) (root, at, ours string) {
 		root, at = worded(d, a), spelled(d, a)
+		if p := aboveOurs(at); p != at {
+			if i := strings.LastIndexByte(root, '/'); i >= 0 && !strings.ContainsAny(root[:i], "*?[") {
+				root, at = root[:i+1]+filepath.Base(p), p
+			} else {
+				root, at = p, p
+			}
+		}
 		if !shellcmd.NamesHaveNoCase {
 			return root, at, folder
 		}
@@ -937,6 +951,27 @@ func matchesAbove(pattern, folder string) bool {
 		}
 	}
 	return true
+}
+
+// matchedAbove is the folder above folder that the pattern matches, part by part, or the pattern itself when it matches none.
+func matchedAbove(pattern, folder string) string {
+	ps, fs := strings.Split(pattern, "/"), strings.Split(folder, "/")
+	if len(ps) >= len(fs) {
+		return pattern
+	}
+	for i, p := range ps {
+		f := fs[i]
+		if strings.HasPrefix(f, ".") && !strings.HasPrefix(p, ".") {
+			return pattern
+		}
+		if p == f {
+			continue
+		}
+		if ok, _ := filepath.Match(shellcmd.FileName(p), shellcmd.FileName(f)); !ok {
+			return pattern
+		}
+	}
+	return strings.Join(fs[:len(ps)], "/")
 }
 
 // lineEnds puts a space where a text for echo or printf ends a name: at a new line or, for xargs -0, at a zero byte.
