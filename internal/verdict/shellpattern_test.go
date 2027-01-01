@@ -55,3 +55,24 @@ func TestFitsPatternAsTheShellReadsIt(t *testing.T) {
 		}
 	}
 }
+
+// A pattern with fewer parts than our folder's path is the folder above ours that the shell makes of it, or itself.
+func TestMatchedAbove(t *testing.T) {
+	const ours = "/srv/.homes/me/.valor"
+	for pattern, want := range map[string]string{
+		"/srv/.h*/m?":     "/srv/.homes/me",
+		"/srv/.[!x]*":     "/srv/.homes",
+		"/*":              "/srv",
+		"/s*/.homes/*":    "/srv/.homes/me",
+		"/srv/*":          "/srv/*", // no dot in front
+		"/srv/*/me":       "/srv/*/me",
+		"/srv/[.]homes":   "/srv/[.]homes",
+		"/x*/.homes/me":   "/x*/.homes/me",
+		"/srv/.homes/x*":  "/srv/.homes/x*",
+		"/srv/.homes/*/*": "/srv/.homes/*/*", // as deep as ours
+	} {
+		if got := matchedAbove(pattern, ours); got != want {
+			t.Errorf("%s: %s, want %s", pattern, got, want)
+		}
+	}
+}
