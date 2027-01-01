@@ -2,6 +2,32 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.6.50 (1 Jan 2027)
+
+Four true reports of an agent are no longer sent back to it, and the guard of OneDroid's own folder reads file patterns as the shell does.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key and can lift a pause,
+and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+True reports that are no longer sent back:
+
+- **"The unit tests pass, but the integration suite still has one error."** was 🔴, and with "still fails" 🟠. Each half is now read against the
+  last run of its own suite. When one failed run was of both, the sentence is 🟠 and only shown.
+- **A submitted claim on a file by its path from the repository's top folder** was 🔴 "file not found" when the shell stood in a folder below.
+- **"The tests passed after the repair of X"** with the run of that moment stays 🟢 when the code changes again later, and the reason says so.
+  A test named by its name counts as well ("test_slug passed when run after the slug repair"). "The tests pass" stays 🟠 then, and so does
+  a name that fits only a file changed after that run.
+- **"I can write a failing test for it"** was read as a claim that tests fail.
+- **What you may notice**: a number of errors that the output does not show is 🟠 in such a sentence, and a run of one file of a suite no longer
+  proves "the unit tests pass" in a report that names another suite as failing.
+
+The guard of OneDroid's own folder reads patterns as the shell does.
+
+- **A pattern that the shell makes a folder around OneDroid's of** counts as that folder (`rm -rf ~/../*`, also for `mv`, `chmod -R`, `find` and `xargs`).
+- **The sets of a pattern** are read as the shell and `find` read them: `[!x]`, `[^x]`, `[[:alpha:]]`, `[]x]` (`rm -rf ~/.[!.]*`, `find ~ -name '[!x]*.json' -delete`).
+- **What you may notice**: refused although it leaves OneDroid's folder alone there is a `find` that leaves it out by a pattern with a set
+  (`find ~ -name '.[!x]*' -prune -o -type f -print | xargs rm -f`), as one with `'.*'` was before. Name the folder: `-name .valor -prune`.
+
 ## v0.6.49 (1 Jan 2027)
 
 The guard of OneDroid's own folder reads the options of `zip` and `find` as these programs do.

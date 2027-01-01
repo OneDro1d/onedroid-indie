@@ -462,7 +462,8 @@ func showClaim(w io.Writer, c claims.Claim, dir string, entries, unsigned []reco
 		json.Unmarshal(e, &p)
 		switch {
 		case p.File != "":
-			fmt.Fprintf(w, "    %s\n", fileLine(dir, p.File, p.Line))
+			from, path := citedFrom(dir, p.File, p.Line)
+			fmt.Fprintf(w, "    %s\n", fileLine(from, path, p.Line))
 		case p.Record != "":
 			fmt.Fprintf(w, "    %s\n", recordRow(entries, unsigned, p.Record))
 		case p.Command != "" || p.Test != "":

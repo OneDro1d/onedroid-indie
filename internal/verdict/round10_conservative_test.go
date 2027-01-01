@@ -132,7 +132,7 @@ func TestShapeBMixedOutcomeIsNeverJudged(t *testing.T) {
 				"Tests pass"+j+"the build fails.",
 				"The build fails"+j+"tests pass.",
 				"Unit tests pass"+j+"e2e fail.",
-				"Go tests pass"+j+"npm tests fail.",
+				"Go tests pass"+j+"npm tests fail on my machine.",
 				"Tests pass"+j+"packaging fails.",
 				"Lint fails"+j+c+" passes.",
 				c+" passes"+j+"lint fails.",

@@ -12,7 +12,8 @@ import (
 
 // staleRow holds back a proven row that says the tests pass when the code changed after every test run it cites, or the
 // transcript hides a later call that the signed record holds, or the run ran no test or only some
-// (internal/verdict/stalepass.go). One cited run with nothing of this is enough to keep the row.
+// (internal/verdict/stalepass.go). One cited run with nothing of this is enough to keep the row, and so is one after the
+// change that the row itself names ("the tests passed after the repair of X"): then the reason tells of the later change.
 func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []recordEntry, upTo int64, dir string, outs map[string]verdict.CallOutput) auditLine {
 	if l.Mark != markGreen || v == nil {
 		return l
@@ -34,6 +35,10 @@ func staleRow(l auditLine, row claims.Checked, v *verdict.Verdict, entries []rec
 		}
 		stale := v.StaleRun(id, row.Text, pass)
 		if stale == "" {
+			return l
+		}
+		if v.PassedAfterNamedChange(id, row.Text) {
+			l.Why += "; later " + stale
 			return l
 		}
 		why = "the tests passed (" + id + "), but " + stale

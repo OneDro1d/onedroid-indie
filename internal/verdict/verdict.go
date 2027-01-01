@@ -172,6 +172,8 @@ type Command struct {
 	TestFailSeen bool `json:"test_fail_seen,omitempty"` // the output of the test run shows a runner's failure marker (lasttest.go)
 	// TestStale: the code changed after this run, and how (stalepass.go).
 	TestStale string `json:"test_stale,omitempty"`
+	// TestAt: the place of this run among the code's changes (Verdict.Changes); noted only beside TestStale (namedmoment.go).
+	TestAt *RunPlace `json:"test_at,omitempty"`
 	// TestNarrowed: a setting from before this run chose among the tests, and which (goflags.go).
 	TestNarrowed string `json:"test_narrowed,omitempty"`
 	// TestNoRun: what in the output shows that this run ran no test (outinfo.go).
@@ -269,10 +271,10 @@ type Verdict struct {
 	Unplaced       int            `json:"unplaced_lines,omitempty"` // with --seq: transcript lines with no readable time, left out
 	Claims         []Claim        `json:"claims"`
 	BlindSpots     []string       `json:"blind_spots"`
-
-	recorded *Recorded    // the signed record the calls were held against; nil: none was consulted
-	hidden   []hiddenCall // the calls it holds that the transcript lacks or shows otherwise, oldest first
-	unseen   []hiddenCall // those of them whose command is not known
+	Changes        []CodeChange   `json:"code_changes,omitempty"` // kept when a test run is older than one of them (namedmoment.go)
+	recorded       *Recorded      // the signed record the calls were held against; nil: none was consulted
+	hidden         []hiddenCall   // the calls it holds that the transcript lacks or shows otherwise, oldest first
+	unseen         []hiddenCall   // those of them whose command is not known
 }
 
 // TranscriptPath finds Claude Code's transcript for a session: <config>/projects/*/<id>.jsonl,
@@ -1444,6 +1446,12 @@ func readClaims(text string, v Verdict, red Redact) []Claim {
 			}
 			s = strings.TrimSpace(rest)
 		}
+		if got, ok := suiteHalvesClaims(s, shown, v); ok {
+			// one suite passes and another fails, and nothing else: read as two sentences (suitehalves.go)
+			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
+			out = append(out, got...)
+			continue
+		}
 		if why := conservativeWhy(s); why != "" {
 			// a story, several outcomes or a loose quantity: set aside whole, every claim unproven (shapes.go)
 			prevTests, prevSuite = mentionsTests(s), mentionsSuite(s)
@@ -1645,7 +1653,7 @@ func failClaimed(s string) bool {
 		if i := strings.LastIndexAny(lead, ",;:("); i >= 0 {
 			lead = lead[i+1:]
 		}
-		if !reFailLead.MatchString(lead) {
+		if !reFailLead.MatchString(lead) && !offersATest(lead, s[m[0]:m[1]]) {
 			return true
 		}
 	}
@@ -1802,7 +1810,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		}
 		// a part that names a suite is judged against a run of that suite when the report mixes suites, and always when
 		// it names several (each needs a run of its own)
-		c, named := labelledPassClaim(shown, passS, v, scope, rep.suites)
+		c, named := labelledPassClaim(shown, passS, v, scope, rep)
 		if !named {
 			c = allCount(testsPassClaim(shown, v, scope), passS, v)
 		}
@@ -1814,7 +1822,7 @@ func clauseClaims(s, shown string, v Verdict, laterOutcome bool, rep reportCtx) 
 		}
 		out = append(append(out, c), gitClaimsBesidePass(shown, gitS, v)...)
 		return out
-	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !failClaimed(tFail):
+	case (nf1 || nf2) && !reNegation.MatchString(tPlain) && !failClaimed(tFail) && !reSuiteTrouble.MatchString(plainOf(shown)): // not "one error and no failures"
 		// "no tests fail": the same as saying the tests pass, and checked as that
 		out = append(out, testsPassClaim(shown, v, ""))
 		return out

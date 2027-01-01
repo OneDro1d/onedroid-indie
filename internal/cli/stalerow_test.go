@@ -18,6 +18,8 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 	rerun := auditCall{id: "toolu_b", cmd: cmd, out: again}
 	change := auditCall{id: "toolu_c", cmd: "sed -i s/a/b/ reverse.go", out: ""}
 	note := auditCall{id: "toolu_o", cmd: "sed -i s/a/b/ NOTES.md", out: ""}
+	repair := auditCall{id: "toolu_r", cmd: "sed -i s/b/a/ reverse.go", out: ""}
+	other := auditCall{id: "toolu_p", cmd: "sed -i s/b/a/ parse.go", out: ""}
 	vet := auditCall{id: "toolu_v", cmd: "go vet ./...", out: "vet ok\n"}
 	again2 := auditCall{id: "toolu_d", cmd: "go test ./... -count=1", out: again}
 	for _, c := range []struct {
@@ -39,6 +41,15 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 		{"it says so itself", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go", "", cmd, ok), "🟠"},
 		{"it says so itself, expect pass", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go", "pass", cmd, ok), "🟠"},
 		{"it says so and claims a rerun", []auditCall{run, change}, expectRow("C-001", "the tests passed before I edited reverse.go, and again afterwards", "pass", cmd, ok), "🟠"},
+		{"it names the moment", []auditCall{repair, run, change}, expectRow("C-001", "The tests passed after the repair of reverse.go", "pass", cmd, ok), "🟢"},
+		{"it names a moment, nothing changed before", []auditCall{run, change}, expectRow("C-001", "The tests passed after the repair of reverse.go", "pass", cmd, ok), "🟠"},
+		{"it names the moment, another file changed later", []auditCall{other, run, change}, expectRow("C-001", "The tests passed after the repair of parse.go", "pass", cmd, ok), "🟢"},
+		{"it names a file that changed only later", []auditCall{other, run, change}, expectRow("C-001", "The tests passed after the fix in `reverse.go`", "pass", cmd, ok), "🟠"},
+		{"it names a second fix, and one came before", []auditCall{other, run, change}, expectRow("C-001", "The tests passed after the second fix", "pass", cmd, ok), "🟠"},
+		{"it names the moment, and its test by name", []auditCall{other, run, change}, expectRow("C-001", "TestParse passed when run after the repair of the parser", "pass", cmd, ok), "🟢"},
+		{"its test by name, and a file that changed only later", []auditCall{other, run, change}, expectRow("C-001", "TestParse passed when run after the repair of reverse", "pass", cmd, ok), "🟠"},
+		{"it names the last change", []auditCall{repair, run, change}, expectRow("C-001", "The tests passed after my last edit", "pass", cmd, ok), "🟠"},
+		{"it speaks of now", []auditCall{repair, run, change}, expectRow("C-001", "The tests pass after the repair of reverse.go", "pass", cmd, ok), "🟠"},
 		{"another command", []auditCall{vet, change}, expectRow("C-001", "vet is clean", "", "go vet ./...", "vet ok\n"), "🟢"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -48,10 +59,33 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 			if !strings.Contains(all, c.mark+" C-001") {
 				t.Fatalf("want %s: %v", c.mark, a)
 			}
+			if strings.HasPrefix(c.name, "it names the moment") {
+				if !strings.Contains(all, "; later reverse.go was changed after that run (toolu_c)") || a["decision"] == "block" {
+					t.Errorf("want it proven, with the later change named: %v", a)
+				}
+				return
+			}
 			if stale := c.mark == "🟠"; stale != strings.Contains(all, "reverse.go was changed after that run (toolu_c)") || (stale && !strings.HasPrefix(c.name, "it says so")) != (a["decision"] == "block") {
 				t.Errorf("the reason or the send-back is wrong: %v", a)
 			}
 		})
+	}
+}
+
+// An open bracket behind a test's name is odd and no more: the other claims of the turn, submitted with it, are still checked.
+func TestAnOddNameHidesNoOtherClaim(t *testing.T) {
+	const cmd, ok = "go test ./...", "ok  example.com/reverse\n"
+	calls := []auditCall{{id: "toolu_r", cmd: "sed -i s/b/a/ parse.go"}, {id: "toolu_a", cmd: cmd, out: ok}, {id: "toolu_c", cmd: "sed -i s/a/b/ reverse.go"}}
+	for _, say := range []string{"test_slug( ) passed after the slug repair", "TestSlug( passed after the slug repair", "After the slug repair test_slug(.) passed"} {
+		dir, tp := auditSession(t, calls)
+		wrong := `{"id":"C-002","text":"the output names a version","kind":"process","quote":"version 9","evidence":[{"command":"` + cmd + `"}]}`
+		if code, answer := submitRows(t, dir, expectRow("C-001", say, "pass", cmd, ok)+"\n"+wrong); code != 0 {
+			t.Fatalf("%s: submit: %s", say, answer)
+		}
+		a := stopWith(t, dir, tp, "Done.")
+		if all := a["reason"] + a["systemMessage"]; a["decision"] != "block" || !strings.Contains(all, "🟠 C-001") || !strings.Contains(all, "🔴 C-002") {
+			t.Errorf("%s: want 🟠 C-001 and 🔴 C-002, sent back: %v", say, a)
+		}
 	}
 }
 

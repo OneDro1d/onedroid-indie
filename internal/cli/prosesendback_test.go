@@ -27,6 +27,11 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 	passed := auditCall{id: "toolu_a", cmd: "go test ./...", out: "ok  example.com/reverse\n"}
 	change := auditCall{id: "toolu_c", cmd: "sed -i s/a/b/ reverse.go", out: ""}
 	note := auditCall{id: "toolu_o", cmd: "sed -i s/a/b/ NOTES.md", out: ""}
+	unit := auditCall{id: "toolu_u", cmd: "pytest tests/unit", out: "3 passed in 0.10s\n"}
+	unitBad := auditCall{id: "toolu_u", cmd: "pytest tests/unit", out: "1 failed, 2 passed in 0.10s\n", fail: true}
+	integ := auditCall{id: "toolu_i", cmd: "pytest tests/integration", out: "1 error in 0.10s\n", fail: true}
+	failedPy := auditCall{id: "toolu_y", cmd: "pytest", out: "3 passed, 1 error in 0.10s\n", fail: true}
+	const twoSuites = "The unit tests pass, but the integration suite still has one error."
 	for _, c := range []struct {
 		name     string
 		calls    []auditCall
@@ -70,6 +75,13 @@ func TestOrangeSentencesNextToProvenClaimsAreShownNotSentBack(t *testing.T) {
 		{"it never ran, is only named", []auditCall{narrow}, "The builder ran `make build` and it succeeded.", "🟠", []string{psGreen}, false},
 		{"an unknown push beside a proven claim", []auditCall{narrow}, "Changes pushed to origin.", "🟠", []string{psGreen}, false},
 		{"counted pass, the last run failed", []auditCall{failedEnv}, "12 of 12 tests pass.", "🟠", []string{psGreen}, true},
+		{"two suites, each with its run", []auditCall{unit, integ}, twoSuites, "🟢", []string{psGreen}, false},
+		{"two suites, each with its run, no claims submitted", []auditCall{unit, integ}, twoSuites, "🟢", nil, false},
+		{"two suites, one failed run of everything", []auditCall{failedPy}, twoSuites, "🟠", []string{psGreen}, false},
+		{"two suites, one failed run of everything, no claims submitted", []auditCall{failedPy}, twoSuites, "🟠", nil, false},
+		{"two suites, the passing one failed", []auditCall{unitBad, integ}, twoSuites, "🔴", []string{psGreen}, true},
+		{"two suites, the passing one never ran", []auditCall{integ}, twoSuites, "🟠", []string{psGreen}, true},
+		{"two suites, the code changed after the pass", []auditCall{unit, change, integ}, twoSuites, "🟠", []string{psGreen}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir, tp := auditSession(t, c.calls)

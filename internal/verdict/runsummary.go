@@ -179,9 +179,6 @@ func readSummary(out string, alone, passed bool) runSummary {
 			if !strings.Contains(l, " passed") { // "2 failed" and "10 passed" on lines of their own
 				pass = s.pass
 			}
-			if !strings.Contains(l, " failed") {
-				fail = s.fail
-			}
 			// Failures beside passes are those of tests, so they stay: "10 passed, 2 failed", then the next package's "12 passed, 0 failed". Others may
 			// be a log's. A line of passes and failures takes them back, and "0 failed" takes back "1 failed"; "5 files, 0 failed" is about something else.
 			only := reLooseFailed.MatchString(l)

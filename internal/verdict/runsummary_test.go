@@ -105,6 +105,8 @@ func TestReadSummary(t *testing.T) {
 		{"nextest", "try 1 of 3 failed\n     Summary [   0.512s] 10 tests run: 9 passed, 1 failed, 0 skipped", 9, 1, true},
 		{"deno", "2 failed\nok | 5 passed | 0 failed (12ms)", 5, 0, false},
 		{"deno, failed", "FAILED | 3 passed | 1 failed (12ms)\n0 failed", 3, 1, true},
+		{"nextest passed, a log with both numbers before", "Results: 10 passed, 2 failed\n     Summary [   0.512s] 10 tests run: 10 passed, 0 failed, 0 skipped", 10, 0, false},
+		{"deno passed, a log with both numbers before", "Results: 10 passed, 2 failed\nok | 5 passed | 0 failed (12ms)", 5, 0, false},
 		{"Playwright, failed", "  1 failed\n    a.spec.js:5:1 › b ───\n  1 flaky\n    a.spec.js:9:1 › c ───\n  2 passed (884ms)\n0 failed", 2, 1, true},
 		{"Playwright, all failed, then another program's end", "  2 failed\n    a.spec.js:5:1 › b ───\nOK", 0, 2, true},
 		{"Playwright passed, a log two steps in", "  3 failed\n  ✓  1 a.spec.js:2:1 › a (3ms)\n\n  2 passed (1.1s)", 2, 0, false},
