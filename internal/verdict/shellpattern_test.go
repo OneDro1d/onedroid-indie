@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package verdict
+
+import "testing"
+
+// Patterns as bash and find read them. Each row was asked of bash 5 (case NAME in PATTERN) and, with a / in the name, of find's -path.
+func TestFitsPatternAsTheShellReadsIt(t *testing.T) {
+	for _, c := range []struct {
+		pattern, name string
+		slash, want   bool
+	}{
+		{"[!.]*", "me", false, true},
+		{"[!m]*", "me", false, false},
+		{"[^m]*", "me", false, false},
+		{"[^x]*", "me", false, true},
+		{".[!.]*", ".valor", false, true},
+		{".[!v]*", ".valor", false, false},
+		{"[[:alpha:]]*", "me", false, true},
+		{"[[:digit:]]*", "me", false, false},
+		{"[![:digit:]]*", "me", false, true},
+		{"[[:digit:]m]e", "me", false, true},
+		{"[]m]e", "me", false, true},
+		{"[!]m]e", "me", false, false},
+		{"[l-n]e", "me", false, true},
+		{"[!l-n]e", "me", false, false},
+		{"[n-l]e", "me", false, false},
+		{"[m-]e", "me", false, true},
+		{"[a-]e", "-e", false, true},
+		{"[-a]e", "-e", false, true},
+		{"[me", "[me", false, true},
+		{"[me", "me", false, false},
+		{"[!me", "[!me", false, true},
+		{`\[m]e`, "[m]e", false, true},
+		{`[\]]e`, "]e", false, true},
+		{`[\\]e`, `\e`, false, true},
+		{`m\e`, "me", false, true},
+		{"[a^]e", "^e", false, true},
+		{"[a&&b]e", "&e", false, true},
+		{"m.", "me", false, false},
+		{"[m].", "me", false, false},
+		{"[m]?", "me", false, true},
+		{"[m]*", "m", false, true},
+		{"[[:none:]]*", "me", false, false},
+		{"[!x]*", "me/a", false, false},
+		{"m[!x]a", "m/a", false, false},
+		{"m[!x]a", "m/a", true, true},
+		{"[m]*", "me/a", false, false},
+		{"[m]*", "me/a", true, true},
+		{"*/[!x]*/.valor", "/home/me/.valor", true, true},
+		{"*/.[!v]*", "/home/me/.valor", true, false},
+	} {
+		if got := fitsPattern(c.pattern, c.name, c.slash); got != c.want {
+			t.Errorf("%s and %s (slash %t): %t, want %t", c.pattern, c.name, c.slash, got, c.want)
+		}
+	}
+}

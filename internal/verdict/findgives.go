@@ -347,14 +347,13 @@ func (e *evaluation) test(run bool) answer {
 }
 
 func matchesName(pattern, name string) bool {
-	is, _ := filepath.Match(pattern, name)
-	return is
+	return fitsPattern(pattern, name, true)
 }
 
-// matchesPath: path is like this pattern of find's -path, whose * and ? stand for a / too. A pattern with a [ in it is taken to fit.
+// matchesPath: path is like this pattern of find's -path, whose * and ? stand for a / too.
 func matchesPath(pattern, path string) bool {
-	if strings.Contains(pattern, "[") {
-		return true
+	if strings.ContainsAny(pattern, `[\`) {
+		return fitsPattern(pattern, path, true)
 	}
 	star, from, p, s := -1, 0, 0, 0
 	for s < len(path) {

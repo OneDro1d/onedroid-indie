@@ -109,7 +109,7 @@ func ChangesIn(command, cwd, home, folder, folderVar string, files func() []stri
 	// in: the path is the folder, or something in it, or a pattern that may name one of the two
 	in := func(p string) bool {
 		if fixed := strings.IndexAny(p, "*?["); fixed >= 0 {
-			if ok, _ := filepath.Match(p, folder); ok {
+			if fitsPattern(p, folder, false) {
 				return true
 			}
 			if matchesAbove(p, folder) {
@@ -946,7 +946,7 @@ func matchesAbove(pattern, folder string) bool {
 		if strings.HasPrefix(f, ".") && !strings.HasPrefix(ps[i], ".") {
 			return false
 		}
-		if ok, _ := filepath.Match(ps[i], f); !ok {
+		if !fitsPattern(ps[i], f, false) {
 			return false
 		}
 	}
@@ -967,7 +967,7 @@ func matchedAbove(pattern, folder string) string {
 		if p == f {
 			continue
 		}
-		if ok, _ := filepath.Match(shellcmd.FileName(p), shellcmd.FileName(f)); !ok {
+		if !fitsPattern(p, f, false) && !fitsPattern(shellcmd.FileName(p), shellcmd.FileName(f), false) {
 			return pattern
 		}
 	}
@@ -1141,7 +1141,7 @@ func findReaches(args []string, root, folder string, files func() []string) bool
 				if w == "-iname" {
 					value, f = strings.ToLower(value), strings.ToLower(f)
 				}
-				if ok, _ := filepath.Match(value, f); ok {
+				if fitsPattern(value, f, false) {
 					reaches = true
 				}
 			}
