@@ -3,7 +3,7 @@
 package verdict
 
 import (
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 	"sync"
@@ -13,7 +13,7 @@ import (
 // of two letters to it, and [[:alpha:]] and []x] are mistakes. slash: * and ? and a set stand for a / too, as in find's -path.
 func fitsPattern(pattern, name string, slash bool) bool {
 	if !slash && !strings.Contains(pattern, "[") {
-		ok, _ := filepath.Match(pattern, name)
+		ok, _ := path.Match(pattern, name) // not filepath.Match: on Windows a \ is no escape to it
 		return ok
 	}
 	re, known := patternsRead.Load(pattern)
