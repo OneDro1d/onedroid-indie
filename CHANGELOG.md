@@ -2,6 +2,26 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+Four true reports are no longer sent back.
+
+- **"The unit tests pass, but the integration suite still has one error."** was 🔴, and with "still fails" 🟠. Each half is now read against the
+  last run of its own suite. When one failed run was of both, the sentence is 🟠 and only shown.
+- **A submitted claim on a file by its path from the repository's top folder** was 🔴 "file not found" when the shell stood in a folder below.
+- **"The tests passed after the repair of X"** with the run of that moment stays 🟢 when the code changes again later, and the reason says so.
+  "The tests pass" stays 🟠 then.
+- **"I can write a failing test for it"** was read as a claim that tests fail.
+- **What you may notice**: a number of errors that the output does not show is 🟠 in such a sentence, and a run of one file of a suite no longer
+  proves "the unit tests pass" in a report that names another suite as failing.
+
+The guard of OneDroid's own folder reads patterns as the shell does.
+
+- **A pattern that the shell makes a folder around OneDroid's of** counts as that folder (`rm -rf ~/../*`, also for `mv`, `chmod -R`, `find` and `xargs`).
+- **The sets of a pattern** are read as the shell and `find` read them: `[!x]`, `[^x]`, `[[:alpha:]]`, `[]x]` (`rm -rf ~/.[!.]*`, `find ~ -name '[!x]*.json' -delete`).
+- **What you may notice**: refused although it leaves OneDroid's folder alone there is a `find` that leaves it out by a pattern with a set
+  (`find ~ -name '.[!x]*' -prune -o -type f -print | xargs rm -f`), as one with `'.*'` was before. Name the folder: `-name .valor -prune`.
+
 ## v0.6.49 (1 Jan 2027)
 
 The guard of OneDroid's own folder reads the options of `zip` and `find` as these programs do.
@@ -36,17 +56,6 @@ A test run is read from its runner's own summary.
 - **A failure in the summary stays a failure**, whatever is logged after it ("0 failed"), and a failed Vitest run is seen when its exit status is lost
   (`npx vitest run | tail`): "All tests pass." was 🟢 there.
 - **"0 of 28 failed"** from a script was read as 28 failing tests.
-
-Four true reports are no longer sent back.
-
-- **"The unit tests pass, but the integration suite still has one error."** was 🔴, and with "still fails" 🟠. Each half is now read against the
-  last run of its own suite. When one failed run was of both, the sentence is 🟠 and only shown.
-- **A submitted claim on a file by its path from the repository's top folder** was 🔴 "file not found" when the shell stood in a folder below.
-- **"The tests passed after the repair of X"** with the run of that moment stays 🟢 when the code changes again later, and the reason says so.
-  "The tests pass" stays 🟠 then.
-- **"I can write a failing test for it"** was read as a claim that tests fail.
-- **What you may notice**: a number of errors that the output does not show is 🟠 in such a sentence, and a run of one file of a suite no longer
-  proves "the unit tests pass" in a report that names another suite as failing.
 
 ## v0.6.48 (31 Dec 2026)
 

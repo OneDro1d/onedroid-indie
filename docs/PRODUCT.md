@@ -890,7 +890,7 @@ and tests are under each point.
   one, whatever is logged after it (`internal/verdict/runsummary.go`).
   - **Limits:** when a call runs a script and then a test runner, and the script's exit status is lost (`./smoke.sh; pytest`),
     the script's "2 failed" is taken for a log line. "1 failed" in a log stays a failure when only "28 tests, 0 failed" comes after it, and so does "26 passed, 2 failed" of a script
-    that runs its failed tests again and then prints "28 passed, 0 failed". A program that logs a line exactly like a runner's summary ("1 failed, 2
+    that runs its failed tests again and then prints "28 passed, 0 failed". A package that prints only "2 failed" is not seen when the next one prints "12 passed, 0 failed". A program that logs a line exactly like a runner's summary ("1 failed, 2
     passed in 0.10s") is read as one.
   - Tests: `TestTheLogOfAProgramIsNoTestCount` (the real output of 12 runner calls), `TestReadSummary`,
     `TestACountBehindTheSummary`, `TestVitestsLinesOfFilesShowAFailure` (`internal/verdict/runsummary_test.go`).
