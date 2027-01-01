@@ -2,7 +2,11 @@
 
 package verdict
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
+)
 
 // Patterns as bash and find read them. Each row was asked of bash 5 (case NAME in PATTERN) and, with a / in the name, of find's -path.
 func TestFitsPatternAsTheShellReadsIt(t *testing.T) {
@@ -28,6 +32,10 @@ func TestFitsPatternAsTheShellReadsIt(t *testing.T) {
 		{"[m-]e", "me", false, true},
 		{"[a-]e", "-e", false, true},
 		{"[-a]e", "-e", false, true},
+		{"[!-a]e", "Be", false, true},
+		{"[!-a]e", "-e", false, false},
+		{"[l-n-p]e", "oe", false, false},
+		{"[l-n-p]e", "-e", false, true},
 		{"[me", "[me", false, true},
 		{"[me", "me", false, false},
 		{"[!me", "[!me", false, true},
@@ -73,6 +81,18 @@ func TestMatchedAbove(t *testing.T) {
 	} {
 		if got := matchedAbove(pattern, ours); got != want {
 			t.Errorf("%s: %s, want %s", pattern, got, want)
+		}
+	}
+}
+
+// On a Mac the parts that are no pattern name a folder in any letters: /USERS/* is what stands in /Users.
+func TestMatchedAboveWithoutACase(t *testing.T) {
+	was := shellcmd.NamesHaveNoCase
+	t.Cleanup(func() { shellcmd.NamesHaveNoCase = was })
+	for noCase, want := range map[bool]string{false: "/USERS/*", true: "/Users/me"} {
+		shellcmd.NamesHaveNoCase = noCase
+		if got := matchedAbove("/USERS/*", "/Users/me/.valor"); got != want {
+			t.Errorf("no case %t: %s, want %s", noCase, got, want)
 		}
 	}
 }

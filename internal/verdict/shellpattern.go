@@ -82,7 +82,7 @@ func patternSet(s string, slash bool) (set string, n int) {
 			end := i + 2 + strings.Index(s[i+2:], ":]") + 2
 			b.WriteString(s[i:end])
 			i = end
-		case c == '-' && !first && i+1 < len(s) && s[i+1] != ']': // a range
+		case c == '-' && !first: // a range, or that letter at the end
 			b.WriteString(`-`)
 			i++
 		default:
