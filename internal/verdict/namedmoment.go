@@ -195,14 +195,15 @@ func (c codeChanges) allow(named, quoted string) bool {
 
 // quotedNames are the words in backticks or quotes of the part that names the change; namedChange reads the claim without them.
 func quotedNames(text string) string {
-	at := reMomentWord.FindStringIndex(text)
-	if at == nil {
+	plain := maskQuotes(text)
+	at := reMomentWord.FindStringIndex(plain)
+	if at == nil || len(plain) != len(text) { // it is longer where a letter is broken, and then the places do not fit
 		return ""
 	}
 	part := text[at[1]:]
 	if strings.TrimSpace(text[:at[0]]) == "" {
-		if passed := reSaidPassed.FindStringIndex(part); passed != nil {
-			part = part[:passed[0]]
+		if tests := reTestsNamed.FindStringIndex(plain[at[1]:]); tests != nil {
+			part = part[:tests[0]]
 		}
 	}
 	return strings.Join(reQuoted.FindAllString(part, -1), " ")
@@ -229,7 +230,7 @@ func samePath(a, b string) bool {
 func nameWords(s string) map[string]bool {
 	out := map[string]bool{}
 	for w := range lineWords(strings.ReplaceAll(reCamel.ReplaceAllString(s, "$1 $2"), "_", " ")) {
-		if len(w) > 1 && !plainNames[w] {
+		if !plainNames[w] {
 			if len(w) > 3 {
 				w = strings.TrimSuffix(w, "s")
 			}

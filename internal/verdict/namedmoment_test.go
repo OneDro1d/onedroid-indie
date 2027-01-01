@@ -79,6 +79,19 @@ func TestAPassAfterANamedChangeNeedsThatChangeInTheRecord(t *testing.T) {
 	}
 }
 
+// A broken letter moves the places of the quotes: then no name is read, and nothing falls over.
+func TestNamesInQuotesWithABrokenLetter(t *testing.T) {
+	for text, want := range map[string]string{
+		"The tests passed after the fix in `login.py`.":     "`login.py`",
+		"The \xff tests passed after the fix in `login.py`": "",
+		"After `a\xff`": "",
+	} {
+		if got := quotedNames(text); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}
+
 // The named change has to be one that can have come before the run: not a file first changed behind it, and not a third
 // change where the record has one.
 func TestTheNamedChangeCameBeforeTheRun(t *testing.T) {
@@ -103,6 +116,10 @@ func TestTheNamedChangeCameBeforeTheRun(t *testing.T) {
 		{"src/login_form.py", "src/login.py", "The tests passed after the fix in login.py.", false},
 		{"tests/test_login.py", "src/login.py", "The tests passed after the fix of login.", false},
 		{"a/calc.py", "b/calc.py", "The tests passed after the fix in b/calc.py.", false},
+		{"src/autologin.py", "src/login.py", "The tests passed after the fix in login.py.", false},
+		{"src/parse.py", "src/store.py", "The tests passed after the repair of the stores.", false},
+		{"src/parse.py", "src/x.py", "The tests passed after the fix of x.", false},
+		{"!sed -i s/a/b/ src/parse.py src/scan.py", "src/login.py", "The tests passed after the second fix.", false},
 
 		{"src/parse.py", "src/login.py", "After the fix of `login()` the tests passed.", false},
 		{"src/parse.py", "src/login.py", "The tests passed after the fix of \"login\".", false},
@@ -124,6 +141,8 @@ func TestTheNamedChangeCameBeforeTheRun(t *testing.T) {
 		{"src/parse.py src/login.py", "src/login.py", "The tests passed after the fix in login.py.", true},
 		{"src/login_page.py", "src/login.py", "The tests passed after the repair of the login page.", true},
 		{"src/login/rules.py", "src/login.py", "The tests passed after the repair of login.", true},
+		{"src/parse.py", "src/login/rules.py", "The tests passed after the repair of login.", true},
+		{"src/parse.py", "src/login.py", "After the repair of `parse()` the tests of `login.py` passed.", true},
 		{"src/calc.py", "tests/test_parse.py", "The tests passed after the repair of parse().", true},
 		{"src/calc.go", "src/parse_test.go", "The tests passed after the repair of parse().", true},
 		{"src/calc.py", "tests/test_parse.py", "The tests passed after the repair of the parse test.", false},
