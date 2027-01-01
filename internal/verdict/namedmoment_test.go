@@ -37,6 +37,45 @@ func TestAClaimThatNamesItsMoment(t *testing.T) {
 		"The build passed after the repair of parse().":              false,
 		"The tests passed after the repair; ready to merge.":         false,
 		"The tests had not passed after the repair of parse().":      false,
+
+		// a test by its name
+		"test_bug_1 passed when run after the slug repair.":                        true,
+		"`test_bug_1` passed after the slug repair.":                               true,
+		"The test `test_bug_1` passed after the slug repair.":                      true,
+		"test_bug_1() passed after the slug repair.":                               true,
+		"TestSlug passed after the slug repair.":                                   true,
+		"TestSlug/empty_name passed after the slug repair.":                        true,
+		"testSlug passed after the slug repair.":                                   true,
+		"ShopTest passed after the slug repair.":                                   true,
+		"slug.test.ts passed after the slug repair.":                               true,
+		"slug_test.go passed after the slug repair.":                               true,
+		"test_shop.ShopTest.test_bug_1 passed after the slug repair.":              true,
+		"shop/test_shop.py::test_bug_1 passed after the slug repair.":              true,
+		"`shop/test_shop.py::test_bug_1[a-b]` passed after the slug repair.":       true,
+		"test_bug_1 (test_shop.ShopTest) passed after the slug repair.":            true,
+		"test_bug_1 in test_shop.py passed after the slug repair.":                 true,
+		"test_bug_1 and test_bug_2 passed after the slug repair.":                  true,
+		"test_bug_1, test_bug_2 and `test_bug_3` all passed after the slug repair": true,
+		"After the slug repair, test_bug_1 passed.":                                true,
+		"After the slug repair test_bug_1 passed.":                                 true,
+		"After the slug repair, test_bug_1, test_bug_2 and test_bug_3 passed.":     true,
+		"After the repair of slug(), `test_bug_1` passed.":                         true,
+		"After I fixed test_slug, test_bug_1 and test_bug_2 passed.":               true,
+		"test_bug_1 passed.":                                         false,
+		"test_bug_1 passes after the slug repair.":                   false,
+		"test_bug_1 now passed after the slug repair.":               false,
+		"test_bug_1 passed after my last edit.":                      false,
+		"test_bug_1 passed after a coffee.":                          false,
+		"test_bug_1 has not passed after the slug repair.":           false,
+		"Only test_bug_1 passed after the slug repair.":              false,
+		"The build of test_bug_1 passed after the slug repair.":      false,
+		"The build test_bug_1 passed after the slug repair.":         false,
+		"After the repair of slug() the build of test_bug_1 passed.": false,
+		"After the repair of slug() the build test_bug_1 passed.":    false,
+		"After the slug repair, the build test_bug_1 passed.":        false,
+		"latest passed after the slug repair.":                       false,
+		"contest_1 passed after the slug repair.":                    false,
+		"`pytest -k test_bug_1` passed after the slug repair.":       false,
 	} {
 		if _, got := namedChange(say); got != want {
 			t.Errorf("%q: %v, want %v", say, got, want)
@@ -75,6 +114,61 @@ func TestAPassAfterANamedChangeNeedsThatChangeInTheRecord(t *testing.T) {
 		}
 		if v.PassedAfterNamedChange("toolu_none", say) || v.PassedAfterNamedChange(id, "All tests pass.") {
 			t.Errorf("%s: another run, or a claim that names no moment, is taken", c.name)
+		}
+	}
+}
+
+// A test that the cited command did not pick is not proven by it, whenever it ran.
+func TestANamedTestIsOneThatTheCommandPicked(t *testing.T) {
+	for _, c := range []struct {
+		cmd, say string
+		want     bool
+	}{
+		{"python3 -m unittest -v -k test_bug_1", "test_bug_1 passed when run after the slug repair", true},
+		{"python3 -m unittest -v -k test_bug_2", "test_bug_1 passed when run after the slug repair", false},
+		{"python3 -m unittest -v -k test_bug_2", "After the slug repair, `test_bug_1` passed", false},
+		{"python3 -m unittest -v -k test_bug_2", "The test test_bug_1 passed after the slug repair", false},
+		{"python3 -m unittest -v -k test_bug_2", "The tests passed after the slug repair", true},
+		{"python3 -m unittest -v -k test_bug_2", "test_bug_2 passed after the repair of test_bug_1", true},
+		{"python3 -m unittest -v -k test_bug_2", "After I fixed test_bug_1, test_bug_2 passed", true},
+		{"python3 -m unittest -v -k test_bug_1", "test_bug_1 and test_bug_2 passed after the slug repair", false},
+		{"python3 -m unittest -v -k test_bug_1 -k test_bug_2", "test_bug_1 and test_bug_2 passed after the slug repair", true},
+		{"python3 -m unittest test_shop.ShopTest.test_bug_2", "test_bug_1 passed after the slug repair", false},
+		{"python3 -m unittest test_shop.ShopTest.test_bug_1", "test_bug_1 passed after the slug repair", true},
+		{"python3 -m unittest -v", "test_bug_1 passed after the slug repair", true},
+		{"pytest test_shop.py", "test_bug_1 passed after the slug repair", true},
+		{"pytest test_shop.py::test_bug_1", "test_bug_1 in test_shop.py passed after the slug repair", true},
+		{"pytest test_shop.py::test_bug_2", "`test_shop.py::test_bug_1` passed after the slug repair", false},
+		{"pytest -k slug", "test_bug_1 passed after the slug repair", true},
+		{"pytest -k ShopTest", "test_bug_1 passed after the slug repair", true},
+		{"pytest -k 'test_bug_1 or test_bug_2'", "test_bug_2 passed after the slug repair", true},
+		{"pytest -k 'not test_bug_3'", "test_bug_1 passed after the slug repair", true},
+		{"go test ./... -run '^TestSlug$'", "TestSlug passed after the slug repair", true},
+		{"go test ./... -run=TestName", "TestSlug passed after the slug repair", false},
+		{"go test ./... -run=TestName", "ShopTest passed after the slug repair", true},
+	} {
+		x := newTx(repo(t))
+		x.edit("Edit", filepath.Join(x.cwd, "shop.py"), 1, 1, false)
+		id := x.bash(c.cmd, 0, "Ran 1 test in 0.001s\n\nOK")
+		x.edit("Edit", filepath.Join(x.cwd, "shop.py"), 1, 1, false)
+		x.say("Done.")
+		if got := build(t, x, 0).PassedAfterNamedChange(id, c.say); got != c.want {
+			t.Errorf("%s: %q: %v, want %v", c.cmd, c.say, got, c.want)
+		}
+	}
+}
+
+// The names lose their quotes and signs, and no letter of the sentence moves.
+func TestBareTestNames(t *testing.T) {
+	for text, want := range map[string]string{
+		"`test_a` and \"TestB\", 'test_c'.":     " test_a  and  TestB ,  test_c .",
+		"(`a/test_x.py::test_a[1:2]`) passed":   "( a/test_x.py//test_a      ) passed",
+		"test_a() passed":                       "test_a   passed",
+		"`pytest -k test_a` and `parse()` stay": "`pytest -k test_a` and `parse()` stay",
+		"` `` ( () \xff`test_a":                 "` `` ( () \xff`test_a",
+	} {
+		if got := bareTestNames(text); got != want || len(got) != len(text) {
+			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}
 }
@@ -155,6 +249,19 @@ func TestTheNamedChangeCameBeforeTheRun(t *testing.T) {
 		{"!sed -i s/a/b/ src/login.py", "src/login.py", "The tests passed after the fix in login.py.", true},
 		{"!sed -i s/a/b/ src/parse.py", "src/login.py", "The tests passed after the fix in login.py.", false},
 		{"", "src/login.py", "The tests passed after the refactoring.", false},
+
+		{"shop.py", "shop.py", "test_bug_1 passed when run after the slug repair", true},
+		{"shop.py", "shop.py weekend.py", "test_bug_1 passed when run after the slug repair", true},
+		{"shop.py", "weekend.py", "test_bug_1 passed when run after the weekend repair", false},
+		{"shop.py", "weekend.py", "`test_bug_1` passed after the fix in `weekend.py`", false},
+		{"shop.py", "weekend.py", "After the weekend repair, `test_bug_1` passed", false},
+		{"shop.py", "shop.py", "test_bug_1 passed after the second repair", false},
+		{"shop.py", "login.py", "test_login passed after the repair of the shop", true},
+		{"shop.py", "login.py", "After the repair of `slug()`, `test_login` passed", true},
+		{"shop.py", "test_login.py", "test_bug_1 passed after the repair of test_login", false},
+		{"shop.py", "test_login.py", "After I fixed test_login, test_bug_1 and test_bug_2 passed", false},
+		{"shop.py", "tests/login.py", "After the repair of tests/login.py the tests passed", false},
+		{"", "shop.py", "test_bug_1 passed after the slug repair", false},
 	} {
 		x := newTx(repo(t))
 		make := func(files string) {

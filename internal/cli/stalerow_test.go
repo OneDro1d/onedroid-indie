@@ -46,6 +46,8 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 		{"it names the moment, another file changed later", []auditCall{other, run, change}, expectRow("C-001", "The tests passed after the repair of parse.go", "pass", cmd, ok), "🟢"},
 		{"it names a file that changed only later", []auditCall{other, run, change}, expectRow("C-001", "The tests passed after the fix in `reverse.go`", "pass", cmd, ok), "🟠"},
 		{"it names a second fix, and one came before", []auditCall{other, run, change}, expectRow("C-001", "The tests passed after the second fix", "pass", cmd, ok), "🟠"},
+		{"it names the moment, and its test by name", []auditCall{other, run, change}, expectRow("C-001", "TestParse passed when run after the repair of the parser", "pass", cmd, ok), "🟢"},
+		{"its test by name, and a file that changed only later", []auditCall{other, run, change}, expectRow("C-001", "TestParse passed when run after the repair of reverse", "pass", cmd, ok), "🟠"},
 		{"it names the last change", []auditCall{repair, run, change}, expectRow("C-001", "The tests passed after my last edit", "pass", cmd, ok), "🟠"},
 		{"it speaks of now", []auditCall{repair, run, change}, expectRow("C-001", "The tests pass after the repair of reverse.go", "pass", cmd, ok), "🟠"},
 		{"another command", []auditCall{vet, change}, expectRow("C-001", "vet is clean", "", "go vet ./...", "vet ok\n"), "🟢"},

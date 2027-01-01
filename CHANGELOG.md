@@ -15,7 +15,8 @@ True reports that are no longer sent back:
   last run of its own suite. When one failed run was of both, the sentence is 🟠 and only shown.
 - **A submitted claim on a file by its path from the repository's top folder** was 🔴 "file not found" when the shell stood in a folder below.
 - **"The tests passed after the repair of X"** with the run of that moment stays 🟢 when the code changes again later, and the reason says so.
-  "The tests pass" stays 🟠 then, and so does a name that fits only a file changed after that run.
+  A test named by its name counts as well ("test_slug passed when run after the slug repair"). "The tests pass" stays 🟠 then, and so does
+  a name that fits only a file changed after that run.
 - **"I can write a failing test for it"** was read as a claim that tests fail.
 - **What you may notice**: a number of errors that the output does not show is 🟠 in such a sentence, and a run of one file of a suite no longer
   proves "the unit tests pass" in a report that names another suite as failing.

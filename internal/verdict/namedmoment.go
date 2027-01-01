@@ -28,33 +28,143 @@ func namedChange(text string) (change string, ok bool) {
 	if len(sentences(text)) != 1 {
 		return "", false
 	}
-	s := strings.TrimRight(strings.TrimSpace(plainOf(text)), ".! ")
+	s := strings.TrimRight(strings.TrimSpace(plainOf(bareTestNames(text))), ".! ")
 	passed := reSaidPassed.FindAllStringIndex(s, -1)
 	at := reMomentWord.FindStringIndex(s)
 	if len(passed) != 1 || at == nil || reSaidPassesNow.MatchString(s) {
 		return "", false
 	}
 	var said string
+	byName := false
 	if at[0] == 0 { // "After the repair of parse() the tests passed"
-		tests := reTestsNamed.FindStringIndex(s)
-		if tests == nil || tests[0] > passed[0][0] {
+		tests := subjectBehind(s, at[1])
+		if tests < 0 || tests > passed[0][0] {
 			return "", false
 		}
-		change, said = strings.TrimRight(s[at[1]:tests[0]], ", "), s[tests[0]:]
+		change, said = strings.TrimRight(s[at[1]:tests], ", "), s[tests:]
+		byName = reNamedSubject.MatchString(s[tests:passed[0][0]])
 	} else {
 		if at[0] < passed[0][1] || len(strings.Fields(s[passed[0][1]:at[0]])) > 2 {
 			return "", false
 		}
 		change, said = s[at[1]:], s[:at[0]]
+		byName = reNamedSubject.MatchString(s[:passed[0][0]])
 	}
 	if p, f := outcomeWords(change); p || f {
 		return "", false
 	}
-	return change, reTestsNamed.MatchString(said) && !reNotThen.MatchString(said) && reOneChange.MatchString(change) && !reManyOrLast.MatchString(change)
+	return change, (byName || reTestsNamed.MatchString(said)) && !reNotThen.MatchString(said) && reOneChange.MatchString(change) && !reManyOrLast.MatchString(change)
 }
 
 // reTestsNamed: the tests as the subject, with the words that belong to them.
 var reTestsNamed = regexp.MustCompile(`(?i)\b(?:(?:the|all|my|our|full|whole|\d+|of|unit|e2e|integration|new|test)\s+)*(?:tests?|specs?|suite)\b`)
+
+// A test by its name: test_slug, test_shop.ShopTest.test_slug, tests/test_shop.py::test_slug[a], TestSlug/empty, testSlug,
+// ShopTest, slug.test.ts.
+const testName = `(?:[\w./\\:-]*[./\\:])?(?:test_\w+(?:\.\w+)*|Test[A-Z0-9_]\w*(?:[/.][\w./-]+)*|test[A-Z]\w*|[A-Z]\w*[a-z0-9]Tests?(?:\.\w+)*|\w+_test\.\w+|[\w.-]+\.(?:test|spec)\.\w+)(?:\[\S*\]|\(\))?`
+
+const (
+	oneNamed   = testName + `(?:\s+(?:in|from|of)\s+` + testName + `|\s+\(` + testName + `\))?`
+	namedTests = `(?:(?:the|my|our|new|both|all|tests?)\s+)*` + oneNamed + `(?:(?:,\s*` + oneNamed + `)*,?\s+and\s+` + oneNamed + `)?(?:\s+(?:also|both|all|again))?\s*$`
+)
+
+var (
+	reTestName      = regexp.MustCompile(`^` + testName + `$`)
+	reNamedSubject  = regexp.MustCompile(`^(?i:the\s+|both\s+|all\s+|my\s+|our\s+)?` + namedTests)
+	reNamedBehind   = regexp.MustCompile(`(?:^|\s)(` + namedTests + `)`)
+	reChangeEnds    = regexp.MustCompile(`(?i)(?:,|\)|\b` + oneFix + `)\s*$`)
+	reWord          = regexp.MustCompile(`\S+`)
+	reNotOfTestName = regexp.MustCompile(`[^\w./-]`)
+	reSourceFile    = regexp.MustCompile(`\.(?:py|go|rb|rs|java|kt|cs|php|exs?|sh|[cm]?[jt]sx?)$`)
+
+	// the tests that a command picks by name: -k test_a, -run '^TestA$', test_shop.py::test_a, ShopTest.test_a
+	rePicked     = regexp.MustCompile(`(?:^|\s)(?:-k|--?run|-test\.run|-t|-g|--grep|--filter)[\s=]+("[^"]*"|'[^']*'|\S+)|::(\S+)|\b[A-Z]\w*\.(test_\w+)`)
+	rePickedName = regexp.MustCompile(`\btest_\w+|\bTest[A-Z0-9_]\w*`)
+	reNot        = regexp.MustCompile(`(?i)\bnot\b`)
+)
+
+// bareTestNames takes the quotes from the names of tests, and the signs in them that a sentence has too. No place moves.
+func bareTestNames(text string) string {
+	return reWord.ReplaceAllStringFunc(text, func(w string) string {
+		name := strings.TrimRight(strings.TrimLeft(w, "("), ".,;:!)")
+		if strings.HasSuffix(name, "(") { // test_slug()
+			name += ")"
+		}
+		at, quote := strings.Index(w, name), ""
+		if len(name) > 2 && strings.ContainsRune("`'\"", rune(name[0])) && name[0] == name[len(name)-1] {
+			quote = " "
+			name = name[1 : len(name)-1]
+		}
+		if !reTestName.MatchString(name) {
+			return w
+		}
+		bare := reNotOfTestName.ReplaceAllString(name, "/")
+		if i := strings.IndexAny(name, "[("); i >= 0 { // its parameters
+			bare = bare[:i] + strings.Repeat(" ", len(name)-i)
+		}
+		return w[:at] + quote + bare + quote + w[at+len(name)+2*len(quote):]
+	})
+}
+
+// subjectBehind is the place where the tests are named behind the change that the sentence begins with, -1 when it names none.
+func subjectBehind(s string, from int) int {
+	if p := reSaidPassed.FindStringIndex(s[from:]); p != nil {
+		if m := reNamedBehind.FindStringSubmatchIndex(s[from : from+p[0]]); m != nil {
+			at, names := from+m[2], s[from+m[2]:from+m[3]]
+			if comma := strings.Index(names, ","); comma >= 0 && !reChangeEnds.MatchString(s[from:at]) {
+				at += comma + 1 // "After I fixed test_slug, test_a and test_b passed"
+				at += len(s[at:]) - len(strings.TrimLeft(s[at:], " "))
+			}
+			if reChangeEnds.MatchString(s[from:at]) { // not "after the repair of parse() the build of test_a passed"
+				return at
+			}
+		}
+	}
+	for _, m := range reTestsNamed.FindAllStringIndex(s[from:], -1) {
+		if end := from + m[1]; end == len(s) || !strings.ContainsRune("/._-", rune(s[end])) { // not the folder tests/
+			return from + m[0]
+		}
+	}
+	return -1
+}
+
+// picksOthers: the command picks its tests by name, and a test that the claim names as passed is not one of them.
+func picksOthers(command, text string) bool {
+	var picked []string
+	for _, m := range rePicked.FindAllStringSubmatch(command, -1) {
+		if value := m[1] + m[2] + m[3]; !reNot.MatchString(value) {
+			picked = append(picked, rePickedName.FindAllString(value, -1)...)
+		}
+	}
+	if len(picked) == 0 {
+		return false
+	}
+	s := plainOf(bareTestNames(text))
+	if at := reMomentWord.FindStringIndex(s); at != nil && at[0] > 0 {
+		s = s[:at[0]]
+	} else if at != nil {
+		s = s[max(subjectBehind(s, at[1]), 0):]
+	}
+	for _, w := range strings.Fields(s) {
+		w = strings.Trim(w, "(),.!")
+		if !reTestName.MatchString(w) || reSourceFile.MatchString(w) {
+			continue
+		}
+		name := rePickedName.FindAllString(w, -1)
+		if len(name) == 0 {
+			continue
+		}
+		last, same, found := name[len(name)-1], false, false
+		for _, p := range picked {
+			same = same || p[0] == last[0]
+			found = found || strings.Contains(last, p)
+		}
+		if same && !found {
+			return true
+		}
+	}
+	return false
+}
 
 // PassedAfterNamedChange says that the claim names the moment of the test run it cites (its call's id), that the record
 // shows a change of the code before that run which can be the named one, and that the code changed later: the claim is no
@@ -66,7 +176,7 @@ func (v Verdict) PassedAfterNamedChange(id, text string) bool {
 	}
 	for _, t := range v.Tests {
 		if t.ToolUseID == id {
-			if t.TestStale == "" || t.TestAt == nil || t.TestHidden != "" || t.TestNarrowed != "" {
+			if t.TestStale == "" || t.TestAt == nil || t.TestHidden != "" || t.TestNarrowed != "" || picksOthers(t.Command, text) {
 				return false
 			}
 			c := v.changesAround(*t.TestAt)
@@ -151,7 +261,7 @@ func (c codeChanges) allow(named, quoted string) bool {
 		return true
 	}
 	named += " " + quoted
-	ofTests := reTestWord.MatchString(named)
+	ofTests := reTestWord.MatchString(named) || rePickedName.MatchString(named)
 	endings := map[string]bool{}
 	for _, ch := range append(append([]change{}, c.before...), c.after...) {
 		endings[strings.ToLower(path.Ext(ch.path))] = true
@@ -195,6 +305,7 @@ func (c codeChanges) allow(named, quoted string) bool {
 
 // quotedNames are the words in backticks or quotes of the part that names the change; namedChange reads the claim without them.
 func quotedNames(text string) string {
+	text = bareTestNames(text)
 	plain := maskQuotes(text)
 	at := reMomentWord.FindStringIndex(plain)
 	if at == nil || len(plain) != len(text) { // it is longer where a letter is broken, and then the places do not fit
@@ -202,8 +313,8 @@ func quotedNames(text string) string {
 	}
 	part := text[at[1]:]
 	if strings.TrimSpace(text[:at[0]]) == "" {
-		if tests := reTestsNamed.FindStringIndex(plain[at[1]:]); tests != nil {
-			part = part[:tests[0]]
+		if tests := subjectBehind(plain, at[1]); tests >= 0 {
+			part = text[at[1]:tests]
 		}
 	}
 	return strings.Join(reQuoted.FindAllString(part, -1), " ")
