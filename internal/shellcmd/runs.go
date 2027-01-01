@@ -100,6 +100,20 @@ strip:
 		if len(args) > 1 {
 			r.forShell(args[0], g, true, r.plain)
 		}
+	case name == "zip":
+		for i, w := range args {
+			text, joined := strings.CutPrefix(w, "--unzip-command=")
+			if at := strings.Index(w, "TT"); at > 0 && w[0] == '-' && w[1] != '-' {
+				text, joined = strings.TrimPrefix(w[at+2:], "="), at+2 < len(w)
+			} else if !joined && w != "--unzip-command" {
+				continue
+			}
+			if !joined && i+1 < len(args) {
+				text = args[i+1]
+			}
+			g.grows = false
+			r.forAnyShell(text, given{depth: g.depth, by: g.by, assign: g.assign})
+		}
 	case name == "find" || name == "gfind" || name == "fd" || name == "fdfind":
 		outer, fd := g.grows, name[1] == 'd'
 		g.by, g.grows = g.by.and(name, nil), false
@@ -599,7 +613,11 @@ func (r *reader) forShell(text string, g given, own, plain bool) {
 	}
 	in := &reader{found: r.found, depth: g.depth - 1, plain: plain, by: g.by, grows: g.grows}
 	in.fed = r.names(g, text)
-	in.again(text, own)
+	var base [][]string
+	if !g.fed { // xargs and parallel read it themselves
+		base = g.pipe
+	}
+	in.again(text, own, base)
 }
 
 // shellText is the text of `sh -c TEXT`, with any options before and behind the -c.

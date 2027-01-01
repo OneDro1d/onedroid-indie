@@ -19,57 +19,6 @@ func isInput(name string) bool {
 	return slices.Contains([]string{"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}, name)
 }
 
-// zipLists are the options of zip that take every word up to the next option, or up to an @, and zipValues those that take one word.
-var (
-	zipLists  = []string{"-x", "-i", "-R", "--exclude", "--include"}
-	zipValues = []string{"-b", "-t", "-tt", "-n", "-P", "-s", "-TT", "-UN", "-Z", "-ds", "--temp-path", "--from-date", "--before-date", "--suffixes",
-		"--password", "--split-size", "--unzip-command", "--unicode", "--compression-method", "--dot-size"}
-)
-
-// zipJoined are the letters behind which the rest of an option of zip is a value, as in -Pmine.
-const zipJoined = "binPstxOZ"
-
-// zipped are the files that zip writes, those that it takes away once they are in its archive (-m), and whether with everything below. fed: it
-// takes away those that its input names, too.
-func zipped(words []string) (hit, taken []string, deep, fed bool) {
-	var names []string
-	moves, listing := false, false
-	for i := 0; i < len(words); i++ {
-		w := words[i]
-		long := strings.HasPrefix(w, "--")
-		switch {
-		case w == "@" && listing:
-			listing = false
-		case w == "-" || w[:min(len(w), 1)] != "-":
-			if !listing {
-				names = append(names, w)
-			}
-		case slices.Contains(zipLists, w):
-			listing = true
-		case slices.Contains(zipValues, w):
-			listing = false
-			i++
-		case w == "-O" || w == "-lf" || w == "--logfile-path" || long && len(w) > 3 && strings.HasPrefix("--output-file", w):
-			if listing = false; i+1 < len(words) {
-				hit = append(hit, words[i+1])
-			}
-			i++
-		default:
-			listing = false
-			moves = moves || w == "--move" || hasLetter(w, zipJoined, "m")
-			deep = deep || w == "--recurse-paths" || hasLetter(w, zipJoined, "r")
-			fed = fed || w == "--names-stdin" || hasLetter(w, zipJoined, "@")
-		}
-	}
-	if len(names) > 0 && names[0] != "-" {
-		hit = append(hit, names[0])
-	}
-	if !moves || len(names) == 0 {
-		return hit, nil, false, false
-	}
-	return hit, names[1:], deep, fed
-}
-
 // printedText is what the echo and printf among these commands of a pipe print.
 func printedText(pipe [][]string) string {
 	var out strings.Builder

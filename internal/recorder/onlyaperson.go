@@ -113,7 +113,7 @@ func onlyAPerson(s Store, tool, cwd string, input []byte) string {
 
 // filesOf are names of files in the store, one of each kind of a session's.
 func filesOf(s Store) []string {
-	names := []string{"keys.json", "config.json", "a.jsonl", "a.paused", "a.sigs", "a.seq"}
+	names := []string{"keys.json", "config.json", "a.jsonl", "a.paused", "a.sigs", "a.seq", "sessions/a.jsonl"}
 	entries, _ := os.ReadDir(s.Dir)
 	for _, e := range entries {
 		names = append(names, e.Name())

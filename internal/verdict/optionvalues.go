@@ -195,6 +195,22 @@ func tarTakes(words []string) (out []string, lists []nameList) {
 	return out, lists
 }
 
+// listOptions are the paths in the options that this command prints into a list for tar, joined to them: -CDIR, --directory=DIR and --add-file=F.
+func listOptions(words []string) (out []string) {
+	if !printsItself(words) {
+		return nil
+	}
+	names, _ := printsNames(words)
+	for _, name := range names {
+		if dir, ok := strings.CutPrefix(name, "-C"); ok && dir != "" {
+			out = append(out, dir)
+		} else if option, value, ok := strings.Cut(name, "="); ok && len(option) > 3 && (strings.HasPrefix("--directory", option) || strings.HasPrefix("--add-file", option)) {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
 // packs: these arguments, as tarWords gives them, have tar write to its archive.
 func packs(words []string) bool {
 	for _, w := range words {

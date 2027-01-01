@@ -99,15 +99,15 @@ func (r *reader) inside(read func()) {
 	r.depth--
 }
 
-// again reads a text that a shell reads once more. own: a shell of its own does.
-func (r *reader) again(text string, own bool) {
+// again reads a text that a shell reads once more. own: a shell of its own does. base are the commands whose output comes into it.
+func (r *reader) again(text string, own bool, base [][]string) {
 	in := &reader{s: text, found: r.found, depth: r.depth, plain: r.plain, by: r.by, grows: r.grows, fed: r.fed}
 	if own {
-		in.inside(func() { in.list(false, nil) })
+		in.inside(func() { in.list(false, base) })
 	} else if in.depth++; in.depth > maxNested {
 		r.cut = true
 	} else {
-		in.list(false, nil)
+		in.list(false, base)
 	}
 }
 
@@ -720,7 +720,7 @@ func (r *reader) expansion(b *strings.Builder, quoted bool) {
 			in.WriteByte(r.s[r.i])
 		}
 		r.i = min(r.i+1, len(r.s))
-		r.again(in.String(), true)
+		r.again(in.String(), true, nil)
 	case r.at(1) == '(':
 		r.i++
 		if r.at(1) != '(' || !r.sum() {
@@ -732,7 +732,7 @@ func (r *reader) expansion(b *strings.Builder, quoted bool) {
 		from := r.i
 		r.inside(func() { r.parameter(quoted) })
 		if from < r.i && strings.IndexByte(" \t\n|", r.s[from]) >= 0 { // ${ command; } of bash 5.3
-			r.again(strings.TrimLeft(strings.TrimSuffix(r.s[from:r.i], "}"), "| \t\n"), false)
+			r.again(strings.TrimLeft(strings.TrimSuffix(r.s[from:r.i], "}"), "| \t\n"), false, nil)
 		}
 	default:
 		r.i++

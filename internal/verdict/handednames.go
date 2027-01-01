@@ -4,6 +4,7 @@ package verdict
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -31,6 +32,53 @@ func formatted(words []string) []string {
 	return strings.Fields(formattedText(words))
 }
 
+// joinedNames are the names that two or more of these commands print together, when one does not end its line: { printf %s ~/; echo a; }
+// says gives what a printf prints.
+func joinedNames(pipe [][]string, says func(words []string) string) (out [][]string) {
+	var texts []string // what the commands print that share a line
+	size := 0
+	ends := func() {
+		if len(texts) > 1 {
+			out = append(out, strings.Fields(strings.Join(texts, "")))
+		}
+		texts, size = nil, 0
+	}
+	for _, words := range pipe {
+		if len(words) == 0 {
+			continue
+		}
+		said, open := "", false
+		switch baseName(words[0]) {
+		case "echo":
+			args := words[1:]
+			for len(args) > 0 && hasLetter(args[0], "", "n") && strings.Trim(args[0], "-neE") == "" {
+				args, open = args[1:], true
+			}
+			if !open && len(texts) == 0 {
+				continue
+			}
+			said = strings.Join(args, " ")
+		case "printf":
+			said = says(words)
+			if open = said != "" && !strings.ContainsAny(said[len(said)-1:], " \t\n"); !open && len(texts) == 0 {
+				continue
+			}
+		default:
+			ends()
+			continue
+		}
+		if size += len(said); size > maxFormatted {
+			ends()
+			return out
+		}
+		if texts = append(texts, said); !open {
+			ends()
+		}
+	}
+	ends()
+	return out
+}
+
 // formattedText is what this printf prints, as far as maxFormatted.
 func formattedText(words []string) string {
 	args := printedWords(words)
@@ -50,7 +98,7 @@ func formattedText(words []string) string {
 		for i := 0; i < len(format) && out.Len() < maxFormatted; i++ {
 			switch format[i] {
 			case '\\':
-				text, n := escape(format[i:])
+				text, n := escape(format[i:], false)
 				out.WriteString(text)
 				i += n - 1
 				continue
@@ -59,10 +107,18 @@ func formattedText(words []string) string {
 				out.WriteByte(format[i])
 				continue
 			}
+			most, part := -1, false // how much of a word is printed: behind the point
 			for i++; i < len(format) && strings.IndexByte("-+ #0123456789.*'hlLjzt", format[i]) >= 0; i++ {
-				if format[i] == '*' { // the width is a word of its own
+				switch c := format[i]; {
+				case c == '.':
+					most, part = 0, true
+				case c == '*': // the width, or that part, is a word of its own
 					took = true
-					next()
+					if n, err := strconv.Atoi(next()); part && err == nil {
+						most = n
+					}
+				case part && c >= '0' && c <= '9':
+					most = min(most*10+int(c-'0'), maxFormatted)
 				}
 			}
 			switch {
@@ -71,14 +127,19 @@ func formattedText(words []string) string {
 				out.WriteByte('%')
 			default:
 				took = true
-				w := next()
+				w, ended := next(), false
 				if format[i] == 'b' {
-					var ended bool
-					if w, ended = unescaped(w, true); ended {
-						return out.String() + w
-					}
+					w, ended = unescaped(w, true)
 				}
-				out.WriteString(w)
+				if format[i] == 'c' {
+					most = 1
+				}
+				if most >= 0 && most < len(w) && strings.IndexByte("sbc", format[i]) >= 0 {
+					w = w[:most]
+				}
+				if out.WriteString(w); ended {
+					return out.String()
+				}
 			}
 		}
 		if !took || len(args) == 0 || out.Len() >= maxFormatted {
@@ -99,15 +160,16 @@ func unescaped(s string, ends bool) (text string, ended bool) {
 		if ends && strings.HasPrefix(s[i:], `\c`) {
 			return out.String(), true
 		}
-		text, n := escape(s[i:])
+		text, n := escape(s[i:], ends)
 		out.WriteString(text)
 		i += n - 1
 	}
 	return out.String(), false
 }
 
-// escape is what the backslash that s begins with stands for, and how long it is. A zero byte ends a name, as a line does.
-func escape(s string) (text string, n int) {
+// escape is what the backslash that s begins with stands for, and how long it is. A zero byte ends a name, as a line does. word: it stands in a
+// word for %b, where three digits may come behind a \0.
+func escape(s string, word bool) (text string, n int) {
 	if len(s) < 2 {
 		return s, len(s)
 	}
@@ -117,7 +179,11 @@ func escape(s string) (text string, n int) {
 		return map[byte]string{'a': "\a", 'b': "\b", 'e': "\x1b", 'E': "\x1b", 'f': "\f", 'n': "\n", 'r': "\r", 't': "\t", 'v': "\v"}[s[1]], 2
 	case '\\', '"', '\'':
 		return s[1:2], 2
-	case '0', '1', '2', '3', '4', '5', '6', '7':
+	case '0':
+		if word {
+			most = 4
+		}
+	case '1', '2', '3', '4', '5', '6', '7':
 	case 'x':
 		digits, base, most = s[2:], 16, 2
 	case 'u':
@@ -157,30 +223,28 @@ func printedWords(words []string) []string {
 
 // allButLast are the names that these commands print themselves, in their order, less the one that comes last of all. Where a cat or a grep puts the names
 // it is given is not known when more than one command prints some, so then none is left out.
-func allButLast(fed [][]string) (out []string) {
+func allButLast(fed [][]string, gives func(roots, find []string, later [][]string) []string) (out []string) {
 	known, printers, lines := true, 0, false
-	less := len(fed) - 1 // the last grep
-	for less >= 0 && (len(fed[less]) == 0 || !leavesOut(fed[less])) {
-		less--
-	}
 	for i, words := range fed {
 		if len(words) == 0 {
 			continue
 		}
 		names, find := printsNames(words)
 		switch {
-		case find != nil && printsRoots(find): // it prints the paths that it begins at
-			if i > less || !goesDeeper(words) {
-				out = append(out, names...)
-			}
+		case find != nil: // it may print the paths that it begins at
+			out = append(out, gives(names, find, fed[i+1:])...)
 			printers, lines = printers+1, true
+		case apart[baseName(words[0])] && !printsItself(words):
+			if name := baseName(words[0]); name == "ls" || name == "fd" || name == "pwd" || name == "du" || name == "stat" {
+				out, printers, lines = append(out, ""), printers+1, true
+			}
 		case rewrites(words):
 			out, known, printers, lines = nil, true, 1, false // what it prints is not known
 		case turns(words):
 			known = known && printers < 2 && !lines
 		case printsItself(words):
 			printers++
-			lines = lines || baseName(words[0]) != "echo" // more than one, or not known how many
+			lines = lines || baseName(words[0]) != "echo" || slices.ContainsFunc(words, func(w string) bool { return strings.Contains(w, `\n`) }) // more than one, or not known how many
 			if made := formatted(words); made != nil {
 				names = made
 			}
