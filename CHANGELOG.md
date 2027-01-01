@@ -28,6 +28,15 @@ and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1)
   now with a `-D` in front of the folder too.
 - **Not tried**: the BSD programs of macOS, whose options differ in places. The limits we know are in PRODUCT.md D3.
 
+A test run is read from its runner's own summary.
+
+- **A passed run is no longer called failed for what the program logs.** A suite that tests retries prints "try 1 of 3 failed" and passes; "All tests
+  pass." was 🔴 after it ("the last test run reported 3 failing"), and a submitted claim 🟠. A number before "failed" counts only in the summary of the
+  test runner, or in a line of nothing but counts with no summary after it.
+- **A failure in the summary stays a failure**, whatever is logged after it ("0 failed"), and a failed Vitest run is seen when its exit status is lost
+  (`npx vitest run | tail`): "All tests pass." was 🟢 there.
+- **"0 of 28 failed"** from a script was read as 28 failing tests.
+
 ## v0.6.48 (31 Dec 2026)
 
 The guard of OneDroid's own folder reads what a line prints into `tar`, `zip` and `curl`, and knows `zip`.
