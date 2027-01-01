@@ -2,9 +2,14 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.6.50 (1 Jan 2027)
 
-Four true reports are no longer sent back.
+Four true reports of an agent are no longer sent back to it, and the guard of OneDroid's own folder reads file patterns as the shell does.
+**To update:** install the new `onedroid`, then run `onedroid ui stop` and `onedroid ui` once and open the new link. **From a version before
+v0.6.41** also run `onedroid init --claude` once. Known limits: a program that runs as you can read and replace the signing key and can lift a pause,
+and a 🔴 on a sentence of the reply can still be a false alarm (PRODUCT.md B1). Linux and macOS, as before; on Windows, through WSL.
+
+True reports that are no longer sent back:
 
 - **"The unit tests pass, but the integration suite still has one error."** was 🔴, and with "still fails" 🟠. Each half is now read against the
   last run of its own suite. When one failed run was of both, the sentence is 🟠 and only shown.
