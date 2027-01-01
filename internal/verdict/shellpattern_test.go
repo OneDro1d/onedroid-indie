@@ -3,7 +3,9 @@
 package verdict
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/OneDro1d/onedroid-indie/internal/shellcmd"
 )
@@ -97,6 +99,20 @@ func TestMatchedAboveWithoutACase(t *testing.T) {
 		shellcmd.NamesHaveNoCase = noCase
 		if got := matchedAbove("/USERS/*", "/Users/me/.valor"); got != want {
 			t.Errorf("no case %t: %s, want %s", noCase, got, want)
+		}
+	}
+}
+
+// The rest of a pattern is not read again for each [ that nothing ends: 128 KB of them took minutes.
+func TestManyOpenBrackets(t *testing.T) {
+	for _, open := range []string{"[", "[:", "[[:a:]"} {
+		pattern := strings.Repeat(open, 128*1024/len(open))
+		start := time.Now()
+		if fitsPattern(pattern, "me", false) {
+			t.Errorf("%s: fits", open)
+		}
+		if took := time.Since(start); took > 20*time.Second {
+			t.Errorf("%s: took %s", open, took)
 		}
 	}
 }
