@@ -181,11 +181,44 @@ func TestBareTestNames(t *testing.T) {
 		"`test_a` and \"TestB\", 'test_c'.":     " test_a  and  TestB ,  test_c .",
 		"(`a/test_x.py::test_a[1:2]`) passed":   "( a/test_x.py//test_a      ) passed",
 		"test_a() passed":                       "test_a   passed",
+		"test_a( ) passed":                      "test_a( ) passed",
+		"TestA( passed, test_a(.) too":          "TestA( passed, test_a(.) too",
 		"`pytest -k test_a` and `parse()` stay": "`pytest -k test_a` and `parse()` stay",
 		"` `` ( () \xff`test_a":                 "` `` ( () \xff`test_a",
 	} {
 		if got := bareTestNames(text); got != want || len(got) != len(text) {
 			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}
+
+// Whatever stands around the names, nothing falls over: a crash here leaves the person without any answer on the whole turn.
+func TestOddSignsAroundATestNameCrashNothing(t *testing.T) {
+	pieces := []string{"test_a", "TestB", "(", ")", "`", "'", "\"", ".", ",", "[", "]", "::", " ", "\xff", "é", " passed ", " after the repair of ", "After the repair "}
+	c := codeChanges{before: []change{{path: "a.py", id: "1"}}, after: []change{{path: "b.py", id: "2"}}}
+	ask := func(text string) {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("%q: %v", text, r)
+			}
+		}()
+		if got := bareTestNames(text); len(got) != len(text) {
+			t.Fatalf("%q: %q has another length", text, got)
+		}
+		named, _ := namedChange(text)
+		c.allow(named, quotedNames(text))
+		picksOthers("pytest -k test_c", text)
+	}
+	for _, a := range pieces {
+		for _, b := range pieces {
+			for _, d := range pieces {
+				for _, e := range pieces {
+					ask(a + b + d + e)
+				}
+				ask("test_a" + a + b + d + " passed after the slug repair")
+				ask("After the slug repair, " + a + b + d + " passed")
+				ask("The tests passed after the repair of " + a + b + d)
+			}
 		}
 	}
 }

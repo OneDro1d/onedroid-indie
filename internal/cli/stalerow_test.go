@@ -72,6 +72,23 @@ func TestARowOnARunTheCodeOutranIsUnproven(t *testing.T) {
 	}
 }
 
+// An open bracket behind a test's name is odd and no more: the other claims of the turn, submitted with it, are still checked.
+func TestAnOddNameHidesNoOtherClaim(t *testing.T) {
+	const cmd, ok = "go test ./...", "ok  example.com/reverse\n"
+	calls := []auditCall{{id: "toolu_r", cmd: "sed -i s/b/a/ parse.go"}, {id: "toolu_a", cmd: cmd, out: ok}, {id: "toolu_c", cmd: "sed -i s/a/b/ reverse.go"}}
+	for _, say := range []string{"test_slug( ) passed after the slug repair", "TestSlug( passed after the slug repair", "After the slug repair test_slug(.) passed"} {
+		dir, tp := auditSession(t, calls)
+		wrong := `{"id":"C-002","text":"the output names a version","kind":"process","quote":"version 9","evidence":[{"command":"` + cmd + `"}]}`
+		if code, answer := submitRows(t, dir, expectRow("C-001", say, "pass", cmd, ok)+"\n"+wrong); code != 0 {
+			t.Fatalf("%s: submit: %s", say, answer)
+		}
+		a := stopWith(t, dir, tp, "Done.")
+		if all := a["reason"] + a["systemMessage"]; a["decision"] != "block" || !strings.Contains(all, "🟠 C-001") || !strings.Contains(all, "🔴 C-002") {
+			t.Errorf("%s: want 🟠 C-001 and 🔴 C-002, sent back: %v", say, a)
+		}
+	}
+}
+
 // Saying it ends the round: the honest sentence and row are shown orange, alone too, and do not send the turn back. Beside
 // another claim to fix they are not listed as one.
 func TestSayingTheCodeChangedEndsTheRound(t *testing.T) {

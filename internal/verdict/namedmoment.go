@@ -90,7 +90,7 @@ var (
 func bareTestNames(text string) string {
 	return reWord.ReplaceAllStringFunc(text, func(w string) string {
 		name := strings.TrimRight(strings.TrimLeft(w, "("), ".,;:!)")
-		if strings.HasSuffix(name, "(") { // test_slug()
+		if strings.HasSuffix(name, "(") && strings.Contains(w, name+")") { // test_slug(), not test_slug( or test_slug(.)
 			name += ")"
 		}
 		at, quote := strings.Index(w, name), ""
