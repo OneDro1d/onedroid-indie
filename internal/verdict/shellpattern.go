@@ -29,6 +29,9 @@ func fitsPattern(pattern, name string, slash bool) bool {
 
 var patternsRead sync.Map // pattern: how it is read without and with a / in its signs
 
+// mostOpen: behind so many [ without an end each further one is taken for that letter, since the rest of the pattern is read for each.
+const mostOpen = 100
+
 // patternRegexp is the pattern as a regular expression, or nil when it fits nothing (a range that ends before it begins, a class nobody knows).
 func patternRegexp(pattern string, slash bool) *regexp.Regexp {
 	one := `[^/]`
@@ -37,6 +40,7 @@ func patternRegexp(pattern string, slash bool) *regexp.Regexp {
 	}
 	var b strings.Builder
 	b.WriteString(`(?s)^`)
+	last, open := strings.LastIndexByte(pattern, ']'), 0 // where the last set may end, and how many [ had no end
 	for i := 0; i < len(pattern); i++ {
 		switch c := pattern[i]; {
 		case c == '*':
@@ -46,8 +50,11 @@ func patternRegexp(pattern string, slash bool) *regexp.Regexp {
 		case c == '\\' && i+1 < len(pattern):
 			i++
 			b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
-		case c == '[':
+		case c == '[' && i < last && open < mostOpen:
 			set, n := patternSet(pattern[i:], slash)
+			if n == 1 {
+				open++
+			}
 			b.WriteString(set)
 			i += n - 1
 		default:
@@ -78,7 +85,7 @@ func patternSet(s string, slash bool) (set string, n int) {
 		switch c := s[i]; {
 		case c == ']' && !first:
 			return b.String() + `]`, i + 1
-		case c == '[' && i+1 < len(s) && s[i+1] == ':' && strings.Contains(s[i+2:], ":]"):
+		case c == '[' && i+1 < len(s) && s[i+1] == ':' && strings.Contains(s[i+2:min(i+12, len(s))], ":]"): // the longest name is xdigit
 			end := i + 2 + strings.Index(s[i+2:], ":]") + 2
 			b.WriteString(s[i:end])
 			i = end
