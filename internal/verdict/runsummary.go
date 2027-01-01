@@ -123,13 +123,13 @@ func readSummary(out string, alone, passed bool) runSummary {
 	var s runSummary
 	ended, done := false, false             // a summary came before this line; and no line after it counts, unless it is one
 	own, cargo, play := false, false, false // what the counts so far come from
-	beside, bare := false, false            // the failures of loose lines so far: counted beside passes; each counted in a line with nothing else
+	passes, bare := false, false            // of the loose lines so far: one counts passes; each count of failures stands in a line with nothing else
 	lines := strings.Split(strings.ReplaceAll(reANSI.ReplaceAllString(out, ""), "\r", "\n"), "\n")
 	for i, l := range lines {
 		if reRunEnd.MatchString(l) {
 			ended, done = true, done || alone && (passed || strings.HasPrefix(l, "Ran "))
 			if !own {
-				s, beside, bare = runSummary{}, false, false
+				s, passes, bare = runSummary{}, false, false
 			}
 			continue
 		}
@@ -185,14 +185,14 @@ func readSummary(out string, alone, passed bool) runSummary {
 			// Failures beside passes are those of tests, so they stay: "10 passed, 2 failed", then the next package's "12 passed, 0 failed". Others may
 			// be a log's. A line of passes and failures takes them back, and "0 failed" takes back "1 failed"; "5 files, 0 failed" is about something else.
 			only := reLooseFailed.MatchString(l)
-			stays := fail < s.fail && (beside || !reLoosePair.MatchString(l) && !(only && bare))
-			if strings.Contains(l, " failed") && fail > 0 {
+			stays := fail < s.fail && (passes || !reLoosePair.MatchString(l) && !(only && bare))
+			if fail > 0 {
 				bare = only && (bare || s.fail == 0)
 			}
 			if stays {
 				fail = s.fail
 			}
-			beside = fail > 0 && (beside || pass > 0)
+			passes = passes || strings.Contains(l, " passed")
 			s.counted, s.pass, s.fail = true, pass, fail
 			continue
 		}
