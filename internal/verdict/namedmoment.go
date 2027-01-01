@@ -5,6 +5,7 @@ package verdict
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -134,9 +135,15 @@ func subjectBehind(s string, from int) int {
 func picksOthers(command, text string) bool {
 	var picked []string
 	for _, m := range rePicked.FindAllStringSubmatch(command, -1) {
-		if value := m[1] + m[2] + m[3]; !reNot.MatchString(value) {
-			picked = append(picked, rePickedName.FindAllString(value, -1)...)
+		value := m[1] + m[2] + m[3]
+		if reNot.MatchString(value) {
+			continue
 		}
+		names := rePickedName.FindAllString(value, -1)
+		if m[2] != "" && len(names) > 0 { // test_shop.py::TestShop::test_a is test_a
+			names = names[len(names)-1:]
+		}
+		picked = append(picked, names...)
 	}
 	if len(picked) == 0 {
 		return false
@@ -156,12 +163,10 @@ func picksOthers(command, text string) bool {
 		if len(name) == 0 {
 			continue
 		}
-		last, same, found := name[len(name)-1], false, false
-		for _, p := range picked {
-			same = same || p[0] == last[0]
-			found = found || strings.Contains(last, p)
-		}
-		if same && !found {
+		last := name[len(name)-1]
+		if !slices.ContainsFunc(picked, func(p string) bool {
+			return strings.Contains(last, p) || p[0] == 'T' && last[0] == 't' // a class has tests of any name
+		}) {
 			return true
 		}
 	}
